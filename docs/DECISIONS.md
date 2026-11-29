@@ -308,6 +308,18 @@ AI grading was paused in production until these rules were built ([lib/reviews/d
   "Still on an intro or loading" compares the five-second screen with the capture's settled view of the same screen, which is taken after the capture's waits and passes; the reading cannot tell an intro from a slow load, so the row says both.
   It has its own version (`facts.first_five.v`), and the facts version stays 4, as for the cookie check.
 
+### The design reading (2026-11-29)
+
+- **The page's main colours, text contrast, light or dark, and animation** (the owner's round 7 profile design, "Design"). Status: building (`feat/design-card`).
+  It is shown on the redesigned profile and never counted: no grade, tier, rank or points read it, and its card has no tally; text below the contrast minimum is a recommendation, as the preview has it.
+  The preview's "Browse filter" sentences are left out: there are no browse filters.
+  It is read on the capture's own desktop visit, with no visit of its own, from what the capture already does: the motion check's frames give the colours and "keeps moving", the dark mode check's emulated dark device gives "follows the device", and the scroll-through shows which parts appear as it reaches them.
+  Nothing is pressed: a light or dark switch is found, never clicked, so "with a light switch" says a switch exists, not what it does.
+  Contrast follows WCAG 2.x (4.5 to 1, 3 to 1 for large text) against the colour the styles give behind the text; where a picture, a gradient, a video, a canvas or a `::before`/`::after` panel is behind it, the block is counted as not checked, never guessed.
+  Two readings of what a visitor sees: a part that is hidden or faded until the scroll reaches it (a word lit as you scroll, a section that rises in) is read at the clearest the scroll-through saw it; text drawn in what reads as its background's own colour (under 1.1 to 1) is not counted, since a visitor cannot see it as drawn.
+  A part that changes only inside a box of its own that scrolls (the capture scrolls the page, not such a box) or on a press is read as it rests.
+  It has its own version (`facts.design.v`), and the facts version stays 4, as for the cookie check.
+
 ### Capture problems the owner can see (2026-11-22)
 
 - **A Capture problems page in the admin, and one line in the nightly alert** (owner, 2026-11-22: yes to a "Capture problems" list). Status: building (#275).
