@@ -18,9 +18,11 @@
 // of project links (its pipeline/facts.mjs declares LINK_ITEMS_MAX), a project
 // link check with its list (facts.project_links.items, hasLinkItems), and,
 // when that code has pipeline/first-five.mjs declaring FIRST_FIVE_VERSION, a
-// done first five seconds reading (facts.first_five, hasFirstFive), so a
-// re-run after a failure only does what is left, and the whole-list run fills
-// in the cookie check, the list and the reading where they are missing. It imports nothing
+// done first five seconds reading (facts.first_five, hasFirstFive), and, when
+// that code has pipeline/design.mjs declaring DESIGN_VERSION, a done design
+// reading (facts.design, hasDesign), so a re-run after a failure only does
+// what is left, and the whole-list run fills in the cookie check, the list and
+// the readings where they are missing. It imports nothing
 // from pipeline/ but roster.mjs, which every
 // release has (the workflow runs it from main against the released code). --limit caps the shard (a
 // small trial run); it keeps the first addresses in address order.
@@ -125,6 +127,42 @@ export function measuresFirstFive(root) {
   }
 }
 
+/**
+ * The design reading's version this script fills in (pipeline/design.mjs
+ * DESIGN_VERSION; tests/remeasure-shard.test.mjs keeps the two equal). Written
+ * out here, not imported, for the same reason as PRIVACY_VERSION.
+ */
+export const DESIGN_VERSION = 1;
+
+/**
+ * Whether stored facts (an object or its JSON) carry a done design reading
+ * (facts.design): at DESIGN_VERSION, and measured, or not measured but tried
+ * within UNKNOWN_RETRY_MS of `now` (tried once per run of the whole list, not
+ * again on its re-runs).
+ */
+export function hasDesign(facts, now = Date.now()) {
+  try {
+    const f = typeof facts === "string" ? JSON.parse(facts) : facts;
+    const d = f?.design;
+    if (!d || Number(d.v) !== DESIGN_VERSION) return false;
+    return d.state === "measured" || now - Date.parse(d.at) < UNKNOWN_RETRY_MS;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether the code tree at `root` makes the design reading: it has
+ * pipeline/design.mjs declaring DESIGN_VERSION. Read as text, never imported.
+ */
+export function measuresDesign(root) {
+  try {
+    return /^export const DESIGN_VERSION\b/m.test(fs.readFileSync(path.join(root, "pipeline", "design.mjs"), "utf8"));
+  } catch {
+    return false;
+  }
+}
+
 /** The shard (0-based) an address belongs to, out of `shards`. Stable: a hash of the address alone. */
 export function shardOf(url, shards) {
   return createHash("sha1").update(String(url)).digest().readUInt32BE(0) % shards;
@@ -153,9 +191,11 @@ export function factsVersion(facts) {
  * (storesLinkItems); only then is a row whose link check has no list
  * (hasLinkItems) still to do. `firstFive`: likewise, whether the code being
  * run measures the first five seconds (measuresFirstFive); only then is a row
- * without a done reading (hasFirstFive) still to do.
+ * without a done reading (hasFirstFive) still to do. `design`: likewise,
+ * whether the code being run makes the design reading (measuresDesign); only
+ * then is a row without a done design reading (hasDesign) still to do.
  */
-export function pickShard({ feed, rows, shard, shards, skipVersion = 0, limit = 0, cookieCheck = false, linkItems = false, firstFive = false, now = Date.now() }) {
+export function pickShard({ feed, rows, shard, shards, skipVersion = 0, limit = 0, cookieCheck = false, linkItems = false, firstFive = false, design = false, now = Date.now() }) {
   if (!Number.isInteger(shards) || shards < 1) throw new Error(`shards must be a whole number of 1 or more, got ${shards}`);
   if (!Number.isInteger(shard) || shard < 1 || shard > shards) throw new Error(`shard must be a whole number from 1 to ${shards}, got ${shard}`);
   const facts = new Map(rows.map((r) => [String(r.url), r.facts]));
@@ -163,12 +203,14 @@ export function pickShard({ feed, rows, shard, shards, skipVersion = 0, limit = 
   const mine = urls.filter((u) => shardOf(u, shards) === shard - 1);
   // Still to do: facts older than skipVersion, or, when the code measures it, facts with no done cookie
   // check reading (hasCookieCheck), or, when the code stores it, a link check without its list (hasLinkItems),
-  // or, when the code measures it, no done first five seconds reading (hasFirstFive), so the whole-list run fills them in.
+  // or, when the code measures it, no done first five seconds reading (hasFirstFive) or design reading (hasDesign),
+  // so the whole-list run fills them in.
   const done = (u) =>
     factsVersion(facts.get(u)) >= skipVersion &&
     (!cookieCheck || hasCookieCheck(facts.get(u), now)) &&
     (!linkItems || hasLinkItems(facts.get(u))) &&
-    (!firstFive || hasFirstFive(facts.get(u), now));
+    (!firstFive || hasFirstFive(facts.get(u), now)) &&
+    (!design || hasDesign(facts.get(u), now));
   const wanted = skipVersion > 0 ? mine.filter((u) => !done(u)) : mine;
   const capped = limit > 0 ? wanted.slice(0, limit) : wanted;
   return { urls: capped, listed: urls.length, inShard: mine.length, skipped: mine.length - wanted.length };
@@ -206,13 +248,15 @@ async function main() {
   const linkItems = storesLinkItems(root);
   // And whether it measures the first five seconds.
   const firstFive = measuresFirstFive(root);
-  const { urls, listed, inShard, skipped } = pickShard({ feed, rows, shard, shards, skipVersion, limit, cookieCheck, linkItems, firstFive });
+  // And whether it makes the design reading.
+  const design = measuresDesign(root);
+  const { urls, listed, inShard, skipped } = pickShard({ feed, rows, shard, shards, skipVersion, limit, cookieCheck, linkItems, firstFive, design });
   fs.writeFileSync(out, urls.map((u) => `${u}\n`).join(""));
   console.log(
     `shard ${shard} of ${shards}: ${urls.length} site(s) to re-capture ` +
       `(${inShard} of the ${listed} listed, live and captured sites belong to it; ` +
       `${skipped} skipped for facts already at version ${skipVersion} or newer${cookieCheck ? ", with a cookie check" : ""}` +
-      `${linkItems ? ", with a list of project links" : ""}${firstFive ? ", with a first five seconds reading" : ""}; limit ${limit || "none"})`
+      `${linkItems ? ", with a list of project links" : ""}${firstFive ? ", with a first five seconds reading" : ""}${design ? ", with a design reading" : ""}; limit ${limit || "none"})`
   );
 }
 

@@ -15,6 +15,7 @@ import {
   Lock,
   Mail,
   Monitor,
+  Palette,
   Search,
   Share2,
   ShieldCheck,
@@ -57,6 +58,9 @@ type Links = { ok: number; bad: number; headline: string; notes: string[]; rule:
 type Row = { key: string; label: string; def: string; value: number; st: string };
 type PairCell = { v: string; st: string; quote?: boolean };
 type PairRow = { id: string; label: string; def?: string; m: PairCell; d: PairCell };
+type Colour = { hex: string; share: number };
+type DetailPart = { t: string } | { chip: { fg: string; bg: string } };
+type DesignRow = { id: string; label: string; def?: string; value: string; st: string; more?: DetailPart[] | null };
 
 const ST_CLASS: Record<string, string> = { yes: s.stYes, no: s.stNo, warn: s.stWarn, info: s.stInfo };
 const ST_WORD: Record<string, string> = { yes: "Yes", no: "No", warn: "Needs work", info: "For information" };
@@ -70,7 +74,7 @@ function Status({ st }: { st: string }) {
   );
 }
 
-const CARD_ICON: Record<string, typeof ClipboardCheck> = { first5: Timer, basics: ClipboardCheck, projects: FolderCode, mobile: Smartphone };
+const CARD_ICON: Record<string, typeof ClipboardCheck> = { first5: Timer, basics: ClipboardCheck, projects: FolderCode, mobile: Smartphone, design: Palette };
 const BASICS_ICON: Record<string, typeof Mail> = { resume: FileText, mail: Mail, image: ImageIcon, search: Search, lock: Lock, calendar: Calendar, cookie: Cookie };
 
 const tint = (id: string) => s[`t-${id}`] ?? "";
@@ -399,9 +403,83 @@ function FirstFiveBody({ caption, rows, notes }: { caption: string; rows: PairRo
   );
 }
 
+/** A colour the page may paint with: only "#rrggbb" (the reading's own format). */
+const safeHex = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : null);
+
+/** One part of a design row's detail: words, or the worst block's colours as an "Aa" sample. */
+function Detail({ part }: { part: DetailPart }) {
+  if ("t" in part) return <>{part.t}</>;
+  const fg = safeHex(part.chip.fg);
+  const bg = safeHex(part.chip.bg);
+  if (!fg || !bg) return null;
+  return (
+    <span className={s.aa} style={{ color: fg, background: bg }} role="img" aria-label={`text colour ${fg} on ${bg}`}>
+      Aa
+    </span>
+  );
+}
+
+/** One row of the Design card: its mark, question and answer; the detail, when there is one, opens under it. */
+function DesignRowLi({ r }: { r: DesignRow }) {
+  const head = (
+    <>
+      <Status st={r.st} />
+      <span className={s.rowK}>{r.label}</span>
+      <span className={s.rowV}>{r.value}</span>
+      {r.more ? <ChevronDown className={`${s.icS} ${s.chev}`} aria-hidden /> : <span aria-hidden />}
+      {r.def && <span className={s.rowDef}>{r.def}</span>}
+    </>
+  );
+  if (!r.more?.length) {
+    return (
+      <li className={s.dRow} data-fact={r.id}>
+        <div className={s.dHead}>{head}</div>
+      </li>
+    );
+  }
+  return (
+    <li className={s.dRow} data-fact={r.id}>
+      <details className={s.dMore}>
+        <summary className={s.dHead}>{head}</summary>
+        <p className={s.dDetail}>
+          {r.more.map((part, i) => (
+            <Detail key={i} part={part} />
+          ))}
+        </p>
+      </details>
+    </li>
+  );
+}
+
+/** The design: the main colours with their share of the screen, then a row each (lib/profile-next/report.mjs designCard). */
+function DesignBody({ colours, rows }: { colours: Colour[]; rows: DesignRow[] }) {
+  const shown = colours.filter((c) => safeHex(c.hex));
+  return (
+    <>
+      {shown.length > 0 && (
+        <div className={s.pal} role="img" aria-label={`Main colours: ${shown.map((c) => `${c.hex} ${c.share >= 1 ? Math.round(c.share) : "under 1"}%`).join(", ")}`}>
+          {shown.map((c) => (
+            <span key={c.hex} className={s.palC}>
+              <i style={{ background: c.hex }} />
+              <b>{c.share >= 1 ? Math.round(c.share) : "<1"}%</b>
+              <small>{c.hex}</small>
+            </span>
+          ))}
+        </div>
+      )}
+      <ul className={s.rows}>
+        {rows.map((r) => (
+          <DesignRowLi key={r.id} r={r} />
+        ))}
+      </ul>
+    </>
+  );
+}
+
 /** The body for each kind of card (lib/profile-next/report.mjs CARD_BUILDERS). A new card adds its kind here. */
 function CardBody({ card }: { card: Card }) {
   const data = card.data as Record<string, unknown>;
+  if (card.kind === "design") return <DesignBody colours={(data.colours as Colour[]) ?? []} rows={(data.rows as DesignRow[]) ?? []} />;
   if (card.kind === "first5") return <FirstFiveBody caption={data.caption as string} rows={data.rows as PairRow[]} notes={(data.notes as string[]) ?? []} />;
   if (card.kind === "basics") return <BasicsBody items={data.items as BasicsItem[]} />;
   if (card.kind === "projects") return <ProjectsBody links={data.links as Links | null} builtWith={data.builtWith as string | null} notice={card.notice ?? null} />;
@@ -412,18 +490,25 @@ function CardBody({ card }: { card: Card }) {
 function ReportSection({ report, prompt }: { report: Report; prompt: string }) {
   const { cards, recommendations, checkedOn } = report;
   // A wide card (the first five seconds) runs the full width above the others. Wide screens: two
-  // columns that end level, the Lighthouse card on its own beside the others (on phones the columns
-  // drop away and the cards keep the tiles' order).
+  // columns that end level, Basics over Projects, and Design over the Lighthouse card beside them (the
+  // owner's round 7 pair: Design heads the second column). On phones the columns drop away and the
+  // cards keep the tiles' order (--o).
   const wide = cards.filter((c) => c.wide);
   const rest = cards.filter((c) => !c.wide);
-  const side = rest.filter((c) => c.kind === "lighthouse");
-  const main = rest.filter((c) => c.kind !== "lighthouse");
+  const side = [...rest.filter((c) => c.kind === "design"), ...rest.filter((c) => c.kind === "lighthouse")];
+  const main = rest.filter((c) => c.kind !== "lighthouse" && c.kind !== "design");
   const columns =
     rest.length < 2 ? [rest] : side.length && main.length ? [main, side] : [rest.filter((_, i) => i % 2 === 0), rest.filter((_, i) => i % 2 === 1)];
   const cardOf = (c: Card) => {
     const Icon = CARD_ICON[c.id] ?? ClipboardCheck;
     return (
-      <article key={c.id} id={`pn-card-${c.id}`} className={s.card} aria-labelledby={`pn-card-${c.id}-h`}>
+      <article
+        key={c.id}
+        id={`pn-card-${c.id}`}
+        className={s.card}
+        aria-labelledby={`pn-card-${c.id}-h`}
+        style={{ "--o": cards.indexOf(c) } as React.CSSProperties}
+      >
         <div className={`${s.th} ${tint(c.id)}`}>
           <span className={s.thIc}>
             <Icon aria-hidden />
