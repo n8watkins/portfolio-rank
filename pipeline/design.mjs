@@ -634,11 +634,17 @@ export const notMeasured = (reason, at = new Date()) => ({ v: DESIGN_VERSION, st
  *   pageBgDark    the same while a dark device is emulated, or null
  *   ongoing       the share (0 to 1) of the first screen that changed between
  *                 the motion check's two frames, or null
+ *   darkShift     the capture's dark mode check (its screen changed when a dark
+ *                 device was emulated), or null: whether the page follows the
+ *                 device when a picture or gradient hides the colour behind it,
+ *                 and only on a screen that holds still (a moving one changes anyway)
  */
-export function designOf({ page, colours = null, pageBg = null, pageBgDark = null, ongoing = null, at = new Date() }) {
+export function designOf({ page, colours = null, pageBg = null, pageBgDark = null, ongoing = null, darkShift = null, at = new Date() }) {
   if (!page || page.error) return notMeasured(page?.error ?? "not read", at);
   const light = isDarkHex(pageBg);
   const dark = isDarkHex(pageBgDark);
+  const still = typeof ongoing === "number" && ongoing * 100 <= ONGOING_MIN_PCT;
+  const byScreen = typeof darkShift === "boolean" && still ? darkShift : null;
   const m = page.motion ?? {};
   return {
     v: DESIGN_VERSION,
@@ -648,7 +654,7 @@ export function designOf({ page, colours = null, pageBg = null, pageBgDark = nul
     pageBg: pageBg ?? null,
     pageBgDark: pageBgDark ?? null,
     // Light in the light scheme and dark in the dark one (or the other way round): it follows the device.
-    followsSystem: light == null || dark == null ? null : light !== dark,
+    followsSystem: light == null || dark == null ? byScreen : light !== dark,
     toggle: page.toggle ?? null,
     contrast: contrastOf(page.blocks),
     motion: {

@@ -955,7 +955,7 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
     if (facts && cookieReading) facts.privacy = withReading(storedPrivacy(stored.facts), cookieReading);
     // The design reading, stored with the facts; a reading that failed keeps a stored measured one (./design.mjs withDesign).
     if (facts) {
-      const design = designOf({ page: designRaw, colours: designColours, pageBg: pageBgLight, pageBgDark, ongoing });
+      const design = designOf({ page: designRaw, colours: designColours, pageBg: pageBgLight, pageBgDark, ongoing, darkShift: darkMode });
       facts.design = withDesign(storedDesign(stored.facts), { ...design, ms: designMs });
     }
 

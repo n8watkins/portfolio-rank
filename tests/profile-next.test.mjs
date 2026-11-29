@@ -502,6 +502,8 @@ test("design: a page that passes, light pages with a switch, following the devic
   assert.deepEqual(r.recommendations, []);
   assert.equal(designRow(run({ design: designReading({ toggle: null, followsSystem: true, pageBg: "#fafafa" }) }), "theme").value, "Light, follows the device");
   assert.equal(designRow(run({ design: designReading({ toggle: null }) }), "theme").value, "Dark only");
+  // Whether it follows the device could not be read: neither said.
+  assert.equal(designRow(run({ design: designReading({ toggle: null, followsSystem: null }) }), "theme").value, "Dark");
   // Without a page colour, the screen's main colour tells.
   assert.equal(designRow(run({ design: designReading({ toggle: null, pageBg: null, colours: [{ hex: "#fafaf9", share: 89 }] }) }), "theme").value, "Light only");
   // One block on a picture, none checked: "Not checked", and no recommendation.

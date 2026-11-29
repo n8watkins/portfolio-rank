@@ -265,6 +265,17 @@ test("the kinds of animation, in the card's words", () => {
   assert.deepEqual(animationKinds(null), []);
 });
 
+test("follows the device: by the colour behind the page, else by the dark mode check on a screen that holds still", () => {
+  const page = { blocks: [], motion: {} };
+  assert.equal(designOf({ page, pageBg: "#ffffff", pageBgDark: "#111111", darkShift: false, ongoing: 0 }).followsSystem, true);
+  assert.equal(designOf({ page, pageBg: "#ffffff", pageBgDark: "#fefefe", darkShift: true, ongoing: 0 }).followsSystem, false);
+  // A picture hides the colour: the dark mode check tells, unless the screen keeps moving.
+  assert.equal(designOf({ page, pageBg: null, pageBgDark: null, darkShift: true, ongoing: 0 }).followsSystem, true);
+  assert.equal(designOf({ page, pageBg: null, pageBgDark: null, darkShift: false, ongoing: 0.004 }).followsSystem, false);
+  assert.equal(designOf({ page, pageBg: null, pageBgDark: null, darkShift: true, ongoing: 0.3 }).followsSystem, null);
+  assert.equal(designOf({ page, pageBg: null, pageBgDark: null }).followsSystem, null);
+});
+
 test("a new reading replaces a stored one; one that failed keeps the stored measured one", () => {
   const measured = { v: DESIGN_VERSION, state: "measured", at: "2026-11-20T00:00:00.000Z" };
   const failed = { v: DESIGN_VERSION, state: "not-measured", reason: "x", at: "2026-11-29T00:00:00.000Z" };
