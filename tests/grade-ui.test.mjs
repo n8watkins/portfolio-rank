@@ -11,7 +11,8 @@ import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { createClient } from "@libsql/client";
 import { ADMIN_ID, sessionToken } from "./helpers/session.mjs";
-import { AI_CRITERIA } from "../pipeline/rubric.mjs";
+// A person's own grade report still shows the frozen v2 axes (pipeline/rubric-v2.mjs) until the owner decides.
+import { V2_AI_CRITERIA as AI_CRITERIA } from "../pipeline/rubric-v2.mjs";
 import { buildReport } from "../lib/grader/report.mjs";
 import { CELEBRATIONS, celebrationLevel } from "../lib/grader/present.mjs";
 import { NO_TOKEN_REASON } from "../lib/grader/dispatch.mjs";
@@ -115,11 +116,14 @@ async function finish(id, { perfect = false } = {}) {
 }
 
 let reportId = null;
+let ownerState = null;
 
 test("grade yours: the form, the progress page, then the report as approved", { skip: !grading }, async () => {
   const { page: p, context, errors } = await freshPage(1440);
   const id = await startGrade(p, `grade-ui-${RUN}.dev`);
   reportId = id;
+  // The owner's browser state (its owner cookie), for the email test below: only the owner asks for the email.
+  ownerState = await context.storageState();
 
   // Progress, live from GET /api/grade/<id>.
   await p.getByRole("heading", { level: 1, name: `grade-ui-${RUN}.dev` }).waitFor();
@@ -277,7 +281,14 @@ test("nothing to fix: the calm empty state, and a stranger sees no owner tools",
 
 test("the report by email: a one-time link makes another browser the owner, once", { skip: !grading }, async () => {
   assert.ok(reportId, "the first test made a report");
-  const reader = await freshPage(1440);
+  // Someone who only has the link is offered no email form at all.
+  const stranger = await freshPage(1440);
+  await stranger.page.goto(`${BASE}/grade/${reportId}`);
+  await stranger.page.getByRole("heading", { level: 1 }).first().waitFor();
+  assert.equal(await stranger.page.getByRole("button", { name: /Email me the report/ }).count(), 0);
+  await stranger.context.close();
+
+  const reader = await freshPage(1440, 900, { storageState: ownerState });
   await reader.page.goto(`${BASE}/grade/${reportId}`);
   await reader.page.getByRole("button", { name: /Email me the report/ }).click();
   await reader.page.getByLabel("Your email").fill("reader@example.com");
@@ -359,14 +370,21 @@ test("a listed site's report offers the claim; the verified owner hides the grad
   await owner.context.close();
 });
 
-test("how grading works: the five tiers, the bands, what's checked, how votes combine; in the sitemap", async () => {
+test("how grading works: the Code checks score, the bands, what's checked, how votes combine; never the AI's letter; in the sitemap", async () => {
   for (const width of [1440, 390]) {
     const { page: p, context, errors } = await freshPage(width);
     await p.goto(`${BASE}/grading`);
     await p.getByRole("heading", { level: 1, name: "How grading works" }).waitFor();
-    for (const t of ["S", "A", "B", "C", "D"]) await p.getByRole("img", { name: `Tier ${t}` }).first().waitFor();
-    for (const name of ["Five tiers, S to D", "Facts by code, quality by AI", "How people's votes combine"]) await p.getByRole("heading", { name }).waitFor();
-    assert.equal(await p.getByRole("region", { name: "Facts by code, quality by AI" }).getByRole("listitem").count(), 12);
+    for (const name of ["The Code checks score, out of 100", "Measured by code, no AI", "How people's votes combine"]) await p.getByRole("heading", { name }).waitFor();
+    assert.equal(await p.getByRole("region", { name: "The Code checks score, out of 100" }).getByRole("listitem").count(), 13, "the 13 items of lib/check-points.mjs");
+    const checked = p.getByRole("region", { name: "Measured by code, no AI" });
+    assert.equal(await checked.getByRole("listitem").count(), 6, "6 code checks (no template); no AI model decides");
+    await checked.getByText("The AI check is switched off").waitFor();
+    await checked.getByText(/code measurements, people.s votes and the owner.s own review/).waitFor();
+    for (const gone of ["Visual design", "Five-second", "report card"]) assert.equal(await checked.getByText(gone).count(), 0, gone);
+    // The AI never sets the rank: no letter scale, no "the AI makes the call".
+    assert.equal(await p.getByText("The AI makes the call").count(), 0);
+    assert.equal(await p.getByRole("img", { name: /^Tier [SABCD]$/ }).count(), 0);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     assert.deepEqual(errors, []);
     await context.close();

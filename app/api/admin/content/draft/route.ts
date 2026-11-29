@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db, ensureSchema } from "@/lib/db";
 import { adminErrorStatus, requireAdmin, requireAdminPost } from "@/lib/admin";
 import { workerEnv } from "@/lib/grader/server";
-import { cleanNotes, cleanTopic, createJob, draftNowPolicy, finishJob, getJob, jobCalls, recentJobs } from "@/lib/content/jobs.mjs";
+import { cleanNotes, cleanTopic, createJob, draftNowPolicy, failStaleJobs, finishJob, getJob, jobCalls, recentJobs } from "@/lib/content/jobs.mjs";
 import { contentCosts } from "@/lib/content/costs.mjs";
 import { BUILDERS } from "@/pipeline/content/facts.mjs";
 import { newJobId } from "@/pipeline/content/manual.mjs";
@@ -13,13 +13,11 @@ import { newJobId } from "@/pipeline/content/manual.mjs";
 //   POST /api/admin/content/draft { rewriteOf, notes }         "Rewrite with these notes"
 //     -> 202 { job }; 400 (bad_request, or the cleaning message),
 //        401, 403, 404 not_found (the draft to rewrite), 409
-//        production_only | no_gemini, 429 daily_cap (5 a Pacific day; staging
-//        1 by default), 503 no_workflow
+//        production_only, 429 daily_cap (5 a Pacific day), 503 no_workflow
 //   GET  /api/admin/content/draft?id=<job>  -> { job }          the live status, with job.calls
 //                                                              (Gemini attempts, answered, busy, backup)
 //   GET  /api/admin/content/draft           -> { jobs, costs }  today's jobs and the cost panel
-// The draft runs in the DraftWorkflow (worker/draft.ts) in production, and on
-// staging once staging has its own Gemini key, under a lower daily cap
+// The draft runs in the DraftWorkflow (worker/draft.ts), in production only
 // (lib/content/jobs.mjs draftNowPolicy). POSTs must come from this
 // site with a JSON body (CSRF).
 export const dynamic = "force-dynamic";
@@ -37,6 +35,8 @@ export async function GET(req: Request) {
   if (id != null) {
     if (!/^[0-9a-f]{16}$/.test(id)) return fail("not_found", 404);
     const client = db();
+    // A job the Workflow lost is marked failed here too, so the page's polling stops showing it as running.
+    await failStaleJobs(client);
     const job = await getJob(client, id);
     // calls: Gemini attempts and answers apart (lib/content/jobs.mjs jobCalls).
     return job ? NextResponse.json({ job: { ...job, calls: (await jobCalls(client, [id]))[id] } }, { headers: PRIVATE }) : fail("not_found", 404);

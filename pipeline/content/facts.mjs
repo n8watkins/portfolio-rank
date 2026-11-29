@@ -19,10 +19,11 @@
 // same facts, so a chart can't disagree with the text.
 //
 // Page text is never read here: trend facts are counts made by code.
-import { ACTIVE, NOT_PORTFOLIO } from "../roster.mjs";
+import { AI_WORK, NOT_PORTFOLIO } from "../roster.mjs";
 import { HIDDEN_WHERE } from "../../lib/hidden.mjs";
 import { ownerRemovals } from "../../lib/games/claims.mjs";
-import { AXES, TIER } from "../grade-pairs.mjs";
+import { keptOutputs } from "../rubric.mjs";
+import { IN_LIBRARY_SQL, addressNotPortfolio } from "../../lib/tiers-store.mjs";
 
 // The production address (lib/site.ts PRODUCTION_SITE_URL; tests/site-url.test.mjs keeps them equal).
 export const SITE_URL = "https://portfoliorank.dev";
@@ -30,15 +31,6 @@ export const SITE_URL = "https://portfoliorank.dev";
 export const MIN_GROUP = 20;
 /** Places a site must climb to be named as a climber. */
 export const MIN_CLIMB = 3;
-
-export const AXIS_LABELS = {
-  visual_design: "visual design",
-  five_second_test: "the five-second test",
-  storytelling: "project storytelling",
-  writing: "writing",
-  memorability: "memorability",
-  motion: "motion",
-};
 
 const nf = new Intl.NumberFormat("en-US");
 export const fmt = {
@@ -133,25 +125,44 @@ async function removedUrls(db) {
 }
 
 /** Listed, visible, real portfolios (the only ones that may be named). */
-const VISIBLE = `p.status = 'live' AND ${ACTIVE("p")} AND NOT (${HIDDEN_WHERE}) AND NOT ${NOT_PORTFOLIO("p")}`;
+const VISIBLE = `p.status = 'live' AND ${AI_WORK("p")} AND NOT (${HIDDEN_WHERE}) AND NOT ${NOT_PORTFOLIO("p")}`;
 
+/**
+ * The visible portfolios that are real profiles by code (lib/tiers-store.mjs
+ * IN_LIBRARY_SQL: a ranked library member, or a Gemini "yes"; no model has to
+ * have looked), each with its Tier (`rank`: the tier store's
+ * letter, tier_ratings.tier as the daily run wrote it, or null outside the
+ * library). Which portfolios are "top" comes from the Tier, never from
+ * Gemini's letter (owner, 2026-11-22). No Gemini score is compared (owner,
+ * 2026-11-23: the model is no longer asked the five-second test). `rubric` holds the kept outputs only.
+ */
 async function gradedRows(db) {
   const removed = await removedUrls(db);
+  const hasTiers = (await db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tier_ratings'")).rows.length > 0;
   const rows = (
     await db.execute(
-      `SELECT p.url, p.name, p.shot_key, p.ai_rubric, p.meta FROM portfolios p
-       WHERE ${VISIBLE} AND json_valid(p.ai_rubric) AND json_extract(p.ai_rubric, '$.tier') IS NOT NULL
-         AND json_extract(p.ai_rubric, '$.error') IS NULL ORDER BY p.url`
+      `SELECT p.url, p.final_url, p.name, p.shot_key, p.ai_rubric, p.meta, ${hasTiers ? "t.tier" : "NULL"} AS rank_tier FROM portfolios p
+       ${hasTiers ? "LEFT JOIN tier_ratings t ON t.url = p.url AND t.member = 1" : ""}
+       WHERE ${VISIBLE} AND ${IN_LIBRARY_SQL("p", { tiers: hasTiers })} ORDER BY p.url`
     )
   ).rows;
   return rows
-    .filter((r) => !removed.has(String(r.url)))
-    .map((r) => ({ url: String(r.url), name: r.name == null ? null : String(r.name), shotKey: r.shot_key == null ? null : String(r.shot_key), rubric: parse(r.ai_rubric), meta: parse(r.meta) }))
-    .filter((r) => r.rubric && TIER[r.rubric.tier] && r.rubric.is_portfolio !== false);
+    .filter((r) => !removed.has(String(r.url)) && !addressNotPortfolio(r))
+    .map((r) => ({
+      url: String(r.url),
+      name: r.name == null ? null : String(r.name),
+      shotKey: r.shot_key == null ? null : String(r.shot_key),
+      raw: parse(r.ai_rubric),
+      meta: parse(r.meta),
+      rank: r.rank_tier == null ? null : String(r.rank_tier),
+    }))
+    .map(({ raw, ...r }) => ({ ...r, rubric: keptOutputs(raw) }));
 }
 
-const top = (r) => r.rubric.tier === "S" || r.rubric.tier === "A";
-const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+/** In the S or A family of the Tier (SSS and S+ to S- count as S). */
+const top = (r) => r.rank != null && (r.rank[0] === "S" || r.rank[0] === "A");
+/** In the S family of the Tier: earned with face-off wins in the top 1%. */
+const topTier = (r) => r.rank != null && r.rank[0] === "S";
 const median = (xs) => {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
@@ -166,100 +177,21 @@ export function extremes(items, key, dir = "max", d = 1) {
   return items.filter((x) => r(x) === best);
 }
 const joinWords = (xs) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
-const axisScore = (r, k) => (typeof r.rubric?.[k]?.score === "number" ? r.rubric[k].score : null);
-const axisSum = (r) => AXES.reduce((a, k) => a + (axisScore(r, k) ?? 0), 0);
-
 // ---------------------------------------------------------------------------
-// "What the best-graded portfolios share" (grades: ready now)
+// "What the best-graded portfolios share" (retired with rubric v3)
 // ---------------------------------------------------------------------------
-export async function topGrades(db, { now }) {
-  const kind = "top-grades";
-  const rows = await gradedRows(db);
-  const best = rows.filter(top);
-  const rest = rows.filter((r) => !top(r));
-  if (best.length < MIN_GROUP || rest.length < MIN_GROUP) return notReady(kind, `${best.length} S/A and ${rest.length} other grades; ${MIN_GROUP} of each needed`);
-  const b = sheet(kind, {
-    now,
-    headline: "What the AI grader rewards, and what it marks down",
-    angle: "Compare the AI judge's scores on each axis for the top-graded portfolios with the rest: what the grader rewards, where even good portfolios lose points, and the one change a reader can copy.",
-    dataLink: `${SITE_URL}/top`,
-    query: "portfolios: current AI grades (ai_rubric) of listed, visible portfolios",
-  });
-  b.fact("Portfolios graded by the AI judge", rows.length, fmt.int(rows.length));
-  b.fact("Share of all graded portfolios that are top-graded", best.length / rows.length, fmt.pct(best.length / rows.length), {
-    scope: { need: "graded|all portfolios|every portfolio|everyone", avoid: "of (?:the )?(?:top|best|leading) (?:portfolios|sites)" },
-  });
-  const sCount = rows.filter((r) => r.rubric.tier === "S").length;
-  b.fact("Portfolios with the judge's highest grade, a small part of the top-graded group", sCount, fmt.int(sCount));
-  const per = [];
-  const bestIds = [];
-  const restIds = [];
-  for (const k of AXES) {
-    const mb = mean(best.map((r) => axisScore(r, k)).filter((x) => x != null));
-    const mr = mean(rest.map((r) => axisScore(r, k)).filter((x) => x != null));
-    if (mb == null || mr == null) continue;
-    const ib = b.fact(`Average ${AXIS_LABELS[k]} score (1 to 5) of the top-graded portfolios`, mb, fmt.dec(mb));
-    const ir = b.fact(`Average ${AXIS_LABELS[k]} score (1 to 5) of all other graded portfolios`, mr, fmt.dec(mr));
-    bestIds.push([AXIS_LABELS[k], ib]);
-    restIds.push([AXIS_LABELS[k], ir]);
-    per.push({ k, label: AXIS_LABELS[k], mb, mr, gap: mb - mr, ib, ir });
-  }
-  if (per.length) {
-    const lead = extremes(per, (x) => x.gap, "max");
-    const small = extremes(per, (x) => x.gap, "min");
-    const leadId = b.fact(lead.length > 1 ? "The axes where the top-graded portfolios lead the rest by the most (tied)" : "The axis where the top-graded portfolios lead the rest by the most", lead.map((x) => x.label).join(" and "), joinWords(lead.map((x) => x.label)));
-    const gapId = b.fact("The biggest lead, in points on a 1 to 5 scale", lead[0].gap, `${fmt.dec(lead[0].gap)} points`);
-    const nLead = b.fact("Number of axes sharing the biggest lead", lead.length, fmt.int(lead.length));
-    b.superlative("biggest lead", [leadId, gapId], lead.length > 1, nLead);
-    const smallId = b.fact(small.length > 1 ? "The axes where the gap between the top-graded portfolios and the rest is smallest (tied)" : "The axis where the gap is smallest", small.map((x) => x.label).join(" and "), joinWords(small.map((x) => x.label)));
-    b.superlative("smallest gap", [smallId], small.length > 1, nLead);
-    // Notable: an axis that is lowest for both groups (a weak spot everywhere), else the smallest gap; then the biggest lead.
-    const lowBest = extremes(per, (x) => x.mb, "min");
-    const lowRest = extremes(per, (x) => x.mr, "min");
-    const lowAll = lowBest.filter((x) => lowRest.includes(x));
-    if (lowAll.length === 1) {
-      const x = lowAll[0];
-      b.superlative("lowest score", [x.ib, x.ir], false, null);
-      b.notable([x.ib, x.ir], `${x.label} is the lowest-scoring axis for every group: {{${x.ib}}} on average for the top-graded portfolios against {{${x.ir}}} for the rest`);
-    } else {
-      b.notable([smallId], `The top-graded portfolios lead the rest by the least on ${small.map((x) => x.label).join(" and ")}`);
-    }
-    b.notable([leadId, gapId], lead.length > 1 ? `{{${leadId}}} tie for the biggest lead of the top-graded portfolios, {{${gapId}}} each` : `the biggest lead of the top-graded portfolios is {{${gapId}}} on {{${leadId}}}`);
-  }
-  b.chart({
-    title: "Average score by axis: the top-graded portfolios against the rest",
-    unit: "",
-    max: 5,
-    categories: bestIds.map(([l]) => l),
-    series: [
-      { name: `Top-graded (top ${fmt.pct(best.length / rows.length)})`, facts: bestIds.map(([, id]) => id) },
-      { name: "Everyone else", facts: restIds.map(([, id]) => id) },
-    ],
-    alt: "Bar chart of the average AI score per axis, the top-graded portfolios next to all others; the top group leads on every axis.",
-  });
-  // Up to 5 S-tier sites with a name, highest total first: named only for being graded S.
-  const named = rows
-    .filter((r) => r.rubric.tier === "S" && r.name)
-    .sort((x, y) => axisSum(y) - axisSum(x) || x.url.localeCompare(y.url))
-    .slice(0, 5);
-  for (const r of named) {
-    b.name(r, "has the AI judge's highest grade");
-    b.fact(`${r.name} (${domainOf(r.url)}) has the AI judge's highest grade`, "S", "the highest grade", { tone: "positive", about: r.url });
-    // What it does well, for the post to say when it links the site: its full-mark axes.
-    const strong = per.filter((p) => axisScore(r, p.k) === 5).map((p) => p.label);
-    if (strong.length) b.fact(`${r.name} (${domainOf(r.url)}) scores 5 out of 5 on ${joinWords(strong)}`, strong.length, joinWords(strong), { tone: "positive", about: r.url });
-  }
-  // For each axis, the named S site that scores highest on it: a positive example a "Try this" step can link.
-  for (const p of per) {
-    const strong = named.filter((r) => axisScore(r, p.k) != null).sort((x, y) => axisScore(y, p.k) - axisScore(x, p.k) || x.url.localeCompare(y.url))[0];
-    if (strong) b.example(p.label, b.fact(`${strong.name} (${domainOf(strong.url)}) scores ${axisScore(strong, p.k)} out of 5 on ${p.label}`, axisScore(strong, p.k), String(axisScore(strong, p.k)), { tone: "positive", about: strong.url }), strong);
-  }
-  return b.done();
+/**
+ * This sheet compared the AI judge's scores between the top-graded portfolios
+ * and the rest. Since rubric v3 the model gives no score (owner, 2026-11-22:
+ * the letter and four axes dropped; 2026-11-23: the five-second test is to be
+ * measured by code and is not asked), so there is nothing left to compare and
+ * the sheet is never written; older grades' stored scores are not read. The
+ * kind stays so posts made from it keep their label.
+ */
+export async function topGrades() {
+  return notReady("top-grades", "the AI judge no longer gives scores to compare (rubric v3)");
 }
 
-// ---------------------------------------------------------------------------
-// "Dark mode, motion and page weight" (measured by the capture: ready now)
-// ---------------------------------------------------------------------------
 export async function pageCraft(db, { now }) {
   const kind = "page-craft";
   const rows = (await gradedRows(db)).filter((r) => r.meta && typeof r.meta === "object");
@@ -316,13 +248,14 @@ export async function pageCraft(db, { now }) {
   // weigh no more than the others' median: positive examples to link, each
   // with what it does well. Named only for those reasons.
   const examples = best
-    .filter((r) => r.rubric.tier === "S" && r.name && r.meta.overflow390 === false && r.meta.consoleErrors === 0 && typeof r.meta.bytes === "number" && r.meta.bytes > 0 && (wr == null || r.meta.bytes <= wr))
-    .sort((x, y) => axisSum(y) - axisSum(x) || x.url.localeCompare(y.url))
+    .filter((r) => topTier(r) && r.name && r.meta.overflow390 === false && r.meta.consoleErrors === 0 && typeof r.meta.bytes === "number" && r.meta.bytes > 0 && (wr == null || r.meta.bytes <= wr))
+    // Lightest page first, by the capture's measure (never a Gemini score).
+    .sort((x, y) => x.meta.bytes - y.meta.bytes || x.url.localeCompare(y.url))
     .slice(0, 5);
   for (const r of examples) {
-    b.name(r, "has the AI judge's highest grade, fits a phone screen and loads light with no console errors");
+    b.name(r, "is in the highest tier, fits a phone screen and loads light with no console errors");
     const traits = ["fits a phone screen", "no console errors", ...(r.meta.darkMode === true ? ["dark mode by default"] : []), ...(r.meta.motion === true ? ["motion on the page"] : [])];
-    b.fact(`${r.name} (${domainOf(r.url)}) has the highest grade and ${joinWords(traits)}`, "S", "the highest grade", { tone: "positive", about: r.url });
+    b.fact(`${r.name} (${domainOf(r.url)}) is in the highest tier and has ${joinWords(traits)}`, "S", "the highest tier", { tone: "positive", about: r.url });
     b.fact(`${r.name} (${domainOf(r.url)}) page weight, first load`, r.meta.bytes, `${fmt.dec(r.meta.bytes / 1e6)} MB`, { tone: "positive", about: r.url });
   }
   if (cats.length) {
@@ -357,27 +290,23 @@ export const MIN_VOTES_NAMED = 5;
 export async function votePatterns(db, { now }) {
   const kind = "vote-patterns";
   const graded = new Map((await gradedRows(db)).map((r) => [r.url, r]));
-  // People's votes only (the AI judge's comparisons live elsewhere), between two graded, visible portfolios.
-  const votes = (await db.execute("SELECT winner, loser FROM votes")).rows
+  // People's votes only, the ones that count on the board (rater_type 'human', as
+  // lib/ranking/store.mjs readVoteComparisons): never the retired AI voter's
+  // ('ai') or the practice votes of the face-off ('anon'), whose rows stay in
+  // this table. Between two graded, visible portfolios.
+  const votes = (await db.execute("SELECT winner, loser FROM votes WHERE rater_type = 'human'")).rows
     .map((v) => ({ w: graded.get(String(v.winner)), l: graded.get(String(v.loser)) }))
     .filter((v) => v.w && v.l);
   if (votes.length < MIN_GROUP * 2) return notReady(kind, `${votes.length} people's votes between graded portfolios; ${MIN_GROUP * 2} needed`);
   const b = sheet(kind, {
     now,
     headline: "What people vote for when two portfolios go head to head",
-    angle: "In people's head-to-head votes, how often the portfolio with the better AI grade wins, and which things the winner has more often (dark mode, motion, a phone-friendly layout, no errors). A reader learns what real visitors reward.",
+    angle: "In people's head-to-head votes, which things the winner has more often (dark mode, motion, a phone-friendly layout, no errors). A reader learns what real visitors reward.",
     dataLink: `${SITE_URL}/top`,
-    query: "votes: people's head-to-head votes between two listed, visible, graded portfolios, with the AI grades and capture measurements of both",
+    query: "votes: people's head-to-head votes between two listed, visible, graded portfolios, with the capture measurements of both",
   });
   b.fact("People's votes between two graded portfolios", votes.length, fmt.int(votes.length));
-  const decided = votes.filter((v) => TIER[v.w.rubric.tier] !== TIER[v.l.rubric.tier]);
-  if (decided.length >= MIN_GROUP) {
-    const agree = decided.filter((v) => TIER[v.w.rubric.tier] > TIER[v.l.rubric.tier]).length;
-    const id = b.fact("Share of votes, between portfolios of different AI grades, won by the better-graded one", agree / decided.length, fmt.pct(agree / decided.length), {
-      scope: { need: "different (?:AI )?grades?|better-graded|higher-graded", avoid: "of all votes" },
-    });
-    b.notable([id], `People pick the better-graded portfolio in {{${id}}} of votes where the grades differ.`);
-  }
+  // No Gemini score is compared (owner, 2026-11-23): the traits below are measured by the capture.
   const cats = [];
   const ids = [];
   for (const [label, f] of TRAITS) {
@@ -412,75 +341,14 @@ export async function votePatterns(db, { now }) {
 }
 
 // ---------------------------------------------------------------------------
-// "How portfolios change: before and after a redesign" (same-rubric re-grades)
-// ---------------------------------------------------------------------------
-export async function regradeChanges(db, { now }) {
-  const kind = "regrade-changes";
-  let history;
-  try {
-    history = (await db.execute("SELECT url, model, rubric, replaced_by_model, replaced_at FROM rubric_history ORDER BY url, id")).rows;
-  } catch (e) {
-    if (/no such table/i.test(String(e?.message))) return notReady(kind, "no re-grades yet (rubric_history does not exist)");
-    throw e;
-  }
-  const rows = await gradedRows(db);
-  const current = new Map(rows.map((r) => [r.url, r]));
-  // A site's latest earlier grade by the same model and rubric version as its grade now: the page changed, the judge didn't.
-  const pairs = [];
-  const seen = new Set();
-  for (const h of [...history].reverse()) {
-    const url = String(h.url);
-    const now2 = current.get(url);
-    if (!now2 || seen.has(url)) continue;
-    const before = parse(h.rubric);
-    if (!before?.tier || !TIER[before.tier] || before.is_portfolio === false) continue;
-    if (String(h.model ?? "") !== String(now2.rubric.model ?? "") || (before.rubric_version ?? null) !== (now2.rubric.rubric_version ?? null)) continue;
-    seen.add(url);
-    pairs.push({ row: now2, before, after: now2.rubric });
-  }
-  if (pairs.length < MIN_GROUP) return notReady(kind, `${pairs.length} portfolios re-graded after a change by the same judge; ${MIN_GROUP} needed`);
-  const b = sheet(kind, {
-    now,
-    headline: "Before and after: what changed when portfolios got a better grade",
-    angle: "Portfolios whose page changed and were graded again by the same judge with the same rubric: how many moved up a tier, which parts of the grade improved most, and what the improvers did. A reader learns which changes pay off.",
-    dataLink: `${SITE_URL}/top`,
-    query: "rubric_history: each re-graded portfolio's previous grade by the same model and rubric version, against its grade now",
-  });
-  b.fact("Portfolios re-graded after their page changed", pairs.length, fmt.int(pairs.length));
-  const up = pairs.filter((p) => TIER[p.after.tier] > TIER[p.before.tier]);
-  const down = pairs.filter((p) => TIER[p.after.tier] < TIER[p.before.tier]).length;
-  const upId = b.fact("Share that moved up at least one tier", up.length / pairs.length, fmt.pct(up.length / pairs.length));
-  b.fact("Share that moved down at least one tier", down / pairs.length, fmt.pct(down / pairs.length), { tone: "negative" });
-  b.notable([upId], `{{${upId}}} of re-graded portfolios moved up a tier after a change.`);
-  const cats = [];
-  const ids = [];
-  const gains = [];
-  for (const k of AXES) {
-    const d = pairs.map((p) => (typeof p.after?.[k]?.score === "number" && typeof p.before?.[k]?.score === "number" ? p.after[k].score - p.before[k].score : null)).filter((x) => x != null);
-    if (d.length < MIN_GROUP) continue;
-    const m = mean(d);
-    gains.push({ k, m });
-    cats.push(AXIS_LABELS[k]);
-    ids.push(b.fact(`Average change on ${AXIS_LABELS[k]} after a re-grade, in points on a 1 to 5 scale`, m, fmt.dec(m, 2)));
-  }
-  if (gains.length) {
-    const best = extremes(gains, (g) => g.m, "max", 2);
-    b.fact(best.length > 1 ? "The parts of the grade that improved most (tied)" : "The part of the grade that improved most", joinWords(best.map((g) => AXIS_LABELS[g.k])), joinWords(best.map((g) => AXIS_LABELS[g.k])));
-    b.chart({ title: "Average change per part of the grade after a re-grade (1 to 5 scale)", unit: "", max: 2, categories: cats, series: [{ name: "Average change", facts: ids }], alt: "Bar chart of how much each part of the AI grade changed, on average, when a portfolio was re-graded after a change." });
-  }
-  for (const p of up.filter((x) => x.row.name).sort((x, y) => TIER[y.after.tier] - TIER[x.after.tier] || x.row.url.localeCompare(y.row.url)).slice(0, 3)) {
-    b.name(p.row, `moved up from ${p.before.tier} to ${p.after.tier} after a redesign`);
-    const id = b.fact(`${p.row.name} (${domainOf(p.row.url)}) moved up to tier`, p.after.tier, p.after.tier, { tone: "positive", about: p.row.url });
-    b.example("a redesign that paid off", id, p.row);
-  }
-  return b.done();
-}
-
-// ---------------------------------------------------------------------------
 // "Leaderboard movement" (ranking v2's weekly snapshots)
 // ---------------------------------------------------------------------------
-export async function leaderboardMovement(db, { now, view = "merged" }) {
+export async function leaderboardMovement(db, { now, view = "merged", rankingV2 = false }) {
   const kind = "leaderboard-movement";
+  // The snapshots are written only by the comparison stage (or a hand-run
+  // script), and the board they describe is hidden while RANKING_V2 is off:
+  // a post about it would describe a board the public cannot see.
+  if (!rankingV2) return notReady(kind, 'the new leaderboard is off (RANKING_V2 is not "true"), so there is nothing public to write about');
   let weeks;
   try {
     weeks = (await db.execute({ sql: "SELECT DISTINCT week FROM rank_history WHERE view = ? ORDER BY week DESC LIMIT 2", args: [view] })).rows.map((r) => String(r.week));
@@ -549,7 +417,6 @@ export async function leaderboardMovement(db, { now, view = "merged" }) {
 export const BUILDERS = {
   "top-grades": topGrades,
   "vote-patterns": votePatterns,
-  "regrade-changes": regradeChanges,
   "leaderboard-movement": leaderboardMovement,
   "page-craft": pageCraft,
 };
@@ -561,17 +428,16 @@ export const BUILDERS = {
 export const KIND_LABELS = {
   "top-grades": "What the AI grader rewards and penalizes",
   "vote-patterns": "What people vote for and against",
-  "regrade-changes": "How portfolios change: before and after",
   "leaderboard-movement": "Trends across the leaderboard",
   "page-craft": "Dark mode, motion, phones and page weight",
 };
 
 /** Story ideas from the data (stage 1, Find): every builder that is ready. */
-export async function findIdeas(db, { now }) {
+export async function findIdeas(db, { now, rankingV2 = false, builders = BUILDERS }) {
   const ideas = [];
   const waiting = [];
-  for (const [kind, build] of Object.entries(BUILDERS)) {
-    const s = await build(db, { now });
+  for (const [kind, build] of Object.entries(builders ?? BUILDERS)) {
+    const s = await build(db, { now, rankingV2 });
     if (s.ready) ideas.push({ kind, headline: s.headline, angle: s.angle, facts: s.facts.length });
     else waiting.push({ kind, reason: s.reason });
   }

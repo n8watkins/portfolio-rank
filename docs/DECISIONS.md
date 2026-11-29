@@ -16,7 +16,7 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
   `gemini-3.5-flash-lite` makes every grade and every AI vote.
   An overloaded, timed-out or unreachable 3.5 is retried on 3.5 after 10, 30 and 60 seconds; if it is still busy, or its daily quota or grading budget is used up, the item is left for the next run, with no fallback to 3.1.
   A run that stops this way says why in its job summary; it fails only when it did nothing for a reason other than a spent budget or quota.
-  `gemini-3.1-flash-lite` may only be used for explicitly labelled experiments (such as the 3.1-vs-3.5 comparison) and non-ranking analysis, and is never written into grades or ratings.
+  `gemini-3.1-flash-lite` may only be used for explicitly labelled experiments (the weekly 3.1-vs-3.5 comparison was one until it was removed on 2026-11-21) and non-ranking analysis, and is never written into grades or ratings.
   The fallback code from #54 stays behind `GEMINI_FALLBACK` (default `off`) for those experiments; the grading and vote workflows pin it to `off`.
   Why: one consistent judge for every grade and every comparison matters more than speed; the backlog can wait a few days for 3.5's budget.
 - **The key goes in the `x-goog-api-key` header, never in the URL** (agent, 2026-11-10). Status: built (#52).
@@ -34,7 +34,7 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
 - **No catch-up mode; the backlog is graded on 3.5's daily budget** (owner, 2026-11-10). Status: built (#63); since #69 the budget is the end-of-day run's "Grade new sites" share.
   The repository variable `GEMINI_CATCHUP` is `"false"` and the code no longer reads it; ungraded sites are worked through over the coming days, within 3.5's grading budget.
   Why: catch-up mode wrote 3.1 grades, which the "3.5 only" decision rules out.
-- **Conditional re-grades of 3.1 grades on 3.5** (owner, 2026-11-10). Status: built (#54); the stop rule is planned.
+- **Conditional re-grades of 3.1 grades on 3.5** (owner, 2026-11-10). Status: superseded on 2026-11-21 (see "Graded once; five scheduled jobs removed" under Grading); was built (#54).
   Every existing 3.1 grade is queued for a 3.5 re-grade from spare 3.5 budget, and the old grade moves to `rubric_history`, so each re-grade is a free 3.1-vs-3.5 pair for the Sunday comparison report.
   No new 3.1 grades are made, so the queue only holds grades from before the "3.5 only" decision.
   The re-grades stop once that report shows no meaningful difference (for example, tiers differ on 10% of sites or fewer), and the quota goes back to ranking and content.
@@ -77,9 +77,49 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
   Every background job works only on sites on the current list; rows that leave the list are deleted after 30 days, with their votes kept.
   Our exclusions override the community list, and `/removed` shows what was removed and why.
   Why: 254 unlisted sites were still being graded and voted on, and we can't rely on the community list being right for our purposes.
+  Changed on 2026-11-22 (next entry): a site the community list drops no longer leaves our list, and only rows we removed are deleted.
+- **A community list removal changes nothing on our side** (owner, 2026-11-22: "a community list remove shouldnt change anything on our side"; earlier: "it could be the case that the removed sites are still portfolios ... we should be doing our checks on the sites they are removing as a failsafe. if people want to remove their portfolio from our site they have to go through our claim process."). Status: building (#274).
+  A site on our list that the community list drops stays on `data/feed.json`, recorded in `data/additions.json` (`source: "left_community_list"`, `left_on`, the day the nightly rebuild first saw it gone); the health check hides and shows it like any listed site, and only our exclusions (dead, down, duplicate, not a portfolio) and an owner's removal through the claim process take it off.
+  Respellings, excluded sites and README lines that were never web addresses are not carried; the purge deletes only rows we removed (in `data/excluded.json`, or an old spelling of a listed site); nothing is sent to the community list.
+  The 25 sites dropped before this rule, delisted on 2026-11-10 and 2026-11-16, were recorded by hand so the next sync lists them again.
+  Why: the community list removes lines through its automatic broken-link reports (paused hosting, a 404, an expired domain), which is not a judgement that a site is not a portfolio, and the first of those rows would have been deleted on about 2026-12-10.
+- **The capture gives a working site every chance before calling it failed** (agent, 2026-11-14). Status: building (this PR).
+  A 401, 403, 429 or 503 or a TLS failure on the plain pre-check is left to the browser (often a bot filter, or a certificate the browser accepts); a page with no text yet gets up to 15 seconds to render before it counts as blank; a screenshot that times out or hits Chrome's "Unable to capture screenshot" is taken again through the DevTools protocol.
+  Why: 30 sites the owner confirmed as portfolios on 14 November failed the nightly capture (13 on a 403 to the pre-check alone, 9 blank after 3 seconds, 6 on a screenshot error) while a browser loaded all of them.
+- **Failing health checks never reach the owner: the temporary pool, then the archive** (owner, 2026-11-23: "if something is failing a health check, it doesn't go to review by me, it gets checked, it gets put in a pool, it gets automatically disabled and goes to a pool and that pool gets periodically checked. And after 90 days, it gets put into the archived section. And then maybe we could have an archive review ... once a month to see if they pass any health checks. And if they do, maybe we could regrade them"). Status: building (`feat/temporary-pool-and-archive`).
+  One ladder for every failed check (does not answer, an HTTP error, parked or for sale, blank, a redirect to a social profile, a blocked capture of a site never captured, a duplicate): out of the AI's work at the first failure, hidden in the temporary pool when the next day's re-check fails too, back as it was on one passing check, archived (`data/excluded.json`) after 90 days.
+  It replaces the 3-weeks rule for pages that answer with the wrong thing ("Health check thresholds", below), which is gone.
+  The archive (`down` and `dead` entries) is checked on days 7, 14 and 21 after archiving, then monthly, with the plain health check (no Gemini); a site that passes comes back as a new site, at any point after it was archived (owner: "It shouldn't keep its old votes because if they're uploading a new thing and it was deleted before ... It can't keep its own votes. We don't know if it's the same thing."): no old votes, rating, tier, grade, face-offs, likes, claim or review decisions; captured, measured and ranked from code like a site listed for the first time.
+  The old rows move to a closed-off key, `archived:<day>:<address>` (`pipeline/archive-return.mjs`), kept as history; claims, owner verification and other rows pages list on their own are deleted. Moving one side of a face-off leaves the other site's rating exactly as it was while the old site was archived (measured on a test database).
+  A site back from the temporary pool, never archived, keeps everything (the orchestrator's reading of his words, his to overrule).
+  After the independent review of the pull request: weak verdicts (blank, a blocked capture, a social redirect, a duplicate) are confirmed a week after the first failure, positive evidence the next day; at most 20 sites hidden in 24 hours, the rest waiting their turn without an alert (the second review replaced a brake that held a real cluster forever); a spike of new failures (over 100 in 48 hours, or 50 of one kind) holds those sites and alerts once, lifting by itself, with full evidence needed again after it; a challenge page with no words is a bot wall; an archived site comes back only when its page carries the listed person's whole name, in order, near the top (Unicode-aware; a one-word name in the title or first heading); a blocked-capture site keeps its captures in the pool; a nightly plain request can bring a hidden site back sooner, never fail it; a pool return rejoins the tiers at once.
+  The third review: weak verdicts (now also "not the site" and the browser's error page) are hidden at most 5 a day and counted over 8 days for their own freeze (over 50), which lifts only when fewer than 50 of its held sites still fail, so a reader fault that keeps going hides no real site; the old rule's failing rows keep their first failure date on release night; an archived site also comes back with strong portfolio signals instead of the name (a handle), and a name of only short words is matched in the title or first heading, since a return starts fresh and goes through the door; detectors can veto a return (`RETURN_VETOES`).
+  The fourth review: the weak freeze is per kind, so one kind's cluster leaves the others moving, and a site held 14 days is released into the weak drain, so no hold lasts forever; more than 15 weak hides in a week raises an alert with no hold, for a slow reader fault under the freeze's limit.
+  The fifth review: the freeze alert stays up after a release while released sites drain or were hidden in the last week; all weak kinds together over 50 freeze every kind with 10 or more; never-shown blocked-capture rows are left out of the weak counts and allowance; and the weak drain slows to 1 a day while the leak alert is up, which clears only at 5 a week. None of these hides a visible site earlier than before; a never-shown row goes to the pool on its own confirming day instead of waiting for the weak allowance, which changes nothing visitors see.
+  A listed address that fails while the site answers at its own address with www or https (where it ended on an earlier good read) is not a failure, after http://gianlucafiore.it (a stale server among its DNS answers): only the scheme or the www may differ, never the path or the domain, and the profile's Visit link opens the working address meanwhile.
+  Not-a-portfolio removals, owner requests and duplicates never come back this way.
+  Bot walls (owner: "if I confirm that this site is fine, I'd like to know that we don't just automatically put it into the pool from the other checks ... I'm okay with having to confirm, reconfirm bot-walled sites if they fail a future health check"): a wall alone never fails a site; the owner is asked once; after that no check asks again or pools it for the wall, until it fails a real check and comes back.
+  Low portfolio signals alone never pool, hide or queue a site (the orchestrator's default from the evidence, flagged to the owner as his to overrule): dustinbrett.com reads 0 of 6 and all 15 low-signal sites of 2026-11-23 load and were graded portfolios; the site stays listed, recorded as one the code could not read.
+  What reaches the owner's review now is only a judgment call: a model's "not a portfolio" on a site accepted before (or one the code disputes), an address-rule hold, a visitor's report, and a first-time bot wall; rows whose reason no longer holds close by themselves.
+  Why: his review queue held 46 rows on 2026-11-23 and none needed his judgment (42 low-signal rows, 27 of which measured 2 to 6 of 6 again days later and were never closed; 4 bot-wall rows, 2 stale).
+- **The address rule reads the address a site ends at too** (coordinator, 2026-11-23, from the 312-site benchmark). Status: building (`feat/temporary-pool-and-archive`).
+  The host rule runs on the listed address and on the final address after redirects (the health check's `final_url`, else the capture's), under the same ladder, record and limits: git.id.au, which forwards to a GitHub profile, is caught; a custom domain that forwards to its own `github.io` site is not.
+- **A site that stops working leaves the AI's work at once and the site a day later** (owner, 2026-11-16: "I don't want the AI to waste a comparison if we're comparing it against something that's lost"; "if it's not working, it's not in the profile, it's not available for people to search for"; "we're not going to tell the site owner"). Status: building (this PR).
+  A site that does not answer (paused hosting, a deleted deployment, a dead domain, a refused connection) is out of grading and AI comparisons at its first failed check, still shown; re-checked about an hour later and the next day with the full check; still failing, it is hidden everywhere and its profile answers not found.
+  Nothing is deleted, and a site that passes comes back as it was; a not-working site is re-checked daily for a week, weekly to day 30, then monthly, and leaves the list after 90 days.
+  Bot walls, checks that could not tell and pages that answer with the wrong thing (parked, blank, a duplicate) never enter it; nobody is emailed. (Since 2026-11-23, above, pages with the wrong thing take the same ladder.)
+  The numbers (the next day, the cadence, 90 days) are constants in `pipeline/not-working.mjs`.
+  Why: of 30 failed sites on 2026-11-16, 21 were really down (9 paused hosting, 1 deleted deployment, 11 not answering) and stayed visible and in the AI's work for about two weeks; 2 came back by themselves within a day, hence the next-day re-check.
+- **The full health check runs every night** (owner, 2026-11-16: "we should probably just check it every day"). Status: building (this PR).
+  One plain request per site per night, the browser only for unclear answers; the sites on the not-working ladder are the hourly re-check's, never checked twice in an hour.
+  Everything that counted weeks counts time: the 3-week rule for pages that answer with the wrong thing counts a failure once a week however many runs, and the owner's alert for sites the check cannot tell about comes after 28 days, not 4 runs.
+  The export to `data/excluded.json` stays weekly, so its bot pull request does not become daily.
 - **Health check thresholds** (owner, 2026-11-10). Status: built (#53).
-  Weekly check; `live` to `suspect` on any failure, `down` only after 3 failed checks in a row spanning at least 13 days; a pass resets to `live`.
+  Weekly check (nightly since 2026-11-16, above); for a page that answers with the wrong thing, `live` to `suspect` on any failure, `down` only after 3 failed checks in a row, each on a week of its own, spanning at least 13 days; a pass resets to `live`.
+  Superseded on 2026-11-23 by the one ladder of the temporary pool (above): every failed check is hidden the next day if it still fails.
   Bot walls are inconclusive, a redirect to another domain is a move, a run where more than 30% fail records nothing, and at most 10% of the list leaves at once.
+  Updated after the 2026-11-16 audit (agent, owner's rules: a bot-walled site is never removed, a removal always leaves a record the owner can see and undo): a timeout, a dropped connection, a temporary DNS failure or a crash of the check is inconclusive, never a failure; a run where more than 15% are inconclusive, or the browser cannot start, records nothing; a site unknown for 4 weeks goes to the owner; a "not a portfolio" grade leaves only through the review queue; a removed "down" site that passes the full check again comes back by itself (checked monthly).
+  Why: a pinned 2.5-year-old User-Agent and a slow page body made live sites fail every week, and a bot wall the check did not recognise could remove a site the owner wanted to review.
   Failed captures retry after 1, 2, 4, 8, 16, then every 30 days.
   Why: one check of every site found 1,995 fine and a handful of noisy failures, too noisy to remove anything on one result; one screenshot timeout used to hide a site forever.
 - **Free portfolio-likeness check before Gemini** (agent, 2026-11-10). Status: built (#53).
@@ -88,19 +128,45 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
 - **Upstream is report-only** (owner, 2026-11-10). Status: built (#53).
   A monthly report lists only what the community list's own Saturday link checker misses; opening a PR there is off.
   Why: their checker already removes broken and parked links, so our PRs would duplicate it.
+- **Re-check verdicts kept on file** (owner, 2026-11-13). Status: building (this PR).
+  The "not a portfolio" verdicts of the 543 re-check go into `data/excluded.json`, so those sites are never captured or graded again: kind `not_portfolio` for what both AI graders called not a portfolio, what a code rule settled, and what the owner decided on review; kind `dead` for names that no longer resolve and broken deploys, checked again every few months (`recheck_after`, about 3 months; one that answers then leaves the list); kind `duplicate` with `duplicate_of` for another address of a kept site.
+  Each entry keeps who decided (`decided_by`) and what they said (`evidence`); `/removed` shows only the kind, a short reason and the date.
+  Why: the owner wants a verdict to stand, not to be re-earned on every capture, while a dead site gets a way back.
 - **Feed shrink guard** (agent, 2026-11-10). Status: built (#53).
   The sync fails rather than write a list more than 5% smaller.
-  Why: a broken upstream file should never wipe the site.
+  Since 2026-11-22 it also fails when the community list drops more than 5% of our list in one night, since such sites now stay on the feed (agent).
+  Why: a broken upstream file should never wipe the site, or fill the record of sites the community list dropped.
 
 ## Grading
 
 - **Code checks facts; Gemini judges quality** (owner, 2026-11-10). Status: built (#57).
   Anything a script can check (resume link, GitHub link, contact path, project links that load, own domain, footer year, template, pages, motion) is measured by our code; Gemini judges only design, clarity, project presentation, writing and memorability, with the facts as context.
   Why: facts from code are free and give the same answer every time; AI is for judgment a script can't make.
+  Since 2026-11-23 Gemini is asked only whether a page is a portfolio and its roles (rubric v3, below), and the check is switched off in normal running.
+  So what was "graded" is now a code test (`lib/tiers-store.mjs` `IN_LIBRARY_SQL`: listed and shown, a screenshot and a ranked library member, or a stored Gemini "yes"; a Gemini "not a portfolio" on record or an address the address rule names still excludes): it decides which profiles search engines may index, the sitemap, the printable report and the blog's fact sheets, so a site added now is not left invisible for want of a model.
+- **Gemini is asked two things: is it a portfolio (with a reason), and the roles** (owner, 2026-11-22 and 2026-11-23). Status: building (rubric v3, `grade-v3`).
+  "Gemini outputs kept: is_portfolio, five-second test, roles. Dropped: the letter, project presentation, visual design, writing, memorability."
+  A site's rank and tier come only from code measurements and votes.
+  Then (owner, 2026-11-23): no Gemini report card at all, on profiles or the printable report; the model is used for one decision, whether a page is a portfolio, and its other answers are stored, not shown ("the five second test should just be actually a code which is deterministic"; that code measure is a later change).
+  Then (owner, 2026-11-23): the model is not asked the five-second test at all; old stored five-second scores stay in the database, unread and unshown.
+  The portfolio rule carries his definition: "a portfolio page is fundamentally defined by showcasing technical projects you've created. And some of the technical products could be design-oriented."
+  With his rulings: a personal page whose main purpose is selling coaching is not a portfolio, even a developer's; hosted profiles are not portfolio pages: a GitHub or other code-host profile, a Substack, a Medium page, a Linktree or other link-in-bio page; a digital resume may stay listed; certificates are not projects; a portfolio that also has a blog is a portfolio, but a blog with no projects is not, even a technical one ("having a blog shouldn't be a negative. It just can't just be a blog page"); a site that redirects to or ends on a GitHub or other code-host profile is not.
+  The prompt keeps the rest narrow: a portfolio that also offers freelance work or says hire me is still a portfolio, and so is a solo developer or designer under a studio name who shows projects they built; a company or agency site presenting a team's services is not.
+  Older grades keep the dropped fields in the database and nothing is deleted; no profile, list, stat, rank or tier reads them, and no site is re-graded because of v3.
+  Three readers still use an older grade's letter, none of them shown while `GAMES_V2`, `GRADER_ENABLED` and `RANKING_V2` are off: the openskill views' seed (`lib/ranking/engine.mjs` `seedFromGrade`, so v3 grades seed there as ungraded), the games' percentiles (`lib/games/pool.mjs`, which reads those views) and a person's grade report's comparison pool (`lib/grader/report.mjs` `gradedPool`).
+  For the pull request that turns `RANKING_V2` on: the openskill views (merged, AI, people) still seed from Gemini's letter; if any page shows them or their percentiles, they must be reseeded from the code checks or retired first.
+  A person's own "Grade my portfolio" stays on the frozen v2 prompt (`pipeline/rubric-v2.mjs`) until the owner decides what its report shows.
+  Why: the rank must rest on clear, verifiable measurements; the dropped outputs were taste from one screenshot (Gemini over-awards top scores, 2026-11-16, and matched an expert least on judgment calls, PR #206), and fewer outputs make a smaller, cheaper answer.
 - **Rubric v2** (owner rule, agent design, 2026-11-10). Status: built (#57).
   One screenshot, the facts and up to 4,000 characters of page text in one request, thinking at `minimal`, a strict JSON schema, short notes, and a `rubric_version` on every grade.
   The rubric is defined once in `pipeline/rubric.mjs` and the table in GRADING_CRITERIA.md is generated from it.
   Why: the old grade sent three images (one only to spot animation, one shrunk past reading) and no text; v2 halves the cost and gives writing and storytelling real evidence.
+- **Grade what a visitor sees by default: pass splash gates and opening dialogs** (owner, 2026-11-13). Status: building (splash gates built in #208; dialogs in this PR).
+  Before the screenshots, the capture clicks through a splash gate ("CLICK TO CONTINUE", a loader at 100%), then closes a dialog that sits on top of the page after load (role=dialog, aria-modal or an open dialog covering at least 20% of the screen, or a fixed overlay covering more than half of it): its primary button (Continue, Enter, Start, Get started, else Close), or Escape when it has none, then checks once more.
+  It never picks the richest option a dialog offers: the default view is what a visitor gets.
+  Only the screens after the click are stored (R2, bundles) and graded; the screen before it is never written, and `meta.action` records the click in one line (for example `clicked "Continue with ChatGPT"`) for the review page.
+  A page still blocked after the click is never graded; where a review queue exists (the recheck-543 re-check), its blocked screenshot is kept there, marked "capture blocked".
+  Why: a "Choose a Theme" dialog over a full page (about.ashutoshcodes.in) hid the portfolio from the screenshots while the gate check, which only looks at nearly empty screens, never fired.
 - **Page text is untrusted data** (agent, 2026-11-10). Status: built (#57).
   It travels in a `<site_data>` block the instructions mark as data, never instructions.
   Why: once grades are public, sites will try to talk to the judge.
@@ -109,6 +175,178 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
   Why: the page text is already in the grading request, so the roles a site claims come at no extra Gemini request.
 - **One full re-grade on v2, when the owner turns it on** (owner, 2026-11-10). Status: built behind the `RUBRIC_REGRADE` variable, off.
   Why: about 2,000 grades (4 to 5 days of 3.5's grading budget) so every listed site is on the same rubric; it waits until the ungraded backlog is done.
+  Superseded in part on 2026-11-16: no automatic re-grading (below).
+  Superseded in full on 2026-11-21: the re-grade queues and `RUBRIC_REGRADE` are removed (see "Graded once; five scheduled jobs removed").
+
+### Is it a portfolio, asked once at the door (2026-11-16)
+
+An audit of the nightly grading found that a single Gemini "not a portfolio" answer removed a site with no record the owner could see and no way back.
+AI grading was paused in production until these rules were built ([lib/reviews/door.mjs](../lib/reviews/door.mjs), [pipeline/night.mjs](../pipeline/night.mjs)).
+
+- **A Gemini "not a portfolio" removes a new site automatically** (owner, 2026-11-16: "If Gemini says it's not a portfolio, I'm cool just saying it's not a portfolio."). Status: building.
+  When the nightly grade's answer is "not a portfolio", the owner has no verdict on the site, and the code does not dispute it, the rule `rule:gemini-not-portfolio` removes it through the review queue's existing "remove" path.
+  It is behind the same `REVIEW_AUTO_APPLY` switch as the both-pass rule; with the switch off the row waits for the owner and the site stays listed.
+  Why one switch: both are "a rule applies a review row without the owner", and the owner turns automatic decisions on and off as one thing; a second switch would let one rule run while he believes all are off.
+- **Every automatic removal is recorded where the owner sees it, with the reason and an Undo** (owner, 2026-11-16: "We should have a list that's accessible from admin of sites we have said aren't portfolios."). Status: building.
+  Each removal is a `status_reviews` row (status `auto_applied`, decided by `rule:gemini-not-portfolio`) listed under "Applied automatically" on `/admin/review`, with the date, Gemini's notes, the code's signals and the screenshot it was judged on.
+  Gemini's answer has no reason field (the response schema is fixed), so its reason is its own notes on the page, criterion by criterion.
+  The grade is written "held" (listed, with Gemini's answer in `ai_is_portfolio`) together with its review row in one write, then the rule applies the removal, so Undo puts the site back listed and returns the row to pending for the owner.
+  A held grade never exists without its row: if the write fails, neither is stored and the site is graded again; if only the removal fails, the row waits and the hourly rule applies it.
+  One open case per site, in every group: a held grade always has exactly one open row, describing the current grade.
+  When a site already has an open row, the door's write closes it with the reason (status `closed`): an older door row is replaced by the new grade's, and a row from another group (a collapse case, an older re-check) is superseded by the newer, better-evidenced door decision; a grade that says portfolio closes an open door row.
+  The public reason of a removal (the health reason, which reaches `data/excluded.json` and the Removed page) is a plain statement: "AI grading says this is not a portfolio", with "(confirmed by the owner)" for the owner's; who decided goes in the entry's `decided_by` and `evidence` (#222's shape), never in the reason.
+  A rule never removes a site again once the owner has undone or rejected its removal: a later "no" waits for him.
+  Undo works at every stage: before the weekly export the site was never off the feed; after it, the daily sync's relist step (`undoneRemovals`, [pipeline/review-additions.mjs](../pipeline/review-additions.mjs)) takes it out of `data/excluded.json` and lists it again, but only when our own removal kept it out, so an undo never relists a site the community list dropped.
+  Why no undo window: the relist step is needed for an undo after the export anyway, and with it a removal can leave the list at once.
+  A removal decided in the queue (the rule's or the owner's) stays down with its reason whatever the weekly check sees (it loads, fails, or looks like a duplicate), until an Undo or an owner decision.
+  A waiting removal (the switch was off) is re-checked when the rule finally applies it: if the site was graded again, its grade says portfolio, its hold was settled, or the owner decided on it since, the row is closed without acting (status `closed`, with the reason) and shown under Decided.
+  Every path that stores an AI grade goes through the door: the night run, and the fallback grader on GitHub Actions (`judge.mjs rubric`), which writes held grades and rows but leaves the removal to the hourly rule on the Worker.
+  The one-off `scripts/regrade-not-portfolio.mjs` (2026-11-13) is finished and now refuses to write grades.
+- **Signals the code never measured are not "too little to dispute it"** (agent, 2026-11-16, after the code review of #238). Status: building.
+  A "no" on a site with no recorded signals (and no junk rule) waits for the owner as a pending row instead of being removed; measuring them here would need the page's HTML, which the night does not have.
+- **When the code says it looks like a portfolio, the owner reviews it** (owner, 2026-11-16: "If Gemini says it's not a portfolio, and then the code says it looks like a portfolio, we can review it."). Status: building.
+  With 4 or more of the six code signals (`STRONG_SIGNALS` in [pipeline/portfolio-guard.mjs](../pipeline/portfolio-guard.mjs)) the site stays listed and a pending review row says Gemini said no, the code found N of 6, with the screenshots.
+  The health check keeps such a site's `needs_review` mark instead of overwriting it, until the owner decides.
+  His Confirm ("Take off the list") takes it off; his Reject ("Keep on the list" since 2026-11-23) settles the grade as his choice to keep it (review kind `owner_kept`, `needs_review` cleared), so nothing re-flags it, and Undo of that Reject restores the hold.
+- **A junk rule is not protected by the signals** (agent, 2026-11-16). Status: building.
+  The junk rules ([pipeline/junk-rules.mjs](../pipeline/junk-rules.mjs): an unedited template, a placeholder name such as "John Doe", a parked or for-sale page, a code host or link-in-bio address) run before the guard, and a hit is removed automatically like any other "no", even with 6 of 6 signals.
+  Why: a starter template carries every portfolio signal by design.
+- **The address rule runs for every address** (owner, 2026-11-23: "Someone's GitHub is not a portfolio page."). Status: building.
+  The host part of the address rule ([pipeline/junk-rules.mjs](../pipeline/junk-rules.mjs) `hostNotPortfolio`: code hosts and gists, link-in-bio pages, and any Substack, Medium or Linktree page with their subdomains, owner 2026-11-23: "any substack should never be considered a portfolio page", "A link tree is not a portfolio page ... A medium page is not a portfolio page"; hosting places stay out: "Vercel is different. Vercel is just a hosting place."; Notion is undecided) now runs on every grade at the door, also when Gemini says portfolio, and over every listed site each night, through the same Removal rule and ladder (an earlier grade or rule that called it a portfolio waits for the owner; Undo as for any removal).
+  The admin or login path part acts only beside a Gemini "no", as before: the ruling was about hosts.
+  A brake (orchestrator's default for the owner, 2026-11-23): at most 5 address rows a night and 10 automatic removals a week without the owner; above that all wait for him, a later grade does not release them, and one alert stands until he has decided them, so a change to the host list cannot hide hundreds of sites overnight or a few every night.
+  Why: github.com/ThiagoSousa81 was graded a portfolio by Gemini, so the rule never ran and the site was listed until #280 excluded it by hand.
+- **A rule's verdict is the rule's, never the owner's** (owner, 2026-11-16). Status: building.
+  A grade a rule decided carries the review kind `rule_applied` and names the rule; only the owner's own Confirm is an owner verdict (`owner_confirmed`), and only that holds over every later grade.
+  A rule's earlier verdict does not bind a later grade, but it is weighed: a later "no" against a rule's "portfolio", or a re-grade's "no" on a site an earlier grade called a portfolio, is held for the owner instead of being removed by a rule.
+  A rule's removal sets the site down, so no queue grades it again; only a manual grade could, and it would need the owner.
+- **Listed sites get the health check only; "is it a portfolio" is asked once, at the door** (owner, 2026-11-16: "Listed sites, health check only. Is it a portfolio is asked once, at the door, agreed." and "We're not doing automatic regrading on change."). Status: building.
+  The "grade changed sites" and "re-grade" stages default to a cap of 0 in `DEFAULT_PLAN`, so lifting the `GEMINI_BUDGET` pause does not bring them back; their code stays, and change detection keeps running (it is free).
+  Superseded on 2026-11-21: the two stages and change detection are removed, not kept at cap 0 (see "Graded once; five scheduled jobs removed" below).
+  A listed, graded site whose weekly signals collapse (1 or fewer) is not re-graded: a pending review row says so, and nothing is removed without Gemini's "no" at the door or the owner's decision.
+  Once the owner has decided to keep the site (one definition everywhere: he rejected any proposal to remove it, in any group, or confirmed it is a portfolio himself, or the grade carries that decision), no new row is written for it unless the site is graded again after his decision (none is while re-grading is off).
+- **Bot-walled sites go to the owner** (owner, 2026-11-16: "Bot-walled sites can be sent to me for review."). Status: building.
+  A never-captured site (no capture, no grade) whose capture met a bot or security check (marked by #235) becomes a pending review row of the "review" kind: Confirm ("Mark checked") records that he looked and changes nothing, the capture keeps retrying with backoff, and once a capture gets through the site is graded at the door like any new site; Reject ("Dismiss" since 2026-11-23) records it too.
+- **A new site with a missing screenshot is graded once it is captured again** (agent, 2026-11-16). Status: building.
+  The "no usable captures" marker no longer keeps a site out for good: a capture newer than the marker puts it back in the "grade new sites" queue, and the night summary counts both kinds.
+- **A stalled Gemini cannot kill a night** (agent, 2026-11-16). Status: building.
+  A batch takes no new item after 10 minutes of wall clock and returns normally (the Workflow step limit is 20 minutes), and single-site grading requests time out after 60 seconds instead of 120; comparisons and posts keep the client's 120, for lack of latency data to say they finish sooner.
+  Why: one item could take four 120-second timeouts plus the retry waits, and five failures in a row could pass the step limit.
+- **The night says which sites it touched** (agent, 2026-11-16). Status: building.
+  Every grading request in `gemini_requests` names its site (`item`), and `night_runs.summary.sites` lists, 50 at most each with full counts, the sites graded with their verdict, removed automatically, sent to review, failed and set aside.
+- **Decided, not built here: sites added by their owner** (owner, 2026-11-16). Status: planned.
+  A site added by its owner always gets a grade and a profile, joins the leaderboard when it passes a short checklist of the code signals, is never put on the rejected list, and gets the same nightly health check as every other site.
+- **Decided, not built here: a blank site is retried, then treated as broken** (owner, 2026-11-16). Status: planned (#235 builds the capture side).
+- **Accepted: Gemini over-awards top scores** (owner, 2026-11-16). Status: accepted, no change.
+  Why: the owner accepts it for now rather than adding a second model or calibration.
+
+### Graded once; five scheduled jobs removed (2026-11-21 and 2026-11-22)
+
+- **A site is graded once and never re-graded automatically, and only one Gemini model is used** (owner, 2026-11-21). Status: building (#273).
+  Five scheduled jobs are removed: the nightly change detection ("Record page changes", which wrote `rating_resets`), the weekly comparison of two Gemini versions' grades (`grade-compare.yml`), the "grade changed sites" night stage, the "re-grades" night stage (with the fallback grader's re-grade queues), and the ELO-era AI votes that `judge-vote.yml` ran without `RANKING_V2`.
+  No table is dropped: `rating_resets` and `site_fingerprints` keep what they hold and are no longer written, and the resets already stored still count in the ranking recompute.
+  The hourly change fingerprints ("When checks re-run") were not part of this; the owner removed them on 2026-11-22 (see "A check is due by age or by request" under Infrastructure).
+  Why: a site is asked "is it a portfolio" once, at the door, and with one model there is nothing to compare.
+- **Confirmed, and discovery's AI screen goes too** (owner, 2026-11-22: "you can remove these" and "yeah we can remove the discover screen ask to gemini"). Status: building (#273).
+  The rule: never ask Gemini what code can answer, and never ask it about a site twice; discovery checks a site with code first, then hands it to grading.
+  Rows that waited for the screen stay as they are, inert ([DISCOVERY.md](DISCOVERY.md)).
+- **A person may still ask for a re-grade** (owner, 2026-11-22). Status: building (#273).
+  A listed site's verified owner's "Re-grade" asks for a new capture; the night's "grade new sites" stage grades the site once from a capture newer than the request, ahead of new sites and inside the same cap, keeps the old grade in `rubric_history` and closes the request, so it can be asked again later.
+  Nothing else re-grades a listed site.
+
+### The cookie check (2026-11-25)
+
+- **Whether a site tracks visitors, and whether it asks first, measured by code** (owner, 2026-11-25: "tracking cookies itself is not something to fix, tracking cookies and not asking for permission to track cookies is something to fix."). Status: building (`feat/cookie-check`).
+  The guiding rule (review of #305): a wrong public "tracks without asking" on someone's profile is the costly error, and a miss is cheap.
+  The capture reads it on arrival, before it clicks or dismisses anything, within 12 seconds and never into the capture's own time limit (`pipeline/cookie-check.mjs`).
+  Every request is recorded with where it came from: the page itself or a same-site frame, or a third-party embed (a YouTube player, a Calendly widget), named by its host.
+  The cookies are read with their name, domain and first or third party, and whether each is a known tracking cookie; never their values.
+  A third-party cookie on an embed's site, or on a site only the embed asked for, belongs to the embed.
+  A request is tracking only when it is a known beacon (`/g/collect`, `/tr`, `/v1/p`, Clarity's `/collect`); a script or a configuration fetch (gtm.js, fbevents.js, sdk.js, Segment's settings, Clarity's tag) never is.
+  Consent tools count only from the page's own code: their script host, a script address, or their banner element.
+  A banner is a known tool's element or frame, or a generic banner at one of two levels, each needing a banner-like box: a visible fixed or sticky bar, dialog or consent-named element (a navigation bar, page header, `role="banner"` element or main content only when it offers a decision such as Accept or Decline, so a real cookie banner inside a `<header>` counts), with controls read from their text, value, aria-label or title, in English, French, German, Spanish, Italian, Portuguese, Dutch or Polish.
+  The strict level needs a decision control (accept, reject, agree, decline, allow, deny) and consent-banner markers or cookie wording together with what the cookies are for (analytics, tracking, measuring, advertising, marketing, third parties, "all cookies"); it alone earns "Asks before tracking" and the words "a cookie banner was shown". A login dialog ("We use a cookie to keep you signed in. Log in / OK") is not one.
+  The loose level needs cookie-family words in a site context (never "consent" alone) and a decision or an acknowledgement such as OK (never "settings", "preferences" or "manage" alone); it only chooses the sentence. The element's own words (without its button labels) are kept in the stored reading (`banner_sample`) for the admin and for debugging, and never shown publicly: quoting a login dialog or a location prompt as "a notice" would frame it unfairly.
+  Neither level counts "No cookies, no tracking. OK", a footer link to a cookie policy, a terms or camera-permission dialog, a chat bar, a "Cookie recipe finder" project dialog or a sticky navigation bar.
+  Only the site's own evidence is tracking: a first-party cookie on the site's own list, or a beacon from the page itself.
+  The cookie lists (`pipeline/cookie-check.mjs` `TRACKING_COOKIES`): the site's own list holds the tags a site installs that fire on every visit: Google Analytics' `_ga`, `_gid`, `_gat`, and server-side Tag Manager's `FPID` and `FPLC`; Hotjar's `_hj*`; Clarity's `_clck`, `_clsk`; Segment's `ajs_*`; PostHog's `ph_*`; Meta Pixel's `_fbp`, `_fbc`; the Google Ads conversion linker's `_gcl_*` and Microsoft UET's `_uet*`; and the other analytics and session-recording tools. A first-party one can make a fix.
+  A main-frame request to `googleads.g.doubleclick.net/pagead/(viewthrough)conversion`, `www.google.com/pagead/1p-user-list`, `googleadservices.com/pagead/conversion`, or the Google tag's measurement on `pagead2.googlesyndication.com/ccm/collect` and `ad.doubleclick.net/ccm/` (and Floodlight's `/activity`) is an own beacon too ("Google Ads conversion tracking"): the site installed that tag; sent with storage denied (consent mode) it is a consent ping, not tracking.
+  The served-ad list (AdSense's `__gads`, `__gpi`, `__eoi`; doubleclick's `IDE`, `DSID`, `test_cookie`, `APC`), the requests an ad network makes and the cookies an ad frame sets never make a fix, even on the site's own domain: a served ad sets them, and they come and go with the ad, on some visits and not others.
+  The display says "an ad on the page" only when an ad was actually served (an ad network's frame on the page, or an ad-serving request from it); an ad network's cookies alone read "Advertising cookies from a third party".
+  Infrastructure cookies are never tracking on any domain: bot checks and load balancers (`__cf_bm`, `_cfuvid`, `cf_clearance`, `AWSALB`, `JSESSIONID`), named sign-in and CSRF cookies (`__Host-next-auth.csrf-token`, `__Secure-next-auth.session-token` and the like), and consent and language records (`li_gc`, `lang`, `CookieConsent`, `OptanonConsent`); a `__cf_bm` on linkedin.com or x.com is Cloudflare's, not LinkedIn's or X's tracking. Datadog's `_dd_s` is left unclassified.
+  An ad's cookies and requests are kept as `ads`, an embed's as `embeds`, and any other third-party tracking cookie (a LinkedIn badge's or an X timeline's script) as `widgets`; none changes the state.
+  It stores one of six states in `facts.privacy.readings.US`: `none`, `after-consent`, `with-banner`, `with-notice`, `no-consent` and `unknown`, with the reason.
+  Plain observed facts: no score, no AI, no legal verdict, and no profile, score, rank or tier changes with it yet.
+  The owner approved how the profile will show it (2026-11-25, revised after the reviews), in `lib/cookie-check.mjs` `cookieCheckView`, which a follow-up wires into the profile; every sentence says only what was observed ("On our visit on 25 Nov 2026 from the United States, ..."):
+  fix, "Sets tracking cookies before asking permission" (a first-party tracking cookie) or "Tracks visitors before asking permission" (a beacon only): the site's own tracking started on arrival, before anything was clicked, so before asking, whether or not a banner exists; its second sentence is exactly one of three: "A cookie banner was shown, but X had already started." (a strict banner), "A message about cookies was on the page, but X had already started." (a loose hit with a decision control), or "No cookie banner offering a choice was found on the page." (anything else); each vendor is named once ("Microsoft Advertising" for UET's cookies and its bat.bing.com beacon alike; "Google AdSense" for `__gads`, `__gpi`, `__eoi`);
+  information, "Tracks without asking visitors from the United States": the same, but a consent tool is in the page's own code and showed our visit no banner (it may ask visitors from other regions; the owner may make this a fix later);
+  pass, "No tracking cookies": no known tracker of the site's own ran (cookieless analytics named as a note);
+  information, "Asks before tracking": a strict banner was shown and nothing tracked before a choice;
+  information, "Has a consent tool; banner not shown to a United States visitor": a consent tool in the page's own code, no banner, nothing tracked;
+  information, "Embeds YouTube, which sets its own cookies", with the advice that fits the embed (a privacy mode such as youtube-nocookie, or loading it on a click);
+  information, "Tracking cookies from a third-party widget (LinkedIn)", for a widget's tracking cookies tied to no embed frame and no ad;
+  information, "Tracking seen from an ad on the page" when an ad was served, or "Advertising cookies from a third party" when only an ad network's cookies were seen;
+  "Not measured" for old captures and readings that could not tell.
+  The fix's recommendation is one sentence true in every case: start the named tags only after the visitor agrees (for analytics, or use analytics that set no cookies); it never mentions a banner.
+  Cookieless analytics (Plausible, Fathom, Simple Analytics, Umami, Cloudflare Web Analytics, Vercel Analytics, GoatCounter and a few more) are not tracking: they set no cookies and keep no identifier on the device.
+  Google consent mode's pings sent with storage denied are not tracking either.
+  Readings are kept by region: `US`, the runner's address; a runner in Europe can store `EU` beside it later without a change of shape.
+  A second visit with European browser settings from the same address was tried and removed: it found 0 banners in 12 sites, could not read non-English banners, was a second navigation of the kind #300 removes, and could push a slow capture over its time limit.
+  The whole-list re-measure (`remeasure-all.yml`) treats a row with no done cookie check reading at the current `privacy.v` as still to do, so it fills the readings in, and a re-run after a failure skips the rows done (`scripts/remeasure-shard.mjs`).
+  It does so only when the code it runs has `pipeline/cookie-check.mjs` (it runs the released code, which may not have it yet), and the shard script imports nothing from it; an `unknown` reading is not done, except within 20 hours, so a site that can never be read is not redone by every re-run.
+  The capture does not click Accept or Reject: whether the capture may click such things is the owner's open "guard the clicks" decision.
+  The facts version stays 4: the cookie check has its own version (`facts.privacy.v`), and a row without `privacy` reads as not measured, never as no tracking, so nothing else about the facts changes and the Capture problems page does not treat every next re-capture as new measuring code.
+
+### The first five seconds (2026-11-27)
+
+- **What the first screen shows five seconds after the page starts loading, on a phone and a desktop** (the owner's round 7 profile design, "First five seconds"). Status: building (`feat/first-five-seconds`).
+  It is shown on the redesigned profile and never counted: no grade, tier, rank or points read it, and its card has no tally.
+  The desktop reading uses the capture's own visit: a timer reads the screen at five seconds, and the capture presses nothing before it.
+  The phone reading cannot: a phone over a mobile connection loads the page differently from a desktop page made narrow later, so it is one more visit, throttled as Lighthouse's mobile run.
+  That is a second navigation of the kind #300 removed from the capture, so it is made only after the capture's own visit is over and its page closed, in a fresh browser context: a site that answers a repeat visit with a bot check then loses only this reading (stored as not measured, with the reason), never its screenshots, text or facts.
+  It is bounded to 15 seconds (about 5 in practice) and skipped when under 90 seconds of the capture's time limit is left, so it cannot push a capture over its limit.
+  "Still on an intro or loading" compares the five-second screen with the capture's settled view of the same screen, which is taken after the capture's waits and passes; the reading cannot tell an intro from a slow load, so the row says both.
+  It has its own version (`facts.first_five.v`), and the facts version stays 4, as for the cookie check.
+
+### The design reading (2026-11-29)
+
+- **The page's main colours, text contrast, light or dark, and animation** (the owner's round 7 profile design, "Design"). Status: building (`feat/design-card`).
+  It is shown on the redesigned profile and never counted: no grade, tier, rank or points read it, and its card has no tally; text below the contrast minimum is a recommendation, as the preview has it.
+  The preview's "Browse filter" sentences are left out: there are no browse filters.
+  It is read on the capture's own desktop visit, with no visit of its own, from what the capture already does: the motion check's frames give the colours and "keeps moving", the dark mode check's emulated dark device gives "follows the device", and the scroll-through shows which parts appear as it reaches them.
+  Nothing is pressed: a light or dark switch is found, never clicked, so "with a light switch" says a switch exists, not what it does.
+  Contrast follows WCAG 2.x (4.5 to 1, 3 to 1 for large text) against the colour the styles give behind the text; where a picture, a gradient, a video, a canvas or a `::before`/`::after` panel is behind it, the block is counted as not checked, never guessed.
+  Two readings of what a visitor sees: a part that is hidden or faded until the scroll reaches it (a word lit as you scroll, a section that rises in) is read at the clearest the scroll-through saw it; text drawn in what reads as its background's own colour (under 1.1 to 1) is not counted, since a visitor cannot see it as drawn.
+  A part that changes only inside a box of its own that scrolls (the capture scrolls the page, not such a box) or on a press is read as it rests.
+  It has its own version (`facts.design.v`), and the facts version stays 4, as for the cookie check.
+
+### Capture problems the owner can see (2026-11-22)
+
+- **A Capture problems page in the admin, and one line in the nightly alert** (owner, 2026-11-22: yes to a "Capture problems" list). Status: building (#275).
+  Why: a whole-list re-capture that day left 100 sites on their old capture and 11 more got worse, and the owner could see none of it, because a failed re-capture of a site with a good capture was recorded only in `refresh_failures`.
+  `/admin/capture-problems` lists four groups of listed sites, newest first (`lib/capture-problems.mjs` has each rule):
+  A, a re-capture of a live site failed and the old capture is kept (its `refresh_failures` row);
+  B, a listed site has no good capture (`status` error, dead or parked);
+  C, the stored capture is bad (its page text reads as a bot check by the capture's own `isBotWallPage`, or is empty, or under 200 characters);
+  D, a re-capture got worse (it lost a résumé, GitHub or contact link the old facts had, or kept under 30% of an old text over 500 characters).
+  A capture with no stored page text at all was made before captures stored it (#57, 2026-11-10), so it was never measured: it is not in C, and the page counts it apart as not checked.
+  D is recorded at capture time in `capture_changes`, and only facts of the same version (`facts.v`) are compared: a change that comes with new measuring code is listed apart as the code's, not counted.
+  A site the health check marks down or suspect is not a capture problem; its health state is a column.
+  "On your review list" means the site has an open row on `/admin/review`, never the `needs_review` flag alone, which the weekly health check rewrites.
+- **The capture-problems alert is a weekly summary** (owner, 2026-11-22: "lets just do a weekly capture alert"). Status: building (#275).
+  The night's owner alert holds it while any count is above zero, with each group's count, its change since the last email in plain words, and the page's link.
+  An email goes out on a night when both hold: a group's count is above its lowest since the last email (zero after the alert cleared, which it does when every count reaches zero), and at least 7 days have passed since the last email that was actually sent (`owner_alerts.last_sent_day`).
+  A rise inside those 7 days is held: if the count is still above that lowest point on the first night after the gap, that night's email reports it; if it has gone, nothing is sent.
+  A failed email does not start the 7 days and is tried again the next night.
+  Every other night the alert is recorded quiet: the admin sees it, no email goes out.
+  The lowest counts are kept in `capture_problem_alert`, starting from the last email's counts (`owner_alerts.sent_title`).
+  Why: about 100 old re-capture failures in group A would otherwise send the same email every night, and a daily email for small changes is more than the owner wants.
+- **A re-capture that hits a bot check or a covering dialog goes to the owner's review list** (owner, 2026-11-22, with the Capture problems list; his standing rule "bot-walled sites go to owner review", applied to re-captures). Status: building (#275).
+  A re-capture that meets a bot or security check, or a dialog still on top after the capture tried to close it, writes a pending row in its own group, `recapture_blocked` ("Re-capture blocked"), on `/admin/review` (`lib/reviews/door.mjs` `blockedRefreshReview`, the same "Mark checked" decision as a first capture's bot wall), and the good stored capture and grade stay as they are.
+  One row per episode: none while the site has another open case, none again after he decided one since the stored capture was made, and the row closes by itself once a later re-capture gets through.
+  This is narrower than a first capture: a gate, loader or mode picker still in the way, a page of only a canvas, video or image, and an error status on a page that shows a site stay refresh failures in group A, with their reason.
+  Why the phone view was left out: that day 28 of 33 bot checks were phone-view only, on sites whose stored capture is good, so they may be the site's protection answering our own second visit rather than a wall a visitor meets.
+  Since #300 the capture makes no second visit: the phone view is the same page made 390 wide, and a phone view that still does not show the site never fails a capture or a re-capture (it is recorded as `phoneMissing`), so no phone-view reason reaches group A or this review any more.
 
 ## Ranking
 
@@ -125,10 +363,19 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
   Why: close matches teach the most, the random one lets a much-improved site jump fast, and random order cancels the judge's first-position bias.
 - **Settled sites are compared less; a redesign resets certainty** (agent, 2026-11-10). Status: planned.
   When a site's page fingerprint changes it is re-captured and re-graded and its certainty resets.
+  Superseded on 2026-11-21: nothing records page changes or re-grades a site on its own any more; resets already stored still count (see "Graded once; five scheduled jobs removed" under Grading).
   Why: budget goes where the board is least sure, and real change is visible fast.
 - **Open method** (agent, 2026-11-10). Status: planned.
   A public method page and a downloadable comparison log (pair, model, prompt version, winner), so anyone can recompute the board.
   Why: a leaderboard nobody can check is worth little.
+- **The Starting rank comes from code; Gemini is kept apart from the ranking** (owner, 2026-11-22). Status: building (`feat/rank-from-code`).
+  In his words: "the starting rank you get is based off of clear verifiable code measurements"; "I want the Gemini grading and whether it's a portfolio or not to be separate from the ranking, we can give it a rank. If Gemini says it's not a portfolio and that's the rule set up to remove it, then we can remove it"; "a site should have a tier".
+  A listed site with a good capture, measured facts and at least 4 of the 6 portfolio signals gets its Starting rank and Tier from the Code checks score as soon as it is measured, with no Gemini grade; a site with fewer signals is ranked once Gemini says it is a portfolio or the owner keeps it.
+  The Starting tier is by place in the Code checks score only, with no gates; after the start, votes decide ("the ranking is just a starting point").
+  Equal points are split by the date first measured, then the address, never by Gemini's score.
+  Gemini's "not a portfolio" still goes through the Removal rule unchanged, and a removal takes the site out of the order.
+  Gemini's own letter is never shown or counted as a site's grade: the Tier shows where tiers are shown (`RANKING_V2`), and nothing otherwise (AUTOMATION.md "Starting rank from code").
+  Why: one look by a model is an opinion; a rank people compete on should rest on measurements anyone can check and fix, and every site should have one from the start.
 
 ## Gemini budget, one key
 
@@ -159,12 +406,14 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
   `compare.mjs` now exits 0 when 3.5's quota is spent, like `judge.mjs` since #63.
 - **Re-grades on request, with a cooldown** (owner, 2026-11-10). Status: the rule is building (#69, `regradeAllowed`); the request flow is building (#81, "Grade my portfolio" below).
   Once every 7 days, sooner when the page fingerprint changed after the last grade.
+  Still true on 2026-11-22: a person may ask for a re-grade (see "Graded once; five scheduled jobs removed" under Grading for how a listed site's owner's request is graded).
 - **People's requests wait for 3.5, never 3.1** (owner, 2026-11-10). Status: building (#69, `pipeline/people.mjs`); "grade my portfolio" uses it (#81).
   A busy 3.5 is retried as usual, then the request is queued and finished by an hourly cron when 3.5 is available, and the person is emailed when it is done.
 - **The ELO-era AI votes stop running on a schedule** (agent, 2026-11-10, following "comparisons when `RANKING_V2` is on"). Status: building (#69).
   `judge-vote.yml` is manual only; until `RANKING_V2` is on, no AI votes are added to the ELO board.
   Why: the owner's order runs AI comparisons in the background only as ranking v2; keeping the old 30 votes would need a second runner outside the budget.
   Owner: say if they should continue meanwhile.
+  Superseded on 2026-11-21: the owner removed them; the manual run of the old votes is gone too (see "Graded once; five scheduled jobs removed" under Grading).
 - **Owner alerts repeat until resolved** (owner, 2026-11-10). Status: building (#69); email off until a provider is chosen.
   Quota used up before the end-of-day run, a stage stopped by its circuit breaker, parked items, and traction past configurable levels ("PortfolioRank is doing well").
   One email per condition per day, every day, until it clears.
@@ -311,7 +560,7 @@ The design is [CONTENT-ENGINE.md](CONTENT-ENGINE.md).
   The engine writes drafts (`CONTENT_MODE` "dry-run" is the draft mode); the owner reads each one on `/admin/blog/[id]`, as readers would see it plus its checks, fact sheet, claims and image sources, and publishes or rejects it.
   Publish goes live at the draft's scheduled 08:00 Pacific while that is still ahead, else at once, and keeps the cap of 2 posts in any 7 days in the same write; Reject and Unpublish take an optional note; every decision is stored on the post (`checks.owner`) with who and when.
   A draft that fails its checks after two rounds is still dropped and never reaches the queue; the "publish" mode (automatic publishing) stays in the code, unused.
-  Draft mode is on in production since 2026-11-11 (owner); staging stays "off".
+  Draft mode is on in production since 2026-11-11 (owner).
   Why: the posts appear in the owner's name, and a person reading each one is the strongest check while the engine is new.
 - **Fully automatic and fail-closed** (owner, 2026-11-10). Status: the review part is superseded by the decision above (2026-11-11); failing closed still holds.
   A draft that fails a check is revised automatically, and if it still fails after two rounds it is dropped, never published and never queued for the owner.
@@ -454,7 +703,7 @@ The owner's overall rule (2026-11-10): keep it simple, don't overbuild.
   A GitHub link doesn't count on a site the capture found built from a known template (template footers link the template's author), nor on a page that redirected elsewhere; an account verifies at most 3 portfolios by itself, more go to review.
   Why: a template author must not be able to remove every clone of their template.
 - **An owner's removal is immediate on the site, permanent through the exclusions pull request** (owner, 2026-11-10; the timing is the agent's). Status: building.
-  The site hides it at once; the weekly health workflow adds it to `data/excluded.json` with reason "owner request", without the name, through its bot pull request; `/removed` counts these without details.
+  The site hides it at once; the nightly health workflow adds it to `data/excluded.json` with reason "owner request", without the name, through its bot pull request; `/removed` counts these without details.
   Why: the owner's existing removal flow, with no wait for the person asking.
   Superseded 2026-11-11 (security review M4, owner-approved): a removal needs the meta tag or a reviewed claim, is held 24 hours with an owner alert, can be cancelled by the claimant and undone by the admin.
   Why: a link to someone's GitHub profile or repository is common on portfolios, so a link alone let collaborators remove a site for good with no one told.
@@ -526,6 +775,30 @@ The owner's overall rule (2026-11-10): keep it simple, don't overbuild.
   Scheduled jobs are deliberately not duplicated on staging: they would spend the shared Gemini quota, double the Actions minutes and risk writes to shared buckets, and stale data there would raise false alarms.
   Scheduled code is covered by tests instead.
   Why: the extra safety is worth keeping while the change rate is high, and it costs nothing ([COSTS.md](COSTS.md), "Staging").
+  Superseded on 2026-11-22 by "No staging site".
+- **No staging site** (owner, 2026-11-22: "Let's just kill staging, we're just gonna get rid of staging completely."). Status: building (`chore/remove-staging`).
+  The staging Worker, its workflows (`staging.yml`, `staging-data.yml`, `staging-capture.yml`), the `env.staging` block in `wrangler.jsonc`, the staging lock, ribbon and robots rules, and the staging-only branches in the code are gone from the repository.
+  A change is tried locally and in CI (unit tests, the Worker bundle and the end-to-end suite on a throwaway local database), then released, and checked on production by the deploy's smoke check; anything that needs real data or Cloudflare is tried as a small trial on production, on the owner's word.
+  Discovery (`discover.yml`) used to default to the staging database; it now runs only when `DISCOVERY_TARGET` is `production` and stops otherwise.
+  Deleting what staging owns outside the repository (the Worker `portfolio-rank-staging`, the Turso database `portfolio-rank-staging`, its cache bucket, its secrets and the `staging` label) is a separate step, each on the owner's word.
+  Why: staging had not deployed since 2026-11-22 04:38 UTC because its labelled pull request conflicted with main, its data went stale between weekly refreshes, and keeping it in step cost more than the problems it caught.
+- **Checks re-run only when the site changed, or when they are old** (owner, 2026-11-11: "If there have been no changes, don't regenerate; if there have been changes, regenerate. It's not about avoiding a free API request; it just takes time."; the fingerprint and the numbers are the agent's). Status: building (`feat/check-freshness`).
+  One rule for every check on a portfolio ([lib/freshness.mjs](../lib/freshness.mjs), [AUTOMATION.md](../AUTOMATION.md#when-checks-re-run)): reuse the stored result while the site's change fingerprint is unchanged; re-run it when the fingerprint changed after it was measured, on a re-grade, on the admin's "Re-measure", or past a maximum age.
+  Maximum ages: Lighthouse and screenshots 90 days; polish, link checks and the grader's link checks 30 days, since links and share images rot without the page changing.
+  Failures keep their short retry window: an hour, and 10 minutes for "grade my portfolio", whose visitor may have just fixed the site.
+  The fingerprint is one ordinary page fetch, the one the polish check and the grader's free checks already make: a hash of the HTML with per-request noise removed (inline scripts, nonces, CSRF and trace tokens, timestamps, random ids, counter ids, Cloudflare's per-response links, the head's order) plus the script and stylesheet URLs, whose build hashes change on every deploy.
+  ETag and Last-Modified count only when the body is byte-for-byte the same, because servers that hash each response into its ETag would otherwise change on every check.
+  Every listed site is checked once a week on the hourly cron, never twice in a day.
+  Measured on 2026-11-11 by fetching 400 listed sites twice: before the noise rules 9% looked changed between two fetches seconds apart, after them about 1.5%, all of them pages that really differ per request (a live clock, a random quote, a "now playing" track); those get re-measured weekly.
+  Why: the old fixed timers re-ran Lighthouse every 30 days, re-captured 150 sites a night whether or not they changed and re-ran the polish check weekly, so unchanged sites waited on slow re-runs, and a changed site could show stale results for weeks.
+  Superseded on 2026-11-22 by "A check is due by age or by request": the fingerprints never ran in production (`FRESHNESS_ENABLED` stayed `"false"`) and were removed; the maximum ages and failure windows above still hold.
+- **A check is due by age or by request; the hourly page fingerprints are removed** (owner, 2026-11-22: "the hourly page fingerprints should be removed."). Status: building (`chore/remove-page-fingerprints`).
+  A check or capture is due again only when it is missing, when it is past its maximum age (the numbers above), when the admin's "Re-measure" or a verified owner's request came after it was measured (`site_freshness.forced_at`), or when it failed and its retry window passed.
+  A failed nightly re-capture keeps its growing backoff (`refresh_failures`), which a later request skips.
+  The hourly task (`worker/freshness.ts`), the `FRESHNESS_ENABLED` switch and the profile's "site unchanged since" lines are gone.
+  No table or column is dropped: `site_freshness` keeps `forced_at` in use, its fingerprint columns are no longer written or read, and an old row's `changed_at` makes nothing due.
+  The grader's own page fingerprint ("Grade my portfolio"'s re-grade cooldown and link-check reuse) stays.
+  Why: a site is graded once (2026-11-21), so a page change no longer leads to a new grade, and a fetch of every listed site each week bought nothing a 90-day refresh and a person's request do not already cover.
 - **Require CI checks before merging** (owner, 2026-11-10). Status: approved; the owner adds "Worker build" and "E2E" to the `main` ruleset, since agents can't edit rulesets.
   Why: what merges is what the next deploy ships.
 - **Email sign-in beside GitHub; email accounts' votes count fully** (owner, 2026-11-12). Status: building (branch `feat/email-signin`).

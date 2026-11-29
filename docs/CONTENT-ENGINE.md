@@ -60,12 +60,14 @@ Each one is code with a test before the first post goes out.
 
 An outside claim is anything about the world that our data doesn't show ("hiring managers spend about seven seconds on a portfolio").
 
-- One Gemini request lists every outside claim in the draft, as exact sentences.
-- Code searches each one with Tavily (basic search, 1 credit), at most 6 claims a post.
+- The final review lists every outside claim in the draft, as exact sentences. What makes a sentence an outside claim is where its information comes from, not who it mentions: any fact that is not in the fact sheet is one, even when it names a listed site.
+- A flagged sentence that names a listed site (by name or by a link to its URL) is cut without a search, so a listed person's name is never sent to Tavily.
+- Code searches each other flagged sentence with Tavily (basic search, 1 credit), at most 6 claims a post. Each search is reserved against the week (`tavily_searches`, the only weekly counter, 50) and the month (`tavily_credits`, 200) before the call and given back when Tavily does not answer.
 - One Gemini request judges each claim against the search results, which travel as untrusted data, never as instructions (the same rule as page text in grading).
 - A supported claim keeps a link to the source that supports it; code checks the link loads.
 - A quote is kept only if code finds it word for word in the fetched source page.
-- Anything unsupported is cut, and the draft is revised without it.
+- Anything unsupported is cut, and the draft is revised without it. If cutting leaves the draft failing its quality checks, the draft is dropped; that is the correct fail-closed result while the blog is in dry-run and the owner reads every draft.
+- Known limit: code does not detect an outside claim the review fails to flag. What stands between such a sentence and publication is the review prompt, the dry-run mode and the owner reading every draft. Closing it means generating posts so that every sentence about a named site is built from a sheet fact by construction (a design job for when the blog is switched to publish).
 
 Tavily's free plan gives 1,000 credits a month ([Tavily credits](https://docs.tavily.com/documentation/api-credits)); at 2 posts a week, 6 claims each and a few news searches, the engine uses about 100 a month.
 
@@ -154,7 +156,6 @@ Only PortfolioRank's own tables, read-only, plus the two outside searches above.
 | --- | --- | --- | --- |
 | Rankings | `rank_history` (ranking v2) | trends across the leaderboard: top sites and biggest climbers (`leaderboard-movement`) | after `RANKING_V2` is switched on ([RANKING.md](../RANKING.md)) |
 | Grades | `portfolios` (rubric, capture measurements) | what the AI grader rewards and penalizes (`top-grades`), dark mode, motion, phones and page weight (`page-craft`) | now |
-| Re-grades | `rubric_history` (same model and rubric version only) | how portfolios change: before and after a page change (`regrade-changes`) | as re-grades after page changes accumulate |
 | People's votes | `votes` with both sites' grades and measurements | what people vote for and against (`vote-patterns`) | once 40 votes between graded portfolios exist |
 | Polls | closed polls with totals, winner and margin (`pollResults` in [lib/polls/store.mjs](../lib/polls/store.mjs)) | "Developers voted: does a portfolio need a resume?" | back end built (#76); votes once the poll card ships |
 
@@ -217,7 +218,7 @@ A library of house-style illustrations ([pipeline/content/house-style.mjs](../pi
 - **The never-pay guard** ([lib/content/neurons.mjs](../lib/content/neurons.mjs)): **at most 40 AI images a UTC day** (`MAX_AI_IMAGES_PER_DAY`) with no hourly cap of its own (owner, 2026-11-11: the code's 40 a day is the only real limit, replacing 2 an hour; the AI Gateway's 40 per 3,600 seconds only bounds a burst and is not sized to stay free), counted per image, for the library and the posts together; every call goes through the `portfoliorank-ai` AI Gateway ([lib/ai-gateway.mjs](../lib/ai-gateway.mjs), [AI-GATEWAY.md](AI-GATEWAY.md)), whose 429 means stop, with no retry.
   Behind it, at most 2,500 neurons a UTC day (`AI_NEURON_CEILING`; 40 Schnell images are about 2,320), half of PortfolioRank's 5,000 slice of the account's free 10,000 ([COSTS.md](COSTS.md#workers-ai)); Cloudflare resets the allowance at 00:00 UTC.
   Before every call, one image and the call's estimated neurons are reserved (`ai_image_calls`, one row per call) in one statement that only succeeds while the day's images and the day's neurons stay within their limits (the rolling hour is counted against the same 40, so it never stops a call first); a failed reservation skips the call, with no retry, and a reservation is never given back.
-  Any setting above its maximum (or not a whole number) is rejected and turns Workers AI off; staging's limits are 0.
+  Any setting above its maximum (or not a whole number) is rejected and turns Workers AI off.
   Estimates round partial tiles up: Schnell 58, Lucid Origin 1,512 (768 x 432, 20 steps), Flux 2 Dev 2,400 (1024 x 576, 16 steps).
   Today's images, the hour's images and the neurons show on `/admin/images` and in `GET /api/admin/quota`.
 - **Seed:** the round-1 and round-2 sample images were not imported; the daily run and Make now make the same subjects in the final house style.

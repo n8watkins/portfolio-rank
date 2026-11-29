@@ -10,7 +10,7 @@
 //
 //   ctx = { db, apiKey, plan, quota, rpm, now() -> ms, sleep(ms), log(line),
 //           fetchImpl, image(shotKey) -> inline image part | "missing" | null,
-//           flags: { rankingV2, rubricRegrade, ranking (lib/ranking/config),
+//           flags: { rankingV2, ranking (lib/ranking/config),
 //                    contentMode },
 //           content: { env, keys, ai, store } (pipeline/content/engine.mjs),
 //           runId }
@@ -31,21 +31,20 @@
 // The stages, in order (pipeline/budget.mjs STAGES), each with a request cap
 // and a wall-clock cap, and all of them stopping 30 minutes before the
 // reset:
-//   1. Grade new sites: listed, captured, ungraded, with page text and facts
-//   2. Grade changed sites: graded before the page fingerprint changed (the
-//      nightly checks re-capture sites and record changes in rating_resets)
-//   3. AI ranking comparisons (ranking v2, only when RANKING_V2 is on), then
+//   1. Grade new sites: listed, captured, ungraded, with page text and facts.
+//      A site is graded once and never re-graded automatically (owner,
+//      2026-11-21).
+//   2. AI ranking comparisons (ranking v2, only when RANKING_V2 is on), then
 //      the boards are rebuilt. Human face-off votes use no Gemini and are
 //      never scheduled.
-//   4. Content: the weekly polls (pipeline/polls.mjs), at most one request a
+//   3. Content: the weekly polls (pipeline/polls.mjs), at most one request a
 //      night and two a week, then the content engine (pipeline/content/
 //      engine.mjs, docs/CONTENT-ENGINE.md) while CONTENT_MODE is not "off":
 //      the week's pick on Sunday, one post a night on the drafting nights
-//   5. Image library: no work in the night, only the cap for the library's
+//   4. Image library: no work in the night, only the cap for the library's
 //      Gemini checks, which run in the daily run at 23:15 UTC and in the
 //      owner's Make now (worker/library.ts, pipeline/content/library-stage.mjs)
-//   6. Re-grades: 3.1 grades on 3.5, then (RUBRIC_REGRADE) older rubrics
-//   7. Experiments (none scheduled)
+//   5. Experiments (none scheduled)
 //
 // No endless retries: each request has the client's own retries (10, 30,
 // 60 s for a busy 3.5), the night has a retry budget (plan.retryBudget), a
@@ -67,10 +66,14 @@ import {
 } from "./gemini.mjs";
 import { createRequestLog, ensureGeminiLog } from "./gemini-log.mjs";
 import { BUSY_WAIT_MINUTES, CONTENT_GEMINI, isBusy, retryClock } from "./content/busy.mjs";
-import { RESPONSE_SCHEMA, RUBRIC_VERSION, buildRubricRequest, gradeRecord, parseRubricResponse } from "./rubric.mjs";
-import { ensureRubricHistory, regradeQueue, replaceGradeStatements, versionRegradeQueue } from "./rubric-history.mjs";
+import { RUBRIC_V3 } from "./rubric.mjs";
+import { ensureRubricHistory, parseRubric, replaceGradeStatements } from "./rubric-history.mjs";
+import { REGRADE_REQUEST_TABLES } from "../lib/games/schema.mjs";
 import { rankForWrite } from "../lib/tiers-store.mjs";
-import { ACTIVE, NOT_PORTFOLIO } from "./roster.mjs";
+import { FRESH_GRADE_DUE_SQL, ensureReviewSchema, freshGradeDue } from "../lib/reviews/store.mjs";
+import { atTheDoor, setAsideCapture, setAsideCaptures, syncReviewRows, withCaptureColumns } from "../lib/reviews/door.mjs";
+import { CAPTURED_BEFORE_CHECK_SQL, storedCaptureBlocked } from "../lib/reviews/stored-capture.mjs";
+import { AI_WORK, NOT_PORTFOLIO } from "./roster.mjs";
 import { PAIR_SCHEMA, buildBatchRequest, buildPairRequest, parseBatchAnswer, parsePairAnswer } from "./compare-prompts.mjs";
 import { PAIR_COOLDOWN_DAYS, PROMPT_VERSION_BATCHED, PROMPT_VERSION_ONE_ON_ONE } from "../lib/ranking/config.mjs";
 import { planBatches, planPairs, pairKey } from "../lib/ranking/matchmaking.mjs";
@@ -128,9 +131,20 @@ export async function recordItemFailure(db, { job, item, night, reason, parkAfte
 const clearItemFailure = (db, job, item) =>
   db.execute({ sql: "DELETE FROM night_item_failures WHERE job = ? AND item = ? AND parked_at IS NULL", args: [job, item] });
 
-/** Every parked item, for the summary and the admin view. */
+/**
+ * Every parked item of a stage that still exists, for the summary, the
+ * owner's "parked" alert and the admin view. Rows parked under a removed
+ * stage's job (grade-changed, regrade) stay in the table but are never
+ * retried, so they are not reported.
+ */
 export async function parkedItems(db) {
-  const res = await db.execute("SELECT job, item, nights, reason, parked_at FROM night_item_failures WHERE parked_at IS NOT NULL ORDER BY parked_at DESC, job, item");
+  const jobs = STAGES.map((s) => s.job);
+  const res = await db.execute({
+    sql: `SELECT job, item, nights, reason, parked_at FROM night_item_failures
+          WHERE parked_at IS NOT NULL AND job IN (${jobs.map(() => "?").join(",")})
+          ORDER BY parked_at DESC, job, item`,
+    args: jobs,
+  });
   return res.rows.map((r) => ({ job: String(r.job), item: String(r.item), nights: Number(r.nights), reason: r.reason == null ? "" : String(r.reason), parkedAt: String(r.parked_at) }));
 }
 
@@ -140,71 +154,54 @@ export async function parkedItems(db) {
 
 // Listed, healthy, captured, with the evidence a grade reads (page text and
 // facts; pipeline/evidence.mjs measures it on Actions for older rows).
-const READY = (p = "p") => `${p}.status = 'live' AND ${p}.shot_key IS NOT NULL AND ${ACTIVE(p)} AND ${p}.page_text IS NOT NULL AND ${p}.facts IS NOT NULL`;
+const READY = (p = "p") => `${p}.status = 'live' AND ${p}.shot_key IS NOT NULL AND ${AI_WORK(p)} AND ${p}.page_text IS NOT NULL AND ${p}.facts IS NOT NULL`;
 const NOT_PARKED = (job, p = "p") =>
   `NOT EXISTS (SELECT 1 FROM night_item_failures f WHERE f.job = '${job}' AND f.item = ${p}.url AND f.parked_at IS NOT NULL)`;
 const NOT_TRIED = (p = "p") => `${p}.url NOT IN (SELECT value FROM json_each(?))`;
-const GRADE_COLS = "p.url, p.name, p.shot_key, p.meta, p.ai_rubric, p.page_text, p.facts";
-const CHANGED = `json_valid(p.ai_rubric) AND json_extract(p.ai_rubric, '$.error') IS NULL
-  AND EXISTS (SELECT 1 FROM rating_resets r WHERE r.url = p.url AND r.reason = 'page_changed'
-              AND r.at > COALESCE(json_extract(p.ai_rubric, '$.judged_at'), ''))`;
+const GRADE_COLS = "p.url, p.name, p.shot_key, p.meta, p.ai_rubric, p.page_text, p.facts, p.signals, p.captured_at";
+// A new site's screenshot was missing when its grade was tried: the marker
+// (gradeItem) keeps it from being asked for every night, and a capture newer
+// than the marker makes it eligible again (audit F4, 2026-11-16).
+// CASE forms, so json_extract never runs on text that is not JSON (an AND is not guaranteed to stop early).
+const MISSING_IMAGE = (p = "p") =>
+  `(CASE WHEN json_valid(${p}.ai_rubric) THEN COALESCE(json_extract(${p}.ai_rubric, '$.error') = 'no_usable_captures', 0) ELSE 0 END)`;
+const RECAPTURED = (p = "p") =>
+  `(CASE WHEN json_valid(${p}.ai_rubric) THEN COALESCE(datetime(${p}.captured_at) > datetime(json_extract(${p}.ai_rubric, '$.judged_at')), 0) ELSE 0 END)`;
+/**
+ * Not graded yet: no grade, or a marker older than the site's latest capture: a missing screenshot,
+ * or the one fresh grade due after the owner undid or rejected a removal (lib/reviews/store.mjs
+ * FRESH_GRADE_DUE), which the bad capture's scores never were.
+ */
+export const UNGRADED = (p = "p") => `(${p}.ai_rubric IS NULL OR ((${MISSING_IMAGE(p)} OR ${FRESH_GRADE_DUE_SQL(p)}) AND ${RECAPTURED(p)}))`;
+/**
+ * A person asked for a re-grade (regrade_requests, the owner's "Re-grade" action, lib/games/claims.mjs), and
+ * the site has been captured again since: the request asks for that capture (site_freshness.forced_at, the
+ * nightly refresh's queue), so the grade reads the page as it is now. Graded once, then the request is closed.
+ * Nothing re-grades a site on its own (owner, 2026-11-21); only such a request does.
+ */
+const REQUESTED = (p = "p") =>
+  `EXISTS (SELECT 1 FROM regrade_requests q WHERE q.url = ${p}.url AND q.status = 'pending' AND datetime(${p}.captured_at) > datetime(q.requested_at))`;
 
 const queues = {
+  // New sites, and re-grades people asked for (first: someone is waiting), in one cap.
   grade_new: {
-    count: async (ctx) => count(ctx.db, `FROM portfolios p WHERE ${READY()} AND p.ai_rubric IS NULL AND ${NOT_PARKED("grade-new")}`),
+    count: async (ctx) => count(ctx.db, `FROM portfolios p WHERE ${READY()} AND (${UNGRADED()} OR ${REQUESTED()}) AND ${NOT_PARKED("grade-new")}`),
     next: async (ctx, stage, n) =>
       (
         await ctx.db.execute({
           sql: `SELECT ${GRADE_COLS} FROM portfolios p
-                WHERE ${READY()} AND p.ai_rubric IS NULL AND ${NOT_PARKED("grade-new")} AND ${NOT_TRIED()}
-                ORDER BY p.needs_review DESC, p.captured_at DESC, p.url LIMIT ?`,
+                WHERE ${READY()} AND (${UNGRADED()} OR ${REQUESTED()}) AND ${NOT_PARKED("grade-new")} AND ${NOT_TRIED()}
+                ORDER BY ${REQUESTED()} DESC, p.needs_review DESC, p.captured_at DESC, p.url LIMIT ?`,
           args: [JSON.stringify(stage.tried), n],
         })
       ).rows.map((row) => ({ id: String(row.url), row })),
-  },
-  grade_changed: {
-    count: async (ctx) => count(ctx.db, `FROM portfolios p WHERE ${READY()} AND ${CHANGED} AND ${NOT_PARKED("grade-changed")}`),
-    next: async (ctx, stage, n) =>
-      (
-        await ctx.db.execute({
-          sql: `SELECT ${GRADE_COLS} FROM portfolios p
-                WHERE ${READY()} AND ${CHANGED} AND ${NOT_PARKED("grade-changed")} AND ${NOT_TRIED()}
-                ORDER BY p.captured_at DESC, p.url LIMIT ?`,
-          args: [JSON.stringify(stage.tried), n],
-        })
-      ).rows.map((row) => ({ id: String(row.url), row })),
-  },
-  regrade: {
-    count: async (ctx) => {
-      const old = await count(
-        ctx.db,
-        `FROM portfolios p WHERE ${READY()} AND json_valid(p.ai_rubric) AND json_extract(p.ai_rubric, '$.error') IS NULL
-           AND json_extract(p.ai_rubric, '$.tier') IS NOT NULL AND COALESCE(json_extract(p.ai_rubric, '$.model'), '') != '${PRIMARY_MODEL}'
-           AND ${NOT_PARKED("regrade")}`
-      );
-      if (!ctx.flags.rubricRegrade) return old;
-      return (
-        old +
-        (await count(
-          ctx.db,
-          `FROM portfolios p WHERE ${READY()} AND json_valid(p.ai_rubric) AND json_extract(p.ai_rubric, '$.error') IS NULL
-             AND json_extract(p.ai_rubric, '$.model') = '${PRIMARY_MODEL}' AND COALESCE(json_extract(p.ai_rubric, '$.rubric_version'), 1) < ${RUBRIC_VERSION}
-             AND ${NOT_PARKED("regrade")}`
-        ))
-      );
-    },
-    next: async (ctx, stage, n) => {
-      // rubric-history.mjs queues on the bare table name.
-      const where = `AND ${READY("portfolios")} AND ${NOT_PARKED("regrade", "portfolios")} AND ${NOT_TRIED("portfolios")}`;
-      const whereArgs = [JSON.stringify(stage.tried)];
-      let rows = await regradeQueue(ctx.db, { primary: PRIMARY_MODEL, limit: n, where, whereArgs });
-      if (rows.length < n && ctx.flags.rubricRegrade) {
-        rows = [...rows, ...(await versionRegradeQueue(ctx.db, { primary: PRIMARY_MODEL, version: RUBRIC_VERSION, limit: n - rows.length, where, whereArgs }))];
-      }
-      return rows.map((row) => ({ id: String(row.url), row }));
-    },
   },
 };
+
+/** Closes a site's pending re-grade request: `done` once it was graded, `failed` when no screenshot was usable. */
+async function closeRegradeRequest(db, url, status, now) {
+  await db.execute({ sql: "UPDATE regrade_requests SET status = ?, done_at = ? WHERE url = ? AND status = 'pending'", args: [status, iso(now), url] });
+}
 
 async function count(db, from) {
   const res = await db.execute(`SELECT COUNT(*) AS n ${from}`);
@@ -212,13 +209,33 @@ async function count(db, from) {
 }
 
 // One grade from stored evidence: the R2 hero, the page text and facts.
-// Returns "ok", "skipped" (screenshot unavailable for now) or "sentinel"
+// Returns { status: "ok", door } (door: what the door did with Gemini's
+// answer, lib/reviews/door.mjs), { status: "unusable", aside } (the stored
+// capture does not show the site: set aside for a new capture, nothing sent
+// to Gemini), "skipped" (screenshot unavailable for now) or "sentinel"
 // (screenshot gone for good). Throws Gemini errors and malformed answers.
-async function gradeItem(ctx, gemini, { row }, { replace }) {
+async function gradeItem(ctx, gemini, item) {
+  // Never grade a capture that does not show the site (lib/reviews/stored-capture.mjs); planNight set
+  // most of them aside already, this catches the rest before any request. Checked once, here: the door
+  // is told so (captureChecked). Rows without captured_at have it read once.
+  const row = await withCaptureColumns(ctx.db, item.row);
   const url = String(row.url);
+  const blocked = storedCaptureBlocked(row);
+  if (blocked) return { status: "unusable", aside: await setAsideCapture(ctx.db, { row, why: blocked, now: new Date(ctx.now()) }) };
   const image = await ctx.image(String(row.shot_key));
   if (image === "missing") {
-    if (!replace) {
+    if (freshGradeDue(parseJson(row.ai_rubric))) {
+      // Waiting for its one fresh grade (lib/reviews/store.mjs FRESH_GRADE_DUE): the marker, and the owner's
+      // keep in it, stay; only its time moves, so the site waits for a capture newer than this one.
+      await ctx.db.execute({
+        sql: "UPDATE portfolios SET ai_rubric = json_set(ai_rubric, '$.judged_at', ?, '$.missing_image_at', ?) WHERE url = ?",
+        args: [iso(ctx.now()), iso(ctx.now()), url],
+      });
+    } else if (parseRubric(row.ai_rubric)) {
+      // A re-grade someone asked for, on a site whose new screenshot is gone: its grade stays, and the request
+      // is closed as failed (they may ask again), so it is not tried every night.
+      await closeRegradeRequest(ctx.db, url, "failed", ctx.now());
+    } else {
       await ctx.db.execute({
         sql: "UPDATE portfolios SET ai_rubric = ? WHERE url = ?",
         args: [JSON.stringify({ error: "no_usable_captures", judged_at: iso(ctx.now()) }), url],
@@ -228,35 +245,48 @@ async function gradeItem(ctx, gemini, { row }, { replace }) {
   }
   if (!image) return "skipped";
   const now = new Date(ctx.now());
-  // The new grade carries its tier rank (lib/tiers-store.mjs; a background write, shown only with RANKING_V2).
-  const rubric = await rankForWrite(ctx.db, await gradeFromEvidence(gemini, { row, image, now }), { url, now: ctx.now() });
-  await ctx.db.batch(replaceGradeStatements(url, row.ai_rubric, rubric, now), "write");
-  return "ok";
+  const grade = await gradeFromEvidence(gemini, { row, image, now });
+  // "Is it a portfolio" is decided at the door (lib/reviews/door.mjs): the owner's own verdict holds; a
+  // "no" is removed by the rule with a record and Undo, or held for the owner. The grade (ranked,
+  // lib/tiers-store.mjs; a background write, shown only with RANKING_V2) and its review row are one write.
+  const door = await atTheDoor(ctx.db, {
+    grade,
+    row,
+    now,
+    autoApply: Boolean(ctx.flags?.reviewAutoApply),
+    captureChecked: true,
+    gradeStatements: async (g) => replaceGradeStatements(url, row.ai_rubric, await rankForWrite(ctx.db, g, { url, now: ctx.now() }), now),
+  });
+  // A re-grade someone asked for is answered: they may ask again later.
+  await closeRegradeRequest(ctx.db, url, "done", now);
+  return { status: "ok", door };
 }
 
 /**
- * A rubric v2 grade from stored evidence (row: url, name, page_text, facts,
- * meta) and the hero image, on 3.5 only. Shared with people's requests
- * (pipeline/people.mjs). Throws Gemini errors and malformed answers.
+ * A grade from stored evidence (row: url, name, page_text, facts, meta) and
+ * the hero image, on 3.5 only. `rubric` is the prompt to ask: rubric v3 for a
+ * listed site (./rubric.mjs RUBRIC_V3); a person's own request passes the
+ * frozen v2 (./rubric-v2.mjs RUBRIC_V2, pipeline/people.mjs). Throws Gemini
+ * errors and malformed answers.
  */
-export async function gradeFromEvidence(gemini, { row, image, now }) {
+export async function gradeFromEvidence(gemini, { row, image, now, rubric = RUBRIC_V3 }) {
   const stored = parseJson(row.facts);
   const motion = parseJson(row.meta)?.motion;
   const facts = stored && stored.motion == null && typeof motion === "boolean" ? { ...stored, motion } : stored;
-  const request = buildRubricRequest({ name: String(row.name ?? ""), url: String(row.url), pageText: String(row.page_text ?? ""), facts, image, now });
-  const { result, model, usage } = await gemini.generate(request.parts, RESPONSE_SCHEMA, request.options);
+  const request = rubric.build({ name: String(row.name ?? ""), url: String(row.url), pageText: String(row.page_text ?? ""), facts, image, now });
+  const { result, model, usage } = await gemini.generate(request.parts, rubric.schema, request.options);
   if (model !== PRIMARY_MODEL) throw new Error(`answered by ${model}, not ${PRIMARY_MODEL}`);
-  return gradeRecord({ parsed: parseRubricResponse(result), model, usage, facts, source: "r2", now });
+  return rubric.record({ parsed: rubric.parse(result), model, usage, facts, source: "r2", now });
 }
 
 // ---------------------------------------------------------------------------
 // The stages
 // ---------------------------------------------------------------------------
 const handlers = {
-  grade_new: { ...queues.grade_new, parkable: true, run: (ctx, g, item) => gradeItem(ctx, g, item, { replace: false }) },
-  grade_changed: { ...queues.grade_changed, parkable: true, run: (ctx, g, item) => gradeItem(ctx, g, item, { replace: true }) },
+  // sites: each item is a site (its id the URL), logged per request and listed in the summary.
+  grade_new: { ...queues.grade_new, parkable: true, sites: true, run: (ctx, g, item) => gradeItem(ctx, g, item) },
   compare: {
-    off: (ctx) => (ctx.flags.rankingV2 ? null : 'off: RANKING_V2 is not "true" (the ELO-era AI votes run only by hand, judge-vote.yml)'),
+    off: (ctx) => (ctx.flags.rankingV2 ? null : 'off: RANKING_V2 is not "true"'),
     count: async (ctx) => {
       const done = await comparisonsToday(ctx.db, { now: new Date(ctx.now()), model: PRIMARY_MODEL });
       return Math.max(0, ctx.flags.ranking.budget.one_on_one - done.one_on_one) + Math.max(0, ctx.flags.ranking.budget.batched - done.batched);
@@ -274,7 +304,6 @@ const handlers = {
   content: contentStage,
   // The blog's image library, a few house-style illustrations a night (pipeline/content/library-stage.mjs).
   library: libraryStage,
-  regrade: { ...queues.regrade, parkable: true, run: (ctx, g, item) => gradeItem(ctx, g, item, { replace: true }) },
   experiment: { off: () => "nothing scheduled" },
 };
 
@@ -290,7 +319,7 @@ async function prepareComparisons(ctx, stage, allowed) {
   const batched = Math.min(Math.max(0, config.budget.batched - done.batched), allowed - oneOnOne);
   const rows = (
     await db.execute(
-      `SELECT url FROM portfolios p WHERE p.status = 'live' AND p.shot_key IS NOT NULL AND ${ACTIVE("p")} AND NOT ${NOT_PORTFOLIO("p")}`
+      `SELECT url FROM portfolios p WHERE p.status = 'live' AND p.shot_key IS NOT NULL AND ${AI_WORK("p")} AND NOT ${NOT_PORTFOLIO("p")}`
     )
   ).rows;
   const comparable = new Set(rows.map((r) => String(r.url)));
@@ -347,8 +376,7 @@ async function compareItem(ctx, gemini, { job, index }, stage) {
 }
 
 // After the comparisons: the People, AI and Merged boards from every stored
-// comparison (scripts/recompute-ratings.mjs does the same by hand). Page
-// changes were already recorded by the nightly checks.
+// comparison (scripts/recompute-ratings.mjs does the same by hand).
 async function rebuildBoards(ctx, stage) {
   if (!stage.ok) return;
   const config = ctx.flags.ranking;
@@ -377,6 +405,9 @@ export async function startNight(ctx, { trigger = "cron" } = {}) {
   await ensureRubricHistory(db);
   await ensureRankingSchema(db);
   await ensurePollsSchema(db);
+  await ensureReviewSchema(db);
+  // The owners' re-grade requests "grade new sites" reads (made by the games schema too; safe to repeat).
+  await db.batch(REGRADE_REQUEST_TABLES, "write");
   const claimed = await db.execute({
     sql: "INSERT INTO night_runs (night, started_at, status, run_id) VALUES (?, ?, 'running', ?) ON CONFLICT(night) DO NOTHING RETURNING night",
     args: [timeline.night, iso(now), ctx.runId ?? null],
@@ -413,6 +444,22 @@ export async function startNight(ctx, { trigger = "cron" } = {}) {
 }
 
 /**
+ * The sites tonight's "grade new" stage will take: the first of its queue, in
+ * its own order, up to what the stage may send tonight (the same sizing as
+ * planNight's estimate below). An empty set when the stage is off.
+ */
+async function gradedTonight(ctx) {
+  const st = STAGES.find((x) => x.key === "grade_new");
+  if (!st || handlers.grade_new.off?.(ctx)) return new Set();
+  const usage = await usageToday(ctx.db, { now: new Date(ctx.now()), plan: ctx.plan });
+  const room = Math.max(0, (ctx.quota[ctx.plan.model] ?? 0) - (usage.byModel[ctx.plan.model] ?? 0) - Math.max(ctx.plan.reserve, ctx.plan.demandFactor * usage.peopleLastHour));
+  const a = backgroundAllowance("grade_new", usage, { plan: ctx.plan, quota: ctx.quota });
+  const n = Math.max(0, Math.min(a.cap - a.used, room));
+  if (!n) return new Set();
+  return new Set((await queues.grade_new.next(ctx, { tried: [] }, n)).map((x) => x.id));
+}
+
+/**
  * After the free checks: what each stage has waiting and what the budget
  * allows, and so how long the AI part should take at the pace.
  */
@@ -428,6 +475,47 @@ export async function planNight(ctx, state) {
   } catch (e) {
     s.polls = { error: msg(e) };
     ctx.log(`Polls: scheduling failed: ${msg(e)}`);
+  }
+  // Free too: rows whose reason no longer holds close by themselves, and
+  // first-time bot-walled sites and listed addresses that are not a portfolio
+  // page by the address alone go to the review queue (lib/reviews/door.mjs).
+  // A failure never stops the night.
+  try {
+    // The sites tonight's grade will take go to the door in minutes: the roster pass leaves them to it, and
+    // only them (a backlog beyond tonight's share still gets its row).
+    const sent = await syncReviewRows(ctx.db, { now: new Date(ctx.now()), skipUrls: await gradedTonight(ctx) });
+    s.addressBrake = sent.addressBrake ?? null;
+    if (sent.addressBrake) ctx.log(`Address rule: brake on, removals held for the owner (${sent.addressBrake.why})`);
+    const closed = sent.closed ?? { signals_collapsed: 0, bot_wall: 0, recapture_blocked: 0 };
+    if (closed.signals_collapsed || closed.bot_wall || closed.recapture_blocked) {
+      ctx.log(`Review queue: closed by themselves: ${closed.signals_collapsed} low-signal, ${closed.bot_wall} bot-wall and ${closed.recapture_blocked} blocked re-capture row(s) whose reason no longer holds`);
+    }
+    await recordSites(ctx, s, "plan", [
+      ...sent.botWall.map((url) => ({ url, entries: [["review", { url, why: "bot wall: the capture never got past a bot check" }]] })),
+      ...sent.address.map((url) => ({ url, entries: [["review", { url, why: "its address is not a portfolio page (the address rule)" }]] })),
+    ]);
+    if (sent.botWall.length || sent.address.length) {
+      ctx.log(`Review queue: ${sent.botWall.length} bot-walled and ${sent.address.length} not-a-portfolio address(es) sent to the Removal rule or the owner`);
+    }
+  } catch (e) {
+    ctx.log(`Review queue: writing the free rows failed: ${msg(e)}`);
+  }
+  // Free too: sites waiting for a grade whose stored capture does not show the site (captures from
+  // before the capture checked its screen, #235) are set aside for a new capture, never sent to Gemini
+  // and never removed on its answer (lib/reviews/stored-capture.mjs, door.mjs setAsideCapture).
+  try {
+    await setAsideUnusable(ctx, s);
+  } catch (e) {
+    // Said in the summary: the check did not run to the end. Each grade still checks its own site.
+    s.storedCaptureCheckFailed = msg(e);
+    ctx.log(`Stored captures: checking them failed: ${msg(e)}; each grade still checks its own`);
+  }
+  // New sites set aside for a missing screenshot: waiting for a newer capture, or back in the queue tonight (audit F4).
+  try {
+    const marked = `FROM portfolios p WHERE ${READY()} AND ${MISSING_IMAGE()}`;
+    s.missingImage = { waiting: await count(ctx.db, `${marked} AND NOT ${RECAPTURED()}`), retried: await count(ctx.db, `${marked} AND ${RECAPTURED()}`) };
+  } catch {
+    s.missingImage = null;
   }
   const usage = await usageToday(ctx.db, { now: new Date(ctx.now()), plan: ctx.plan });
   let room = Math.max(0, (ctx.quota[ctx.plan.model] ?? 0) - (usage.byModel[ctx.plan.model] ?? 0) - Math.max(ctx.plan.reserve, ctx.plan.demandFactor * usage.peopleLastHour));
@@ -451,7 +539,20 @@ export async function planNight(ctx, state) {
   return s;
 }
 
+/**
+ * The next stage to open, by key: the first stage in STAGES that tonight has
+ * not closed yet. A run's state outlives a release (a Workflow resumes from
+ * its last step on new code), so the stored stageIndex is never trusted to
+ * name a stage: a stage list that changed under a running night still opens
+ * every remaining stage once, in order, and never the wrong one. -1 when none is left.
+ */
+export function nextStageIndex(s) {
+  const closed = new Set((s.stages ?? []).map((x) => x.key));
+  return STAGES.findIndex((d) => !closed.has(d.key));
+}
+
 function openStage(ctx, s) {
+  s.stageIndex = nextStageIndex(s);
   const def = STAGES[s.stageIndex];
   const now = ctx.now();
   const cap = ctx.plan.stages[def.key] ?? { cap: 0, minutes: 0 };
@@ -480,15 +581,15 @@ async function closeStage(ctx, s, result) {
   stage.result ??= result;
   stage.finishedAt = iso(ctx.now());
   try {
-    await handlers[stage.key].close?.(ctx, stage);
+    await handlers[stage.key]?.close?.(ctx, stage);
   } catch (e) {
     stage.result += `; rebuilding the boards failed: ${msg(e)}`;
   }
   const { plan, tried, ...kept } = stage;
-  s.stages.push({ ...kept, planned: plan ? plan.length : undefined, triedTonight: tried.length });
+  s.stages.push({ ...kept, planned: plan ? plan.length : undefined, triedTonight: tried?.length ?? 0 });
   s.stage = null;
-  s.stageIndex++;
-  if (s.stageIndex >= STAGES.length) s.done = true;
+  s.stageIndex = nextStageIndex(s);
+  if (s.stageIndex < 0) s.done = true;
 }
 
 async function stopRun(ctx, s, reason, status) {
@@ -497,6 +598,174 @@ async function stopRun(ctx, s, reason, status) {
   if (s.stage) await closeStage(ctx, s, `stopped: ${reason}`);
   s.done = true;
 }
+
+/**
+ * The sites tonight touched, for the summary (night_runs.summary.sites) and
+ * whatever reads it later (a weekly digest): each list holds at most
+ * SITE_LIST_MAX entries, and counts holds how many there were in all.
+ *   graded    [{ url, stage, verdict, tier }]  every grade written tonight
+ *   removed   [{ url, reviewId }]              removed automatically (the door's rule)
+ *   review    [{ url, why, reviewId? }]        sent to the owner's review queue
+ *   failed    [{ url, stage, reason }]
+ *   setAside  [{ url, stage, why }]            a screenshot missing or unavailable
+ */
+export const SITE_LIST_MAX = 50;
+export const SITE_LISTS = ["graded", "removed", "review", "failed", "setAside"];
+export const emptySites = () => ({ ...Object.fromEntries(SITE_LISTS.map((k) => [k, []])), counts: Object.fromEntries(SITE_LISTS.map((k) => [k, 0])) });
+
+// Each site's outcome in a stage is also written to night_sites, one row per (night, stage, site)
+// holding all of that outcome's list entries, and the summary is read from there (sitesWritten): a
+// Workflow step that is retried after its writes starts again from the state before it, so what the
+// lost attempt did is in the database, never in the state it returned. The retry works the same
+// item again and its row replaces the lost attempt's, so the site's final outcome in that stage
+// wins (a failure the retry graded is listed as graded only). The free part writes under stage
+// "plan". Bookkeeping only: a failed write is logged and never fails the item or the night.
+
+/** The night's in-memory lists (the fallback when night_sites cannot be read). */
+function noteInMemory(s, entries) {
+  s.sites ??= emptySites();
+  for (const [list, entry] of entries) {
+    s.sites.counts[list]++;
+    if (s.sites[list].length < SITE_LIST_MAX) s.sites[list].push(entry);
+  }
+}
+
+/** Records the outcomes of several sites in one stage: `records` is [{ url, entries: [[list, entry]] }]. */
+async function recordSites(ctx, s, stage, records) {
+  if (!records.length) return;
+  for (const r of records) noteInMemory(s, r.entries);
+  try {
+    await ctx.db.batch(
+      records.map((r) => ({
+        sql: `INSERT INTO night_sites (night, stage, url, entries, at) VALUES (?, ?, ?, ?, ?)
+              ON CONFLICT(night, stage, url) DO UPDATE SET entries = excluded.entries, at = excluded.at`,
+        args: [s.night, stage, r.url, JSON.stringify(r.entries), iso(ctx.now())],
+      })),
+      "write"
+    );
+  } catch (e) {
+    ctx.log(`night summary: recording ${records.length} site(s) of ${stage} failed: ${msg(e)} (the summary falls back to this attempt's own lists)`);
+    s.sitesUnrecorded = (s.sitesUnrecorded ?? 0) + records.length;
+  }
+}
+
+/**
+ * The night's site lists as written (night_sites), in the shape of emptySites, with each stage's
+ * tallies from the same rows ({ [stage]: { done, failed, unusable } }) and every unusable-capture
+ * reason (uncapped, for the summary); null when they cannot be read.
+ */
+async function sitesWritten(db, night) {
+  let rows;
+  try {
+    rows = (await db.execute({ sql: "SELECT stage, entries FROM night_sites WHERE night = ? ORDER BY at, rowid", args: [night] })).rows;
+  } catch {
+    return null;
+  }
+  const sites = emptySites();
+  const stages = {};
+  const unusable = [];
+  for (const r of rows) {
+    const stage = String(r.stage);
+    const tally = (stages[stage] ??= { done: 0, failed: 0, unusable: 0 });
+    let entries;
+    try {
+      entries = JSON.parse(String(r.entries));
+    } catch {
+      continue;
+    }
+    for (const [list, entry] of entries) {
+      if (!SITE_LISTS.includes(list)) continue;
+      sites.counts[list]++;
+      if (sites[list].length < SITE_LIST_MAX) sites[list].push(entry);
+      if (list === "graded") tally.done++;
+      if (list === "failed") tally.failed++;
+      if (list === "setAside" && entry.capture) {
+        tally.unusable++;
+        unusable.push(entry.capture);
+      }
+    }
+  }
+  return { sites, stages, unusable };
+}
+
+/** A site set aside because its stored capture does not show the site (setAsideCapture's result), as list entries. */
+function unusableEntries(stage, aside) {
+  const how = aside.recapture === "refresh" ? "its grade is kept and a new capture is asked for" : "captured again before any grade";
+  return [
+    ["setAside", { url: aside.url, stage, capture: aside.why, why: `the stored capture does not show the site (${aside.why}); not sent to Gemini, ${how}` }],
+    ...(aside.botWall && aside.reviewId != null ? [["review", { url: aside.url, why: "bot wall: the stored capture shows a bot check, not the site", reviewId: aside.reviewId }]] : []),
+  ];
+}
+
+/** How many waiting sites one query of the stored-capture check reads. */
+export const STORED_CAPTURE_PAGE = 200;
+
+/**
+ * Every site waiting for "grade new sites" whose stored capture is from before the capture checked
+ * its screen (lib/reviews/stored-capture.mjs), page by page in address order. Calls
+ * `onPage(blocked, scanned)` for each page, where blocked is [{ row, why }] for the ones whose capture
+ * does not show the site. Writes nothing itself (scripts/stored-capture-dry-run.mjs reads with it).
+ * Returns { scanned, blocked }.
+ */
+export async function scanStoredCaptures(db, { pageSize = STORED_CAPTURE_PAGE, onPage = async () => {} } = {}) {
+  let after = "";
+  let scanned = 0;
+  let blocked = 0;
+  for (;;) {
+    const rows = (
+      await db.execute({
+        sql: `SELECT ${GRADE_COLS} FROM portfolios p
+              WHERE ${READY()} AND ${UNGRADED()} AND ${NOT_PARKED("grade-new")} AND ${CAPTURED_BEFORE_CHECK_SQL("p")} AND p.url > ?
+              ORDER BY p.url LIMIT ?`,
+        args: [after, pageSize],
+      })
+    ).rows;
+    if (!rows.length) break;
+    scanned += rows.length;
+    after = String(rows.at(-1).url);
+    const page = rows.map((row) => ({ row, why: storedCaptureBlocked(row) })).filter((x) => x.why);
+    blocked += page.length;
+    await onPage(page, scanned);
+    if (rows.length < pageSize) break;
+  }
+  return { scanned, blocked };
+}
+
+/**
+ * planNight's check of every site waiting for "grade new sites": each one whose stored capture does
+ * not show the site is set aside (lib/reviews/door.mjs setAsideCaptures), a page at a time, with one
+ * write for the page's sites and one for their summary rows.
+ */
+async function setAsideUnusable(ctx, s) {
+  const r = await scanStoredCaptures(ctx.db, {
+    onPage: async (page) => {
+      if (!page.length) return;
+      const asides = await setAsideCaptures(ctx.db, page, { now: new Date(ctx.now()) });
+      await recordSites(ctx, s, "plan", asides.map((a) => ({ url: a.url, entries: unusableEntries("plan", a) })));
+    },
+  });
+  if (r.blocked) ctx.log(`Stored captures: ${r.blocked} of ${r.scanned} unchecked capture(s) set aside before grading, their capture does not show the site`);
+}
+
+const VERDICT_WORDS = {
+  portfolio: "portfolio",
+  owner: "the owner's verdict",
+  remove: "not a portfolio: removed automatically",
+  review: "not a portfolio: waits for the owner (automatic removal is off)",
+  strong_signals: "not a portfolio, but the code found a portfolio: kept, sent to review",
+  held: "not a portfolio, held for the owner: sent to review",
+  owner_kept: "not a portfolio, but the owner kept it: its one fresh grade, kept listed",
+};
+
+/** Everything a batch can move on a stage: items done, failed, skipped, set aside, or marked tried. */
+export const stageTally = (stage) =>
+  (stage.ok ?? 0) + (stage.failed ?? 0) + (stage.skipped ?? 0) + (stage.noImage ?? 0) + (stage.unusable ?? 0) + (stage.tried?.length ?? 0);
+
+/**
+ * Whether a batch got anywhere: an item was counted or set aside, or a request
+ * was spent. A batch that did neither would be handed the same items again.
+ */
+export const madeProgress = (tallyBefore, tallyAfter, requestsSpent) => tallyAfter > tallyBefore || requestsSpent > 0;
 
 /**
  * One batch of the current stage. Returns { state, pauseMs, pauseReason? }
@@ -513,10 +782,16 @@ export async function runBatch(ctx, state) {
       await stopRun(ctx, s, `hard stop ${plan.stopBeforeResetMinutes} minutes before the quota resets (${pacificTime(s.timeline.hardStop)} Pacific); the rest waits for tomorrow`, "stopped");
       return { state: s };
     }
+    // A stage left open by a run that began on older code, and that this code no longer has (a release
+    // deployed mid-run), closes as off; the run goes on with the next stage that exists.
+    if (s.stage && !handlers[s.stage.key]) {
+      await closeStage(ctx, s, "off: this stage was removed by a release during the run");
+      if (s.done) return { state: s };
+    }
     // Open the next stage that has work (stages that are off close at once).
     let stage = s.stage;
     while (!stage) {
-      if (s.stageIndex >= STAGES.length) {
+      if (nextStageIndex(s) < 0) {
         s.done = true;
         return { state: s };
       }
@@ -547,7 +822,7 @@ export async function runBatch(ctx, state) {
     }
     const a = backgroundAllowance(stage.key, usage, { plan, quota: ctx.quota });
     if (a.allowed <= 0) {
-      if (a.limitedBy === "cap") await closeStage(ctx, s, `cap reached (${a.cap} requests today)`);
+      if (a.limitedBy === "cap") await closeStage(ctx, s, a.cap === 0 ? "off: its cap is 0 (GEMINI_BUDGET turns it on)" : `cap reached (${a.cap} requests today)`);
       else await stopRun(ctx, s, `only the reserve for people is left (${Math.max(0, a.remaining)} of the quota, reserve ${a.reserve}); the rest waits for tomorrow`, "stopped");
       return { state: s };
     }
@@ -556,7 +831,7 @@ export async function runBatch(ctx, state) {
     const budget = Math.min(plan.batch, a.allowed);
     const items = await h.next(ctx, stage, budget);
     if (!items.length) {
-      await closeStage(ctx, s, stage.ok || stage.failed || stage.skipped ? "done: nothing left" : "nothing waiting");
+      await closeStage(ctx, s, stage.ok || stage.failed || stage.skipped || stage.noImage || stage.unusable ? "done: nothing left" : "nothing waiting");
       return { state: s };
     }
 
@@ -568,7 +843,12 @@ export async function runBatch(ctx, state) {
     const gemini = createGemini({
       apiKey: ctx.apiKey,
       models: [PRIMARY_MODEL],
+      // A single-site grade (the stages whose items are sites) gives up after plan.requestTimeoutSeconds
+      // (60) instead of the client's 120, so one item's four tries fit well inside a batch (audit F9).
+      // Comparisons (five sites with images) and posts keep the client's own timeout: there is no latency
+      // data to say they finish in 60 s. The batch's wall-clock stop covers every stage.
       ...(posts ? CONTENT_GEMINI : {}),
+      ...(h.sites ? { timeoutMs: plan.requestTimeoutSeconds * 1000 } : {}),
       limiter,
       onRequest: (r) => requestLog.record(r),
       onDailyQuota: "stop",
@@ -579,26 +859,61 @@ export async function runBatch(ctx, state) {
       log: ctx.log,
     });
     const spent = () => Object.values(gemini.requests).reduce((x, y) => x + y, 0);
+    const tallyBefore = stageTally(stage);
     let stop = null;
     let busyPauseMs = 0;
+    // A batch is one Workflow step, which may run 20 minutes (worker/night.ts ONCE_MORE): it takes no new
+    // item after plan.batchMinutes of wall clock and returns normally, so a stalled Gemini (one item can take
+    // four timed-out tries plus the retry waits) never kills the night (audit F9). The next batch goes on.
+    const batchStartedAt = ctx.now();
     for (const item of items) {
       let later = false;
       if (spent() >= budget) break;
+      if (ctx.now() - batchStartedAt >= plan.batchMinutes * 60000) {
+        stage.batchCapped = (stage.batchCapped ?? 0) + 1;
+        ctx.log(`${stage.label}: the batch ran ${plan.batchMinutes} min; the next batch takes the rest`);
+        break;
+      }
       // The deadlines count from when the request would go out, after the pace.
       if (limiter.nextAt >= Date.parse(stage.deadlineAt) || limiter.nextAt >= Date.parse(s.timeline.hardStop)) {
         stage.timeCapped = true;
         break;
       }
+      // Each request is logged with the site it was for (gemini_requests.item).
+      requestLog.item = h.sites ? item.id : null;
+      // The item's outcome as list entries for the summary, recorded once whatever happens (finally).
+      let notes = null;
       try {
         // left: what this batch may still spend, for an item that makes several requests (a post).
-        const out = await h.run(ctx, gemini, item, stage, { left: budget - spent() });
+        const res = await h.run(ctx, gemini, item, stage, { left: budget - spent() });
+        const out = res && typeof res === "object" ? res.status : res;
         if (out === "skipped") {
           stage.skipped++;
           stage.tried.push(item.id);
+          notes = [["setAside", { url: item.id, stage: stage.key, why: "screenshot unavailable for now; tried again tomorrow" }]];
+        } else if (out === "sentinel") {
+          // No usable image: set aside for tonight, not picked again.
+          stage.noImage = (stage.noImage ?? 0) + 1;
+          stage.tried.push(item.id);
+          notes = [["setAside", { url: item.id, stage: stage.key, why: "screenshot missing; graded after its next capture" }]];
+        } else if (out === "unusable") {
+          // The stored capture does not show the site: set aside for a new capture, nothing sent to Gemini.
+          stage.unusable = (stage.unusable ?? 0) + 1;
+          stage.consecutive = 0;
+          stage.tried.push(item.id);
+          notes = unusableEntries(stage.key, res.aside);
         } else {
           stage.ok++;
           stage.consecutive = 0;
           if (h.parkable) await clearItemFailure(db, stage.job, item.id);
+          const door = res && typeof res === "object" ? res.door : null;
+          if (door) {
+            notes = [["graded", { url: item.id, stage: stage.key, verdict: VERDICT_WORDS[door.outcome] ?? door.outcome }]];
+            if (door.outcome === "remove") notes.push(["removed", { url: item.id, reviewId: door.reviewId }]);
+            else if (["review", "strong_signals", "held"].includes(door.outcome)) {
+              notes.push(["review", { url: item.id, why: VERDICT_WORDS[door.outcome], reviewId: door.reviewId }]);
+            }
+          }
         }
       } catch (e) {
         if (e instanceof GeminiAuthError) {
@@ -630,6 +945,7 @@ export async function runBatch(ctx, state) {
         stage.tried.push(item.id);
         stage.lastError = msg(e);
         ctx.log(`${stage.label}: ${item.id} failed: ${msg(e)}`);
+        notes = [["failed", { url: item.id, stage: stage.key, reason: msg(e) }]];
         // Only the item's own failures count towards parking, never a busy 3.5.
         if (h.parkable && !(e instanceof GeminiUnavailableError)) {
           const f = await recordItemFailure(db, { job: stage.job, item: item.id, night: s.night, reason: msg(e), parkAfter: plan.parkAfterNights, now: ctx.now() });
@@ -638,6 +954,7 @@ export async function runBatch(ctx, state) {
         if (stage.consecutive >= plan.breaker) break;
       } finally {
         if (!later) h.advance?.(stage, item);
+        if (h.sites && notes) await recordSites(ctx, s, stage.key, [{ url: item.id, entries: notes }]);
       }
     }
     stage.requests += spent();
@@ -650,6 +967,12 @@ export async function runBatch(ctx, state) {
         await stopRun(ctx, s, `hard stop ${plan.stopBeforeResetMinutes} minutes before the quota resets (${pacificTime(s.timeline.hardStop)} Pacific); the rest waits for tomorrow`, "stopped");
       } else await closeStage(ctx, s, "time cap reached");
     } else if (busyPauseMs) return { state: s, pauseMs: busyPauseMs, pauseReason: "busy" };
+    // A batch that had items but graded, failed, skipped and spent nothing would get the same
+    // items again next time, and the next, until the time cap: the stage ends here instead.
+    else if (!madeProgress(tallyBefore, stageTally(stage), spent())) {
+      ctx.log(`${stage.label}: a batch of ${items.length} item(s) made no progress; ending the stage`);
+      await closeStage(ctx, s, `stopped: a batch made no progress (${items.length} item(s) could not be worked on)`);
+    }
     return { state: s };
   } catch (e) {
     ctx.log(`night ${s.night}: unexpected error: ${msg(e)}`);
@@ -660,16 +983,68 @@ export async function runBatch(ctx, state) {
 
 const minutes = (from, to) => Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 60000));
 
+/** Gemini requests logged for this run, by job (gemini_requests); empty when they cannot be read. */
+async function requestsWritten(ctx, s, finishedAt) {
+  const out = {};
+  if (ctx.runId == null) return out;
+  try {
+    const r = await ctx.db.execute({
+      sql: "SELECT job, COUNT(*) AS n FROM gemini_requests WHERE run_id = ? AND at >= ? AND at <= ? GROUP BY job",
+      args: [String(ctx.runId), s.startedAt, finishedAt],
+    });
+    for (const row of r.rows) out[String(row.job)] = Number(row.n);
+  } catch {
+    // The state's own counts stand.
+  }
+  return out;
+}
+
+/** Unusable-capture reasons counted: { count, byWhy }. */
+function unusableTally(reasons) {
+  const byWhy = {};
+  for (const why of reasons) byWhy[why] = (byWhy[why] ?? 0) + 1;
+  return { count: reasons.length, byWhy };
+}
+
 /**
  * The run's summary (Markdown and JSON), stored in night_runs. Returns
  * { status, markdown, summary }.
  */
 export async function finishNight(ctx, state) {
   const s = structuredClone(state);
+  // The Workflow's batch limit ran out before the run was done: stopped, not complete (worker/night.ts).
+  if (!s.done) await stopRun(ctx, s, "the Workflow's batch limit ran out before every stage finished; the rest waits for tomorrow", "stopped");
   const finishedAt = iso(ctx.now());
   // Stages never reached (a stop, or the hard stop) are listed too.
   const seen = new Set(s.stages.map((x) => x.key));
-  const stages = [...s.stages, ...STAGES.filter((d) => !seen.has(d.key)).map((d) => ({ key: d.key, label: d.label, requests: 0, ok: 0, failed: 0, skipped: 0, parked: [], result: s.stopped ? "not reached" : "not run" }))];
+  const reached = [...s.stages, ...STAGES.filter((d) => !seen.has(d.key)).map((d) => ({ key: d.key, label: d.label, requests: 0, ok: 0, failed: 0, skipped: 0, parked: [], result: s.stopped ? "not reached" : "not run" }))];
+  // What was written wins over the state's counts, which miss whatever a retried step's lost attempt did:
+  // the site lists and a site stage's done, failed and unusable counts come from night_sites (each
+  // site's final outcome in the stage), the requests from gemini_requests.
+  const requestsByJob = await requestsWritten(ctx, s, finishedAt);
+  const fromDb = await sitesWritten(ctx.db, s.night);
+  const sites = fromDb?.sites ?? s.sites ?? emptySites();
+  // A note this attempt could not write is in its own lists only: add those, so nothing it did goes missing.
+  const unrecorded = Boolean(fromDb && s.sitesUnrecorded);
+  if (unrecorded) {
+    for (const list of SITE_LISTS) {
+      const have = new Set(sites[list].map((x) => x.url));
+      const mine = s.sites?.[list] ?? [];
+      const extra = mine.filter((x) => !have.has(x.url));
+      sites[list].push(...extra.slice(0, Math.max(0, SITE_LIST_MAX - sites[list].length)));
+      sites.counts[list] = Math.max(sites.counts[list] + extra.length, s.sites?.counts?.[list] ?? 0);
+    }
+  }
+  const stages = reached.map((x) => {
+    const job = STAGES.find((d) => d.key === x.key)?.job;
+    const t = fromDb && handlers[x.key]?.sites ? fromDb.stages[x.key] ?? { done: 0, failed: 0, unusable: 0 } : null;
+    const pick = (written, own) => (unrecorded ? Math.max(written, own ?? 0) : written);
+    return {
+      ...x,
+      requests: Math.max(x.requests ?? 0, requestsByJob[job] ?? 0),
+      ...(t ? { ok: pick(t.done, x.ok), failed: pick(t.failed, x.failed), unusable: pick(t.unusable, x.unusable) } : {}),
+    };
+  });
   const requests = stages.reduce((a, x) => a + (x.requests ?? 0), 0);
   const status = s.status === "running" ? "complete" : s.status;
   const parked = await parkedItems(ctx.db).catch(() => []);
@@ -683,10 +1058,30 @@ export async function finishNight(ctx, state) {
     checks: s.checks,
     estimate: s.estimate,
     actual: { requests, minutes: s.aiStartedAt ? minutes(s.aiStartedAt, finishedAt) : 0, retries: s.retriesUsed, pauses: s.pauses },
-    stages: stages.map((x) => ({ key: x.key, label: x.label, requests: x.requests ?? 0, done: x.ok ?? 0, failed: x.failed ?? 0, skipped: x.skipped ?? 0, parked: x.parked ?? [], minutes: x.startedAt && x.finishedAt ? minutes(x.startedAt, x.finishedAt) : 0, result: x.result ?? "" })),
+    stages: stages.map((x) => ({ key: x.key, label: x.label, requests: x.requests ?? 0, done: x.ok ?? 0, failed: x.failed ?? 0, skipped: x.skipped ?? 0, noImage: x.noImage ?? 0, unusable: x.unusable ?? 0, parked: x.parked ?? [], minutes: x.startedAt && x.finishedAt ? minutes(x.startedAt, x.finishedAt) : 0, result: x.result ?? "" })),
     parked,
     humanVotes: HUMAN_VOTES_NOTE,
     polls: s.polls ?? null,
+    // The address rule's brake held tonight's removals for the owner (lib/reviews/door.mjs ADDRESS_AUTO_PER_NIGHT).
+    addressBrake: s.addressBrake ?? null,
+    // The sites tonight touched, as written (night_sites; SITE_LISTS, at most SITE_LIST_MAX each, counts in sites.counts).
+    sites,
+    // New sites set aside for a missing screenshot: waiting for a newer capture, and back in the queue tonight.
+    missingImage: s.missingImage ?? null,
+    // Sites set aside before grading because their stored capture does not show the site: how many tonight
+    // and why, and whether the free part's check of every waiting site ran to the end (error when not).
+    unusableCapture: {
+      ...unusableTally(fromDb?.unusable ?? sites.setAside.filter((x) => x.capture).map((x) => x.capture)),
+      error: s.storedCaptureCheckFailed ?? null,
+    },
+    // Sites whose outcome could not be written to night_sites (the lists above then miss them).
+    unrecorded: s.sitesUnrecorded ?? 0,
+  };
+  const siteLines = (title, list, line, note = null) => {
+    const n = summary.sites.counts[list];
+    if (!n) return [];
+    const shown = summary.sites[list];
+    return [`### ${title} (${n})`, "", ...(note ? [note, ""] : []), ...shown.map((x) => `- ${line(x)}`), ...(n > shown.length ? [`- and ${n - shown.length} more`] : []), ""];
   };
   const est = s.estimate ? `${s.estimate.requests} request(s), about ${s.estimate.minutes} min at ${ctx.rpm}/min` : "none (the AI stages never started)";
   const md = [
@@ -697,9 +1092,9 @@ export async function finishNight(ctx, state) {
     `Estimated: ${est}. Actual: ${requests} request(s) in ${summary.actual.minutes} min, ${s.retriesUsed} retr${s.retriesUsed === 1 ? "y" : "ies"}, ${s.pauses} pause(s) for people.`,
     s.checks ? `Free checks: ${s.checks.summary}` : "",
     "",
-    "| Stage | Requests | Done | Failed | Skipped | Minutes | Result |",
-    "| --- | ---: | ---: | ---: | ---: | ---: | --- |",
-    ...summary.stages.map((x) => `| ${x.label} | ${x.requests} | ${x.done} | ${x.failed} | ${x.skipped} | ${x.minutes} | ${x.result} |`),
+    "| Stage | Requests | Done | Failed | Skipped | Bad capture | Minutes | Result |",
+    "| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
+    ...summary.stages.map((x) => `| ${x.label} | ${x.requests} | ${x.done} | ${x.failed} | ${x.skipped} | ${x.unusable} | ${x.minutes} | ${x.result}${x.noImage ? `; ${x.noImage} set aside for a missing image` : ""} |`),
     "",
     HUMAN_VOTES_NOTE,
     "",
@@ -707,6 +1102,21 @@ export async function finishNight(ctx, state) {
       ? [`Parked (failed on ${ctx.plan.parkAfterNights} nights in a row, not retried until cleared from night_item_failures):`, ...parked.map((p) => `- ${p.job}: ${p.item} (${p.reason})`)].join("\n")
       : "Nothing parked.",
     "",
+    summary.missingImage && summary.missingImage.waiting + summary.missingImage.retried > 0
+      ? `New sites with a missing screenshot: ${summary.missingImage.waiting} waiting for a newer capture, ${summary.missingImage.retried} captured again and back in the queue.\n`
+      : "",
+    summary.unusableCapture.count
+      ? `Set aside before grading, their stored capture does not show the site (never sent to Gemini, never removed; captured again first): ${summary.unusableCapture.count} (${Object.entries(summary.unusableCapture.byWhy).map(([w, n]) => `${n} ${w}`).join("; ")}).\n`
+      : "",
+    summary.unusableCapture.error
+      ? `**The check of stored captures did not finish** (${summary.unusableCapture.error}); each grade still checked its own site before any request.\n`
+      : "",
+    summary.unrecorded ? `${summary.unrecorded} site outcome(s) could not be recorded; the lists below may miss them.\n` : "",
+    ...siteLines("Sites graded", "graded", (x) => `${x.url}: ${x.verdict}${x.stage === "grade_new" ? "" : ` [${x.stage}]`}`),
+    ...siteLines("Removed automatically", "removed", (x) => `${x.url}${x.reviewId ? ` (review ${x.reviewId})` : ""}`, "Each one has Undo on /admin/review."),
+    ...siteLines("Sent to review", "review", (x) => `${x.url}: ${x.why}`),
+    ...siteLines("Failed", "failed", (x) => `${x.url}: ${x.reason}`),
+    ...siteLines("Set aside", "setAside", (x) => `${x.url}: ${x.why}`),
   ]
     .filter((l) => l !== null)
     .join("\n");

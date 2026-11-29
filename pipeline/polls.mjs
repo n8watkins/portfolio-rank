@@ -18,12 +18,13 @@
 // in any 7 days (retries included), counted in poll_generations. Topics are
 // positive and about portfolios and the developer job market; Gemini never
 // sees or names a person or a site, and code picks the screenshots (only
-// sites graded S or A, so a low scorer is never shown).
+// sites with a Tier in the S or A family, so a low scorer is never shown).
 import { ensurePollsSchema } from "../lib/polls/schema.mjs";
 import { nextWeek, pollWeek } from "../lib/polls/week.mjs";
 import { prunePolls } from "../lib/polls/store.mjs";
-import { ACTIVE, NOT_PORTFOLIO } from "./roster.mjs";
+import { AI_WORK, NOT_PORTFOLIO } from "./roster.mjs";
 import { PRIMARY_MODEL } from "./gemini.mjs";
+import { GEMINI_ANSWERED_SQL } from "./rubric.mjs";
 
 export { ensurePollsSchema };
 
@@ -38,7 +39,7 @@ export const ACCEPT_MAX = 3;
 export const SITE_COOLDOWN_WEEKS = 12;
 /** Polls are scheduled at most this many weeks ahead. */
 export const MAX_WEEKS_AHEAD = 8;
-/** Only sites graded this well are ever shown in a poll. */
+/** Only sites with a Tier in these families (SSS and S+ to S- count as S) are ever shown in a poll. */
 export const SHOWN_TIERS = ["S", "A"];
 
 export const TOPICS = [
@@ -171,18 +172,28 @@ export async function insertPoll(db, { week, kind, topic = null, question, detai
 // The sites a hero poll may show
 // ---------------------------------------------------------------------------
 
-/** Live, listed, captured sites graded S or A, that no recent hero poll showed. */
+/**
+ * Live, listed, captured sites whose Tier is in the S or A family (the tier
+ * store, tier_ratings.tier as the daily run wrote it: code checks and votes,
+ * never Gemini's letter, owner 2026-11-22), that no recent hero poll showed.
+ * None before the tier tables exist.
+ */
 export async function heroCandidates(db, { known, now }) {
   const cutoff = iso(now - SITE_COOLDOWN_WEEKS * 7 * 86400000);
   const recent = new Set(known.filter((p) => p.opensAt >= cutoff).flatMap((p) => p.sites));
-  const rows = (
-    await db.execute(
-      `SELECT url, shot_key FROM portfolios p
-       WHERE p.status = 'live' AND p.shot_key IS NOT NULL AND ${ACTIVE("p")} AND NOT ${NOT_PORTFOLIO("p")}
-         AND json_valid(p.ai_rubric) AND json_extract(p.ai_rubric, '$.tier') IN (${SHOWN_TIERS.map((t) => `'${t}'`).join(",")})
-       ORDER BY p.url`
-    )
-  ).rows;
+  let rows = [];
+  try {
+    rows = (
+      await db.execute(
+        `SELECT p.url, p.shot_key FROM portfolios p JOIN tier_ratings t ON t.url = p.url
+         WHERE p.status = 'live' AND p.shot_key IS NOT NULL AND ${AI_WORK("p")} AND NOT ${NOT_PORTFOLIO("p")}
+           AND t.member = 1 AND substr(t.tier, 1, 1) IN (${SHOWN_TIERS.map((t) => `'${t}'`).join(",")})
+         ORDER BY p.url`
+      )
+    ).rows;
+  } catch (e) {
+    if (!/no such table/i.test(String(e?.message ?? e))) throw e;
+  }
   return rows.map((r) => ({ url: String(r.url), shotKey: String(r.shot_key) })).filter((s) => !recent.has(s.url));
 }
 
@@ -251,12 +262,20 @@ async function codePoll(ctx, { known, week, now }) {
 // The Gemini part: candidates from the data
 // ---------------------------------------------------------------------------
 
-/** Aggregate facts about the graded list, as percentages. Never a name or a site. */
+/**
+ * Aggregate facts about the graded list, as percentages. Never a name or a
+ * site. The top tiers are the Tier's S and A families (the tier store, never
+ * Gemini's letter, owner 2026-11-22); 0 before the tier tables exist.
+ */
 export async function dataDigest(db) {
+  const tiers = (await db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tier_ratings'")).rows.length > 0;
+  const top = tiers
+    ? `SUM(EXISTS (SELECT 1 FROM tier_ratings t WHERE t.url = p.url AND t.member = 1 AND substr(t.tier, 1, 1) IN ('S', 'A')))`
+    : "0";
   const r = (
     await db.execute(
       `SELECT COUNT(*) AS graded,
-              SUM(json_extract(ai_rubric, '$.tier') IN ('S', 'A')) AS top,
+              ${top} AS top,
               SUM(COALESCE(json_extract(facts, '$.signals.resume'), 0) = 1) AS resume,
               SUM(COALESCE(json_extract(facts, '$.signals.github'), 0) = 1) AS github,
               SUM(COALESCE(json_extract(facts, '$.signals.about'), 0) = 1) AS about,
@@ -265,7 +284,7 @@ export async function dataDigest(db) {
               SUM(COALESCE(json_extract(facts, '$.motion'), 0) = 1) AS motion,
               SUM(json_valid(facts)) AS measured
        FROM portfolios p
-       WHERE p.status = 'live' AND ${ACTIVE("p")} AND json_valid(p.ai_rubric) AND json_extract(p.ai_rubric, '$.tier') IS NOT NULL`
+       WHERE p.status = 'live' AND ${AI_WORK("p")} AND ${GEMINI_ANSWERED_SQL("p.ai_rubric")}`
     )
   ).rows[0];
   const n = (k) => Number(r?.[k] ?? 0);
@@ -483,14 +502,27 @@ export async function generatePolls(ctx, gemini, { night }) {
 }
 
 /**
+ * Whether the Gemini poll generation may run (POLL_GENERATION_ENABLED,
+ * wrangler.jsonc; default off). It has its own switch so raising the content
+ * stage's Gemini cap for "Write a draft now" does not also start it
+ * (audit 2026-11-16). The weekly scheduling by code alone (schedulePolls:
+ * hero-pair and evergreen polls) never asks: it runs whatever this says.
+ * Read from the run's flags, its env, or the Worker's vars (process.env).
+ */
+export function pollGenerationOn(ctx) {
+  const v = ctx?.flags?.pollGeneration ?? ctx?.env?.POLL_GENERATION_ENABLED ?? (typeof process === "undefined" ? undefined : process.env?.POLL_GENERATION_ENABLED);
+  return /^true$/i.test(String(v ?? ""));
+}
+
+/**
  * The Content stage's poll job, in the shape pipeline/night.mjs expects of a
  * stage handler. The content engine's posts will join this stage later.
  */
 export const pollsContent = {
   parkable: false,
-  count: async (ctx) => (await generationNeeded(ctx)).n,
+  count: async (ctx) => (pollGenerationOn(ctx) ? (await generationNeeded(ctx)).n : 0),
   next: async (ctx, stage) => {
-    if (stage.pollsDone) return [];
+    if (stage.pollsDone || !pollGenerationOn(ctx)) return [];
     const need = await generationNeeded(ctx);
     if (!need.n) return [];
     return [{ id: `polls:${stage.night}` }];

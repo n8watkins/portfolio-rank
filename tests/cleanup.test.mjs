@@ -13,6 +13,7 @@ import { createClient } from "@libsql/client";
 import { httpGate, parkingPhrase } from "../pipeline/gate.mjs";
 import {
   ACTIVE,
+  AI_WORK,
   captureRetryAt,
   dueForCapture,
   ensureRosterSchema,
@@ -22,8 +23,6 @@ import {
 } from "../pipeline/roster.mjs";
 import {
   checkSite,
-  DOWN_AFTER_DAYS,
-  FAILS_TO_DOWN,
   findDuplicates,
   healthSummary,
   nextHealth,
@@ -70,11 +69,11 @@ test("syncRoster delists rows that left the feed, with the date, and restores th
     await db.execute({ sql: "INSERT INTO portfolios (url, status) VALUES (?, 'live')", args: [u] });
   }
   const now = new Date("2026-11-10T00:00:00Z");
-  assert.deepEqual(await syncRoster(db, feed, { now }), { delisted: 1, relisted: 0, listed: 2 });
+  assert.deepEqual(await syncRoster(db, feed, { now }), { delisted: 1, relisted: 0, listed: 2, split: 0, skipped: false });
   const gone = (await db.execute("SELECT delisted_at FROM portfolios WHERE url = 'https://gone.example'")).rows[0];
   assert.equal(gone.delisted_at, now.toISOString());
   // Idempotent.
-  assert.deepEqual(await syncRoster(db, feed, { now }), { delisted: 0, relisted: 0, listed: 2 });
+  assert.deepEqual(await syncRoster(db, feed, { now }), { delisted: 0, relisted: 0, listed: 2, split: 0, skipped: false });
   // Re-listed.
   const back = [...feed, { name: "Back", url: "https://gone.example" }];
   assert.equal((await syncRoster(db, back, { now })).relisted, 1);
@@ -118,8 +117,9 @@ test("purgeDelisted deletes screenshots and rows after 30 days, keeps votes and 
   await db.execute("INSERT INTO ratings VALUES ('https://old.example', 1250)");
   await db.execute({ sql: "INSERT INTO cache VALUES ('psi:https://old.example', '{}', 1)" });
   const deleted = [];
-  const r = await purgeDelisted(db, { now, deleteShots: async (k) => deleted.push(k), log: () => {} });
-  assert.deepEqual(r, { due: 1, purged: 1, failed: 0 });
+  const excluded = [{ url: "https://old.example", kind: "dead" }, { url: "https://recent.example", kind: "dead" }];
+  const r = await purgeDelisted(db, { now, excluded, deleteShots: async (k) => deleted.push(k), log: () => {} });
+  assert.deepEqual(r, { due: 1, purged: 1, failed: 0, notOurs: 0 });
   assert.deepEqual(deleted, ["oldkey"]);
   const urls = (await db.execute("SELECT url FROM portfolios")).rows.map((x) => x.url);
   assert.ok(!urls.includes("https://old.example"));
@@ -136,14 +136,15 @@ test("purgeDelisted keeps a row whose screenshots could not be deleted, and refu
   const old = new Date(now - 40 * DAY).toISOString();
   for (let i = 0; i < 9; i++) await db.execute({ sql: "INSERT INTO portfolios (url) VALUES (?)", args: [`https://k${i}.example`] });
   await db.execute({ sql: "INSERT INTO portfolios (url, shot_key, delisted_at) VALUES ('https://x.example', 'x', ?)", args: [old] });
-  const r = await purgeDelisted(db, { now, deleteShots: async () => { throw new Error("R2 down"); }, log: () => {} });
-  assert.deepEqual(r, { due: 1, purged: 0, failed: 1 });
+  const excluded = ["https://x.example", "https://y.example", "https://z.example"];
+  const r = await purgeDelisted(db, { now, excluded, deleteShots: async () => { throw new Error("R2 down"); }, log: () => {} });
+  assert.deepEqual(r, { due: 1, purged: 0, failed: 1, notOurs: 0 });
   assert.equal((await db.execute("SELECT COUNT(*) AS n FROM portfolios WHERE url = 'https://x.example'")).rows[0].n, 1);
   // 3 of 10 due (30% > 20%): refused, nothing deleted.
   for (const u of ["https://y.example", "https://z.example"]) {
     await db.execute({ sql: "INSERT INTO portfolios (url, delisted_at) VALUES (?, ?)", args: [u, old] });
   }
-  await assert.rejects(purgeDelisted(db, { now, deleteShots: async () => {} }), /refusing/);
+  await assert.rejects(purgeDelisted(db, { now, excluded, deleteShots: async () => {} }), /refusing/);
 });
 
 test("capture retries back off: 1, 2, 4, 8, 16, then 30 days", () => {
@@ -171,6 +172,22 @@ test("dueForCapture: new sites and failures whose backoff ran out; never capture
   }));
   const due = (await dueForCapture(db, entries, now)).map((e) => e.url);
   assert.deepEqual(due, ["https://retry-now.example", "https://pending.example", "https://new.example"]);
+});
+
+test("dueForCapture: a retry set a few minutes into last night's run is due tonight, not the night after", async () => {
+  // Seen 2026-11-15: sites retried at 04:32-04:38 got retry_at 04:32-04:38
+  // the next day, while that night's run picked its sites at 04:30, so each
+  // one-day retry waited two days.
+  const { db } = tempDb();
+  await ensureRosterSchema(db);
+  const runStart = new Date("2026-11-15T04:30:14Z");
+  await db.batch([
+    { sql: "INSERT INTO portfolios (url, status, retry_at) VALUES ('https://late-in-run.example', 'error', ?)", args: ["2026-11-15T04:38:00.000Z"] },
+    { sql: "INSERT INTO portfolios (url, status, retry_at) VALUES ('https://tomorrow.example', 'error', ?)", args: ["2026-11-16T04:31:00.000Z"] },
+  ]);
+  const entries = [{ url: "https://late-in-run.example" }, { url: "https://tomorrow.example" }];
+  const due = (await dueForCapture(db, entries, runStart)).map((e) => e.url);
+  assert.deepEqual(due, ["https://late-in-run.example"]);
 });
 
 // ---------------------------------------------------------------------------
@@ -317,30 +334,34 @@ test("findDuplicates keeps the first entry for the same URL or the same final UR
   assert.deepEqual([...d], [["https://www.a.dev/", "https://a.dev"], ["https://b.dev", "https://b.vercel.app"]]);
 });
 
-test(`state machine: down only after ${FAILS_TO_DOWN} failed checks spanning ${DOWN_AFTER_DAYS}+ days; a pass recovers`, () => {
+test("state machine: every failure takes the one ladder: a failure once is never hidden, a second on a later day is; a pass recovers", () => {
   const t0 = new Date("2026-11-01T00:00:00Z");
   const at = (days) => new Date(t0.getTime() + days * DAY);
-  const fail = { ok: false, reason: "HTTP 404" };
+  const fail = { ok: false, reason: "renders blank" };
   let s = nextHealth(null, fail, at(0));
-  assert.deepEqual([s.health, s.fails], ["suspect", 1]);
-  // Three failures in two days (manual runs) are still only suspect.
+  assert.deepEqual([s.health, s.fails, s.pool.stage], ["suspect", 1, 1]);
+  // Fails once and recovers: never hidden.
+  assert.equal(nextHealth(s, { ok: true }, at(0.05)).health, "live");
+  // The hour's re-check; a blank page is a weak verdict, so not hidden the next day, but a week on.
+  s = nextHealth(s, fail, at(0.05));
+  assert.equal(s.health, "suspect");
   s = nextHealth(s, fail, at(1));
-  s = nextHealth(s, fail, at(2));
-  assert.deepEqual([s.health, s.fails], ["suspect", 3]);
-  // Weekly cadence: day 0, 7, 14 -> down.
-  let w = nextHealth(null, fail, at(0));
-  w = nextHealth(w, fail, at(7));
-  assert.equal(w.health, "suspect");
-  w = nextHealth(w, fail, at(14));
-  assert.deepEqual([w.health, w.fails, w.firstFailAt], ["down", 3, at(0).toISOString()]);
+  assert.equal(s.health, "suspect", "a blank page is not hidden on day 2");
+  s = nextHealth(s, fail, at(7));
+  assert.deepEqual([s.health, s.firstFailAt], ["down", at(0).toISOString()]);
+  // Positive evidence (a parked page) is hidden the next day.
+  let p = nextHealth(null, { ok: false, reason: 'parking phrase: "domain for sale"' }, at(0));
+  p = nextHealth(p, { ok: false, reason: 'parking phrase: "domain for sale"' }, at(0.05));
+  p = nextHealth(p, { ok: false, reason: 'parking phrase: "domain for sale"' }, at(1));
+  assert.equal(p.health, "down");
   // A bot wall leaves the state alone.
-  const same = nextHealth(w, { ok: null, reason: "blocked by a bot check" }, at(21));
-  assert.deepEqual([same.health, same.fails], ["down", 3]);
+  const same = nextHealth(s, { ok: null, reason: "blocked by a bot check" }, at(1.5));
+  assert.equal(same.health, "down");
   // Passing recovers.
-  assert.deepEqual(nextHealth(w, { ok: true }, at(21)), { health: "live", fails: 0, firstFailAt: null, reason: "" });
+  assert.deepEqual(nextHealth(s, { ok: true }, at(21)), { health: "live", fails: 0, firstFailAt: null, lastFailAt: null, reason: "", pool: null });
 });
 
-test("runHealthCheck records states, schedules a recapture for recovered failed captures, and flags not-a-portfolio", async () => {
+test("runHealthCheck records states and schedules a recapture for recovered failed captures; a 'not a portfolio' grade is not a failed check", async () => {
   const { db } = tempDb();
   await ensureRosterSchema(db);
   const feed = [
@@ -358,15 +379,16 @@ test("runHealthCheck records states, schedules a recapture for recovered failed 
   });
   const s = await runHealthCheck({ db, feed, fetchImpl, now, log: () => {} });
   assert.equal(s.aborted, false);
-  assert.deepEqual([s.live, s.suspect], [1, 2]);
+  assert.deepEqual([s.live, s.suspect], [2, 1]);
   const rows = Object.fromEntries(
     (await db.execute("SELECT url, health, health_reason, retry_at FROM portfolios")).rows.map((r) => [r.url, r])
   );
   assert.equal(rows["https://alice.dev"].health, "live");
   assert.equal(rows["https://alice.dev"].retry_at, now.toISOString());
   assert.deepEqual([rows["https://bob.dev"].health, rows["https://bob.dev"].health_reason], ["suspect", "HTTP 404"]);
-  assert.match(rows["https://cara.dev"].health_reason, /not a portfolio/);
-  assert.match(healthSummary(s), /1 live, 2 suspect/);
+  // The grade goes to the review queue (tests/health-false-failures.test.mjs), never into the health state.
+  assert.equal(rows["https://cara.dev"].health, "live");
+  assert.match(healthSummary(s), /2 live, 1 failing/);
 });
 
 test("runHealthCheck records nothing when most sites fail at once (the runner, not the sites)", async () => {
@@ -378,32 +400,49 @@ test("runHealthCheck records nothing when most sites fail at once (the runner, n
   assert.match(healthSummary(s), /FAILED/);
 });
 
-test("ACTIVE() keeps delisted and down rows out of background jobs", async () => {
+test("ACTIVE() keeps delisted, down and unanswering rows out of the free jobs; AI_WORK() keeps every failing row out of the AI's", async () => {
   const { db } = tempDb();
   await ensureRosterSchema(db);
   await db.batch([
     "INSERT INTO portfolios (url) VALUES ('https://ok.example')",
-    "INSERT INTO portfolios (url, health) VALUES ('https://suspect.example', 'suspect')",
+    "INSERT INTO portfolios (url, health, health_reason) VALUES ('https://suspect.example', 'suspect', 'renders blank')",
+    "INSERT INTO portfolios (url, health, health_reason) VALUES ('https://unanswering.example', 'suspect', 'HTTP 402: deployment paused')",
     "INSERT INTO portfolios (url, health) VALUES ('https://down.example', 'down')",
     "INSERT INTO portfolios (url, delisted_at) VALUES ('https://gone.example', '2026-11-01')",
+    // On the not-answering ladder: marks that still describe the row (pipeline/not-working.mjs VALID_MARKS).
+    "INSERT INTO health_marks (url, pool_stage, pool_health, pool_checked_at) VALUES ('https://unanswering.example', 1, 'suspect', NULL)",
   ]);
-  const urls = (await db.execute(`SELECT url FROM portfolios WHERE ${ACTIVE()} ORDER BY url`)).rows.map((r) => r.url);
-  assert.deepEqual(urls, ["https://ok.example", "https://suspect.example"]);
+  const urls = async (where) => (await db.execute(`SELECT url FROM portfolios WHERE ${where} ORDER BY url`)).rows.map((r) => r.url);
+  // A site suspect for what its page shows keeps its capture retries; one that does not answer does not.
+  assert.deepEqual(await urls(ACTIVE()), ["https://ok.example", "https://suspect.example"]);
+  // A site that failed its last check is out of the AI's work at once (owner, 2026-11-16).
+  assert.deepEqual(await urls(AI_WORK()), ["https://ok.example"]);
 });
 
 // ---------------------------------------------------------------------------
 // exclusions
 
-test("planExclusions adds confirmed-down listed sites with evidence and drops them from the feed", async () => {
+/** Marks a 'down' row as 90+ days in the temporary pool, its last check failed on or after day 90 (pipeline/not-working.mjs). */
+const inPoolSince = (db, url, since, checked = null) =>
+  db.execute({
+    sql: "INSERT INTO health_marks (url, pool_stage, pool_health, pool_checked_at, pool_since, pool_started_at, last_fail_at) VALUES (?, 3, 'down', ?, ?, ?, ?)",
+    args: [url, checked, since, since, new Date(Date.parse(since) + 91 * DAY).toISOString()],
+  });
+
+test("planExclusions archives sites 90 days in the temporary pool with evidence and drops them from the feed; a down row with no ladder waits", async () => {
   const { db } = tempDb();
   await ensureRosterSchema(db);
   const feed = roster(30);
   await db.execute({
     sql: `INSERT INTO portfolios (url, health, health_reason, health_fails, health_first_fail_at, health_checked_at)
-          VALUES (?, 'down', 'HTTP 404', 3, '2026-11-01T16:00:00Z', '2026-11-15T16:00:00Z')`,
+          VALUES (?, 'down', 'renders blank', 3, '2026-11-01T16:00:00Z', '2026-11-15T16:00:00Z')`,
     args: [feed[3].url],
   });
+  await inPoolSince(db, feed[3].url, "2026-08-01T00:00:00.000Z", "2026-11-15T16:00:00Z");
   await db.execute({ sql: "INSERT INTO portfolios (url, health, health_reason) VALUES (?, 'down', 'duplicate of x')", args: [feed[4].url] });
+  await inPoolSince(db, feed[4].url, "2026-08-01T00:00:00.000Z");
+  // Down by the old weekly-counted rule, no ladder: held until its next check puts it in the pool.
+  await db.execute({ sql: "INSERT INTO portfolios (url, health, health_reason, health_fails) VALUES (?, 'down', 'renders blank', 3)", args: [feed[6].url] });
   // Already excluded (legacy string form): not added twice.
   await db.execute({ sql: "INSERT INTO portfolios (url, health) VALUES (?, 'down')", args: [feed[5].url] });
   const plan = await planExclusions({ db, excluded: [feed[5].url], feed, now: new Date("2026-11-15T17:00:00Z") });
@@ -411,7 +450,7 @@ test("planExclusions adds confirmed-down listed sites with evidence and drops th
   assert.deepEqual(plan.added[0], {
     url: feed[3].url,
     name: feed[3].name,
-    reason: "HTTP 404",
+    reason: "renders blank",
     kind: "down",
     removed: "2026-11-15",
     first_failed: "2026-11-01T16:00:00Z",
@@ -422,13 +461,17 @@ test("planExclusions adds confirmed-down listed sites with evidence and drops th
   assert.equal(plan.excluded.length, 3);
   assert.equal(plan.feed.length, 28);
   assert.ok(!plan.feed.some((p) => p.url === feed[3].url));
+  assert.match(plan.held.find((h) => h.url === feed[6].url).why, /its next check puts it in the temporary pool/);
 });
 
 test("planExclusions refuses to exclude more than 10% of the list at once", async () => {
   const { db } = tempDb();
   await ensureRosterSchema(db);
   const feed = roster(20);
-  for (const p of feed.slice(0, 3)) await db.execute({ sql: "INSERT INTO portfolios (url, health) VALUES (?, 'down')", args: [p.url] });
+  for (const p of feed.slice(0, 3)) {
+    await db.execute({ sql: "INSERT INTO portfolios (url, health) VALUES (?, 'down')", args: [p.url] });
+    await inPoolSince(db, p.url, "2026-08-01T00:00:00.000Z");
+  }
   await assert.rejects(planExclusions({ db, excluded: [], feed }), /refusing/);
 });
 
@@ -457,8 +500,8 @@ test("generate_feed.py honors object exclusions and refuses to shrink the feed b
   assert.equal(r.status, 2);
   assert.match(r.stdout, /refusing to write/);
   assert.equal(JSON.parse(fs.readFileSync(out, "utf8")).length, 98);
-  // 95 of 98 is within 5%.
+  // Upstream drops 3 of 98 (within 5%): they stay on our list (owner, 2026-11-22).
   fs.writeFileSync(readme, lines.slice(0, 97).join("\n"));
   execFileSync("python3", ["pipeline/generate_feed.py", readme, out, "--exclude", excl, "--max-shrink", "0.05"]);
-  assert.equal(JSON.parse(fs.readFileSync(out, "utf8")).length, 95);
+  assert.equal(JSON.parse(fs.readFileSync(out, "utf8")).length, 98);
 });

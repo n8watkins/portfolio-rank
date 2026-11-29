@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
+import { markForced } from "@/lib/freshness.mjs";
 import { db, ensureSchema } from "@/lib/db";
 import { PRIVATE, fail, keyed, readJsonBody, sameOrigin } from "@/lib/grader/server";
-import { isVerifiedOwner } from "@/lib/games/claims.mjs";
+import { controlProof } from "@/lib/games/claims.mjs";
 import { siteKeyOf } from "@/lib/grader/url.mjs";
 import { networkOf } from "@/lib/grader/caps.mjs";
 import { clientIp } from "@/lib/polls/server";
@@ -11,10 +12,15 @@ import { toolsEnabled } from "@/lib/tools/server";
 import { reservePage, runAllChecks } from "@/lib/tools/run";
 import { profilePath } from "@/lib/profile";
 
-// "Re-check my site" on a portfolio's profile: the verified owner (signed
-// in, lib/games/claims.mjs) runs every check again, at most once an hour
+// "Re-check my site" on a portfolio's profile: the verified owner (signed in,
+// proven by POST /api/owner/verify, lib/games/claims.mjs) runs every check again, at most once an hour
 // per portfolio, within the tools' daily caps (lib/tools/caps.mjs). The
-// results replace the saved ones, so the profile's fix list updates.
+// results replace the saved ones, so the profile's fix list updates. The
+// owner's own Lighthouse run is a single run: it is shown at once and never
+// replaces a stored average of two runs (lib/psi-store.mjs). So the re-check
+// also asks for a re-measure (lib/freshness.mjs markForced, as the admin's
+// Re-measure does): the next daily prewarm measures the site first, with two
+// runs a device, and the speed numbers update within a day.
 //
 // GET  /api/recheck?url=<listed address>  { owner, nextAt }
 // POST /api/recheck { url }  200 { ok, nextAt } | 403 not_owner | 429 too_soon { nextAt } | daily_limit
@@ -26,7 +32,10 @@ const lastKey = (url: string) => `recheck:${siteKeyOf(url)}`;
 async function ownerOf(url: string): Promise<string | null> {
   const session = await auth();
   const owner = session?.raterId;
-  if (!owner || !(await isVerifiedOwner(db(), { url, owner }))) return null;
+  // Only an owner proven with code they deployed (the verification file or
+  // meta tag) or by GitHub Pages: a link from the page to a GitHub profile
+  // isn't enough (lib/ownership/verify.mjs, lib/games/claims.mjs controlProof).
+  if (!owner || !(await controlProof(db(), { url, owner }))) return null;
   return owner;
 }
 
@@ -65,6 +74,8 @@ export async function POST(req: Request) {
   const page = await reservePage(who);
   if (!page.ok) return fail("daily_limit", 429, { scope: page.scope, resetAt: page.resetAt, message: "Today's checks are used up. They reset at midnight Pacific time." });
   await runAllChecks({ url, siteKey: siteKeyOf(url) }, who);
+  // Lighthouse (and the other checks that follow the same rule) is due again for the next daily run, first in its queue.
+  await markForced(db(), url);
   revalidatePath(profilePath(url));
-  return NextResponse.json({ ok: true, nextAt: new Date(now + HOUR).toISOString() }, { headers: PRIVATE });
+  return NextResponse.json({ ok: true, nextAt: new Date(now + HOUR).toISOString(), message: "Re-checked. Speed numbers and screenshots update within a day." }, { headers: PRIVATE });
 }

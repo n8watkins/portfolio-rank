@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import type { Inspection } from "@/app/api/inspect/route";
 import type { PsiResult } from "@/app/api/psi/route";
+import type { CacheMeta } from "@/lib/cache";
+import { useClientSession } from "@/lib/session-client";
+import { GH_PATH, LI_PATH, SocialIcon, X_PATH } from "@/components/ui/social-icons";
 
 function domainOf(url: string): string {
   try {
@@ -30,17 +33,19 @@ function scoreColor(s: number | null | undefined) {
   return "text-red-400";
 }
 
-/** "Measured on Nov 3, 2026", plus "· updating" while a stale result refreshes. */
-function MeasuredOn({ at, stale }: { at?: string; stale?: boolean }) {
-  if (!at) return null;
-  const d = new Date(at);
+/**
+ * When a result was measured (lib/freshness.mjs), and "updating in the
+ * background" while a due result runs again.
+ */
+function MeasuredOn({ meta }: { meta: CacheMeta }) {
+  const { measuredAt, stale } = meta;
+  if (!measuredAt) return null;
+  const d = new Date(measuredAt);
   if (Number.isNaN(d.getTime())) return null;
   return (
     <p className="mt-3 text-xs text-mute">
       Measured on{" "}
-      <time dateTime={at}>
-        {d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
-      </time>
+      <time dateTime={measuredAt}>{d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</time>
       {stale ? " · updating in the background" : ""}
     </p>
   );
@@ -59,9 +64,10 @@ const FAILED = { ok: false, error: "failed" } as const;
  * GETs a JSON endpoint; until the answer for this endpoint (and attempt)
  * arrives, `initial` (what the server had cached, so the first paint already
  * has the right shape) or null, so switching URLs never shows the previous
- * site's result. retry() asks again, showing null meanwhile.
+ * site's result.
+ * retry() asks again.
  */
-function useJson<T>(endpoint: string, initial: T | null = null): { data: T | null; retry: () => void } {
+function useJson<T>(endpoint: string, { initial = null }: { initial?: T | null } = {}): { data: T | null; retry: () => void } {
   const [attempt, setAttempt] = useState(0);
   const key = `${attempt}:${endpoint}`;
   const [result, setResult] = useState<{ key: string; data: T } | null>(null);
@@ -75,14 +81,12 @@ function useJson<T>(endpoint: string, initial: T | null = null): { data: T | nul
       live = false;
     };
   }, [endpoint, key]);
-  return {
-    data: result?.key === key ? result.data : attempt === 0 ? initial : null,
-    retry: () => setAttempt((a) => a + 1),
-  };
+  const data = result?.key === key ? result.data : attempt === 0 ? initial : null;
+  return { data, retry: () => setAttempt((a) => a + 1) };
 }
 
 export function useInspection(url: string, initial: Inspection | null = null) {
-  return useJson<Inspection>(`/api/inspect?url=${encodeURIComponent(url)}`, initial).data;
+  return useJson<Inspection>(`/api/inspect?url=${encodeURIComponent(url)}`, { initial }).data;
 }
 
 /** Compact one-line chips for the face-off cards. */
@@ -106,21 +110,6 @@ export function InspectChips({ url }: { url: string }) {
       {chip(data.ogImageLoads, "share card")}
       {chip(data.favicon, "favicon")}
     </p>
-  );
-}
-
-const GH_PATH =
-  "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z";
-const LI_PATH =
-  "M13.6 13.6h-2.37V9.9c0-.88-.02-2.02-1.23-2.02-1.23 0-1.42.96-1.42 1.96v3.76H6.2V6h2.28v1.04h.03c.32-.6 1.1-1.23 2.26-1.23 2.4 0 2.85 1.58 2.85 3.64v4.15zM3.56 4.96a1.38 1.38 0 110-2.76 1.38 1.38 0 010 2.76zM4.75 13.6H2.37V6h2.38v7.6zM14.78 0H1.2C.54 0 0 .53 0 1.18v13.64C0 15.47.54 16 1.2 16h13.58c.66 0 1.22-.53 1.22-1.18V1.18C16 .53 15.44 0 14.78 0z";
-const X_PATH =
-  "M12.6 0h2.45l-5.36 6.12L16 16h-4.93l-3.86-5.05L2.7 16H.25l5.73-6.55L0 0h5.06l3.49 4.61L12.6 0zm-.86 14.54h1.36L4.32 1.39H2.86l8.88 13.15z";
-
-function SocialIcon({ path }: { path: string }) {
-  return (
-    <svg viewBox="0 0 16 16" className="h-4 w-4 fill-current" aria-hidden>
-      <path d={path} />
-    </svg>
   );
 }
 
@@ -167,10 +156,12 @@ export function Socials({ url, initial = null }: { url: string; initial?: Inspec
 /** What a PageSpeed failure means for the visitor, and whether trying again can help. */
 function psiProblem(error: string | undefined): { text: string; retry: boolean } {
   if (error === "site_down") return { text: "This site is down or parked, so there's nothing to measure.", retry: false };
-  if (error === "in_progress") return { text: "Lighthouse is already running for this site. Try again in a minute.", retry: true };
-  if (error === "timeout") return { text: "Google's Lighthouse timed out on this site.", retry: true };
-  if (/429|quota|rate/i.test(error ?? "")) return { text: "Google's Lighthouse quota is used up for now. Try again later.", retry: true };
-  return { text: "Lighthouse couldn't analyze this site right now.", retry: true };
+  // This browser could not load the answer (offline, or the server answered something that is not JSON): nothing is known about the site.
+  if (error === "failed") return { text: "Couldn't load this.", retry: true };
+  // A page view never measures (app/api/psi): the daily job does, and tries a failed site again the next day.
+  if (error === "timeout") return { text: "Google's Lighthouse timed out on this site the last time. It is tried again daily.", retry: false };
+  if (/429|quota|rate/i.test(error ?? "")) return { text: "Google's Lighthouse quota was used up the last time. It is tried again daily.", retry: false };
+  return { text: "Lighthouse couldn't analyze this site the last time. It is tried again daily.", retry: false };
 }
 
 function RetryButton({ onClick }: { onClick: () => void }) {
@@ -266,9 +257,10 @@ function ShareSkeleton() {
 
 /** Full panel for the detail page. Order: Lighthouse → Polish → Share card. */
 export function DetailDiagnostics({ url, initialInspection = null }: { url: string; initialInspection?: Inspection | null }) {
-  const { data: inspect, retry: retryInspect } = useJson<Inspection>(`/api/inspect?url=${encodeURIComponent(url)}`, initialInspection);
+  const { data: inspect, retry: retryInspect } = useJson<Inspection>(`/api/inspect?url=${encodeURIComponent(url)}`, { initial: initialInspection });
   const { data: psi, retry: retryPsi } = useJson<PsiResult>(`/api/psi?url=${encodeURIComponent(url)}`);
-  const psiFailure = psi && !psi.ok ? psiProblem(psi.error) : null;
+  const psiNotMeasured = psi && !psi.ok && psi.error === "not_measured";
+  const psiFailure = psi && !psi.ok && !psiNotMeasured ? psiProblem(psi.error) : null;
 
   return (
     <div className="space-y-4">
@@ -294,11 +286,26 @@ export function DetailDiagnostics({ url, initialInspection = null }: { url: stri
             </div>
             <p className="mt-3 flex items-center gap-2 text-xs text-mute" role="status">
               <span className="inline-block h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-edge border-t-accent" />
-              Running Lighthouse (about 30s)…
+              Loading Lighthouse…
             </p>
             {/* The "Measured on" line. */}
             <p aria-hidden className="mt-3 text-xs">
               &nbsp;
+            </p>
+          </>
+        ) : psiNotMeasured ? (
+          <>
+            {/* The score grid's shape, so the page doesn't move when the first result is stored. */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {Object.entries(PSI_LABELS).map(([id, label]) => (
+                <div key={id} className="rounded-lg border border-edge p-3 text-center">
+                  <p className="text-2xl font-bold tabular-nums text-mute">-</p>
+                  <p className="mt-1 text-xs text-mute">{label}</p>
+                </div>
+              ))}
+            </div>
+            <p className="mt-3 text-xs text-mute" role="status">
+              Not measured yet
             </p>
           </>
         ) : psiFailure ? (
@@ -328,7 +335,7 @@ export function DetailDiagnostics({ url, initialInspection = null }: { url: stri
                 {psi.metrics.map((m) => `${m.label}: ${m.value}`).join(" · ")}
               </p>
             )}
-            <MeasuredOn at={psi.measuredAt} stale={psi.stale} />
+            <MeasuredOn meta={psi} />
           </>
         )}
       </section>
@@ -378,7 +385,7 @@ export function DetailDiagnostics({ url, initialInspection = null }: { url: stri
               />
             </ul>
           )}
-          {inspect?.ok && <MeasuredOn at={inspect.measuredAt} stale={inspect.stale} />}
+          {inspect?.ok && <MeasuredOn meta={inspect} />}
         </section>
 
         <section className="rounded-xl border border-edge bg-card p-5">
@@ -410,6 +417,87 @@ export function DetailDiagnostics({ url, initialInspection = null }: { url: stri
           )}
         </section>
       </div>
+      <Remeasure
+        url={url}
+        onDone={() => {
+          retryPsi();
+          retryInspect();
+        }}
+      />
     </div>
+  );
+}
+
+/**
+ * The admin's "Re-measure" (app/api/admin/remeasure): every check of the
+ * site runs again, Lighthouse and polish now, the screenshots and link
+ * checks tonight. Shown only once the server confirms the admin; signed-out
+ * visitors never ask.
+ */
+function Remeasure({ url, onDone }: { url: string; onDone: () => void }) {
+  const session = useClientSession();
+  const signedIn = session !== "loading" && session !== null;
+  const endpoint = `/api/admin/remeasure?url=${encodeURIComponent(url)}`;
+  const [state, setState] = useState<{ url: string; forcedAt: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!signedIn) return;
+    let live = true;
+    fetch(endpoint)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { forcedAt: string | null } | null) => live && d && setState({ url, forcedAt: d.forcedAt }))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [signedIn, endpoint, url]);
+  if (!state || state.url !== url) return null;
+
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await fetch("/api/admin/remeasure", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const d = (await r.json().catch(() => ({}))) as { forcedAt?: string; error?: string };
+      if (!r.ok || !d.forcedAt) throw new Error(d.error ?? `http_${r.status}`);
+      setState({ url, forcedAt: d.forcedAt });
+      onDone();
+    } catch (e) {
+      setError(`Couldn't ask for it (${(e as Error).message}).`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const asked = state.forcedAt ? new Date(state.forcedAt) : null;
+  return (
+    <section aria-label="Admin" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-dashed border-edge p-4">
+      <button
+        type="button"
+        onClick={run}
+        disabled={busy}
+        className="min-h-11 rounded-lg border border-edge px-4 text-sm font-semibold text-ink transition hover:border-mute disabled:opacity-60"
+      >
+        {busy ? "Asking…" : "Re-measure"}
+      </button>
+      <p className="min-w-0 flex-1 text-xs text-mute">
+        Admin: runs the polish check again now; Lighthouse in the next daily run, the screenshots and link checks tonight.
+        {asked && !Number.isNaN(asked.getTime()) && (
+          <>
+            {" "}
+            Last asked <time dateTime={state.forcedAt!}>{asked.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</time>.
+          </>
+        )}
+      </p>
+      {error && (
+        <p role="alert" className="w-full text-xs text-red-400">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }

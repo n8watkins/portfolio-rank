@@ -9,7 +9,8 @@ import os from "node:os";
 import path from "node:path";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
-import { applyFaceoff, bucketOf, computeCutoffs, dailyTiers, ensureTierSchema, readSiteRow, readTierMeta, standingOf, undoFaceoff } from "../lib/tiers-db.mjs";
+import { applyFaceoff, bucketOf, computeCutoffs, dailyTiers, ensureTierSchema, readSiteRow, readTierMeta, standingOf, undoFaceoff, writeTierMeta } from "../lib/tiers-db.mjs";
+import { seedNewcomers } from "../lib/tiers-store.mjs";
 import { cautious, orderLibrary, rankLibrary, seedRating, tierForRating } from "../lib/tiers.mjs";
 
 async function db() {
@@ -163,7 +164,7 @@ test("the daily run reads a few rows, rewrites only changed letters, and never s
   }
 });
 
-test("a site delisted, marked down or graded 'not a portfolio' leaves the cutoffs at once, and comes back when it recovers", async () => {
+test("a site delisted, marked down or graded 'not a portfolio' leaves the cutoffs at once, and comes back at the next daily run when it recovers", async () => {
   const client = await db();
   await library(client, 100);
   const members = async () => Number((await client.execute("SELECT COALESCE(SUM(n), 0) AS n FROM tier_hist")).rows[0].n);
@@ -181,7 +182,13 @@ test("a site delisted, marked down or graded 'not a portfolio' leaves the cutoff
   await client.execute({ sql: "UPDATE portfolios SET delisted_at = NULL WHERE url = ?", args: [url(1)] });
   await client.execute({ sql: "UPDATE portfolios SET health = 'live' WHERE url = ?", args: [url(2)] });
   await client.execute({ sql: "UPDATE portfolios SET ai_rubric = json_set(ai_rubric, '$.is_portfolio', json('true')) WHERE url = ?", args: [url(3)] });
+  // The trigger only takes sites out; coming back goes through the membership rule, at the daily run (here its first step).
+  assert.equal(await members(), 97);
+  await writeTierMeta(client, { n: 97, cutoffs: [], hist: [], perPoint: 4, at: "2026-11-13T00:00:00Z" });
+  const before = Number((await client.execute({ sql: "SELECT mu FROM tier_ratings WHERE url = ?", args: [url(2)] })).rows[0].mu);
+  assert.deepEqual((await seedNewcomers(client)).sort(), [url(1), url(2), url(3)].sort());
   assert.equal(await members(), 100);
+  assert.equal(Number((await client.execute({ sql: "SELECT mu FROM tier_ratings WHERE url = ?", args: [url(2)] })).rows[0].mu), before, "back with its rating");
   await histMatches(client);
   // A grade written in place (the daily letter) changes nothing; a removed portfolio leaves.
   await client.execute({ sql: "UPDATE portfolios SET ai_rubric = json_set(ai_rubric, '$.rank.tier', 'A') WHERE url = ?", args: [url(4)] });
@@ -219,4 +226,36 @@ test("the daily run purges exactly the profiles whose letter changed, by their t
   assert.equal(calls.length, 0);
   assert.equal(await purgeProfilesOf([url(1)], async () => { throw new Error("down"); }, profileTag), 0);
   assert.equal(await purgeProfilesOf([url(1)], undefined, profileTag), 0);
+});
+
+test("the daily run promotes to S on 3 wins in the top 1%, and takes it away when the site falls out", async () => {
+  const client = await db();
+  await library(client, 300);
+  const tierOfUrl = async (u) => String((await client.execute({ sql: "SELECT tier FROM tier_ratings WHERE url = ?", args: [u] })).rows[0].tier);
+  await dailyTiers(client);
+  assert.equal(await tierOfUrl(url(0)), "A+", "no S at the start");
+  // Three wins over sites near the bottom: still in the top 1% (3 places of 300), now S.
+  for (let k = 0; k < 3; k++) await applyFaceoff(client, { winner: url(0), loser: url(290 + k) });
+  assert.equal(Number((await readSiteRow(client, url(0))).wins), 3);
+  await dailyTiers(client);
+  const meta = await readTierMeta(client);
+  assert.deepEqual(meta.sBand.holders, [url(0)]);
+  assert.equal(await tierOfUrl(url(0)), "SSS");
+  assert.equal(standingOf(await readSiteRow(client, url(0)), meta).tier, "SSS");
+  // AI wins count a quarter: eleven are not enough for place 1.
+  for (let k = 0; k < 11; k++) await applyFaceoff(client, { winner: url(1), loser: url(280 + k), rater: "ai" });
+  await dailyTiers(client);
+  assert.equal(await tierOfUrl(url(1)), "A+");
+  // Losses push site 0 out of the top 1%: it loses S at the next daily run.
+  for (let k = 0; k < 12; k++) await applyFaceoff(client, { winner: url(250 + k), loser: url(0) });
+  await dailyTiers(client);
+  const row = await readSiteRow(client, url(0));
+  assert.equal(row.wins, 3);
+  assert.notEqual(await tierOfUrl(url(0)), "SSS");
+  assert.ok(!(await readTierMeta(client)).sBand?.holders?.includes(url(0)));
+  // Undo takes a win back.
+  await applyFaceoff(client, { winner: url(5), loser: url(6), voteId: 77 });
+  assert.equal((await readSiteRow(client, url(5))).wins, 1);
+  await undoFaceoff(client, { voteId: 77, winner: url(5), loser: url(6) });
+  assert.equal((await readSiteRow(client, url(5))).wins, 0);
 });

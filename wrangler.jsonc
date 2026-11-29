@@ -54,7 +54,7 @@
   // errors), only within the free daily allowance (lib/content/neurons.mjs).
   "ai": { "binding": "AI" },
   "vars": {
-    // "production", or "staging" in env.staging below (worker/staging.ts).
+    // "production"; the end-to-end test runs set "test" (lib/test-mode.mjs).
     "SITE_ENV": "production",
     // Tavily credits PortfolioRank may use a month. Wren and PortfolioRank share one free
     // account of 1,000: 750 there, 200 here, 50 spare (lib/content/tavily-credits.mjs).
@@ -74,8 +74,6 @@
     // The end-of-day run (worker/night.ts, AUTOMATION.md "End of day").
     // Ranking v2's AI comparisons run only when this is "true" (RANKING.md).
     "RANKING_V2": "false",
-    // "true" re-grades 3.5 grades from an older rubric, lowest priority.
-    "RUBRIC_REGRADE": "true",
     // Gemini requests a minute, for the whole run.
     "GEMINI_RPM": "8",
     // Sites the nightly checks re-capture (oldest first) to find redesigns.
@@ -92,11 +90,29 @@
     // nothing until this is "true", which waits for the redesign's UI.
     "GRADER_ENABLED": "false",
     // The free tools (/tools, lib/tools, docs/TOOLS.md): their pages and
-    // APIs answer 404 until this is "true"; staging tries them first.
+    // APIs answer 404 until this is "true".
     "TOOLS_ENABLED": "false",
     // Email sign-in (a one-time link beside GitHub, lib/signin): the option in
     // the sign-in dialog and its routes are off until this is "true" (decision D3).
     "EMAIL_SIGNIN_ENABLED": "false",
+    // The report card's "see the whole page" preview (lib/fullpage-flag.ts):
+    // the capture makes the tall page images either way (stored once the
+    // images bucket exists), but no page links to them until this is "true".
+    "FULLPAGE_PREVIEW_ENABLED": "false",
+    // The redesigned profile (the owner's "Banner" pick, lib/profile-next): served
+    // at /p/<address>/next only while this is "true", noindex and linked from
+    // nowhere; the current profile at /p/<address> is unchanged either way.
+    "PROFILE_NEXT": "true",
+    // The public images bucket's own domain (pipeline/shot-store.mjs), where
+    // the tall images and thumbnails are served straight from R2. Empty
+    // until the owner connects it (docs/audits/fullpage-images.md "Delivery").
+    "IMAGES_BASE_URL": "",
+    // The review queue's automatic apply (lib/reviews/flag.ts, AUTOMATION.md):
+    // with "true" the hourly cron applies rows that pass the owner's rule (both
+    // models say portfolio, no code rule objects); off, every row waits for the
+    // owner on /admin/review. On since 2026-11-14 by the owner's decision:
+    // "If the graders agreed, it should be confirmed automatically."
+    "REVIEW_AUTO_APPLY": "true",
     // The blog newsletter on Kit (AUTOMATION.md "Newsletter"): the deploy-level
     // switch for the sign-up forms, their API and the newsletter's tick (on the
     // five-minute cron, no trigger of its own). Off in production: no form, no
@@ -104,8 +120,10 @@
     // to "true", the KIT_API_KEY secret and the owner's switch on
     // /admin/blog/newsletter (stored, off until turned on). KIT_BROADCAST_MODE:
     // a new post becomes a broadcast "send" (scheduled 10 minutes ahead) or a "draft".
+    // "draft" for now, so the first issues are reviewed in Kit before they go
+    // out; it moves to "send" after the owner has checked a few drafts.
     "NEWSLETTER_ENABLED": "false",
-    "KIT_BROADCAST_MODE": "send",
+    "KIT_BROADCAST_MODE": "draft",
     // Games, badges, claims, live stats and report downloads (lib/games):
     // every one of their routes answers 404 until this is "true", which
     // happens with the redesign.
@@ -115,11 +133,16 @@
     // The content engine's kill switch (docs/CONTENT-ENGINE.md): "off",
     // "dry-run" (draft mode: drafts wait on /admin/blog for the owner to
     // publish or reject) or "publish"; only the owner sets publish. Draft
-    // mode in production since 2026-11-11 (owner); staging stays "off".
+    // mode in production since 2026-11-11 (owner).
     "CONTENT_MODE": "dry-run",
     // The most drafts a week the owner may choose on /admin/blog
     // (lib/content/automation.mjs; at most 4). The page can only go lower.
     "CONTENT_DRAFTS_PER_WEEK": "2",
+    // Gemini poll generation (pipeline/polls.mjs pollGenerationOn) has its own
+    // switch, off until the owner turns it on: raising the content stage's
+    // Gemini cap does not start it. The weekly poll scheduling by code
+    // (schedulePolls) is not behind it.
+    "POLL_GENERATION_ENABLED": "false",
     // Never pay for Workers AI (lib/content/neurons.mjs, docs/COSTS.md "Workers
     // AI"): at most 40 AI images a UTC day, and behind it at most 2,500
     // neurons (40 Schnell images are about 2,320) of PortfolioRank's 5,000
@@ -159,11 +182,13 @@
   // (pipeline/budget.mjs nightCrons, isNightStart).
   // "15 * * * *" finishes people's grade requests that waited for Gemini 3.5
   // (pipeline/people.mjs; none exist until "grade my portfolio" ships).
-  // "0 16 * * 1" is the weekly model watch, Mondays (worker/model-watch.ts).
+  // "0 16 * * MON" is the weekly model watch, Mondays (worker/model-watch.ts).
+  // Cloudflare counts weekdays 1 = Sunday to 7 = Saturday, so "1" would fire
+  // on Sunday: always write the day as a name.
   // "*/5 * * * *" is the grader's tick (worker/grader.ts): report emails,
   // captures that didn't start, requests waiting for a later day, cleanup;
   // it returns at once while GRADER_ENABLED is not "true".
-  "triggers": { "crons": ["30 3 * * *", "30 4 * * *", "15 * * * *", "0 16 * * 1", "*/5 * * * *"] },
+  "triggers": { "crons": ["30 3 * * *", "30 4 * * *", "15 * * * *", "0 16 * * MON", "*/5 * * * *"] },
   // One instance a night ("night-<Pacific date>"), one step per batch; and
   // the owner's "Write a draft now", one instance a draft (worker/draft.ts).
   "workflows": [
@@ -186,122 +211,5 @@
   "exports": {
     "default": { "type": "worker", "cache": { "enabled": false } },
     "CachedPages": { "type": "worker", "cache": { "enabled": true } }
-  },
-  // The staging site (DEPLOY.md "Staging"): the same code as the Worker
-  // "portfolio-rank-staging" (`--env staging`) at its own address, with its
-  // own Turso database (its TURSO_* secrets) and its own ISR cache bucket.
-  // Wrangler does not inherit bindings, vars, routes or workflows into an
-  // environment, so each is repeated here on purpose.
-  // It never spends the production Gemini quota: no Cron Triggers, and no
-  // GEMINI_API_KEY or GITHUB_DISPATCH_TOKEN secret, so a manual end-of-day run
-  // skips. It reads the production screenshot bucket (the Worker only ever
-  // reads SHOTS; captures are uploaded by the pipeline on GitHub Actions).
-  "env": {
-    "staging": {
-      "workers_dev": false,
-      // The old staging address stays attached only to redirect to SITE_URL
-      // (worker/canonical-host.ts).
-      "routes": [
-        { "pattern": "staging.portfoliorank.dev", "custom_domain": true },
-        { "pattern": "staging.portfoliorank.n8builds.dev", "custom_domain": true }
-      ],
-      "preview_urls": false,
-      "r2_buckets": [
-        { "binding": "SHOTS", "bucket_name": "portfolio-rank" },
-        { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "portfolio-rank-staging-opennext-cache" }
-      ],
-      "durable_objects": {
-        "bindings": [{ "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }]
-      },
-      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOQueueHandler"] }],
-      "services": [
-        { "binding": "WORKER_SELF_REFERENCE", "service": "portfolio-rank-staging" },
-        // Staging's own small mailroom app (n8watkins/mailroom), so testing here never spends production's sign-in links.
-        { "binding": "MAILROOM", "service": "mailroom", "entrypoint": "Mailroom", "props": { "app": "portfoliorank-staging" } }
-      ],
-      "send_email": [{ "name": "SEND_EMAIL" }],
-      "ai": { "binding": "AI" },
-      "vars": {
-        // "staging": robots.txt disallows everything and every response says
-        // noindex (worker/staging.ts); Sentry tags events "staging".
-        "SITE_ENV": "staging",
-        "TAVILY_MONTHLY_CREDITS": "200",
-        "SHOTS_BASE_URL": "/shots",
-        // The staging GitHub OAuth app's callback is
-        // https://staging.portfoliorank.dev/api/auth/callback/github.
-        "SITE_URL": "https://staging.portfoliorank.dev",
-        "SENTRY_DSN": "https://524f3d71051d8ad12f3dafce965d0ed4@o4507767562371072.ingest.us.sentry.io/4512375298523136",
-        // Staging runs the launch features ahead of production (the launch
-        // walkthrough, 2026-11-11). It has no crons, so RANKING_V2 only
-        // switches the leaderboard views; the boards come from
-        // scripts/recompute-ratings.mjs run against the staging database.
-        "RANKING_V2": "true",
-        "RUBRIC_REGRADE": "false",
-        "GEMINI_RPM": "8",
-        "NIGHTLY_REFRESH": "150",
-        "ADMIN_GITHUB_ID": "8055935",
-        "MIN_GITHUB_ACCOUNT_AGE_DAYS": "30",
-        // Without GITHUB_DISPATCH_TOKEN a grade stops after the free checks
-        // ("unavailable"); DEPLOY.md "Staging" says how prep grades finish.
-        "GRADER_ENABLED": "true",
-        "TOOLS_ENABLED": "true",
-        "EMAIL_SIGNIN_ENABLED": "true",
-        // The newsletter runs on staging first, against the owner's one Kit
-        // account: sign-ups land on the real list (Kit's double opt-in), and new
-        // posts only ever become drafts marked [staging] (worker/newsletter.ts).
-        "NEWSLETTER_ENABLED": "true",
-        "KIT_BROADCAST_MODE": "draft",
-        "GAMES_V2": "true",
-        "EMAIL_FROM": "portfoliorank@n8builds.dev",
-        // Staging's own, lower email caps (lib/email/gate.mjs): it sends from the
-        // same address and account as production, so a day of testing here can
-        // never use up production's day. Kinds left out keep their defaults,
-        // capped by the day's total.
-        "EMAIL_CAPS": "{\"day\":20,\"perRecipient\":3,\"kinds\":{\"grade-report\":12,\"report-link\":8,\"owner-alert\":5,\"signin\":10},\"reserve\":{\"grade-report\":5,\"owner-alert\":3,\"signin\":3}}",
-        // Off until the owner approves Gemini spending again after the audits
-        // (2026-11-13). The 2026-11-12 walkthrough of automatic publishing used
-        // "publish". Off, staging's crons write no post whatever key it has.
-        "CONTENT_MODE": "off",
-        "CONTENT_DRAFTS_PER_WEEK": "2",
-        // Staging never spends Workers AI: production's counter can't see
-        // staging's database, and both share the account's free allowance.
-        "MAX_AI_IMAGES_PER_DAY": "0",
-        "AI_NEURON_CEILING": "0",
-        "LIBRARY_RUN_HOUR_UTC": "off",
-        "LIBRARY_MODEL": "schnell",
-        // Low caps for staging's own Gemini key, when it has one (DEPLOY.md
-        // "Staging"): a tenth of production's day, most stages off.
-        "GEMINI_DAILY_QUOTA": "{\"gemini-3.5-flash-lite\":50,\"gemini-3.1-flash-lite\":50}",
-        "GEMINI_BUDGET": "{\"reserve\":5,\"batch\":5,\"stages\":{\"grade_new\":{\"cap\":10},\"grade_changed\":{\"cap\":5},\"compare\":{\"cap\":15},\"content\":{\"cap\":5},\"library\":{\"cap\":0},\"regrade\":{\"cap\":0},\"experiment\":{\"cap\":0}}}",
-        // "Write a draft now" on staging (lib/content/jobs.mjs draftNowPolicy).
-        "STAGING_DRAFTS_PER_DAY": "1",
-        // The only addresses staging may email (lib/email/gate.mjs); empty
-        // until the owner adds theirs.
-        "STAGING_EMAIL_TO": ""
-      },
-      // Production's jobs, so staging is a faithful test bed
-      // (docs/audits/release-and-staging.md). Without a GEMINI_API_KEY on the
-      // staging Worker every Gemini job skips (the end-of-day run logs why,
-      // the people queue drains nothing); with staging's own key (never
-      // production's) they run under the low GEMINI_DAILY_QUOTA and
-      // GEMINI_BUDGET caps above. The grader's tick starts no captures
-      // without GITHUB_DISPATCH_TOKEN, which staging never gets, and email
-      // only reaches STAGING_EMAIL_TO (lib/email/gate.mjs).
-      // To keep staging's CPU time low, the hourly jobs run every six hours and
-      // the grader's tick every 30 minutes (worker/crons.ts maps them to the
-      // same jobs); the nightly and weekly crons match production's.
-      "triggers": { "crons": ["30 3 * * *", "30 4 * * *", "15 */6 * * *", "0 16 * * 1", "*/30 * * * *"] },
-      // The same edge cache as production (worker/edge-cache.ts).
-      "cache": { "enabled": false, "cross_version_cache": true },
-      "exports": {
-        "default": { "type": "worker", "cache": { "enabled": false } },
-        "CachedPages": { "type": "worker", "cache": { "enabled": true } }
-      },
-      // Bound so the code and its types match production; nothing starts it.
-      "workflows": [
-        { "name": "portfolio-rank-night-staging", "binding": "NIGHT", "class_name": "EndOfDayWorkflow" },
-        { "name": "portfolio-rank-draft-staging", "binding": "DRAFT", "class_name": "DraftWorkflow" }
-      ]
-    }
   }
 }

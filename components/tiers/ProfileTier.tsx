@@ -1,15 +1,19 @@
 import { EloTierBadge } from "@/components/ui/badges";
 import { ROUTES } from "@/lib/nav";
-import { BELOW_TOP_TIERS, familyOf, tierLabel } from "@/lib/tiers.mjs";
+import { BELOW_TOP_TIERS, SETTLED_FACEOFFS, familyOf, tierLabel } from "@/lib/tiers.mjs";
 import type { ProfileTier as Data } from "@/lib/tiers-view";
+import { CheckItems } from "./CheckItems";
+import { formatPoints, shownPoints } from "@/lib/check-points.mjs";
 
 // A profile's tier by ELO (RANKING_V2 only, lib/tiers-view.ts): the letter,
-// its place, "Starting rank from automated checks" and the real votes, the
-// points behind the start item by item, and the quickest points to gain.
+// its place, "Starting rank from automated checks" and the real votes, how
+// settled the rank is (face-offs out of SETTLED_FACEOFFS), the points behind
+// the start item by item, and the quickest points to gain.
 
 export function ProfileTier({ t }: { t: Data }) {
   const strong = familyOf(t.shown) === "A" || familyOf(t.shown) === "S";
   const votes = `${t.votes.toLocaleString("en-US")} real vote${t.votes === 1 ? "" : "s"}`;
+  const settling = t.settled ? "Settled" : `Settling: ${Math.floor(t.faceoffs)} of ${SETTLED_FACEOFFS} face-offs`;
   return (
     <section
       aria-labelledby="tier"
@@ -36,11 +40,16 @@ export function ProfileTier({ t }: { t: Data }) {
                 {t.shown && t.of != null && <span className="font-normal text-mute"> of {t.of.toLocaleString("en-US")} ranked portfolios</span>}
               </p>
               <p className="text-sm text-mute">
-                {t.seeded ? `Starting rank from automated checks · ${votes}. Votes move it from here.` : `ELO from ${votes}. It moves as people vote.`}
+                {t.seeded
+                  ? t.startingPoints != null
+                    ? `Starting rank set from automated checks when they scored ${formatPoints(t.startingPoints, 100)} of 100 · ${votes}. Votes move it from here.`
+                    : `Starting rank from automated checks · ${votes}. Votes move it from here.`
+                  : `ELO from ${votes}. It moves as people vote.`}
+                <span className="block text-xs">{settling}</span>
               </p>
             </>
           ) : (
-            <p className="mt-0.5 text-sm text-mute">Not graded yet, so no tier. ELO from {votes}.</p>
+            <p className="mt-0.5 text-sm text-mute">Not ranked yet, so no tier. ELO from {votes}.</p>
           )}
         </div>
         {ROUTES.faceoff && (
@@ -53,21 +62,9 @@ export function ProfileTier({ t }: { t: Data }) {
         <div className="mt-4 grid grid-cols-1 gap-4 border-t border-edge pt-4 md:grid-cols-[minmax(0,1fr)_minmax(0,17rem)]">
           <div>
             <h3 className="text-sm font-semibold">
-              Automated checks: <span className="tabular-nums">{t.check.total}</span> of 100 points
+              {t.checkIsCurrent ? "Automated checks now" : "Automated checks"}: <span className="tabular-nums">{shownPoints(t.check).total}</span> of 100
             </h3>
-            <ul className="mt-2 grid grid-cols-1 gap-x-6 text-sm sm:grid-cols-2">
-              {t.check.items.map((i) => (
-                <li key={i.id} className="flex items-baseline justify-between gap-3 border-b border-edge py-1.5">
-                  <span className={i.measured ? "" : "text-mute"}>
-                    {i.name}
-                    {!i.measured && <span className="block text-[11px]">Not measured yet: library median</span>}
-                  </span>
-                  <span className={`shrink-0 tabular-nums ${i.id === "template" && i.points < 0 ? "text-down" : i.measured && i.points >= i.max ? "text-up" : "text-mute"}`}>
-                    {i.id === "template" ? (i.points < 0 ? i.points : "0") : `${i.points}/${i.max}`}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <CheckItems check={t.check} />
           </div>
           <div>
             <h3 className="text-sm font-semibold">Quickest points</h3>
@@ -75,7 +72,7 @@ export function ProfileTier({ t }: { t: Data }) {
               <ul className="mt-2 grid gap-2 text-sm">
                 {t.fixes.map((f) => (
                   <li key={f.id} className="flex items-start gap-2">
-                    <span className="shrink-0 rounded-md bg-accent-soft px-1.5 text-xs font-bold leading-5 text-accent tabular-nums">+{Math.round(f.gain)}</span>
+                    <span className="shrink-0 rounded-md bg-accent-soft px-1.5 text-xs font-bold leading-5 text-accent tabular-nums">+{formatPoints(f.gain)}</span>
                     <span>{f.text.slice(f.text.indexOf(" if you ") + 1)}</span>
                   </li>
                 ))}

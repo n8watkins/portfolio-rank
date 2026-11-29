@@ -35,6 +35,7 @@ When a site's page changes, its uncertainty resets so it can move fast again.
 - Tiers are 4 points apart, about one beta: once settled, a site one tier up wins a one-on-one about 62% of the time, and an S beats a D about 88% of the time at the starting uncertainty.
 - The quality score (1 to 5, `quality_score` in rubric v2, the weighted mean of the AI axes for older grades) nudges the mean within the tier: 2 points per quality point away from what that tier usually scores (S 4.8, A 4.45, B 3.6, C 2.7, D 1.55, measured on the June grade export), at most 1.5 either way, so tiers never overlap.
 - Starting uncertainty: 4 for a rubric v2 grade by gemini-3.5-flash-lite, 4.5 for an older grade or one by 3.1, and 8.33 ("unsure") for a site with no grade.
+- Rubric v3 grades (from 2026-11-23) have no letter and no quality score, so in these views (`lib/ranking/engine.mjs` `seedFromGrade`) they seed like a site with no grade; older grades still seed from their letter here. These views are not shown while `RANKING_V2` is false, and the tiers (`lib/tiers.mjs`) never read a Gemini output.
 - Sites graded "not a portfolio", delisted or confirmed down are rated but not shown.
 
 ## Three views
@@ -77,7 +78,7 @@ Table `comparisons`, one row per judgement:
 | `created_at` | when (ISO, UTC) |
 | `rater_type` | `human` or `ai` |
 | `rater_id`, `model` | who: the account, or the AI judge and the model that answered |
-| `prompt_version`, `rubric_version` | which prompt (`compare-v1`, `batch-v1`, `legacy-pairwise` for ELO-era AI votes) |
+| `prompt_version`, `rubric_version` | which prompt (`compare-v1.1`, `batch-v1.1`, earlier `compare-v1`, `batch-v1`, `legacy-pairwise` for ELO-era AI votes) |
 | `method` | `one_on_one` or `batched` |
 | `shown` | the sites in the order shown (JSON); null for votes from before this table, which did not record it |
 | `ranking` | the result, best first (JSON groups; sites in one group tied); null for a skip |
@@ -119,16 +120,14 @@ The owner's rule: batched results join the ranking once they agree well enough w
 
 ## Change detection
 
-When a site's page fingerprint changes (a hash of the capture's DOM shape and CSS classes, `portfolios.meta`), the recompute records a reset in `rating_resets` and the site's uncertainty goes back to unsure from that moment; its mean stays.
-The first fingerprint of a site is its baseline, never a reset.
-Some sites change hashed class names on every build: a false alarm only costs a few extra comparisons, never the site's place.
-The hook is `recordFingerprint(db, url, fingerprint, at)` in `lib/ranking/store.mjs`, and `detectPageChanges(db)` runs it over every captured site.
+Removed by the owner on 2026-11-21: nothing records page changes any more, and nothing writes `rating_resets` or `site_fingerprints`.
+The resets already stored stay, and the recompute still reads them (a reset puts a site's uncertainty back to unsure from that moment; its mean stays), so the boards rebuild the same from the same input.
 
 ## Running it
 
 | Command | What |
 | --- | --- |
-| `node scripts/recompute-ratings.mjs` | mirror votes, detect page changes, rebuild every view into `site_ratings` and `rank_history`, record the run in `ranking_runs` |
+| `node scripts/recompute-ratings.mjs` | mirror votes, rebuild every view into `site_ratings` and `rank_history`, record the run in `ranking_runs` |
 | `node scripts/recompute-ratings.mjs --read-only` | the same summary without writing anything (works with a read-only token) |
 | `node scripts/recompute-ratings.mjs --export FILE` | also write the input (sites, grades used for seeding, comparisons, resets) as an export |
 | `node scripts/recompute-ratings.mjs --from FILE` | recompute from an export, no database: anyone can check the board |
@@ -173,3 +172,50 @@ These numbers come from a simulation and only say the machinery works as intende
 3. Set `RANKING_V2` to `"true"` in `wrangler.jsonc` (and `RANKING_BUDGET` if the split should change) through a pull request: from the next night, the end-of-day run makes the comparisons and rebuilds the boards.
 4. With the redesign, read the boards from `lib/ranking/board.ts` (or `/api/leaderboard`) on `/top`, and have `/api/rank` write human votes straight to `comparisons` with the order shown.
 5. After about two weeks, compare `ai_experiment` with `ai`; if batched agrees well enough with one-on-one, set `RANKING_BATCHED_COUNTS` to `true`.
+
+## Tier letters (owner rule, 2026-11-13)
+
+Behind `RANKING_V2`, like the rest; the code is [lib/tiers.mjs](lib/tiers.mjs) and [lib/tiers-db.mjs](lib/tiers-db.mjs).
+
+- Every graded portfolio has a letter from day one.
+  The face-off count only says how settled it is: 10 face-offs (an AI one counts a quarter) is settled.
+- The starting order is points from automated checks ([lib/check-points.mjs](lib/check-points.mjs)); face-offs move it from there.
+- A is the top 30% of that order, B the next 40%, C the rest, each split in thirds (A+, A, A-).
+  The boundaries are shares of the library, not point lines, so they hold as votes move ratings.
+- S is earned, never given at the start: 3 face-off wins (an AI win counts a quarter) while in the top 1%.
+  SSS is the first 3 of those, S+, S and S- split the rest in thirds.
+  A site that drops out of the top 1% loses S at the next daily run.
+- D is reserved for portfolios failing the must-haves (a name, a role, a way forward) from the five-second checks.
+  The hook is `failsMustHaves` in lib/tiers.mjs, switched off, so no one is D.
+- Equal ratings break by the date added (first graded), then the address.
+
+## Settling
+
+How far the library is from every member having 10 face-offs, and how long that takes at a given pace.
+A projection only: nothing is spent.
+Rerun it with `node scripts/settling.mjs` (read-only; `--json`, `--people 100,500`, `--gemini 400`), with `TURSO_DATABASE_URL` set for a remote database.
+
+Staging, 2026-11-13 (1,369 graded portfolios, 66 weighted face-offs so far):
+
+| | Count |
+| --- | --- |
+| Letters now | A 411, B 547, C 411, S 0, D 0 |
+| Settled (10+ face-offs) | 0 |
+| Face-offs short, summed over every member | 13,624 |
+| Distinct pairs in the library | 936,396 |
+| People's votes needed (each vote pairs two unsettled sites) | 6,812 |
+| Gemini one-on-one comparisons needed (each counts a quarter) | 27,248 |
+| Gemini batches of 5 needed (10 pairs each) | 2,725 |
+
+| Pace | Days to settle everyone |
+| --- | --- |
+| People, 100 votes a day | 69 |
+| People, 500 a day | 14 |
+| People, 1,000 a day | 7 |
+| People, 5,000 a day | 2 |
+| Gemini one-on-one, 400 a day | 69 |
+| Gemini batches of 5, 400 a day | 7 |
+
+The counts are a best case: they assume every face-off pairs two sites that both still need one, which Play's draw favours ([lib/play/draw.mjs](lib/play/draw.mjs)) but does not guarantee.
+The AI one-on-one budget today is 100 a day (`RANKING_BUDGET`), so 400 a day is a raise.
+Batched results do not count toward tiers today (only one-on-one face-offs are replayed); the batch line is what it would take if they did.

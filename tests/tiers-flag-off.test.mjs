@@ -23,10 +23,10 @@ const get = async (path) => {
 
 /** What only tiers by ELO would show; none of it may appear with the flag off. */
 const TIER_MARKERS = [
-  "Starting rank from automated checks",
+  "Starting rank",
   "Report card: how to improve",
   "real vote",
-  "Automated checks:",
+  "Automated checks",
   "Quickest points",
   "Your tier comes from your place",
   "Points from automated checks",
@@ -51,12 +51,13 @@ test("with RANKING_V2 off, no page shows tiers by ELO, though the tier data is t
   });
   await writeTierMeta(db, { n: 1, cutoffs: [{ tier: "SSS", min: null }], hist: [[0, 1]], perPoint: 4, at: new Date().toISOString() });
 
-  // The profile: the plain ELO, the AI review with Gemini's own letter (B), no tier card.
+  // The profile: the plain ELO, no Gemini report card (owner, 2026-11-23) and never its letter B, no tier card.
   const profile = await get(`/p/${encodeURIComponent(SITE)}`);
   assert.equal(profile.status, 200);
   // The profile in production (ELO · votes), or the new profile the test run turns on with TOOLS_ENABLED (#191).
   assert.match(profile.html, /ELO · \d+ votes?|ELO <span[^>]*>\d+<\/span> from /);
-  assert.match(profile.html, /AI design review/);
+  assert.doesNotMatch(profile.html, /Gemini report card|AI design review/);
+  assert.doesNotMatch(profile.html, /aria-label="Tier B"/);
   for (const m of TIER_MARKERS) assert.ok(!profile.html.includes(m), `profile shows "${m}"`);
 
   // The leaderboard: the ELO board (or its empty state), not the ranked board; no view pages.

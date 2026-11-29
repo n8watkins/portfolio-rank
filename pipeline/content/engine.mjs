@@ -1,6 +1,9 @@
 // The content engine's night work (docs/CONTENT-ENGINE.md, "The pipeline"):
 // the end-of-day run's "Content" stage (pipeline/night.mjs) runs the weekly
-// polls first, then, while CONTENT_MODE is not "off", one content job:
+// polls first (only with POLL_GENERATION_ENABLED, its own switch, default
+// off; pipeline/polls.mjs), then, while CONTENT_MODE is not "off" and the
+// owner has saved Automation settings with it on (no saved row means off;
+// lib/content/automation.mjs), one content job:
 //
 //   pick   (stage 1 and 2) on Sunday night, or the first night of a week
 //          without one: every fact builder that is ready is an idea; one
@@ -161,7 +164,7 @@ function budgeted(gemini, limit) {
 export async function runPick(ctx, gemini, { night, budget }) {
   const now = ctx.now();
   const mode = ctx.flags.contentMode;
-  const { ideas, waiting } = await findIdeas(ctx.db, { now });
+  const { ideas, waiting } = await findIdeas(ctx.db, { now, rankingV2: Boolean(ctx.flags?.rankingV2), builders: ctx.builders });
   const lastKinds = (await runsOfWeek(ctx.db, contentWeek(now - 7 * 86400000), "draft")).filter((r) => r.status === "ok").map((r) => r.kind);
   let chosen;
   let requests = 0;
@@ -225,7 +228,8 @@ export async function runDraft(ctx, gemini, { kind, night, budget, step = "draft
     return { status: "deferred", requests: 0 };
   }
   await phase("facts");
-  const built = await BUILDERS[kind](db, { now });
+  // ctx.builders: a caller's own fact builders (the tests' recorded sheets), else the real ones.
+  const built = await (ctx.builders ?? BUILDERS)[kind](db, { now, rankingV2: Boolean(ctx.flags?.rankingV2) });
   // Published posts the draft may link to (interlinks, owner 2026-11-12), newest first.
   const relatedPosts = built.ready ? (await listPublished(db, { now, limit: 12 }).catch(() => [])).map((p) => ({ title: p.title, url: `${SITE_URL}/blog/${p.slug}`, tags: p.tags })) : [];
   const sheet = built.ready ? { ...built, ...(focus ? { focus } : {}), ...(length ? { length } : {}), ...(relatedPosts.length ? { relatedPosts } : {}), ...extras } : built;
@@ -239,7 +243,8 @@ export async function runDraft(ctx, gemini, { kind, night, budget, step = "draft
   const tavilyLeft = Math.max(0, Math.min(TAVILY_PER_POST, TAVILY_PER_WEEK - (await tavilyThisWeek(db, now))));
   const postId = crypto.randomBytes(8).toString("hex");
   let history = [];
-  let searches = 0;
+  // One counter for the week (lib/content/tavily-credits.mjs): the searches this draft holds, answered or in flight, read even when the draft throws.
+  const credits = creditsFor(db, { cap: monthlyCap(ctx.content?.tavilyMonthlyCredits), weekCap: TAVILY_PER_WEEK, now: () => new Date(now) });
   let draft = null;
   let supported = [];
   let failures = [];
@@ -255,19 +260,19 @@ export async function runDraft(ctx, gemini, { kind, night, budget, step = "draft
       fetchImpl: ctx.fetchImpl,
       tavilyKey: ctx.content?.keys?.tavily,
       tavilyLeft,
-      credits: creditsFor(db, { cap: monthlyCap(ctx.content?.tavilyMonthlyCredits), now: () => new Date(now) }),
+      credits,
       onPhase: phase,
       log,
     });
-    ({ draft, history, supported, failures, passed, searches } = r);
+    ({ draft, history, supported, failures, passed } = r);
     log(`${passed ? "passed" : "failed"} in ${r.requests} request(s), ${r.words} words`);
   } catch (e) {
     if (!(e instanceof ContentBudgetError)) {
       // Google busy: "deferred", so the same night (or "Write a draft now") may try the draft again later (pipeline/content/busy.mjs).
       const busy = isBusy(e);
-      await recordRun(db, { night, now, step, mode, status: busy ? "deferred" : "failed", kind, gemini: g.used.n, tavily: searches, detail: { ...(busy ? { reason: "Google's AI was busy" } : {}), error: msg(e), history } });
+      await recordRun(db, { night, now, step, mode, status: busy ? "deferred" : "failed", kind, gemini: g.used.n, tavily: credits.kept(), detail: { ...(busy ? { reason: "Google's AI was busy" } : {}), error: msg(e), history } });
       // What the draft spent before it stopped, for the job's totals (pipeline/content/manual.mjs).
-      e.spent = { gemini: g.used.n, tavily: searches, imagesAi: 0 };
+      e.spent = { gemini: g.used.n, tavily: credits.kept(), imagesAi: 0 };
       throw e;
     }
     failures.push(msg(e));
@@ -278,9 +283,9 @@ export async function runDraft(ctx, gemini, { kind, night, budget, step = "draft
   if (!passed && draft) checks.proposedImages = draft.images ?? [];
   if (!passed) {
     if (draft) await storePost(db, postOf({ id: postId, kind, sheet, draft, images: [], supported, checks, night, ctx, requests: g.used.n, status: "dropped" }), { mode, publishAt: null, now });
-    await recordRun(db, { night, now, step, mode, status: "dropped", kind, postId: draft ? postId : null, gemini: g.used.n, tavily: searches, detail: { failures: failures.slice(0, 20) } });
+    await recordRun(db, { night, now, step, mode, status: "dropped", kind, postId: draft ? postId : null, gemini: g.used.n, tavily: credits.kept(), detail: { failures: failures.slice(0, 20) } });
     log(`dropped after ${history.length} round(s): ${failures.slice(0, 3).join("; ")}`);
-    return { status: "dropped", postId: draft ? postId : null, requests: g.used.n, searches, aiImages: 0, failures };
+    return { status: "dropped", postId: draft ? postId : null, requests: g.used.n, searches: credits.kept(), aiImages: 0, failures };
   }
 
   // Stage 7: images.
@@ -310,8 +315,8 @@ export async function runDraft(ctx, gemini, { kind, night, budget, step = "draft
     },
   }).catch(async (e) => {
     if (e instanceof ContentBudgetError) return { images: [], dropped: (draft.images ?? []).map((i) => i.slot), requests: 0, aiImages: 0, pexels: 0, notes: [msg(e)], body };
-    if (isBusy(e)) await recordRun(db, { night, now, step, mode, status: "deferred", kind, gemini: g.used.n, tavily: searches, detail: { reason: "Google's AI was busy", error: msg(e), history } });
-    e.spent = { gemini: g.used.n, tavily: searches, imagesAi: 0 };
+    if (isBusy(e)) await recordRun(db, { night, now, step, mode, status: "deferred", kind, gemini: g.used.n, tavily: credits.kept(), detail: { reason: "Google's AI was busy", error: msg(e), history } });
+    e.spent = { gemini: g.used.n, tavily: credits.kept(), imagesAi: 0 };
     throw e;
   });
   checks.images = img.notes;
@@ -325,9 +330,9 @@ export async function runDraft(ctx, gemini, { kind, night, budget, step = "draft
   const held = mode === "publish" && ctx.flags?.publishGate !== "none" ? scorecard(post).flags : [];
   if (held.length) post.checks = { ...post.checks, publishHeld: `kept for review: ${held.slice(0, 3).join("; ")}` };
   const stored = await storePost(db, post, { mode: held.length ? "dry-run" : mode, publishAt, now });
-  await recordRun(db, { night, now, step, mode, status: "ok", kind, postId, gemini: g.used.n, tavily: searches, imagesAi: img.aiImages, detail: { stored: stored.status, capped: stored.capped, ...(held.length ? { held: held.slice(0, 3) } : {}), publishAt: iso(publishAt), images: img.images.map((i) => `${i.slot}:${i.kind}`), dropped: img.dropped, pexels: img.pexels, imageChecks: img.requests } });
+  await recordRun(db, { night, now, step, mode, status: "ok", kind, postId, gemini: g.used.n, tavily: credits.kept(), imagesAi: img.aiImages, detail: { stored: stored.status, capped: stored.capped, ...(held.length ? { held: held.slice(0, 3) } : {}), publishAt: iso(publishAt), images: img.images.map((i) => `${i.slot}:${i.kind}`), dropped: img.dropped, pexels: img.pexels, imageChecks: img.requests } });
   log(`${stored.status}${stored.capped ? " (held back by the weekly cap)" : ""} after ${history.length} round(s), ${g.used.n} request(s), ${img.images.length} image(s)`);
-  return { status: "ok", postId, stored: stored.status, requests: g.used.n, searches, aiImages: img.aiImages };
+  return { status: "ok", postId, stored: stored.status, requests: g.used.n, searches: credits.kept(), aiImages: img.aiImages };
 }
 
 /** The row storePost writes, from a draft (filled) and its checks. */
@@ -441,7 +446,7 @@ export async function contentSummaryConditions(db, { now, mode }) {
   const dropped = drafts.filter((r) => r.status === "dropped");
   const capped = drafts.filter((r) => parse(r.detail).capped).length;
   const gem = rows.reduce((a, r) => a + Number(r.gemini), 0);
-  const tav = rows.reduce((a, r) => a + Number(r.tavily), 0);
+  const tav = await tavilyThisWeek(db, now);
   const ai = rows.reduce((a, r) => a + Number(r.images_ai), 0);
   const lines = [
     `Mode: ${mode}.`,

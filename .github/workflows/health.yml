@@ -1,24 +1,33 @@
-name: Weekly health check + cleanup
+name: Nightly health check + cleanup
 
 # PortfolioRank's own cleanup (owner decision 2026-11-10: our list wins, and
 # background jobs only work on sites on the current list). Free: no Gemini.
 #   1. mark database rows that left data/feed.json as delisted
 #   2. check every listed site (loads, not parked, not blank, not a duplicate,
-#      not graded "not a portfolio") and advance live -> suspect -> down;
-#      down only after 3 failed checks in a row spanning 13+ days
-#   3. add newly confirmed-down sites to data/excluded.json (and drop them
-#      from data/feed.json) through one bot pull request that auto-merges,
-#      same flow as the daily upstream sync
+#      not graded "not a portfolio"): any failed check goes on the one ladder
+#      (hidden in the temporary pool after the next day's re-check fails,
+#      archived on a failed check on or after day 90)
+#   3. archive those sites in data/excluded.json (and drop them from
+#      data/feed.json), check the archive (days 7, 14, 21, then monthly) and
+#      record the sites back from it in data/additions.json, through one bot
+#      pull request that auto-merges, same flow as the daily upstream sync
 #   4. delete screenshots and rows delisted for 30+ days (votes are kept)
 # See pipeline/health.mjs and AUTOMATION.md.
-# Cloudflare's end-of-day run starts this on Sunday nights (20:30 Pacific),
-# alongside the nightly checks; it does not wait for it.
+# Cloudflare's end-of-day run starts this every night (20:30 Pacific),
+# alongside the nightly checks; it does not wait for it. The export in step 3
+# runs once a week (pipeline/exclusions.mjs EXPORT_EVERY_DAYS); sites on the
+# not-working ladder are re-checked by recheck.yml, hourly.
 on:
-  workflow_dispatch: {}
-  # Fallback only: Mondays 12:00 UTC, after Cloudflare's Sunday-night start;
-  # skips when Cloudflare started it in the last 30 hours (fallback-guard).
+  workflow_dispatch:
+    inputs:
+      code:
+        description: "Code to run: empty for production's release, checkout for this branch, or one vX.Y.Z tag"
+        required: false
+  # Fallback only: daily 12:00 UTC, after Cloudflare's 20:30 Pacific start
+  # (every night since 2026-11-16); skips when Cloudflare started it in the
+  # last 30 hours (fallback-guard).
   schedule:
-    - cron: "0 12 * * 1"
+    - cron: "0 12 * * *"
 
 concurrency:
   group: health
@@ -55,7 +64,10 @@ jobs:
             exit 0
           fi
           since=$(date -u -d "$WINDOW hours ago" +%Y-%m-%dT%H:%M:%SZ)
-          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?event=workflow_dispatch&created=%3E%3D$since" --jq '.total_count')
+          # Only a run that succeeded or is still going counts: a run that
+          # failed, was cancelled or timed out did not do the night's work.
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?event=workflow_dispatch&created=%3E%3D$since&per_page=100" \
+            --jq '[.workflow_runs[] | select(.status != "completed" or .conclusion == "success")] | length')
           if [ "${n:-0}" -gt 0 ]; then
             echo "::notice::Cloudflare's end-of-day run already started $WORKFLOW in the last $WINDOW hours; the GitHub schedule (fallback) skips."
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -77,11 +89,18 @@ jobs:
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      # The public images bucket (pipeline/shot-store.mjs); empty until the owner creates it.
+      R2_IMAGES_BUCKET: ${{ secrets.R2_IMAGES_BUCKET }}
     steps:
       - uses: actions/checkout@v7
         with:
           # The pull request step pushes with the bot token, not GITHUB_TOKEN.
           persist-credentials: false
+      # Production runs the last release's code (.github/actions/release-code).
+      # HEAD stays on main, so the data pull request below holds data only.
+      - uses: ./.github/actions/release-code
+        with:
+          code: ${{ inputs.code }}
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -109,10 +128,15 @@ jobs:
       - name: Add owner removals
         run: node pipeline/owner-removals.mjs
 
+      # Sites the owner confirmed as portfolios on /admin/review that are off
+      # the list go into data/additions.json (pipeline/review-additions.mjs).
+      - name: Add owner-confirmed relists
+        run: node pipeline/review-additions.mjs
+
       - name: Detect exclusions
         id: excl
         run: |
-          if git diff --quiet -- data/excluded.json data/feed.json; then
+          if git diff --quiet -- data/excluded.json data/feed.json data/additions.json; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -121,7 +145,7 @@ jobs:
       - name: Mint a bot token
         if: steps.excl.outputs.changed == 'true'
         id: bot
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.SYNC_BOT_APP_ID }}
           private-key: ${{ secrets.SYNC_BOT_KEY }}
@@ -139,28 +163,29 @@ jobs:
             const key = (e) => (typeof e === "string" ? e : e.url);
             const before = new Set(JSON.parse(require("child_process").execSync("git show HEAD:data/excluded.json")).map(key));
             const after = new Set(require("./data/excluded.json").map(key));
-            console.log([...after].filter((u) => !before.has(u)).length, [...before].filter((u) => !after.has(u)).length);')
-          added=${counts% *}
-          restored=${counts#* }
+            const was = new Set(JSON.parse(require("child_process").execSync("git show HEAD:data/additions.json")).map(key));
+            const relisted = require("./data/additions.json").map(key).filter((u) => !was.has(u)).length;
+            console.log([...after].filter((u) => !before.has(u)).length, [...before].filter((u) => !after.has(u)).length, relisted);')
+          read -r added restored relisted <<< "$counts"
           day=$(date -u +%Y-%m-%d)
-          if [ "$restored" -eq 0 ]; then
-            title="chore(data): exclude ${added} portfolio(s) $day"
-          elif [ "$added" -eq 0 ]; then
-            title="chore(data): restore ${restored} portfolio(s) $day"
-          else
-            title="chore(data): exclude ${added}, restore ${restored} portfolio(s) $day"
-          fi
+          parts=()
+          [ "$added" -gt 0 ] && parts+=("exclude ${added}")
+          [ "$restored" -gt 0 ] && parts+=("restore ${restored}")
+          [ "$relisted" -gt 0 ] && parts+=("relist ${relisted}")
+          [ ${#parts[@]} -eq 0 ] && parts+=("update")
+          joined=$(printf '%s, ' "${parts[@]}")
+          title="chore(data): ${joined%, } portfolio(s) $day"
           bot_id=$(gh api "/users/${BOT_SLUG}%5Bbot%5D" --jq .id)
           git config user.name "${BOT_SLUG}[bot]"
           git config user.email "${bot_id}+${BOT_SLUG}[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
-          git add data/excluded.json data/feed.json
+          git add data/excluded.json data/feed.json data/additions.json
           git commit -m "$title" -m "Release-note: skip"
           git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git push --force origin "HEAD:refs/heads/$BRANCH"
-          body="Sites the weekly health check confirmed down (3 failed checks in a row over 13+ days), and sites their verified owners removed (\"owner request\"), move to data/excluded.json and out of data/feed.json; owner requests the admin undid come back out of data/excluded.json (the daily sync lists them again). They show on /removed once this merges; owner requests are counted there, never named.
+          body="Sites the health check archived (in the temporary pool for 90+ days and failing a check made on or after that day), removals decided in the review queue, and sites their verified owners removed (\"owner request\"), move to data/excluded.json and out of data/feed.json; archived sites that passed their archive check, and owner requests the admin undid, come back out of data/excluded.json (the archived ones recorded in data/additions.json, so the daily sync lists them again); sites the owner confirmed as portfolios on /admin/review that had left the list go into data/additions.json. They show on /removed once this merges; owner requests are counted there, never named.
 
-          Opened by the [Weekly health check run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}); it squash-merges itself once the required checks pass."
+          Opened by the [nightly health check run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}); it squash-merges itself once the required checks pass."
           open=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
             gh pr edit "$open" --title "$title" --body "$body"
@@ -176,17 +201,31 @@ jobs:
       - name: Purge rows delisted for 30+ days
         run: node pipeline/purge-delisted.mjs
 
-      - name: Notify on failure
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
+  # A job that fails, is cancelled or times out ends its own later steps, and
+  # `if: failure()` is false for a cancelled or timed-out job (sync run
+  # 43677044060 was cancelled at its 330-minute limit and filed nothing). So
+  # the notice is a job of its own: always() runs it whatever happened to the
+  # jobs it needs, and it reads their results.
+  notify-failure:
+    needs: [fallback-guard, health]
+    if: ${{ always() && (needs.fallback-guard.result == 'failure' || needs.fallback-guard.result == 'cancelled' || needs.health.result == 'failure' || needs.health.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RESULTS: 'fallback-guard: ${{ needs.fallback-guard.result }}, health: ${{ needs.health.result }}'
+    steps:
+      - name: File or update the failure issue
         run: |
           title="⚠️ Scheduled job failed: ${{ github.workflow }}"
           url="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           num=$(gh issue list --state open --search "$title" --json number,title \
             --jq ".[] | select(.title==\"$title\") | .number" | head -1)
           if [ -n "$num" ]; then
-            gh issue comment "$num" --body "Failed again: $url"
+            gh issue comment "$num" --body "Failed again ($RESULTS): $url"
           else
-            gh issue create --title "$title" --body "A scheduled run failed: $url" >/dev/null
+            gh issue create --title "$title" --body "A scheduled run did not finish ($RESULTS): $url" >/dev/null
           fi

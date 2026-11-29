@@ -7,25 +7,24 @@ import { parseJsonc } from "./scripts/check-worker-exports.mjs";
 // time (the home page, /top and its views, the sitemap: ISR) read them too,
 // so the build must see the values the Worker will run with: the variable
 // when the build environment sets it (the test runs), else wrangler.jsonc's
-// value for the Worker being built (staging or production). Flipping one in
-// wrangler.jsonc ships with a deploy, which rebuilds.
-function launchSwitch(name: "GRADER_ENABLED" | "GAMES_V2" | "RANKING_V2" | "TOOLS_ENABLED" | "EMAIL_SIGNIN_ENABLED" | "NEWSLETTER_ENABLED"): "true" | "false" {
+// value. Flipping one in wrangler.jsonc ships with a deploy, which rebuilds.
+function launchSwitch(name: "GRADER_ENABLED" | "GAMES_V2" | "RANKING_V2" | "TOOLS_ENABLED" | "EMAIL_SIGNIN_ENABLED" | "NEWSLETTER_ENABLED" | "FULLPAGE_PREVIEW_ENABLED" | "PROFILE_NEXT"): "true" | "false" {
   if (process.env[name] !== undefined) return /^true$/i.test(String(process.env[name])) ? "true" : "false";
   try {
     const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"));
-    const vars = process.env.NEXT_PUBLIC_SITE_ENV === "staging" ? config.env?.staging?.vars : config.vars;
+    const vars = config.vars;
     return /^true$/i.test(String(vars?.[name] ?? "")) ? "true" : "false";
   } catch {
     return "false";
   }
 }
-// GAMES_V2, RANKING_V2 and TOOLS_ENABLED are read on the server (lib/games/server.ts,
-// lib/leaderboard.ts, lib/home.ts, lib/tools/server.ts), from process.env: setting them here
+// GAMES_V2, RANKING_V2, TOOLS_ENABLED and PROFILE_NEXT are read on the server (lib/games/server.ts,
+// lib/leaderboard.ts, lib/home.ts, lib/tools/server.ts, lib/profile-next/flag.ts), from process.env: setting them here
 // reaches the build's prerender, and the Worker sets the same values at run
 // time. "Grade my portfolio" is also read in the browser (lib/nav.ts
 // ROUTES.grade), so it is inlined as NEXT_PUBLIC_GRADER_ENABLED below, and
 // so are the free tools (ROUTES.tools, NEXT_PUBLIC_TOOLS_ENABLED).
-for (const name of ["GAMES_V2", "RANKING_V2", "TOOLS_ENABLED"] as const) process.env[name] = launchSwitch(name);
+for (const name of ["GAMES_V2", "RANKING_V2", "TOOLS_ENABLED", "PROFILE_NEXT"] as const) process.env[name] = launchSwitch(name);
 
 // Defense-in-depth response headers applied to every route: HSTS (the site is
 // HTTPS-only), clickjacking, MIME sniffing, referrer leakage, and a
@@ -86,6 +85,8 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_TOOLS_ENABLED: launchSwitch("TOOLS_ENABLED"),
     // Email sign-in (lib/signin/flag.ts): the option in the sign-in dialog and its routes.
     NEXT_PUBLIC_EMAIL_SIGNIN_ENABLED: launchSwitch("EMAIL_SIGNIN_ENABLED"),
+    // The report card's "see the whole page" preview (lib/fullpage-flag.ts).
+    NEXT_PUBLIC_FULLPAGE_PREVIEW_ENABLED: launchSwitch("FULLPAGE_PREVIEW_ENABLED"),
     // The newsletter's sign-up forms (components/newsletter/useNewsletterOn.ts) ask for its status only when on.
     NEXT_PUBLIC_NEWSLETTER_ENABLED: launchSwitch("NEWSLETTER_ENABLED"),
   },
@@ -97,6 +98,9 @@ const nextConfig: NextConfig = {
       { source: "/:path*", headers: securityHeaders },
       { source: "/grade/:path+", headers: noindex },
       { source: "/claim", headers: noindex },
+      // The redesigned profile while it is tried out behind PROFILE_NEXT (lib/profile-next/flag.ts).
+      { source: "/p/:slug/next", headers: noindex },
+      { source: "/p/:slug/next/card", headers: noindex },
     ];
   },
   // The face-off moved into Play; old links and bookmarks still land on it.

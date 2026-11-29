@@ -1,11 +1,12 @@
-import { ArrowRight, Bot, ChevronRight, CircleCheck, Code2, Crown, Flag, Swords } from "lucide-react";
+import { ArrowRight, ChevronRight, CircleCheck, Code2, Crown, Flag, Swords } from "lucide-react";
+import { GeminiQuestions } from "./GeminiQuestions";
 import { EloTierBadge } from "@/components/ui/badges";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { btnPrimary, btnSecondary } from "@/components/ui/styles";
 import { ROUTES } from "@/lib/nav";
-import { AI_CRITERIA, CODE_CRITERIA } from "@/pipeline/rubric.mjs";
+import { CODE_CRITERIA } from "@/pipeline/rubric.mjs";
 import { REGRADE_COOLDOWN_DAYS } from "@/pipeline/budget.mjs";
-import { AI_VOTE_WEIGHT, BELOW_TOP_TIERS, FAMILIES, TIER_LADDER, familyOf, tierCounts } from "@/lib/tiers.mjs";
+import { AI_VOTE_WEIGHT, BELOW_TOP_TIERS, FAMILIES, SETTLED_FACEOFFS, S_MIN_WINS, TIER_LADDER, familyOf, tierCounts } from "@/lib/tiers.mjs";
 import { readTierMeta } from "@/lib/tiers-db.mjs";
 import { db, ensureSchema } from "@/lib/db";
 import { CHECK_ITEMS, CHECK_POINTS } from "@/lib/check-points.mjs";
@@ -13,7 +14,7 @@ import { CHECK_ITEMS, CHECK_POINTS } from "@/lib/check-points.mjs";
 // How grading works with tiers by ELO (RANKING_V2 only; app/grading/page.tsx
 // renders this instead of its own content while the flag is on): the ladder
 // with today's counts, the points from automated checks, the fine print, how
-// to climb, the grade as the report card, what is checked and how votes
+// to climb, what is checked (no AI model decides; the AI check is off) and how votes
 // combine. The criteria come from the rubric (pipeline/rubric.mjs) and the
 // tier settings from lib/tiers.mjs, so this page follows them when they change.
 
@@ -24,9 +25,9 @@ const d = (ms: number) => ({ "--d": `${ms}ms` }) as React.CSSProperties;
 async function liveCounts(): Promise<{ counts: Record<string, number>; total: number; ranked: number } | null> {
   try {
     await ensureSchema();
-    const meta = (await readTierMeta(db())) as { n?: number } | null;
+    const meta = (await readTierMeta(db())) as { n?: number; sBand?: { counts?: Record<string, number> } | null } | null;
     const n = meta?.n ?? 0;
-    return n ? { counts: tierCounts(n), total: n, ranked: n } : null;
+    return n ? { counts: tierCounts(n, meta?.sBand?.counts ?? null), total: n, ranked: n } : null;
   } catch {
     return null;
   }
@@ -51,7 +52,6 @@ const FACT_NAMES: Record<string, string> = {
   original: "Not a template",
 };
 
-const pct = (w: number) => `${Math.round(w * 100)}%`;
 /** An AI comparison's weight in words: "a quarter" for 0.25. */
 const share = (w: number) => ({ 0.25: "a quarter", 0.5: "half", 1: "the same" })[w] ?? `${w} of one`;
 
@@ -67,7 +67,7 @@ export async function EloGrading() {
             How grading works
           </h1>
           <p className="rise mx-auto mt-4 max-w-xl text-[15px] text-mute text-pretty sm:text-lg" style={d(80)}>
-            Face-offs set your tier. The AI grade is your report card: what to fix to climb.
+            Code checks set where you start, face-offs set your tier. No AI model decides anything.
           </p>
         </div>
       </section>
@@ -78,16 +78,23 @@ export async function EloGrading() {
           <SectionHeader id="tiers" eyebrow="Your tier" title="Your tier is your place by ELO" className="mb-3" />
           <ol className="grid max-w-2xl list-decimal gap-1.5 pl-5 text-[15px] text-pretty marker:font-semibold marker:text-accent">
             <li>
-              Every graded portfolio gets a starting rank from automated checks: up to 100 points for speed, accessibility, a share card,
+              A portfolio gets a starting rank from automated checks once its page is measured and shows at least 4 of 6 signs of a portfolio (your
+              name, projects, an about section, contact, a resume, GitHub), or once the AI confirms it is a portfolio: up to 100 points for speed, accessibility, a share card,
               working project links and the basics a hiring manager looks for (below). No votes are made up: it is only where the ELO starts.
             </li>
             <li>
               Real face-offs move the ELO from there: win and it goes up, lose and it goes down. A person&apos;s vote counts fully, an AI
               comparison counts {share(AI_VOTE_WEIGHT)} as much. The starting rank is held loosely, so votes move it fast.
             </li>
-            <li>Your place by ELO among all graded portfolios sets your tier.</li>
+            <li>
+              Your place by ELO among all ranked portfolios sets your tier from day one: A is the top 30%, B the next 40%, C the rest.
+            </li>
+            <li>
+              S is earned: {S_MIN_WINS} face-off wins while in the top 1%. Drop out of the top 1% and it goes back to your place&apos;s
+              letter.
+            </li>
           </ol>
-          {live && <p className="mt-3 text-sm text-mute">Ranked against {live.total.toLocaleString("en-US")} graded portfolios today.</p>}
+          {live && <p className="mt-3 text-sm text-mute">Ranked against {live.total.toLocaleString("en-US")} portfolios today.</p>}
           <div className="mt-5 overflow-x-auto">
             <table className="w-full min-w-[30rem] text-sm">
               <thead>
@@ -143,7 +150,7 @@ export async function EloGrading() {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-sm text-mute">Equal points are split by the AI grade, then by who was graded first.</p>
+          <p className="mt-3 text-sm text-mute">Equal points are split by who was measured first, never by the AI grade.</p>
         </section>
 
         {/* Caution, updates, grade and tier */}
@@ -160,15 +167,14 @@ export async function EloGrading() {
             <div className="card p-5">
               <dt className="font-bold">When it updates</dt>
               <dd className="mt-2 text-sm text-mute text-pretty">
-                Every face-off counts. Tiers are placed again every hour, because other portfolios move too. Equal ELOs share a
-                place.
+                Every face-off counts at once. Tiers are placed again once a day, because other portfolios move too. With equal ELOs,
+                the portfolio added first ranks higher. After {SETTLED_FACEOFFS} face-offs a rank counts as settled.
               </dd>
             </div>
             <div className="card p-5">
               <dt className="font-bold">Grade or tier</dt>
               <dd className="mt-2 text-sm text-mute text-pretty">
-                The AI grade doesn&apos;t set your tier. It is your report card: a score and a note for each part, so you know what to
-                fix. It also decides whether a page is a portfolio at all.
+                No AI answer sets your tier or your place. The AI check that asks whether a page is a portfolio is switched off.
               </dd>
             </div>
           </dl>
@@ -179,8 +185,8 @@ export async function EloGrading() {
           <SectionHeader id="improve" eyebrow="Climbing" title="How to improve your tier" className="mb-5" />
           <ol className="grid max-w-2xl list-decimal gap-2 pl-5 text-[15px] text-pretty marker:font-semibold marker:text-accent">
             <li>Collect the quick points from automated checks (your page lists them), then get into face-offs: share your page so people vote.</li>
-            <li>Read your report card on your portfolio&apos;s page and fix the weakest part first.</li>
-            <li>Pass every code check: link a resume, your GitHub and a way to reach you; fix broken project links; use your own domain and a current footer year.</li>
+            <li>Read your portfolio&apos;s page: it lists the code checks you miss, worth the most points first.</li>
+            <li>Pass every code check: link a resume, your GitHub and a way to reach you; link at least three projects that load; use your own domain and a current footer year.</li>
             <li>Show each project with the problem, your part and the outcome, not just a list of tools.</li>
             <li>Make the first screen say who you are and what you do, in your own design.</li>
             <li>Re-grade after a real change, {REGRADE_COOLDOWN_DAYS} days after your last grade at the earliest.</li>
@@ -191,7 +197,7 @@ export async function EloGrading() {
         <section aria-labelledby="place" className="mt-14">
           <SectionHeader id="place" eyebrow="Your place" title="What “Top 10%” means" className="mb-5" />
           <p className="text-[15px] text-mute">
-            On the leaderboard, only 1 in 10 graded portfolios rank higher. On a grade report, it is where the
+            On the leaderboard, only 1 in 10 ranked portfolios rank higher. On a grade report, it is where the
             grade itself stands among graded portfolios.
           </p>
           <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -211,7 +217,7 @@ export async function EloGrading() {
 
         {/* What's checked */}
         <section aria-labelledby="checked" className="mt-14">
-          <SectionHeader id="checked" eyebrow="The report card" title="Facts by code, quality by AI" className="mb-5" />
+          <SectionHeader id="checked" eyebrow="What's checked" title="Measured by code, no AI" className="mb-5" />
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             <div className="card p-5 sm:p-6">
               <h3 className="flex items-center gap-2 font-bold">
@@ -227,20 +233,7 @@ export async function EloGrading() {
               </ul>
             </div>
             <div className="card p-5 sm:p-6">
-              <h3 className="flex items-center gap-2 font-bold">
-                <Bot className="h-4 w-4 text-mute" aria-hidden /> AI: 1 to 5, from a screenshot and the text
-              </h3>
-              <ul className="mt-4 grid gap-2.5 text-sm">
-                {AI_CRITERIA.map((c) => (
-                  <li key={c.id} className="flex items-center gap-3">
-                    <span className="min-w-0 flex-1 font-medium">{c.name}</span>
-                    <span className="h-1.5 w-24 overflow-hidden rounded-full bg-edge" aria-hidden>
-                      <span className="block h-full rounded-full bg-fill" style={{ width: `${(c.weight / 0.3) * 100}%` }} />
-                    </span>
-                    <span className="w-9 shrink-0 text-right text-xs text-mute tabular-nums">{pct(c.weight)}</span>
-                  </li>
-                ))}
-              </ul>
+              <GeminiQuestions />
             </div>
           </div>
           <p className="mt-3 text-sm text-mute">A grade describes the page, not the developer.</p>

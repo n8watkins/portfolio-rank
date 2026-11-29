@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 import { cached, type CacheMeta } from "@/lib/cache";
 import { isKnownPortfolio } from "@/lib/roster";
 import { safeFetch, readCapped } from "@/lib/safefetch";
+import { CHECK_KINDS } from "@/lib/freshness.mjs";
+import { footerYear } from "@/pipeline/facts.mjs";
+import { stripTags } from "@/pipeline/page-controls.mjs";
+
+/** The body cap for the polish check's page fetch. */
+const MAX_HTML_BYTES = 800_000;
 
 const FREE_HOSTS =
   /\.(vercel\.app|netlify\.app|github\.io|framer\.website|framer\.app|pages\.dev|web\.app|surge\.sh|onrender\.com|herokuapp\.com)$/i;
@@ -80,7 +86,7 @@ async function inspect(target: string): Promise<Inspection> {
   if (!res.ok) return { ok: false, error: `http_${res.status}` };
 
   // Cap the body so a hostile server can't OOM the function by streaming GBs.
-  const html = await readCapped(res, 800_000);
+  const html = await readCapped(res, MAX_HTML_BYTES);
   const meta = parseMetaTags(html);
   const host = new URL(finalUrl).hostname;
 
@@ -104,7 +110,9 @@ async function inspect(target: string): Promise<Inspection> {
     favicon = Boolean(ico?.res.ok);
   }
 
-  const yearMatch = html.match(/(?:©|&copy;|copyright)\s*(?:\d{4}\s*[-–]\s*)?(20\d{2})/i);
+  // The same reading as the stored facts (pipeline/facts.mjs footerYear): the mark before or after the year.
+  // Laid out in lines, so a year before the mark counts only where it opens a footer line.
+  const copyrightYear = footerYear(stripTags(html, { lines: true }));
   let githubUrl = scrapeGithub(html);
   let linkedinUrl = scrapeLinkedin(html);
   let xUrl = scrapeX(html);
@@ -146,7 +154,7 @@ async function inspect(target: string): Promise<Inspection> {
     hasContact:
       /mailto:|href=["'][^"']*contact|<form/i.test(html) ||
       /linkedin\.com\/in\//i.test(html),
-    copyrightYear: yearMatch ? Number(yearMatch[1]) : null,
+    copyrightYear,
   };
 }
 
@@ -156,10 +164,19 @@ export async function GET(req: Request) {
   if (!url || !isKnownPortfolio(url)) {
     return NextResponse.json({ ok: false, error: "unknown_url" }, { status: 403 });
   }
+  // When the polish check runs again (lib/freshness.mjs): measured again on
+  // "Re-measure" or after 30 days (the share image and favicon can break
+  // without the page changing); a site that couldn't be reached is tried
+  // again after an hour.
   const data = await cached<Inspection>(
     "inspect",
     url,
-    { ttlMs: 7 * 24 * 3600 * 1000 },
+    {
+      ttlMs: CHECK_KINDS.polish.maxAgeMs,
+      isFailure: (d) => !d.ok,
+      failureTtlMs: CHECK_KINDS.polish.failureRetryMs,
+      freshness: { kind: "polish", url },
+    },
     () => inspect(url)
   );
   return NextResponse.json(data);

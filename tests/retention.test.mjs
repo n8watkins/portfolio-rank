@@ -74,6 +74,9 @@ test("night runs older than 180 days go; comparisons keep everything the recompu
   await d.batch([
     "INSERT INTO night_runs (night, started_at, status) VALUES ('2026-05-01', '2026-05-02T03:30:00Z', 'done')",
     "INSERT INTO night_runs (night, started_at, status) VALUES ('2026-11-09', '2026-11-10T04:30:00Z', 'done')",
+    // The sites a night touched go after 90 days (NIGHT_SITES_DAYS).
+    "INSERT INTO night_sites (night, stage, url, entries, at) VALUES ('2026-08-01', 'grade_new', 'https://old.dev', '[]', '2026-08-02T04:30:00.000Z')",
+    "INSERT INTO night_sites (night, stage, url, entries, at) VALUES ('2026-11-09', 'grade_new', 'https://new.dev', '[]', '2026-11-10T04:30:00.000Z')",
   ]);
   const c = (created_at, i) =>
     insertComparison(d, { created_at, rater_type: "ai", model: "m", prompt_version: "p1", method: "one_on_one", shown: ["a", "b"], ranking: [["a"], ["b"]], reason: "A is cleaner", source: `s${i}` });
@@ -81,8 +84,9 @@ test("night runs older than 180 days go; comparisons keep everything the recompu
   await c("2026-10-30T00:00:00.000Z", 2); // recent
   const before = inputDigest(await loadInput(d));
   const out = await pruneLogs(d, { now: NOW });
-  assert.deepEqual(out, { nightRuns: 1, reasons: 1, alerts: 0, links: 0, badgeChecks: 0 });
+  assert.deepEqual(out, { nightRuns: 1, nightSites: 1, reasons: 1, alerts: 0, links: 0, badgeChecks: 0 });
   assert.deepEqual((await d.execute("SELECT night FROM night_runs")).rows.map((x) => x.night), ["2026-11-09"]);
+  assert.deepEqual((await d.execute("SELECT url FROM night_sites")).rows.map((x) => x.url), ["https://new.dev"]);
   const rows = (await d.execute("SELECT source, shown, ranking, reason FROM comparisons ORDER BY source")).rows.map((x) => [x.source, x.shown, x.ranking, x.reason]);
   assert.deepEqual(rows, [
     ["s1", '["a","b"]', '[["a"],["b"]]', null],
@@ -92,4 +96,21 @@ test("night runs older than 180 days go; comparisons keep everything the recompu
   assert.equal(inputDigest(await loadInput(d)), before);
   // The whole pass runs on a database without some of the tables.
   assert.ok(await retention(createClient({ url: ":memory:" }), { now: NOW }));
+});
+
+test("email_sends: rows older than 35 days go, this month's and the caps' rows stay", async () => {
+  const { GRADER_TABLES } = await import("../lib/grader/schema.mjs");
+  const { applyTables } = await import("../lib/pipeline-schema.mjs");
+  const { EMAIL_SENDS_DAYS } = await import("../pipeline/retention.mjs");
+  const d = createClient({ url: ":memory:" });
+  await applyTables(d, GRADER_TABLES);
+  assert.equal(EMAIL_SENDS_DAYS, 35);
+  // NOW is 2026-11-10 Pacific: 35 days back is 2026-10-06.
+  for (const day of ["2026-09-30", "2026-10-05", "2026-10-06", "2026-11-01", "2026-11-10"]) {
+    await d.execute({ sql: "INSERT INTO email_sends (at, day, kind, to_hash, status) VALUES (?, ?, 'owner-alert', 'h', 'sent')", args: [`${day}T12:00:00.000Z`, day] });
+  }
+  const out = await pruneLogs(d, { now: NOW });
+  assert.equal(out.emailSends, 2);
+  assert.deepEqual((await d.execute("SELECT day FROM email_sends ORDER BY day")).rows.map((x) => x.day), ["2026-10-06", "2026-11-01", "2026-11-10"]);
+  assert.equal((await pruneLogs(d, { now: NOW })).emailSends, 0, "safe to run again");
 });

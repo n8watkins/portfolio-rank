@@ -45,7 +45,7 @@ import {
   verifiedCount,
 } from "../lib/games/claims.mjs";
 import { planOwnerRemovals } from "../pipeline/owner-removals.mjs";
-import { githubStats, liveCounts, pacificMonthStart, siteStats, sqliteTime } from "../lib/games/stats.mjs";
+import { githubStats, liveCounts, siteStats, sqliteTime } from "../lib/games/stats.mjs";
 import { createOneTimeLink, openLinkToken, openOneTimeLink, pruneLinks } from "../lib/grader/links.mjs";
 import { printView, renderReportHtml } from "../lib/grader/report.mjs";
 import { createRng } from "../lib/ranking/prng.mjs";
@@ -556,7 +556,6 @@ test("live stats: one pass over the list, today's votes by Pacific day, GitHub n
     "write"
   );
   await db.execute({ sql: "INSERT INTO portfolios (url, status, ai_rubric, delisted_at) VALUES ('https://gone.dev', 'live', ?, ?)", args: [grade("S", 5), old] });
-  await db.execute({ sql: "INSERT INTO rating_resets (url, at, reason) VALUES ('https://a.dev', ?, 'page_changed'), ('https://a.dev', ?, 'page_changed'), ('https://b.dev', ?, 'page_changed')", args: [recent, recent, old] });
   const feed = [
     { url: "https://a.dev", name: "A", tagline: "Full Stack Developer" },
     { url: "https://b.dev", name: "B", tagline: "Frontend engineer" },
@@ -570,10 +569,15 @@ test("live stats: one pass over the list, today's votes by Pacific day, GitHub n
   assert.equal(s.ownDomainPct, 67);
   assert.equal(s.resumePct, 67);
   assert.deepEqual(s.commonRole, { key: "fullstack", label: "Full stack", pct: 67 });
-  assert.deepEqual(s.averageTier, { value: 3.33, tier: "B" });
-  assert.equal(s.changedThisMonth, 1);
+  // The average Tier comes from the tier store, never from Gemini's letters (S, B, C here; owner, 2026-11-22): none yet.
+  assert.equal(s.averageTier, null);
+  for (const [url, tier] of [["https://a.dev", "A"], ["https://b.dev", "B"], ["https://c.dev", "C+"]]) {
+    await db.execute({ sql: "INSERT INTO tier_ratings (url, mu, sigma, rating, bucket, member, seeded, tier) VALUES (?, 25, 8, 9, 36, 1, 1, ?)", args: [url, tier] });
+  }
+  // A 9, B 6, C+ 4 on lib/tiers.mjs tierValue's scale: 6.33, about B.
+  assert.deepEqual((await siteStats(db, { feed, now: T0 })).averageTier, { value: 6.33, tier: "B" });
+  assert.equal("changedThisMonth" in s, false, "change detection was removed, so there is no such number");
   assert.deepEqual(s.newest, { url: "https://d.dev", name: "D" });
-  assert.equal(pacificMonthStart(T0).toISOString(), "2026-11-01T07:00:00.000Z");
 
   // Midnight Pacific on the 10th is 08:00 UTC.
   for (const at of ["2026-11-10T07:59:00Z", "2026-11-10T08:00:00Z", "2026-11-10T19:00:00Z"]) {
@@ -611,17 +615,18 @@ test("report links: the shared one-time links, scope report-link: a nonce hash, 
   assert.equal(await pruneLinks(db, { now: now + 2 * 86400000 }), 2);
 });
 
-test("the print report escapes what it shows and keeps the tier letter for the top tiers", () => {
+test("the print report escapes what it shows and shows the code checks only: no Gemini letter, score or note", () => {
   assert.equal(printView("{nope"), null);
-  assert.equal(printView(JSON.stringify({ tier: "Z" })), null);
-  const g = printView(JSON.stringify({ tier: "D", quality_score: 1.5, visual_design: { score: 2, note: "<b>busy</b>" }, writing: 3, checks: { resume: true, github: false } }));
-  assert.equal(g.showTier, false);
-  assert.deepEqual(g.judgments.map((j) => [j.id, j.score]), [["visual_design", 2], ["writing", 3]], "older bare scores count too");
-  const html = renderReportHtml({ name: "Zoë <script>", url: "https://z.dev", tagline: null, view: g, percentiles: { merged: 40, ai: 38, people: null }, hero: null, siteUrl: "https://portfoliorank.dev", now: T0 });
+  assert.equal(printView(JSON.stringify({ error: "no_usable_captures" })), null);
+  const g = printView(JSON.stringify({ tier: "D", quality_score: 1.5, visual_design: { score: 2, note: "busy" }, five_second_test: { score: 2, note: "<b>vague</b>" }, writing: 3, checks: { resume: true, github: false } }));
+  assert.deepEqual(Object.keys(g).sort(), ["checksScore", "facts"]);
+  const html = renderReportHtml({ name: "Zoë <script>", url: "https://z.dev", tagline: null, view: g, percentiles: { merged: 40, ai: 38, people: 61 }, hero: null, siteUrl: "https://portfoliorank.dev", now: T0 });
   assert.ok(html.includes("Zoë &lt;script&gt;"));
   assert.ok(!html.includes("<script>"));
-  assert.ok(html.includes("&lt;b&gt;busy&lt;/b&gt;"));
-  assert.ok(html.includes("Top 40%"));
+  assert.ok(!html.includes("vague") && !html.includes("busy") && !html.includes("Quality") && !html.includes("Gemini"), "no Gemini note or score");
+  // Only the People board's place: the Merged and AI boards are seeded from Gemini's old letter.
+  assert.ok(html.includes("Top 61%"));
+  assert.ok(!html.includes("Top 40%") && !html.includes("Top 38%") && !html.includes("Merged"), "no Merged or AI place");
   assert.ok(!html.includes(">D<"), "no public D");
   assert.ok(html.includes("@media print"));
   assert.ok(html.includes("✓ Resume link") && html.includes("✗ GitHub link"));

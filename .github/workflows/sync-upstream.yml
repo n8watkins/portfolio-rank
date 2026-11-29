@@ -6,28 +6,49 @@ name: Sync upstream + ingest
 #      (trust gate = "Emma merged it"; open PRs are NOT pulled),
 #   2. if upstream actually changed, open (or refresh) one pull request with it
 #      and let it auto-merge once the required checks pass,
-#   3. screenshot whatever is new, re-capture the sites captured longest ago
-#      (--refresh), measure page text and facts for rows waiting for a grade,
-#      and record page fingerprint changes.
+#   3. screenshot whatever is new, re-capture the sites whose screenshots are
+#      due (--refresh: the page changed, someone asked, or 90 days old; see
+#      AUTOMATION.md "When checks re-run"), add tall page images to a
+#      capped number of older captures (pipeline/fullpage-backfill.mjs),
+#      measure page text and facts for
+#      rows waiting for a grade, check again the project links that are due
+#      (--links: changed, asked for, or 30 days old).
 # Cloudflare's end-of-day Workflow starts this at 20:30 Pacific and waits for
-# it, then grades new and changed sites on Cloudflare the same night
+# it, then grades new sites on Cloudflare the same night
 # (pipeline/night.mjs). capture.mjs reads feed.json, marks database rows that
 # left it as delisted (pipeline/roster.mjs), and captures new sites plus
-# failed captures whose retry date has come. The feed may shrink by at most
-# 5% per run (generate_feed.py --max-shrink).
+# failed captures whose retry date has come. A site upstream drops stays on
+# feed.json, recorded in data/additions.json (owner, 2026-11-22; AUTOMATION.md
+# "Community list removals"), so only our own exclusions and owner removals
+# take a site off. The feed may shrink by at most 5% per run, and upstream may
+# drop at most 5% of it per run (generate_feed.py --max-shrink).
 # Grading here is the fallback only: by hand (the "grade" input), or when the
 # GitHub schedule runs because Cloudflare did not start this workflow.
 on:
   workflow_dispatch:
     inputs:
+      code:
+        description: "Code to run: empty for production's release, checkout for this branch, or one vX.Y.Z tag"
+        required: false
       refresh:
-        description: "Sites to re-capture, captured longest ago first (finds redesigns)"
+        description: "Most sites to re-capture: changed or asked for first, then captures 90 days old (finds redesigns)"
         required: false
         default: "150"
+      fullpage_backfill:
+        description: "Most sites to give tall page images that have none (pipeline/fullpage-backfill.mjs)"
+        required: false
+        default: "100"
+      # Ignored. Kept only because the released Worker (worker/night.ts up to
+      # v0.6.1) still sends it, and GitHub refuses a dispatch with an input the
+      # workflow does not declare; remove it once a release without it is live.
       rubric_regrade:
-        description: "Also measure evidence for grades from an older rubric (the Worker's RUBRIC_REGRADE)"
+        description: "Unused (re-grades were removed on 2026-11-22)"
         required: false
         default: "false"
+      cleanup_share:
+        description: "One run only: the largest share of the list that may leave it, for a real upstream cleanup (e.g. 0.3); empty = normal guards"
+        required: false
+        default: ""
       grade:
         description: "Also AI-grade here (manual fallback; the end-of-day run on Cloudflare grades every night)"
         type: boolean
@@ -80,7 +101,10 @@ jobs:
             exit 0
           fi
           since=$(date -u -d "$WINDOW hours ago" +%Y-%m-%dT%H:%M:%SZ)
-          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?event=workflow_dispatch&created=%3E%3D$since" --jq '.total_count')
+          # Only a run that succeeded or is still going counts: a run that
+          # failed, was cancelled or timed out did not do the night's work.
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?event=workflow_dispatch&created=%3E%3D$since&per_page=100" \
+            --jq '[.workflow_runs[] | select(.status != "completed" or .conclusion == "success")] | length')
           if [ "${n:-0}" -gt 0 ]; then
             echo "::notice::Cloudflare's end-of-day run already started $WORKFLOW in the last $WINDOW hours; the GitHub schedule (fallback) skips."
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -99,6 +123,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 330
     env:
+      # This job owns the roster sync whatever the workflow is named (pipeline/roster.mjs ownsSync).
+      ROSTER_SYNC_OWNER: "1"
+      # Empty on every scheduled or dispatched run without the input: the normal guards apply.
+      LIST_CLEANUP_SHARE: ${{ inputs.cleanup_share }}
       HAS_PAT: ${{ secrets.GH_SYNC_TOKEN != '' }}
       TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
       TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
@@ -107,6 +135,10 @@ jobs:
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      # The public images bucket (pipeline/shot-store.mjs); empty until the owner creates it.
+      R2_IMAGES_BUCKET: ${{ secrets.R2_IMAGES_BUCKET }}
+      # "false" stops uploading hero.jpg and mobile.jpg once nothing reads them (docs/audits/fullpage-images.md).
+      CAPTURE_LEGACY_FRAMES: ${{ vars.CAPTURE_LEGACY_FRAMES || 'true' }}
       SHOTS_BASE_URL: ${{ secrets.SHOTS_BASE_URL }} # lets rubric grade backlog from R2
     steps:
       - uses: actions/checkout@v7
@@ -114,14 +146,36 @@ jobs:
           # The sync step pushes with the bot token, not GITHUB_TOKEN.
           persist-credentials: false
 
-      # 1) Rebuild feed.json from upstream's merged (accepted) README.
+      # Production runs the last release's code (.github/actions/release-code).
+      # HEAD stays on main, so the data pull request below holds data only.
+      - uses: ./.github/actions/release-code
+        with:
+          code: ${{ inputs.code }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+
+      # 0) Sites the owner confirmed as portfolios on /admin/review (or the
+      #    review queue applied as passes) that are off the list go into
+      #    data/additions.json first (pipeline/review-additions.mjs), so they
+      #    are listed again within a day rather than with the weekly health run.
+      - name: Add owner-confirmed relists
+        run: node pipeline/review-additions.mjs
+
+      # 1) Rebuild feed.json from upstream's merged (accepted) README. A site
+      #    already listed that upstream dropped stays, and the build records it
+      #    in data/additions.json (committed below with feed.json).
       - name: Rebuild feed.json from upstream
         run: |
           curl -fsSL \
             https://raw.githubusercontent.com/emmabostian/developer-portfolios/master/README.md \
             -o /tmp/upstream-README.md
           # --max-shrink: a truncated or broken upstream README fails the run
-          # here instead of dropping hundreds of sites from the list.
+          # here instead of dropping hundreds of sites from the list or
+          # recording them all as dropped by upstream.
           python3 pipeline/generate_feed.py /tmp/upstream-README.md data/feed.json \
             --exclude data/excluded.json --add data/additions.json --max-shrink 0.05
 
@@ -140,7 +194,7 @@ jobs:
       - name: Detect feed.json change
         id: feed
         run: |
-          if git diff --quiet -- data/feed.json; then
+          if git diff --quiet -- data/feed.json data/additions.json data/excluded.json; then
             echo "feed.json unchanged - nothing new upstream."
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
@@ -149,7 +203,7 @@ jobs:
 
       - name: Mint a bot token
         id: bot
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.SYNC_BOT_APP_ID }}
           private-key: ${{ secrets.SYNC_BOT_KEY }}
@@ -176,7 +230,7 @@ jobs:
           git config user.name "${BOT_SLUG}[bot]"
           git config user.email "${bot_id}+${BOT_SLUG}[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
-          git add data/feed.json
+          git add data/feed.json data/additions.json data/excluded.json
           git commit -m "$title"
           git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git push --force origin "HEAD:refs/heads/$BRANCH"
@@ -196,31 +250,42 @@ jobs:
       #    Grading self-limits to sites whose captures exist on this runner - i.e.
       #    the ones just captured above - so it never burns budget re-scanning old
       #    sites or the backlog handled elsewhere.
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 20
-          cache: npm
-      - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Capture new portfolios, re-capture the oldest
+      - name: Capture new portfolios, re-capture the due ones
         env:
           REFRESH: ${{ inputs.refresh || '150' }}
         run: node pipeline/capture.mjs --concurrency 4 --refresh "$REFRESH"
+      # Tall desktop and phone images with thumbnails (AVIF, for the report
+      # card's preview) for sites captured before the capture made them, a
+      # capped number a night (pipeline/fullpage-backfill.mjs); the capture
+      # above makes them for every site it captures. Changes no grade,
+      # hero.jpg or capture date. Does nothing until the images bucket
+      # exists (R2_IMAGES_BUCKET). About 20 seconds a site at concurrency 4,
+      # so 100 sites take about 33 minutes; no new site starts after 40.
+      # GitHub runs main's copy of this file while the job runs the last
+      # release's code (DEPLOY.md "How a change ships"), so the step skips
+      # until a release has the script.
+      - name: Backfill tall page images
+        env:
+          FULLPAGE_BACKFILL: ${{ inputs.fullpage_backfill || '100' }}
+        run: |
+          if [ ! -f pipeline/fullpage-backfill.mjs ]; then
+            echo "::notice::Skipped: the code being run has no pipeline/fullpage-backfill.mjs yet."
+            exit 0
+          fi
+          node pipeline/fullpage-backfill.mjs --concurrency 4 --limit "$FULLPAGE_BACKFILL" --minutes 40
       # Page text and facts for rows waiting for a grade that have none
       # (captured before rubric v2): the end-of-day grading on Cloudflare
-      # reads only stored evidence.
-      - name: Measure page evidence for the grading queue
-        env:
-          RUBRIC_REGRADE: ${{ inputs.rubric_regrade || vars.RUBRIC_REGRADE || 'false' }}
-        run: node pipeline/evidence.mjs --limit 300
-      # Fingerprint changes become "Grade changed sites" tonight.
-      - name: Record page changes
-        run: node scripts/detect-changes.mjs
+      # reads only stored evidence. Then the project link checks that are
+      # due (about 70 a night: the list over 30 days, plus changed sites).
+      - name: Measure page evidence for the grading queue, re-check due links
+        run: node pipeline/evidence.mjs --limit 300 --links 120
       # Fallback only (the "grade" input, or a scheduled run because
       # Cloudflare did not start this one): grades needs_review and
-      # newest-captured sites first, then the backlog, then re-grades, inside
-      # the budget accountant's shares (pipeline/budget.mjs). Grades come
-      # from gemini-3.5-flash-lite only (owner, 2026-11-10).
+      # newest-captured sites first, then the backlog, inside the budget
+      # accountant's share for new grades (pipeline/budget.mjs). Grades come
+      # from gemini-3.5-flash-lite only (owner, 2026-11-10), and a site is
+      # never re-graded automatically (owner, 2026-11-21).
       - name: AI-grade new + backlog (fallback)
         if: inputs.grade == true || github.event_name == 'schedule'
         env:
@@ -231,22 +296,33 @@ jobs:
           # labelled experiments only and never grades production sites.
           GEMINI_FALLBACK: "off"
           GEMINI_PRICES: ${{ vars.GEMINI_PRICES }}
-          # Re-grade 3.5 grades from an older rubric version, lowest priority
-          # (pipeline/rubric.mjs). Off until the owner sets it to "true".
-          RUBRIC_REGRADE: ${{ vars.RUBRIC_REGRADE || 'false' }}
         run: node pipeline/judge.mjs rubric --limit 1000
 
-      - name: Notify on failure
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
+  # A job that fails, is cancelled or times out ends its own later steps, and
+  # `if: failure()` is false for a cancelled or timed-out job (sync run
+  # 43677044060 was cancelled at its 330-minute limit and filed nothing). So
+  # the notice is a job of its own: always() runs it whatever happened to the
+  # jobs it needs, and it reads their results.
+  notify-failure:
+    needs: [fallback-guard, sync]
+    if: ${{ always() && (needs.fallback-guard.result == 'failure' || needs.fallback-guard.result == 'cancelled' || needs.sync.result == 'failure' || needs.sync.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RESULTS: 'fallback-guard: ${{ needs.fallback-guard.result }}, sync: ${{ needs.sync.result }}'
+    steps:
+      - name: File or update the failure issue
         run: |
           title="⚠️ Scheduled job failed: ${{ github.workflow }}"
           url="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           num=$(gh issue list --state open --search "$title" --json number,title \
             --jq ".[] | select(.title==\"$title\") | .number" | head -1)
           if [ -n "$num" ]; then
-            gh issue comment "$num" --body "Failed again: $url"
+            gh issue comment "$num" --body "Failed again ($RESULTS): $url"
           else
-            gh issue create --title "$title" --body "A scheduled run failed: $url" >/dev/null
+            gh issue create --title "$title" --body "A scheduled run did not finish ($RESULTS): $url" >/dev/null
           fi

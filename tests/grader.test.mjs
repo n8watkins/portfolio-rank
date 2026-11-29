@@ -26,7 +26,8 @@ import { enqueueFreeGrade } from "../lib/grader/queue.mjs";
 import { publicJob } from "../lib/grader/view.mjs";
 import { budgetPlan } from "../pipeline/budget.mjs";
 import { BACKUP_MODEL, PRIMARY_MODEL } from "../pipeline/gemini.mjs";
-import { AI_CRITERIA, gradeRecord, parseRubricResponse } from "../pipeline/rubric.mjs";
+// A person's own grade still runs on the frozen v2 prompt (pipeline/rubric-v2.mjs) until the owner decides.
+import { V2_AI_CRITERIA as AI_CRITERIA, gradeRecordV2 as gradeRecord, parseRubricResponseV2 as parseRubricResponse } from "../pipeline/rubric-v2.mjs";
 import { drainPeopleQueue } from "../pipeline/people.mjs";
 
 const SECRET = "test-secret-not-real";
@@ -416,7 +417,7 @@ test("report emails: sent once the report is ready, through the gate, with a one
   assert.match(box.sent[0].text, /tier A/);
   const link = box.sent[0].text.match(/https:\/\/pr\.test\/api\/grade\/link\?t=(\S+)/);
   assert.ok(link, box.sent[0].text);
-  assert.deepEqual(await openLinkToken(db, decodeURIComponent(link[1]), { secret: SECRET }), { ok: true, jobId: id });
+  assert.deepEqual(await openLinkToken(db, decodeURIComponent(link[1]), { secret: SECRET, now: T0 }), { ok: true, jobId: id });
   assert.ok(box.sent[0].html.includes("Open my report"));
   const rows = (await db.execute("SELECT email, status FROM grade_emails")).rows;
   assert.deepEqual(rows.map((r) => [r.email, r.status]), [[null, "sent"], [null, "sent"]], "addresses are erased once sent");
@@ -669,17 +670,13 @@ test("own-key jobs wait for the visitor's key after the capture; completing one 
 // ---------------------------------------------------------------------------
 // Configuration
 // ---------------------------------------------------------------------------
-test("config: the grader is off in production and on in staging, the tick is scheduled on both, email has its binding and sender", async () => {
+test("config: the grader is off in production, the tick is scheduled, email has its binding and sender", async () => {
   const { parseJsonc } = await import("../scripts/check-worker-exports.mjs");
   const config = parseJsonc(fs.readFileSync("wrangler.jsonc", "utf8"));
   assert.equal(config.vars.GRADER_ENABLED, "false");
-  assert.equal(config.env.staging.vars.GRADER_ENABLED, "true");
-  for (const env of [config, config.env.staging]) {
-    assert.equal(env.vars.EMAIL_FROM, "portfoliorank@n8builds.dev");
-    assert.deepEqual(env.send_email, [{ name: "SEND_EMAIL" }]);
-  }
+  assert.equal(config.vars.EMAIL_FROM, "portfoliorank@n8builds.dev");
+  assert.deepEqual(config.send_email, [{ name: "SEND_EMAIL" }]);
   assert.ok(config.triggers.crons.includes("*/5 * * * *"));
-  assert.ok(config.env.staging.triggers.crons.includes("*/30 * * * *"), "staging ticks every 30 minutes (worker/crons.ts)");
   const workflow = fs.readFileSync(".github/workflows/grade.yml", "utf8");
   assert.match(workflow, /on:\n  workflow_dispatch:\n\n/, "no inputs: the run's page is public");
   assert.doesNotMatch(workflow, /schedule:|inputs\./);

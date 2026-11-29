@@ -12,15 +12,13 @@ import path from "node:path";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
 import { ensureRosterSchema } from "../pipeline/roster.mjs";
-import { ensureRubricHistory } from "../pipeline/rubric-history.mjs";
-import { ensureRankingSchema } from "../lib/ranking/store.mjs";
 import { ensureGeminiLog } from "../pipeline/gemini-log.mjs";
 import { budgetPlan } from "../pipeline/budget.mjs";
 import { BACKUP_MODEL, PRIMARY_MODEL } from "../pipeline/gemini.mjs";
 import { finishNight, planNight, runBatch, startNight } from "../pipeline/night.mjs";
 import { pollsContent } from "../pipeline/polls.mjs";
 import { rankingConfig } from "../lib/ranking/config.mjs";
-import { BUILDERS, KIND_LABELS, NamingRuleError, assertNamingRule, leaderboardMovement, pageCraft, regradeChanges, topGrades, votePatterns } from "../pipeline/content/facts.mjs";
+import { BUILDERS, KIND_LABELS, NamingRuleError, assertNamingRule, leaderboardMovement, pageCraft, topGrades as liveTopGrades, votePatterns } from "../pipeline/content/facts.mjs";
 import { renderChart } from "../pipeline/content/charts.mjs";
 import { CTA, LENGTHS, assembleBody, fill, normalizeDraft, sheetForWriter } from "../pipeline/content/writer.mjs";
 import { WRITE_SYSTEM, assemble, buildWriteRequests, parseBlocks, reflow, cutBadSentences } from "../pipeline/content/compose.mjs";
@@ -29,6 +27,7 @@ import { clausesOf } from "../pipeline/content/clauses.mjs";
 import { mockAnswer } from "../pipeline/content/mock-writer.mjs";
 import { devMetaHits, editorialChecks, findPayoff, readingGrade, repeatedPhrases, scorecard, syllables } from "../pipeline/content/scorecard.mjs";
 import { renderPreview } from "../pipeline/content/preview.mjs";
+import { checkSuperlatives } from "../pipeline/content/quality.mjs";
 import { checkLinksLoad, checkNames, checkNumbers, codeChecks, wordCount } from "../pipeline/content/checks.mjs";
 import { checkClaims, TAVILY_PER_WEEK } from "../pipeline/content/claims.mjs";
 import { KIND_TOPIC, TOPICS, choosePicks, denied } from "../pipeline/content/topic.mjs";
@@ -40,54 +39,18 @@ import jpeg from "jpeg-js";
 import crypto from "node:crypto";
 import { contentJob, contentStage, contentSummaryConditions, draftsDue, runDraft, runPick } from "../pipeline/content/engine.mjs";
 import { addTopic, automationBounds, listTopics, nextRun, readAutomation, removeTopic, saveAutomation, validateAutomation } from "../lib/content/automation.mjs";
+import { flagsOf } from "../pipeline/content/claim-flags.mjs";
 import { PUBLISH_CAP, contentMode, contentWeek, listPosts, nextMorning, recordRun, storePost } from "../lib/content/store.mjs";
 import { MANUAL_PER_DAY, cleanNotes, cleanTopic, createJob, getJob, jobCalls, jobsToday } from "../lib/content/jobs.mjs";
 import { BUSY_WAIT_MINUTES } from "../pipeline/content/busy.mjs";
 import { linkPortfoliosToPages } from "../lib/content/portfolio-links.mjs";
 import { GUIDELINES_MAX, editGuidelines, listGuidelines, noteSuggestions, writerGuidelines } from "../lib/content/guidelines.mjs";
 import { contentCosts } from "../lib/content/costs.mjs";
+import { MONDAY, REVIEW_OK, SUNDAY, TUESDAY, contentCtx, fakeGemini, enableAutomation, fixture, hex, sheetAndRoster, topGrades, BUILDERS_FOR_TESTS } from "./helpers/content-fixture.mjs";
 import { MANUAL_REQUESTS, runManualJob } from "../pipeline/content/manual.mjs";
 import { review } from "../lib/content/blog.mjs";
 
 // Monday 2026-11-16, 20:30 Pacific (standard time): a drafting night.
-const MONDAY = Date.parse("2026-11-17T04:30:00Z");
-const SUNDAY = Date.parse("2026-11-16T04:30:00Z");
-const TUESDAY = Date.parse("2026-11-18T04:30:00Z");
-const AXES = ["visual_design", "five_second_test", "storytelling", "writing", "memorability", "motion"];
-const hex = (n) => n.toString(16).padStart(16, "0");
-
-const rubric = (tier, score, over = {}) => ({
-  is_portfolio: true,
-  tier,
-  model: PRIMARY_MODEL,
-  rubric_version: 2,
-  ...Object.fromEntries(AXES.map((k) => [k, { score, note: "n" }])),
-  ...over,
-});
-
-async function fixture({ motion = null } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "content-"));
-  const db = createClient({ url: `file:${path.join(dir, "db.sqlite")}` });
-  await migrate(db);
-  await ensureRosterSchema(db);
-  await ensureRubricHistory(db);
-  await ensureRankingSchema(db);
-  await ensureGeminiLog(db);
-  const add = async ({ url, name, tier, score, meta = {}, delisted = null, over = {} }) =>
-    db.execute({
-      sql: "INSERT INTO portfolios (url, name, status, shot_key, ai_rubric, meta, delisted_at) VALUES (?, ?, 'live', ?, ?, ?, ?)",
-      args: [url, name, hex(url.length * 7919 + name.length), JSON.stringify(rubric(tier, score, over)), JSON.stringify({ darkMode: true, motion: true, overflow390: false, bytes: 900000, requests: 30, consoleErrors: 0, ...meta }), delisted],
-    });
-  for (let i = 1; i <= 30; i++) await add({ url: `https://top-${i}.dev`, name: `Top Person ${i}`, tier: i <= 8 ? "S" : "A", score: i <= 8 ? 5 : 4, over: motion ? { motion: { score: motion[0], note: "n" } } : {} });
-  for (let i = 1; i <= 30; i++) await add({ url: `https://low-${i}.dev`, name: `Low Person ${i}`, tier: ["B", "C", "D"][i % 3], score: 2, meta: { darkMode: false, overflow390: true, consoleErrors: 3, bytes: 4000000 }, over: motion ? { motion: { score: motion[1], note: "n" } } : {} });
-  // Best-scoring of all, but removed by its owner, delisted, or not a portfolio: never named.
-  await add({ url: "https://removed-star.dev", name: "Removed Star", tier: "S", score: 5, over: { writing: { score: 5 } } });
-  await db.execute("INSERT INTO portfolio_owner (url, removed_at, updated_at) VALUES ('https://removed-star.dev', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')");
-  await add({ url: "https://delisted-star.dev", name: "Delisted Star", tier: "S", score: 5, delisted: "2026-11-01" });
-  await add({ url: "https://not-a-portfolio.dev", name: "Not Aportfolio", tier: "S", score: 5, over: { is_portfolio: false } });
-  return db;
-}
-
 const NEVER = ["Low Person", "Removed Star", "Delisted Star", "Not Aportfolio", "low-", "removed-star", "delisted-star", "not-a-portfolio"];
 
 function assertNoBadNames(sheet) {
@@ -106,22 +69,32 @@ function assertNoBadNames(sheet) {
 // ---------------------------------------------------------------------------
 // Fact builders
 // ---------------------------------------------------------------------------
-test("fact builders: top grades and page craft are ready, name only positive, visible sites, and keep negatives aggregate", async () => {
+test("fact builders: top grades is never written (no AI score left to compare); page craft is ready, names only positive, visible sites, and keeps negatives aggregate", async () => {
   const db = await fixture();
-  const tg = await topGrades(db, { now: MONDAY });
-  assert.equal(tg.ready, true);
-  assertNoBadNames(tg);
-  assert.ok(tg.names.length > 0 && tg.names.length <= 5);
-  assert.ok(tg.names.every((n) => n.reason === "has the AI judge's highest grade" && n.url.startsWith("https://top-")));
-  assert.equal(tg.facts.find((f) => f.label === "Portfolios graded by the AI judge").display, "60");
-  assert.equal(tg.facts.find((f) => f.label === "Share of all graded portfolios that are top-graded").display, "50%");
-  assert.equal(tg.charts.length, 1);
+  // Every stored grade here holds a five-second score and four dropped axes: none is read (owner, 2026-11-23).
+  const tg = await liveTopGrades(db, { now: MONDAY });
+  assert.equal(BUILDERS["top-grades"], liveTopGrades, "the shared map is the real one: tests hand their own builders in");
+  assert.equal(tg.ready, false);
+  assert.match(tg.reason, /no longer gives scores to compare/);
   const pc = await pageCraft(db, { now: MONDAY });
   assert.equal(pc.ready, true);
   assertNoBadNames(pc);
-  // Named only as positive examples: graded S, fits a phone, no console errors, light.
-  assert.ok(pc.names.every((n) => /highest grade, fits a phone screen/.test(n.reason)));
+  // Named only as positive examples: in the highest tier (the Tier, never Gemini's letter), fits a phone, no console errors, light.
+  assert.ok(pc.names.every((n) => /highest tier, fits a phone screen/.test(n.reason)));
   assert.equal(pc.facts.find((f) => f.label === "Median page weight of other portfolios, first load").display, "4.0 MB");
+  // The named sites are ordered by the capture's page weight, lightest first, then address (no Gemini score).
+  assert.deepEqual(pc.names.map((n) => n.url), ["https://top-1.dev", "https://top-2.dev", "https://top-3.dev", "https://top-4.dev", "https://top-5.dev"]);
+});
+
+test("fact builders read the library by code: with no Gemini answer stored, page craft counts the same members; a Gemini 'no' still keeps a site out", async () => {
+  const db = await fixture();
+  const before = await pageCraft(db, { now: MONDAY });
+  await db.execute("UPDATE portfolios SET ai_rubric = NULL WHERE url != 'https://not-a-portfolio.dev'");
+  const after = await pageCraft(db, { now: MONDAY });
+  assert.equal(after.ready, true, after.reason);
+  const n = (s) => s.facts.find((f) => f.label === "Portfolios measured and graded").display;
+  assert.equal(n(after), n(before), "every member counted without a model");
+  assertNoBadNames(after);
 });
 
 test("fact builders: not ready without enough data, and say why", async () => {
@@ -145,7 +118,7 @@ test("fact builders: leaderboard movement names climbers and leaders, never a fa
   for (const [week, list] of [["2026-11-02", prev], ["2026-11-09", now]]) {
     for (let i = 0; i < list.length; i++) await db.execute({ sql: "INSERT INTO rank_history (view, week, url, rank, mu, sigma) VALUES ('merged', ?, ?, ?, 25, 3)", args: [week, list[i], i + 1] });
   }
-  const s = await leaderboardMovement(db, { now: MONDAY });
+  const s = await leaderboardMovement(db, { now: MONDAY, rankingV2: true });
   assert.equal(s.ready, true, s.reason);
   assertNoBadNames(s);
   assert.ok(s.names.some((n) => n.url === "https://top-24.dev"), "the biggest climber is named");
@@ -158,16 +131,19 @@ test("fact builders: leaderboard movement names climbers and leaders, never a fa
 test("fact builders: people's votes, who wins when grades differ and which traits win; favourites named, never a loser", async () => {
   const db = await fixture();
   // 30 top sites beat 30 low sites, once each, plus a few upsets; removed-star wins a lot but is never named.
-  for (let i = 1; i <= 30; i++) await db.execute({ sql: "INSERT INTO votes (winner, loser, rater_id) VALUES (?, ?, ?)", args: [`https://top-${i}.dev`, `https://low-${i}.dev`, `r${i}`] });
-  for (let i = 1; i <= 6; i++) await db.execute({ sql: "INSERT INTO votes (winner, loser, rater_id) VALUES (?, ?, ?)", args: [`https://low-${i}.dev`, `https://top-${i}.dev`, `u${i}`] });
-  for (let i = 1; i <= 6; i++) await db.execute({ sql: "INSERT INTO votes (winner, loser, rater_id) VALUES ('https://removed-star.dev', ?, ?)", args: [`https://top-${i + 10}.dev`, `x${i}`] });
+  for (let i = 1; i <= 30; i++) await db.execute({ sql: "INSERT INTO votes (winner, loser, rater_type, rater_id) VALUES (?, ?, 'human', ?)", args: [`https://top-${i}.dev`, `https://low-${i}.dev`, `r${i}`] });
+  for (let i = 1; i <= 6; i++) await db.execute({ sql: "INSERT INTO votes (winner, loser, rater_type, rater_id) VALUES (?, ?, 'human', ?)", args: [`https://low-${i}.dev`, `https://top-${i}.dev`, `u${i}`] });
+  for (let i = 1; i <= 6; i++) await db.execute({ sql: "INSERT INTO votes (winner, loser, rater_type, rater_id) VALUES ('https://removed-star.dev', ?, 'human', ?)", args: [`https://top-${i + 10}.dev`, `x${i}`] });
   // top-1 wins five more: a named favourite.
-  for (let i = 1; i <= 5; i++) await db.execute({ sql: "INSERT INTO votes (winner, loser, rater_id) VALUES ('https://top-1.dev', ?, ?)", args: [`https://top-${i + 20}.dev`, `y${i}`] });
+  for (let i = 1; i <= 5; i++) await db.execute({ sql: "INSERT INTO votes (winner, loser, rater_type, rater_id) VALUES ('https://top-1.dev', ?, 'human', ?)", args: [`https://top-${i + 20}.dev`, `y${i}`] });
   const s = await votePatterns(db, { now: MONDAY });
   assert.equal(s.ready, true, s.reason);
   assertNoBadNames(s);
   assert.equal(s.facts.find((f) => f.label === "People's votes between two graded portfolios").display, "41", "votes with a removed site are not counted");
-  assert.equal(s.facts.find((f) => /won by the better-graded one/.test(f.label)).display, "85%", "35 of 41");
+  // No Gemini answer is compared: not its letter, not the five-second test the fixture's grades still hold.
+  assert.ok(!s.facts.some((f) => /higher-scoring|five-second/.test(f.label)));
+  assert.doesNotMatch(`${s.headline} ${s.angle}`, /five-second/);
+  assert.ok(!s.facts.some((f) => /better-graded/.test(f.label)));
   assert.ok(s.facts.some((f) => /with dark mode by default, when only one/.test(f.label)));
   assert.deepEqual(s.names.map((n) => n.url), ["https://top-1.dev"]);
   assert.equal(s.examples[0].url, "https://top-1.dev");
@@ -175,29 +151,6 @@ test("fact builders: people's votes, who wins when grades differ and which trait
   // Too few votes: not ready.
   const empty = await fixture();
   assert.equal((await votePatterns(empty, { now: MONDAY })).ready, false);
-});
-
-test("fact builders: before and after, same-judge re-grades only; improvers named, decliners only in aggregate", async () => {
-  const db = await fixture();
-  // 22 top sites were graded B by the same model before their page changed; low-1 dropped from A.
-  for (let i = 1; i <= 22; i++) {
-    await db.execute({
-      sql: "INSERT INTO rubric_history (url, model, tier, rubric, judged_at, replaced_at, replaced_by_model) VALUES (?, ?, 'B', ?, '2026-06-01', '2026-11-01', ?)",
-      args: [`https://top-${i}.dev`, PRIMARY_MODEL, JSON.stringify(rubric("B", 3)), PRIMARY_MODEL],
-    });
-  }
-  await db.execute({ sql: "INSERT INTO rubric_history (url, model, tier, rubric, judged_at, replaced_at, replaced_by_model) VALUES ('https://low-1.dev', ?, 'A', ?, '2026-06-01', '2026-11-01', ?)", args: [PRIMARY_MODEL, JSON.stringify(rubric("A", 4)), PRIMARY_MODEL] });
-  // A model switch is not a page change: never counted.
-  await db.execute({ sql: "INSERT INTO rubric_history (url, model, tier, rubric, judged_at, replaced_at, replaced_by_model) VALUES ('https://top-25.dev', ?, 'D', ?, '2026-06-01', '2026-11-01', ?)", args: [BACKUP_MODEL, JSON.stringify(rubric("D", 1, { model: BACKUP_MODEL })), PRIMARY_MODEL] });
-  const s = await regradeChanges(db, { now: MONDAY });
-  assert.equal(s.ready, true, s.reason);
-  assertNoBadNames(s);
-  assert.equal(s.facts.find((f) => f.label === "Portfolios re-graded after their page changed").display, "23");
-  assert.equal(s.facts.find((f) => f.label === "Share that moved up at least one tier").display, "96%");
-  assert.equal(s.facts.find((f) => f.label === "Share that moved down at least one tier").about, null);
-  assert.ok(s.names.length > 0 && s.names.every((n) => /moved up from B to (S|A)/.test(n.reason)));
-  assert.ok(!s.names.some((n) => n.url.includes("low-") || n.url === "https://top-25.dev"));
-  assert.equal(s.charts.length, 1);
 });
 
 test("the naming rule: a sheet with a named negative fact, or an unlisted name, is refused", () => {
@@ -237,53 +190,50 @@ export const ph = (sheet, label) => {
   return `{{${f.id}}}`;
 };
 
-/** A draft that passes every code check, for the top-grades sheet built with a lower motion score. */
+/** A draft that passes every code check, for the top-grades sheet (rubric v3: the five-second test is its one AI score). */
 function goodDraft(sheet, over = {}) {
   const named = sheet.names[0];
   const shot = sheet.screenshots[0];
-  const lowTop = ph(sheet, "Average motion score (1 to 5) of the top-graded portfolios");
-  const lowRest = ph(sheet, "Average motion score (1 to 5) of all other graded portfolios");
+  const lowTop = ph(sheet, "Average the five-second test score (1 to 5) of the top-graded portfolios");
+  const lowRest = ph(sheet, "Average the five-second test score (1 to 5) of all other graded portfolios");
   const share = ph(sheet, "Share of all graded portfolios that are top-graded");
-  const gap = ph(sheet, "The biggest lead, in points on a 1 to 5 scale");
-  const lead = ph(sheet, "The axes where the top-graded portfolios lead the rest by the most (tied)");
-  const nLead = ph(sheet, "Number of axes sharing the biggest lead");
+  const gap = ph(sheet, "How far the top-graded portfolios lead the rest on the five-second test, in points on a 1 to 5 scale");
   const total = ph(sheet, "Portfolios graded by the AI judge");
   const example = sheet.examples[0];
   const [n1, n2, n3] = sheet.names;
-  void nLead;
   return {
-    title: "Even the best portfolios are weak on motion",
+    title: "The best portfolios win the first five seconds",
     alt_title_a: "Developer portfolio grades: what the top-graded sites share",
-    alt_title_b: "The one axis where nobody scores well",
-    subtitle: "We compared the AI judge's scores of top portfolios with everyone else.",
+    alt_title_b: "The first screen is where top portfolios pull ahead",
+    subtitle: "We compared the AI judge's five-second test of top portfolios with everyone else.",
     tags: ["portfolios", "data"],
     share_line: `${share} of graded portfolios are top-graded. Here is what they do differently.`,
     newsletter_blurb: "What the top portfolios share, from our grades.",
-    tldr: [`Motion is the lowest-scoring axis for every group: ${lowTop} for the top-graded portfolios, ${lowRest} for the rest.`, `Only ${share} of all graded portfolios are top-graded.`, `${lead} tie for the biggest lead, at ${gap}.`],
+    tldr: [`The top-graded portfolios average ${lowTop} on the five-second test, against ${lowRest} for the rest.`, `Only ${share} of all graded portfolios are top-graded.`, `They lead by ${gap}.`],
     body: [
-      `Motion is the lowest-scoring axis for every group we graded.`,
+      `The five-second test is where the top portfolios pull ahead of every other group we graded.`,
       `The top-graded portfolios average ${lowTop} on it, against ${lowRest} for the rest.`,
       `We graded ${total} portfolios with the same rubric, and only ${share} of them are top-graded.`,
-      "If you change one thing on your portfolio this week, add a little purposeful motion to the first screen.",
+      "If you change one thing on your portfolio this week, state who you are and what you do on the first screen.",
       "",
-      "### Top portfolios lead on most axes",
+      "### Top portfolios lead on the first screen",
       para(3),
       "",
       para(4, 3),
       "",
-      "Every axis tells the same story in a different way.",
+      "The first screen tells the whole story in a single glance.",
       "Reviewers notice a page that knows what it wants to say.",
       "Each choice on it points at one idea about the developer.",
       "",
-      "Motion is the exception, and an interesting one for anyone building a portfolio this month.",
-      "Most sites either skip it entirely or add so much that it gets in the way of reading.",
-      "A single subtle transition on the first screen is usually enough to feel considered.",
-      "Anything beyond that should earn its place by explaining something a static page cannot.",
+      "Clarity is the lesson, and an easy one for anyone building a portfolio this month.",
+      "Most sites either bury the role or crowd it with so much that it gets in the way of reading.",
+      "A single plain line on the first screen is usually enough to feel considered.",
+      "Anything beyond that should earn its place by explaining something the line cannot.",
       "",
       "[[image:inline-1]]",
       "",
-      `> **${gap} ahead on ${lead}**`,
-      "> Several axes tie for the widest lead between the top-graded portfolios and the rest.",
+      `> **${gap} ahead on the five-second test**`,
+      "> That is the gap between the top-graded portfolios and the rest.",
       "",
       "### The first screen carries the most weight",
       para(3, 2),
@@ -321,19 +271,12 @@ function goodDraft(sheet, over = {}) {
       "Start with the first screen today.",
     ].join("\n"),
     images: [
-      { slot: "hero", purpose: "the gap at a glance", kind: "chart", chart_id: "c1", alt: "Top portfolios lead on every axis." },
-      { slot: "inline-1", purpose: "evidence", kind: "chart", chart_id: "c1", alt: "Average scores by axis." },
+      { slot: "hero", purpose: "the gap at a glance", kind: "chart", chart_id: "c1", alt: "Top portfolios lead on the five-second test." },
+      { slot: "inline-1", purpose: "evidence", kind: "chart", chart_id: "c1", alt: "Average five-second test scores." },
       { slot: "inline-2", purpose: "an S portfolio", kind: "screenshot", site_url: shot.url, alt: `The first screen of ${named.name}'s portfolio.` },
     ],
     ...over,
   };
-}
-
-async function sheetAndRoster(opts = { motion: [2, 1] }) {
-  const db = await fixture(opts);
-  const sheet = await topGrades(db, { now: MONDAY });
-  const roster = (await db.execute("SELECT name, url FROM portfolios")).rows.map((r) => ({ name: String(r.name), url: String(r.url) }));
-  return { db, sheet, roster };
 }
 
 test("code checks: a good draft passes; its word count is in the template's range", async () => {
@@ -388,56 +331,6 @@ test("code checks: years, list numbers and model names are not stray numbers; a 
 // ---------------------------------------------------------------------------
 // A mocked Gemini, answering by the request's schema
 // ---------------------------------------------------------------------------
-function fakeGemini(answers) {
-  const calls = [];
-  const kindOf = (schema) => {
-    // No schema: the plain-text writer (compose.mjs): a write, or the one fix call.
-    if (!schema) return "write";
-    const p = schema?.properties ?? {};
-    if (p.claims) return "claims";
-    if (p.verdicts) return "judge";
-    if (p.on_topic) return "review";
-    if (p.ideas) return "pick";
-    if (p.choice) return "image";
-    if (p.polls) return "polls";
-    return "unknown";
-  };
-  const counts = {};
-  return {
-    calls,
-    requests: { [PRIMARY_MODEL]: 0 },
-    async generate(parts, schema, options) {
-      const kind = kindOf(schema);
-      const n = (counts[kind] = (counts[kind] ?? 0) + 1);
-      calls.push({ kind, parts, options });
-      this.requests[PRIMARY_MODEL]++;
-      // The writer answers with the deterministic mock (pipeline/content/mock-writer.mjs) unless a test says otherwise.
-      const a = answers[kind] ?? (kind === "write" ? (_n, p) => mockAnswer({ parts: p }) : undefined);
-      const result = typeof a === "function" ? await a(n, parts) : a;
-      if (result === undefined) throw new Error(`no mocked answer for ${kind}`);
-      return { result, model: PRIMARY_MODEL, usage: {} };
-    },
-  };
-}
-
-const REVIEW_OK = { topic: TOPICS[1], on_topic: true, positive: true, names_ok: true, voice_ok: true, problems: [] };
-
-function contentCtx(db, { now = MONDAY, mode = "dry-run", keys = {}, ai = null, fetchImpl, store } = {}) {
-  const stored = new Map();
-  return {
-    stored,
-    ctx: {
-      db,
-      now: () => now,
-      log: () => {},
-      fetchImpl: fetchImpl ?? (async () => new Response("ok", { status: 200 })),
-      flags: { contentMode: mode },
-      content: { env: "test", keys, ai, store: store ?? (async (key, bytes) => (stored.set(key, bytes), key)) },
-      runId: "test",
-    },
-  };
-}
-
 test("writer: a passing draft is stored privately in dry-run, with its fact sheet, checks and images", async () => {
   const { db } = await sheetAndRoster();
   const g = fakeGemini({ review: REVIEW_OK });
@@ -473,7 +366,7 @@ test("writer: blocks that fail a check get one targeted fix call; still failing,
   const g = fakeGemini({ write: (n, parts) => (n === 1 ? short(n, parts) : mockAnswer({ parts })), review: REVIEW_OK });
   const { ctx } = contentCtx(db);
   const r = await runDraft(ctx, g, { kind: "top-grades", night: "2026-11-16", budget: 20 });
-  assert.equal(r.status, "ok");
+  assert.equal(r.status, "ok", JSON.stringify(r.failures));
   const fix = g.calls.filter((c) => c.kind === "write")[1].parts[0].text;
   assert.match(fix, /Rewrite only the blocks listed below/);
   assert.match(fix, /=== SECTION \d+ ===/);
@@ -539,7 +432,7 @@ test("claims: an outside claim the review flags is cut without a Tavily key, and
   assert.ok(!g.calls.some((c) => c.kind === "claims"), "no separate claim-listing request: the review lists them");
   const [post] = await listPosts(db, { status: "draft" });
   assert.ok(!post.body.includes("seven seconds"));
-  assert.match(post.checks.history.at(-1).claims.cut[0].reason, /TAVILY_API_KEY/);
+  assert.match(flagsOf(post.checks.history)[0].reason, /TAVILY_API_KEY/);
 });
 
 function fakeWeb({ results, page = "<p>Recruiters spend about 7 seconds on a portfolio before deciding.</p>" }) {
@@ -606,9 +499,9 @@ test("claims: a quote must be word for word in the source; the Tavily caps cut w
   assert.ok(!web.seen.slice(1).some((u) => u.startsWith("https://api.tavily.com/")) || web.seen.filter((u) => u.startsWith("https://api.tavily.com/")).length === 1);
 });
 
-test("claims: the weekly Tavily cap is counted from content_runs", async () => {
+test("claims: the weekly Tavily cap is counted from the reserved searches (tavily_searches)", async () => {
   const { db } = await sheetAndRoster();
-  await recordRun(db, { night: "2026-11-15", now: MONDAY - 86400000, step: "draft", mode: "dry-run", status: "ok", kind: "x", tavily: TAVILY_PER_WEEK });
+  for (let i = 0; i < TAVILY_PER_WEEK; i++) await db.execute({ sql: "INSERT INTO tavily_searches (at) VALUES (?)", args: [new Date(MONDAY - 86400000).toISOString()] });
   const claim = "Recruiters spend about seven seconds on a portfolio before deciding.";
   const write = (_n, parts) => mockAnswer({ parts }).replace("=== CLOSING ===\n", `=== CLOSING ===\n${claim}\n`);
   const web = fakeWeb({ results: [] });
@@ -642,7 +535,7 @@ test("topic filter: the deny list drops politics, crime, disasters, lawsuits and
 });
 
 test("owner direction: no dev-meta story kinds; every kind is about portfolios and has a topic", () => {
-  assert.deepEqual(Object.keys(BUILDERS).sort(), ["leaderboard-movement", "page-craft", "regrade-changes", "top-grades", "vote-patterns"]);
+  assert.deepEqual(Object.keys(BUILDERS).sort(), ["leaderboard-movement", "page-craft", "top-grades", "vote-patterns"]);
   for (const k of Object.keys(BUILDERS)) {
     assert.ok(KIND_LABELS[k], k);
     assert.ok(TOPICS.includes(KIND_TOPIC[k]), k);
@@ -806,6 +699,7 @@ test("the kill switch: CONTENT_MODE is off unless it says dry-run or publish; of
 test("the schedule: pick on Sunday, drafts Monday and Wednesday, one a night, a dropped draft's reserve the next night", async () => {
   assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(draftsDue), [0, 1, 1, 2, 2, 2, 2]);
   const db = await fixture();
+  await enableAutomation(db);
   const sunday = contentCtx(db, { now: SUNDAY }).ctx;
   assert.deepEqual((await contentJob(sunday)).job, { step: "pick" });
   assert.equal(contentWeek(SUNDAY), contentWeek(MONDAY), "Sunday night's pick serves the coming week");
@@ -839,7 +733,7 @@ test("automation: the owner's settings live in the database, inside the config's
 
   const db = await fixture();
   const read = await readAutomation(db, env);
-  assert.deepEqual(read.settings, { enabled: true, mode: "review", days: [1, 3], perWeek: 2, keepReady: 0, engineMode: "dry-run" }, "the config's schedule until the owner saves");
+  assert.deepEqual(read.settings, { enabled: false, mode: "review", days: [1, 3], perWeek: 2, keepReady: 0, engineMode: "off" }, "scheduled drafts stay off until the owner saves (audit 2026-11-16)");
   assert.equal(read.saved, null);
   assert.ok((await saveAutomation(db, { enabled: true, mode: "publish", days: [2, 4], perWeek: 2 }, { env: { CONTENT_MODE: "publish" }, by: "owner" })).settings);
   // A later config lowers what was saved; it never raises it.
@@ -996,10 +890,13 @@ async function nightRun(db, { mode, now, fetchImpl }) {
     log: (l) => lines.push(l),
     fetchImpl,
     image: async () => null,
-    flags: { contentMode: mode, rankingV2: false, rubricRegrade: false, ranking: rankingConfig({}) },
+    flags: { contentMode: mode, rankingV2: false,pollGeneration: "true", ranking: rankingConfig({}) },
     content: { env: "test", keys: {}, ai: null, store: async (k) => k },
     runId: "test",
+    builders: BUILDERS_FOR_TESTS,
   };
+  // Scheduled drafts need the owner's saved Automation settings (no saved row means off).
+  if (mode !== "off") await enableAutomation(db, { mode: mode === "publish" ? "publish" : "review" });
   let state = await startNight(ctx);
   state = await planNight(ctx, state);
   for (let i = 0; i < 200 && !state.done; i++) {
@@ -1063,12 +960,12 @@ test("quality: substance (owner, 2026-11-12): robotic phrasing, TL;DR the body s
   fails({ body: d.body.replace(/\[(Top Person [23])\]\([^)]+\)/g, "$1") }, /1 named example site\(s\) linked; link at least 3/);
 });
 
-test("staging fixes (2026-11-12): the hero marker leaves the body, and sentences on our own facts or named sites are not outside claims", async () => {
+test("staging fixes (2026-11-12): the hero marker leaves the body; a flagged sentence is always cut or searched, and one that names a listed site is cut unsearched (2026-11-16)", async () => {
   assert.equal(normalizeDraft({ body: "Opener one.\nOpener two.\n\n[[image:hero]]\n\n### A\nText." }).body, "Opener one.\nOpener two.\n\n\n### A\nText.");
   const listed = ["Consider Top Person 1, who earns {{f30}} on visual design.", "Projects by Top Person 2 are clear.", "Recruiters spend six seconds on a portfolio."];
   const text = listed.join("\n");
-  const r = await checkClaims(text, { tavilyKey: null, budget: { gemini: 5, tavily: 5 }, generate: async () => ({ claims: listed }), names: ["Top Person 1", "Top Person 2"] });
-  assert.deepEqual(r.cut.map((c) => c.sentence), ["Recruiters spend six seconds on a portfolio."]);
+  const r = await checkClaims(text, { tavilyKey: null, budget: { gemini: 5, tavily: 5 }, generate: async () => ({ claims: listed }) });
+  assert.deepEqual(r.cut.map((c) => c.sentence), listed);
   assert.equal(r.listedNotFound, undefined);
 });
 
@@ -1093,7 +990,7 @@ test("quality: a standard post is LENGTHS.standard words, with the soft gate bel
   assert.equal(checkOf(goodDraft(sheet), sheet, roster, "template").ok, true);
   const tooShort = checkOf(goodDraft(sheet, { body: body.split("\n").slice(0, 24).join("\n") }), sheet, roster, "template");
   assert.ok(tooShort.problems.some((p) => new RegExp(`words; ${S.min} to ${S.max} wanted: add`).test(p)), tooShort.problems.join("; "));
-  const tooLong = checkOf(goodDraft(sheet, { body: body.replace("### Try this", `${LONG(30)}\n\n### Try this`) }), sheet, roster, "template");
+  const tooLong = checkOf(goodDraft(sheet, { body: body.replace("### Try this", `${LONG(45)}\n\n### Try this`) }), sheet, roster, "template");
   assert.ok(tooLong.problems.some((p) => new RegExp(`words; ${S.min} to ${S.max} wanted: cut`).test(p)), tooLong.problems.join("; "));
 });
 
@@ -1169,36 +1066,49 @@ test("quality: the TL;DR has exactly three bullets, each with a fact placeholder
   assert.match(bare.problems.join(";"), /bullet 2 has no fact placeholder/);
 });
 
-test("quality: ties are computed as facts and a superlative a tie contradicts is rejected", async () => {
-  const { sheet, roster } = await sheetAndRoster();
-  const nLead = sheet.facts.find((f) => f.label === "Number of axes sharing the biggest lead");
-  assert.equal(nLead.value, 5, "five axes share the lead; motion is the exception");
-  const lead = sheet.facts.find((f) => f.label.startsWith("The axes where the top-graded portfolios lead the rest by the most"));
-  assert.match(lead.display, /^visual design, .* and memorability$|storytelling/);
-  assert.equal(sheet.superlatives.find((x) => x.term === "biggest lead").tied, true);
+test("quality: a superlative a tie contradicts is rejected", async () => {
+  const { sheet: base, roster } = await sheetAndRoster();
+  // Rubric v3 leaves the top-grades sheet one AI score (the five-second test), so it has no ties of its own;
+  // the check is generic, so a tie is added to a copy of the sheet the way a builder records one.
+  const lead = base.facts.find((f) => f.label.startsWith("How far the top-graded portfolios lead"));
+  const nTie = { id: "f900", label: "Number of items sharing the biggest lead", value: 2, display: "2", tone: "neutral", about: null };
+  const sheet = { ...base, facts: [...base.facts, nTie], superlatives: [...base.superlatives, { term: "biggest lead", factIds: [lead.id], tied: true, tieFactId: nTie.id }] };
   const leadPh = `{{${lead.id}}}`;
-  const bad = goodDraft(sheet, { subtitle: `Top portfolios have their largest lead on ${leadPh}.` });
+  const bad = goodDraft(sheet, { subtitle: `Top portfolios have their largest lead, ${leadPh}, on the first screen.` });
   const r = checkOf(bad, sheet, roster, "superlatives");
   assert.equal(r.ok, false);
   assert.match(r.problems[0], /sheet shows a tie/);
-  assert.equal(checkOf(goodDraft(sheet, { subtitle: `Top portfolios have their largest lead on ${leadPh}, tied.` }), sheet, roster, "superlatives").ok, true);
-  assert.equal(checkOf(goodDraft(sheet, { subtitle: `The largest lead is on ${leadPh}, shared by {{${nLead.id}}} axes.` }), sheet, roster, "superlatives").ok, true);
-  assert.equal(checkOf(goodDraft(sheet), sheet, roster, "superlatives").ok, true);
-  // With no distinct leader at all, every axis ties.
-  const flat = await topGrades(await fixture(), { now: MONDAY });
-  assert.equal(flat.facts.find((f) => f.label === "Number of axes sharing the biggest lead").value, 6);
+  assert.equal(checkOf(goodDraft(sheet, { subtitle: `Top portfolios have their largest lead, ${leadPh}, tied.` }), sheet, roster, "superlatives").ok, true);
+  assert.equal(checkOf(goodDraft(sheet, { subtitle: `The largest lead is ${leadPh}, shared by {{${nTie.id}}} items.` }), sheet, roster, "superlatives").ok, true);
+  assert.equal(checkOf(goodDraft(base), base, roster, "superlatives").ok, true);
+});
+
+test("ties on a real recorded sheet: the writer view lists them, the clauses word them as ties, a superlative that ignores one fails", async () => {
+  // A sheet the builder made on production data before rubric v3 (tests/fixtures/content-replay), where five axes tied for the lead.
+  const real = JSON.parse(fs.readFileSync(new URL("./fixtures/content-replay/top-grades-5bcb50a626f8ebde.json", import.meta.url), "utf8"));
+  const tie = real.superlatives.find((x) => x.tied);
+  assert.ok(tie, "the recorded sheet has a tie");
+  const view = sheetForWriter(real);
+  assert.ok(view.ties.length >= 1);
+  assert.deepEqual(view.ties[0], { claim: tie.term, facts: tie.factIds.map((i) => `{{${i}}}`), tie_placeholder: `{{${tie.tieFactId}}}` });
+  assert.ok(clausesOf(real).some((c) => c.kind === "tie" && /tie for the biggest lead/.test(c.text)), "the tie is worded as a tie");
+  const lead = `{{${tie.factIds[0]}}}`;
+  const bad = checkSuperlatives({ title: "t", subtitle: `Top portfolios have their largest lead on ${lead}.`, tldr: [], body: "" }, real);
+  assert.equal(bad.ok, false);
+  assert.match(bad.problems[0], /sheet shows a tie/);
+  assert.equal(checkSuperlatives({ title: "t", subtitle: `Top portfolios have their largest lead on ${lead}, tied.`, tldr: [], body: "" }, real).ok, true);
 });
 
 test("quality: a notable fact is flagged and the draft must lead with it", async () => {
   const { sheet, roster } = await sheetAndRoster();
   assert.ok(sheet.notable.length >= 1 && sheet.notable.length <= 2);
-  assert.match(sheet.notable[0].why, /motion is the lowest-scoring axis for every group/);
+  assert.match(sheet.notable[0].why, /On the five-second test, the top-graded portfolios average \{\{f\d+\}\} against \{\{f\d+\}\} for the rest/);
   const d = goodDraft(sheet);
   assert.equal(checkOf(d, sheet, roster, "hook").ok, true);
-  const noHook = goodDraft(sheet, { tldr: [d.tldr[1], d.tldr[2], d.tldr[0]], body: d.body.replace(/^Motion is[^\n]*\nThe top-graded[^\n]*\n/, "") });
+  const noHook = goodDraft(sheet, { tldr: [d.tldr[1], d.tldr[2], d.tldr[0]], body: d.body.replace(/^The five-second test is[^\n]*\nThe top-graded[^\n]*\n/, "") });
   assert.equal(checkOf(noHook, sheet, roster, "hook").ok, false);
   const writerView = sheetForWriter(sheet);
-  assert.ok(writerView.notable_facts.length >= 1 && writerView.ties.length >= 1 && writerView.example_sites.length >= 1);
+  assert.ok(writerView.notable_facts.length >= 1 && writerView.example_sites.length >= 1);
 });
 
 test("quality: Try this points to a named positive example with a link", async () => {
@@ -1221,12 +1131,11 @@ test("quality: Try this points to a named positive example with a link", async (
 test("quality: the callout restates exactly one numeric fact with its full scope", async () => {
   const { sheet, roster } = await sheetAndRoster();
   const share = ph(sheet, "Share of all graded portfolios that are top-graded");
-  const gap = ph(sheet, "The biggest lead, in points on a 1 to 5 scale");
-  const lead = ph(sheet, "The axes where the top-graded portfolios lead the rest by the most (tied)");
+  const gap = ph(sheet, "How far the top-graded portfolios lead the rest on the five-second test, in points on a 1 to 5 scale");
   const body = goodDraft(sheet).body;
   const withCallout = (l1, l2) => body.replace(/^> \*\*.*\n> .*$/m, `> **${l1}**\n> ${l2}`);
   const run = (l1, l2) => checkOf(goodDraft(sheet, { body: withCallout(l1, l2) }), sheet, roster, "callout");
-  assert.equal(run(`${gap} ahead on ${lead}`, "Several axes tie for that lead.").ok, true, "one number and a label fact");
+  assert.equal(run(`${gap} ahead on the five-second test`, "That is the whole gap.").ok, true, "one number");
   assert.equal(run(`${share} of all graded portfolios`, "That is who reaches the top two tiers.").ok, true);
   // The earlier draft's mistake: a share of all graded portfolios called a share of top portfolios.
   const wrongScope = run(`${share} of top portfolios`, "They reach S or A.");
@@ -1265,8 +1174,8 @@ test("clauses and plan: pairs worded together, a tie never one winner, one sente
     assert.ok(c.facts.every((f) => c.text.includes(`{{${f}}}`)), c.text);
     assert.ok(!/\(1 to 5\) of|S and A/.test(c.text), c.text);
   }
-  // The fixture's lead is tied across five axes: worded as a tie.
-  assert.ok(clauses.some((c) => c.kind === "tie" && /tie for the biggest lead/.test(c.text)));
+  // Rubric v3 leaves one AI score, so the sheet has no tie to word.
+  assert.ok(!clauses.some((c) => c.kind === "tie"));
   // One clause per named site, its link once.
   for (const c of clauses.filter((x) => x.kind === "example")) assert.equal((c.text.match(/\]\(/g) ?? []).length, 1, c.text);
   for (const length of ["short", "standard", "medium", "long"]) {
@@ -1340,6 +1249,7 @@ function manualCtx(db, { answers, prompts, mode = "publish", apiKey = "k", quota
     flags: { contentMode: mode },
     content: { env: "test", keys: {}, ai: null, store: async (k) => k },
     env: { GEMINI_DAILY_QUOTA: JSON.stringify(quota) },
+    builders: BUILDERS_FOR_TESTS,
   };
 }
 
@@ -1388,6 +1298,7 @@ test("write a draft now: the same writer and checks, live phases, stored as a dr
   // Logged as job content, recorded as step manual, which the night's schedule ignores.
   assert.equal((await db.execute("SELECT step FROM content_runs")).rows.map((r) => r.step).join(), "manual");
   assert.equal((await db.execute("SELECT COUNT(*) AS n FROM gemini_requests WHERE job = 'content'")).rows[0].n, 2);
+  await enableAutomation(db);
   const { job: tonight } = await contentJob({ db, now: () => MONDAY, flags: { contentMode: "dry-run" } });
   assert.notEqual(tonight, null, "the night still drafts: a manual draft is not one of its drafts");
   // Running it again does nothing.
@@ -1411,7 +1322,7 @@ test("write a draft now: people's reserve is never touched; no key, no data and 
   await createJob(db2, { id: hex(401), by: "admin:o", now: MONDAY });
   assert.match((await runManualJob(manualCtx(db2, { answers: {}, apiKey: "" }), hex(401))).message, /GEMINI_API_KEY/);
   // A kind with no data.
-  await createJob(db2, { id: hex(402), kind: "leaderboard-movement", by: "admin:o", now: MONDAY });
+  await createJob(db2, { id: hex(402), kind: "vote-patterns", by: "admin:o", now: MONDAY });
   const nodata = await runManualJob(manualCtx(db2, { answers: {} }), hex(402));
   assert.equal(nodata.status, "skipped");
   assert.match(nodata.message, /no data yet/);

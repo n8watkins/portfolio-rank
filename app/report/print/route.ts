@@ -4,11 +4,15 @@ import { db, ensureSchema } from "@/lib/db";
 import { isHidden, isKnownPortfolio } from "@/lib/roster";
 import { heroOf, shotBases } from "@/lib/shots";
 import { SITE_URL } from "@/lib/site";
-import { isVerifiedOwner, ownerState } from "@/lib/games/claims.mjs";
+import { ownerState, proofLevel } from "@/lib/games/claims.mjs";
 import { percentilesOf } from "@/lib/games/pool.mjs";
 import { gamesEnabled, getPool, portfolioName, sign, unsign } from "@/lib/games/server";
 import { openOneTimeLink } from "@/lib/grader/links.mjs";
 import { printView, renderReportHtml } from "@/lib/grader/report.mjs";
+import { checksReading } from "@/lib/fresh-facts.mjs";
+import { inLibrary } from "@/lib/tiers-store.mjs";
+import { loadCodeChecks } from "@/lib/tiers-view";
+import { shownPoints } from "@/lib/check-points.mjs";
 import { authSecret } from "@/lib/grader/server";
 import feed from "@/data/feed.json";
 
@@ -69,12 +73,28 @@ export async function GET(req: Request) {
   if (!session?.raterId && !passOk) return page(401, "Sign in to download", "Reports download for signed-in visitors, or from a one-time link sent by email.");
 
   const state = await ownerState(db(), url);
-  if (state.hideGrade && !(session?.raterId && (await isVerifiedOwner(db(), { url, owner: session.raterId })))) {
-    return page(403, "Grade hidden", "The owner of this portfolio chose to hide its grade.");
+  // A hidden grade is the owner's alone: proof only someone who can deploy to the site can give
+  // (lib/games/claims.mjs controlProof), not a link from the page to a GitHub profile.
+  if (state.hideGrade) {
+    const proof = session?.raterId ? await proofLevel(db(), { url, owner: session.raterId }) : "none";
+    if (proof === "link") {
+      // Verified by a link only (an owner who hid the grade before hiding needed more): say how to get access.
+      return page(
+        403,
+        "Prove the site is yours",
+        `Your claim on this portfolio rests on a link to your GitHub profile, which collaborators can have too, so it doesn't open a hidden grade. Add the verification file or meta tag on <a href="/claim?url=${encodeURIComponent(url)}">the claim page</a>, then download the report here.`
+      );
+    }
+    if (proof !== "control") return page(403, "Grade hidden", "The owner of this portfolio chose to hide its grade.");
   }
-  const row = (await db().execute({ sql: "SELECT ai_rubric FROM portfolios WHERE url = ?", args: [url] })).rows[0];
-  const view = printView(row?.ai_rubric == null ? null : String(row.ai_rubric));
-  if (!view) return page(404, "No report yet", "This portfolio hasn't been graded yet.");
+  const row = (await db().execute({ sql: "SELECT ai_rubric, facts FROM portfolios WHERE url = ?", args: [url] })).rows[0];
+  // The code checks from the newest measured facts (lib/fresh-facts.mjs checksReading): a Gemini grade's, or for a
+  // site no model has looked at, its own, when it is a real profile by code (lib/tiers-store.mjs IN_LIBRARY_SQL).
+  const graded = printView(checksReading(row?.ai_rubric ?? null, row?.facts ?? null), { inLibrary: await inLibrary(db(), url) });
+  if (!graded) return page(404, "No report yet", "This portfolio hasn't been measured yet.");
+  // The code checks only (printView), and the one Code checks score the profile shows (lib/tiers-view.ts).
+  const code = await loadCodeChecks(url, row?.ai_rubric ?? null, false);
+  const view = { ...graded, checksScore: code ? shownPoints(code.check).total : null };
   const shot = (await shotBases([url])).get(url);
   const tagline = (feed as { url: string; tagline?: string }[]).find((p) => p.url === url)?.tagline ?? null;
   const html = renderReportHtml({

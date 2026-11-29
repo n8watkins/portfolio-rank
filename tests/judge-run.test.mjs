@@ -14,20 +14,14 @@ import { BACKUP_MODEL, PRIMARY_MODEL } from "../pipeline/gemini.mjs";
 import { RUBRIC_VERSION, THINKING_LEVEL } from "../pipeline/rubric.mjs";
 import feed from "../data/feed.json" with { type: "json" };
 
-// A v2 answer (pipeline/rubric.mjs RESPONSE_SCHEMA).
-const rubric = (over = {}) => {
-  const axis = { score: 3, note: "fine" };
-  return {
-    is_portfolio: true,
-    tier: "B",
-    visual_design: axis,
-    five_second_test: axis,
-    storytelling: axis,
-    writing: axis,
-    memorability: axis,
-    ...over,
-  };
-};
+// A v3 answer (pipeline/rubric.mjs RESPONSE_SCHEMA).
+const rubric = (over = {}) => ({
+  portfolio_reason: "Shows web apps the person built",
+  is_portfolio: true,
+  five_second_test: { score: 3, note: "fine" },
+  roles: [],
+  ...over,
+});
 
 async function setup(rows) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "judge-"));
@@ -150,38 +144,16 @@ test("rubric fails when every row is skipped because screenshots are unavailable
   assert.match(r.summary, /\| 2 \| 0 \| 0 \| 0 \| 2 \|/);
 });
 
-test("pairwise leaves out sites graded not-a-portfolio, delisted or down", async () => {
-  const [a, b, c, d, e] = feed;
+test("pairwise (the ELO-era AI votes) is gone: refused before any request or vote", async () => {
   const { dir, dbFile, db } = await setup([
-    { url: a.url, rubric: rubric({ tier: "A" }) },
-    { url: b.url, rubric: rubric({ tier: "A" }) },
-    { url: c.url, rubric: rubric({ tier: "S", is_portfolio: false }) },
-    { url: d.url, rubric: rubric({ tier: "A" }), health: "down" },
-    { url: "https://left-the-list.example", rubric: rubric({ tier: "S" }) },
-    { url: e.url, rubric: rubric({ tier: "B" }) },
-  ]);
-  const r = await runJudge(dir, dbFile, ["pairwise", "--votes", "3"], {
-    MOCK_GEMINI: JSON.stringify([{ json: { winner: "A", reason: "cleaner" } }]),
-  });
-  assert.equal(r.code, 0, r.out);
-  const votes = (await db.execute("SELECT winner, loser FROM votes")).rows;
-  assert.equal(votes.length, 3);
-  const allowed = new Set([a.url, b.url, e.url]);
-  for (const v of votes) {
-    assert.ok(allowed.has(v.winner) && allowed.has(v.loser), `${v.winner} vs ${v.loser}`);
-  }
-  assert.match(r.summary, /## AI judge: pairwise/);
-});
-
-test("pairwise fails when no pair has screenshots", async () => {
-  const { dir, dbFile } = await setup([
     { url: feed[0].url, rubric: rubric({ tier: "A" }) },
     { url: feed[1].url, rubric: rubric({ tier: "A" }) },
   ]);
-  const r = await runJudge(dir, dbFile, ["pairwise", "--votes", "2"], { MOCK_SHOTS: "error" });
+  const r = await runJudge(dir, dbFile, ["pairwise", "--votes", "2"], { MOCK_GEMINI: JSON.stringify([{ json: { winner: "A", reason: "cleaner" } }]) });
   assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /pairwise \(the ELO-era AI votes\) was removed/);
   assert.equal(r.calls, 0);
-  assert.match(r.out, /nothing was judged/);
+  assert.equal((await db.execute("SELECT COUNT(*) AS n FROM votes")).rows[0].n, 0);
 });
 
 const FACTS = {
@@ -204,7 +176,7 @@ const urlOf = (req) => req.text.match(/url: (.*)/)[1];
 const gradeOf = async (db, url) =>
   JSON.parse(String((await db.execute({ sql: "SELECT ai_rubric FROM portfolios WHERE url = ?", args: [url] })).rows[0].ai_rubric));
 
-test("a v2 grade sends one image plus the facts and page text as delimited data, and stores version, model, usage, facts and checks", async () => {
+test("a v3 grade sends one image plus the facts and page text as delimited data, and stores version, model, usage, facts and checks", async () => {
   const [a] = feed;
   const { dir, dbFile, db } = await setup([
     {
@@ -217,6 +189,7 @@ test("a v2 grade sends one image plus the facts and page text as delimited data,
   const r = await runJudge(dir, dbFile, ["rubric"], {
     MOCK_GEMINI: JSON.stringify([
       {
+        // A letter and a dropped axis in the answer are ignored, never stored.
         json: rubric({ tier: "A", visual_design: { score: 4, note: "strong type" } }),
         usage: { promptTokenCount: 2100, candidatesTokenCount: 120, thoughtsTokenCount: 30 },
       },
@@ -236,13 +209,16 @@ test("a v2 grade sends one image plus the facts and page text as delimited data,
   const g = await gradeOf(db, a.url);
   assert.equal(g.rubric_version, RUBRIC_VERSION);
   assert.equal(g.model, PRIMARY_MODEL);
-  assert.equal(g.tier, "A");
+  assert.equal(g.tier, undefined);
+  assert.equal(g.visual_design, undefined);
+  assert.equal(g.portfolio_reason, "Shows web apps the person built");
+  assert.equal(r.requests[0].system.includes("tier:"), false, "no letter is asked for");
   assert.deepEqual(g.usage, { input_tokens: 2100, output_tokens: 120, thoughts_tokens: 30 });
   assert.equal(g.facts.motion, true);
-  assert.equal(g.checks.project_links, false);
+  assert.equal(g.checks.project_links, false, "facts of version 1 keep their rule: one of 4 broken is a fail");
   assert.equal(g.checks.fresh_footer, false);
   assert.equal(typeof g.checks_score, "number");
-  assert.equal(g.quality_score, 3.3);
+  assert.equal(g.quality_score, undefined);
   assert.equal(g.motion, undefined, "motion is a fact now, not an AI axis");
   const logged = (await db.execute("SELECT thoughts_tokens FROM gemini_requests")).rows[0];
   assert.equal(logged.thoughts_tokens, 30);
@@ -266,7 +242,16 @@ test("a row captured before v2 gets its page text and facts measured at grade ti
   assert.equal(facts.source, "http");
   assert.equal(facts.github, true);
   assert.equal(facts.footer_year, 2026);
-  assert.deepEqual(facts.project_links, { checked: 1, ok: 1, broken: 0, blocked: 0 });
+  assert.deepEqual(facts.project_links, {
+    checked: 1,
+    ok: 1,
+    broken: 0,
+    blocked: 0,
+    own_ok: 0,
+    own_unverified: 0,
+    own_check: null,
+    items: [{ url: "https://github.com/janedoe/shop", name: "Shop", kind: "outbound", verdict: "ok" }],
+  });
   assert.ok(row.facts_at);
 });
 
@@ -275,7 +260,7 @@ test("a malformed answer is an error, never a stored grade", async () => {
   const { dir, dbFile, db } = await setup([{ url: a.url, page_text: "hello", facts: FACTS }]);
   const r = await runJudge(dir, dbFile, ["rubric"], { MOCK_GEMINI: JSON.stringify([{ json: { is_portfolio: true, tier: "B" } }]) });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /visual_design missing/);
+  assert.match(r.out, /portfolio_reason missing/);
   const row = (await db.execute({ sql: "SELECT ai_rubric FROM portfolios WHERE url = ?", args: [a.url] })).rows[0];
   assert.equal(row.ai_rubric, null);
 });
@@ -294,10 +279,7 @@ test("a model that rejects the thinking level is asked again without it", async 
   assert.equal((await gradeOf(db, a.url)).rubric_version, RUBRIC_VERSION);
 });
 
-// Re-grades are off by default until rubric v3 (pipeline/budget.mjs DEFAULT_PLAN).
-const REGRADE_ON = JSON.stringify({ stages: { regrade: { cap: 300 } } });
-
-test("grades from an older rubric version are re-graded last, and only with RUBRIC_REGRADE", async () => {
+test("a graded site is never graded again, whatever its model or rubric version, even with the old re-grade settings", async () => {
   const [a, b, c] = feed;
   const v1 = (model, judged_at) => ({ ...rubric(), motion: { score: 2, note: "static" }, model, judged_at });
   const rows = [
@@ -306,26 +288,14 @@ test("grades from an older rubric version are re-graded last, and only with RUBR
     { url: c.url, page_text: "c", facts: FACTS, rubric: v1(PRIMARY_MODEL, "2026-10-01T00:00:00Z") },
   ];
   const answer = JSON.stringify([{ json: rubric({ tier: "A" }) }]);
-
-  let t = await setup(rows);
-  let r = await runJudge(t.dir, t.dbFile, ["rubric"], { MOCK_GEMINI: answer, GEMINI_BUDGET: REGRADE_ON });
+  const t = await setup(rows);
+  // Settings that turned the removed re-grades on (owner, 2026-11-21: graded once).
+  const r = await runJudge(t.dir, t.dbFile, ["rubric"], { MOCK_GEMINI: answer, RUBRIC_REGRADE: "true", GEMINI_BUDGET: JSON.stringify({ stages: { regrade: { cap: 300 } } }) });
   assert.equal(r.code, 0, r.out);
-  assert.deepEqual(r.requests.map(urlOf), [a.url, b.url], "without RUBRIC_REGRADE the 3.5 v1 grade stays");
+  assert.deepEqual(r.requests.map(urlOf), [a.url], "only the new site is graded");
   assert.equal((await gradeOf(t.db, c.url)).rubric_version, undefined);
-
-  t = await setup(rows);
-  r = await runJudge(t.dir, t.dbFile, ["rubric"], { MOCK_GEMINI: answer, RUBRIC_REGRADE: "true" });
-  assert.equal(r.code, 0, r.out);
-  assert.deepEqual(r.requests.map(urlOf), [a.url], "re-grades are off by default (regrade cap 0), even with RUBRIC_REGRADE");
-
-  t = await setup(rows);
-  r = await runJudge(t.dir, t.dbFile, ["rubric"], { MOCK_GEMINI: answer, RUBRIC_REGRADE: "true", GEMINI_BUDGET: REGRADE_ON });
-  assert.equal(r.code, 0, r.out);
-  assert.deepEqual(r.requests.map(urlOf), [a.url, b.url, c.url], "new first, then 3.1 -> 3.5, then the older rubric");
-  assert.equal((await gradeOf(t.db, c.url)).rubric_version, RUBRIC_VERSION);
-  const hist = (await t.db.execute({ sql: "SELECT rubric FROM rubric_history WHERE url = ?", args: [c.url] })).rows;
-  assert.equal(hist.length, 1, "the v1 grade is kept in rubric_history");
-  assert.equal(JSON.parse(String(hist[0].rubric)).motion.score, 2);
+  assert.equal((await gradeOf(t.db, b.url)).model, BACKUP_MODEL);
+  assert.equal((await t.db.execute("SELECT COUNT(*) AS n FROM rubric_history")).rows[0].n, 0);
 });
 
 // Owner decision 2026-11-10: grades and votes come from 3.5 only. A spent
@@ -382,28 +352,3 @@ test("rubric: GEMINI_FALLBACK=on (experiments only) brings back the 3.1 chain, l
   assert.equal((await gradeOf(db, a.url)).model, BACKUP_MODEL);
 });
 
-test("pairwise: a spent 3.5 daily quota casts what it could, never asks 3.1, and passes", async () => {
-  const [a, b, c, d] = feed;
-  const { dir, dbFile, db } = await setup([a, b, c, d].map((p) => ({ url: p.url, rubric: rubric({ tier: "A" }) })));
-  const r = await runJudge(dir, dbFile, ["pairwise", "--votes", "5"], {
-    MOCK_GEMINI: JSON.stringify([{ json: { winner: "A", reason: "cleaner" } }, DAILY_429]),
-  });
-  assert.equal(r.code, 0, r.out);
-  assert.deepEqual(modelsOf(r), [PRIMARY_MODEL]);
-  const votes = (await db.execute("SELECT model FROM votes")).rows;
-  assert.deepEqual(votes.map((v) => v.model), [PRIMARY_MODEL]);
-  assert.match(r.summary, /OK: 1 of 1 pair\(s\) judged/);
-  assert.match(r.summary, /4 vote\(s\) wait for tomorrow \(no fallback to a lower model/);
-});
-
-test("pairwise: --model gemini-3.1-flash-lite is refused without --allow-model", async () => {
-  const { dir, dbFile, db } = await setup([
-    { url: feed[0].url, rubric: rubric({ tier: "A" }) },
-    { url: feed[1].url, rubric: rubric({ tier: "A" }) },
-  ]);
-  const r = await runJudge(dir, dbFile, ["pairwise", "--votes", "1", "--model", BACKUP_MODEL]);
-  assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /pairwise voting is gemini-3\.5-flash-lite only/);
-  assert.equal(r.calls, 0);
-  assert.equal((await db.execute("SELECT COUNT(*) AS n FROM votes")).rows[0].n, 0);
-});

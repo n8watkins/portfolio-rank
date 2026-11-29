@@ -22,8 +22,6 @@ import { BLOG_TAG, appRequest, edgeRequest, forEdge, mayUseEdgeCache, probeAnswe
 import assetsFingerprint from "../.open-next/assets-fingerprint.json";
 import { canonicalRedirect } from "./canonical-host";
 import { OLD_SITE_HOSTS } from "../lib/site";
-import { markStaging, stagingRobots } from "./staging";
-import { stagingGate, type GateEnv } from "./staging-gate";
 import { PEOPLE_QUEUE_CRON, drainPeople, startTonight, type NightEnv } from "./night";
 import { tiersTick } from "./tiers";
 import { MODEL_WATCH_CRON, watchModels } from "./model-watch";
@@ -31,12 +29,19 @@ import { goalsTick } from "./goals";
 import { GRADER_CRON, graderTick, type GraderEnv } from "./grader";
 import { newsletterTick, type NewsletterEnv } from "./newsletter";
 import { libraryTick } from "./library";
-import { removalsTick } from "./owner-removals";
-import { db as database } from "../lib/db";
+import { applyRemovalsTick, removalAlertsTick } from "./owner-removals";
+import { purgeRemovedProfiles } from "../lib/games/claims.mjs";
+import { db as database, ensureSchema } from "../lib/db";
+import { purgeGoneProfiles } from "../pipeline/not-working.mjs";
+import { profileOrigin } from "../lib/profile-next/origin.mjs";
+import { profileNextEnabled } from "../lib/profile-next/flag";
+import { INTERNAL_TOKEN_HEADER, REVALIDATE_PROFILES, internalToken } from "../lib/internal-token.mjs";
 import { emailAlertsTick } from "./email-alerts";
 import { nightWatchTick } from "./night-watch";
+import { recheckStartTick } from "./recheck-start";
+import { prewarmStartTick } from "./prewarm-start";
 import { runEach } from "../pipeline/hourly.mjs";
-import { jobCron } from "./crons";
+import { reviewAutoApplyEnabled, reviewAutoApplyTick } from "./review";
 
 // The end-of-day Workflow (wrangler.jsonc workflows, binding NIGHT).
 export { EndOfDayWorkflow } from "./night";
@@ -60,7 +65,7 @@ const app = openNext as Handler;
  */
 export class CachedPages extends WorkerEntrypoint<CloudflareEnv> {
   async fetch(request: Request): Promise<Response> {
-    return forEdge(request, markStaging(await app.fetch(appRequest(request), this.env, this.ctx), this.env));
+    return forEdge(request, await app.fetch(appRequest(request), this.env, this.ctx));
   }
 
   /**
@@ -79,31 +84,88 @@ export class CachedPages extends WorkerEntrypoint<CloudflareEnv> {
 
 type CachedPagesExports = { exports: { CachedPages: { fetch(request: Request): Promise<Response>; purgeTags(tags: string[]): Promise<boolean> } } };
 
-/**
- * The hourly purges (./edge-cache.ts keeps profiles and the blog a day): profiles whose
- * owner's removal took effect, and the blog when a post's scheduled time came in the
- * last hour. Best effort: a failure only means the page refreshes when its day is up.
- */
 /** CachedPages.purgeTags for scheduled work, when this Worker exposes it (./edge-cache.ts). */
 function purgeTagsOf(ctx: { exports?: unknown }) {
   const cached = (ctx as Partial<CachedPagesExports>).exports?.CachedPages;
   return cached ? (tags: string[]) => cached.purgeTags(tags) : undefined;
 }
 
-async function purgeAfterHour(ctx: { exports?: unknown }, removed: string[], scheduledTime: number) {
-  const cached = (ctx as Partial<CachedPagesExports>).exports?.CachedPages;
-  if (!cached) return;
-  const tags = removed.map(profileTag);
+type PurgeTags = (tags: string[]) => Promise<boolean>;
+const purgeFailed = (where: string, e: unknown) =>
+  console.log(JSON.stringify({ event: "edge.purge_failed", where, error: String((e as Error)?.message ?? e).slice(0, 200) }));
+
+/**
+ * Profiles whose owner's removal took effect, read from the database
+ * (lib/games/claims.mjs purgeRemovedProfiles), not from what the removals task
+ * returned: each is purged however that task's other steps went, and one whose
+ * purge fails is tried again the next hour until it works.
+ */
+async function purgeOwnerRemovals(purgeTags: PurgeTags, scheduledTime: number) {
+  try {
+    // The hourly cron may run before a deploy's migration (portfolio_owner.purged_at).
+    await ensureSchema();
+    const out = await purgeRemovedProfiles(database(), { now: new Date(scheduledTime), purge: (urls: string[]) => purgeTags(urls.map(profileTag)) });
+    if (out.failed.length) purgeFailed("hourly-removals", `purge refused for ${out.failed.length} profile(s); tried again next hour`);
+  } catch (e) {
+    purgeFailed("hourly-removals", e);
+  }
+}
+
+/**
+ * Profiles the health check hid or showed (the not-working pool, ../pipeline/not-working.mjs): marked when the
+ * write happened. Each hour the app drops its own cached copies (path revalidation), is asked for the page past
+ * the edge (which also makes Next render a stale copy again), the edge copy is purged, and the mark is cleared
+ * only once the app already answers as it should, so a stale page the edge took in between is purged again.
+ */
+async function purgeNotWorkingProfiles(purgeTags: PurgeTags, env: CloudflareEnv, ctx: { exports?: unknown }) {
+  try {
+    const waitUntil = (p: Promise<unknown>) => (ctx as { waitUntil?: (p: Promise<unknown>) => void }).waitUntil?.(p);
+    const secret = String((env as unknown as { AUTH_SECRET?: string }).AUTH_SECRET ?? "");
+    const revalidate = async (urls: string[]) => {
+      if (!secret) return;
+      await app.fetch(
+        new Request(`${env.SITE_URL}/api/internal/revalidate-profiles`, {
+          method: "POST",
+          headers: { "content-type": "application/json", [INTERNAL_TOKEN_HEADER]: await internalToken(secret, REVALIDATE_PROFILES) },
+          body: JSON.stringify({ urls }),
+        }),
+        env,
+        { waitUntil }
+      );
+    };
+    // The profile decides; while PROFILE_NEXT is on its redesigned page is asked too, and a disagreement is logged,
+    // never held against the site (lib/profile-next/origin.mjs).
+    const origin = profileOrigin(async (path: string) => (await app.fetch(new Request(`${env.SITE_URL}${path}`), env, { waitUntil })).status, {
+      next: profileNextEnabled(env as unknown as { PROFILE_NEXT?: string }),
+      log: (line) => console.log(JSON.stringify(line)),
+    });
+    const out = await purgeGoneProfiles(database(), { purge: (urls: string[]) => purgeTags(urls.map(profileTag)), origin, revalidate });
+    if (out.failed.length) purgeFailed("hourly-not-working", `purge refused for ${out.failed.length} profile(s); tried again next hour`);
+  } catch (e) {
+    purgeFailed("hourly-not-working", e);
+  }
+}
+
+/** The blog, when a post's scheduled time came in the last hour. Best effort: a failure only means the page refreshes when its day is up. */
+async function purgeScheduledPosts(purgeTags: PurgeTags, scheduledTime: number) {
   try {
     const r = await database().execute({
       sql: "SELECT 1 FROM posts WHERE status = 'published' AND publish_at > ? AND publish_at <= ? LIMIT 1",
       args: [new Date(scheduledTime - 3600_000).toISOString(), new Date(scheduledTime).toISOString()],
     });
-    if (r.rows.length) tags.push(BLOG_TAG);
-    if (tags.length) await cached.purgeTags(tags);
+    if (r.rows.length) await purgeTags([BLOG_TAG]);
   } catch (e) {
-    console.log(JSON.stringify({ event: "edge.purge_failed", where: "hourly", error: String((e as Error)?.message ?? e).slice(0, 200) }));
+    purgeFailed("hourly", e);
   }
+}
+
+/** The hourly purges (./edge-cache.ts keeps profiles and the blog a day): one helper per source of pages to purge, each on its own. */
+async function purgeAfterHour(ctx: { exports?: unknown }, env: CloudflareEnv, scheduledTime: number) {
+  const purgeTags = purgeTagsOf(ctx);
+  if (!purgeTags) return;
+  await purgeOwnerRemovals(purgeTags, scheduledTime);
+  await purgeScheduledPosts(purgeTags, scheduledTime);
+  await purgeNotWorkingProfiles(purgeTags, env, ctx);
 }
 const ASSETS = String((assetsFingerprint as { fingerprint?: string })?.fingerprint ?? "dev");
 
@@ -112,8 +174,7 @@ const ASSETS = String((assetsFingerprint as { fingerprint?: string })?.fingerpri
 // (./assets.ts); scanner probes get a plain 404, a signed-out session read
 // gets `null` (./anonymous-session.ts), and the public pages go through the
 // edge cache (./edge-cache.ts);
-// the rest is the app. On staging, robots.txt disallows everything and every
-// response says noindex (./staging.ts).
+// the rest is the app.
 const worker = {
   ...app,
   async fetch(request: Request, env: CloudflareEnv, ctx: { waitUntil(promise: Promise<unknown>): void }) {
@@ -121,11 +182,6 @@ const worker = {
     if (moved) return moved;
     const health = healthCheck(request);
     if (health) return health;
-    // The staging lock: off unless SITE_ENV is "staging" (./staging-gate.ts).
-    const locked = await stagingGate(request, env as unknown as GateEnv);
-    if (locked) return locked;
-    const robots = stagingRobots(request, env);
-    if (robots) return robots;
     const probe = probeAnswer(request);
     if (probe) return probe;
     // A signed-out visitor's session read is `null` without starting Next (./anonymous-session.ts).
@@ -134,10 +190,11 @@ const worker = {
     if (mayUseEdgeCache(request, new URL(env.SITE_URL).hostname)) {
       return (ctx as typeof ctx & CachedPagesExports).exports.CachedPages.fetch(edgeRequest(request, ASSETS));
     }
-    return markStaging((await serveImage(request, env, ctx)) ?? (await app.fetch(request, env, ctx)), env);
+    return (await serveImage(request, env, ctx)) ?? (await app.fetch(request, env, ctx));
   },
   // Cron Triggers (wrangler.jsonc triggers.crons): 03:30 and 04:30 UTC, one
   // of which is 20:30 in Los Angeles, start tonight's run; the hourly one
+  // starts the re-check of sites that stopped working when one is due (./recheck-start.ts),
   // applies owners' held removals (./owner-removals.ts), checks that last
   // night's run started and finished (./night-watch.ts),
   // finishes people's grade requests that waited for Gemini 3.5 and makes the
@@ -145,21 +202,26 @@ const worker = {
   // one is model watch (./model-watch.ts) and the owner's goals (./goals.ts); the five-minute one is the
   // grader's tick (./grader.ts), which does nothing while GRADER_ENABLED is off.
   async scheduled(controller: { scheduledTime: number; cron: string }, env: CloudflareEnv, ctx: { exports?: unknown }) {
-    // Staging's less frequent crons run the same jobs (./crons.ts).
-    const cron = jobCron(controller.cron);
+    // Every task's name is in ./crons.ts (tests/crons.test.mjs keeps the two equal).
+    const cron = controller.cron;
     if (cron === PEOPLE_QUEUE_CRON) {
       // Each task on its own (../pipeline/hourly.mjs): one that throws goes to
       // Sentry and the log, and the rest still run this hour.
       const at = controller.scheduledTime;
-      let removed: string[] = [];
       await runEach(
         [
-          // Owners' removals held a day take effect, and those still held alert the owner (./owner-removals.ts).
-          ["owner removals", async () => {
-            removed = (await removalsTick(env as NightEnv, at)).applied;
-          }],
-          // Removed profiles and blog posts whose scheduled time came this hour leave or join the edge cache (./edge-cache.ts).
-          ["edge purge", () => purgeAfterHour(ctx, removed, at)],
+          // Starts the not-working pool's hourly re-check on GitHub Actions when a site is due (./recheck-start.ts).
+          // First, because it is the task with a time to keep: a slow task ahead of it must not delay it.
+          ["recheck start", () => recheckStartTick(env as NightEnv, at, { db: database() })],
+          // Starts the daily Lighthouse job on GitHub Actions in the 09 UTC hour (./prewarm-start.ts), second for the same reason.
+          ["prewarm start", () => prewarmStartTick(env as NightEnv, at)],
+          // Owners' removals held a day take effect (./owner-removals.ts).
+          ["owner removals", () => applyRemovalsTick(at)],
+          // Every removal still held alerts the owner, as a task of its own so a failure is reported (./owner-removals.ts).
+          ["removal alerts", () => removalAlertsTick(env as NightEnv, at)],
+          // Removed profiles not purged yet (retried until it works), blog posts whose scheduled time came this hour,
+          // and profiles the health check hid or showed leave or join the edge cache (./edge-cache.ts).
+          ["edge purge", () => purgeAfterHour(ctx, env, at)],
           // An alert at 80% of any email cap (./email-alerts.ts).
           ["email caps", () => emailAlertsTick(env as NightEnv, at)],
           // An alert when last night's run never started or died (./night-watch.ts).
@@ -170,6 +232,8 @@ const worker = {
           // RANKING_V2, so only then do the ones whose letter changed leave the edge cache.
           ["tiers", () => tiersTick(at, { purgeTags: /^true$/i.test(String(env.RANKING_V2 ?? "")) ? purgeTagsOf(ctx) : undefined })],
           // The image library's daily run (./library.ts): only in the UTC hour LIBRARY_RUN_HOUR_UTC (23), what is left of the day's 40.
+          // The owner's rule for the review queue: passes are applied without waiting (./review.ts); only with REVIEW_AUTO_APPLY.
+          ["review auto-apply", () => (reviewAutoApplyEnabled(env) ? reviewAutoApplyTick(at, { purgeTags: purgeTagsOf(ctx) }) : null)],
           ["image library", () => libraryTick(env as NightEnv, at)],
         ],
         {

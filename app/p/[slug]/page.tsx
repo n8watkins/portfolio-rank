@@ -8,17 +8,20 @@ import { peekCached } from "@/lib/cache";
 import { LikeButton } from "@/components/LikeButton";
 import { ShareButton } from "@/components/ShareButton";
 import { AddToListButton } from "@/components/AddToListButton";
+import { ReportProblem } from "@/components/profile/ReportProblem";
 import { BASE_ELO } from "@/lib/elo";
-import { loadProfileTier } from "@/lib/tiers-view";
+import { type CodeChecks, loadCodeChecks, loadProfileTier } from "@/lib/tiers-view";
 import { ProfileTier } from "@/components/tiers/ProfileTier";
+import { CheckItems } from "@/components/tiers/CheckItems";
+import { shownPoints } from "@/lib/check-points.mjs";
 import { heroOf, mshotsUrl, shotBases } from "@/lib/shots";
 import { db, ensureSchema } from "@/lib/db";
+import { isGone } from "@/lib/roster";
 import { SITE_URL } from "@/lib/site";
-import { AI_CRITERIA } from "@/pipeline/rubric.mjs";
 import { ownerState } from "@/lib/games/claims.mjs";
 import { toolsEnabled } from "@/lib/tools/server";
 import { ProfileV2, profileMetadata } from "./profile-v2";
-import { loadSeoExtras, profileJsonLd } from "@/lib/profile";
+import { loadSeoExtras, profileJsonLd, visitAddress } from "@/lib/profile";
 import { indexable, profileDescription, type SeoFacts } from "@/lib/profile-seo";
 import { jsonLdHtml } from "@/lib/json-ld";
 
@@ -33,12 +36,6 @@ export const revalidate = 300;
 export async function generateStaticParams() {
   return [];
 }
-
-// The AI-judged criteria and their names come from the rubric itself
-// (pipeline/rubric.mjs), so the page follows it when it changes.
-const AXIS_LABELS: Record<string, string> = Object.fromEntries(
-  AI_CRITERIA.map((c) => [c.id, c.name])
-);
 
 function domainOf(url: string): string {
   try {
@@ -70,8 +67,8 @@ export async function generateMetadata({
   if (!p) return {};
   const [img, facts] = await Promise.all([shotFor(url), seoFacts(p)]);
   const title = `${p.name} - PortfolioRank`;
-  // Indexed: a description from the grade (lib/profile-seo.ts). Ungraded,
-  // "not a portfolio", a hidden grade or a site the health check hides: noindex.
+  // Indexed: a real profile by code (lib/profile-seo.ts indexable). Not in
+  // the library, a Gemini "not a portfolio" or a site the health check hides: noindex.
   const index = indexable(facts);
   const description = index
     ? profileDescription(facts)
@@ -95,42 +92,17 @@ export async function generateMetadata({
   };
 }
 
-// The AI review shows for any graded site, but only the top tiers (S/A/B) get the
-// prominent letter badge - lower tiers show the axis scores under a neutral "AI"
-// mark, so we never slap a public "D" on someone's work.
-function publicGrade(raw: unknown): null | {
-  tier: string;
-  showTier: boolean;
-  model?: string;
-  /** Rubric v2: weighted AI quality (1-5) and the share of code checks passed (0-100). */
-  quality?: number;
-  checks?: number;
-  axes: { key: string; label: string; score: number; note?: string }[];
-} {
-  if (typeof raw !== "string") return null;
-  let r: Record<string, { score?: number; note?: string } | string | undefined>;
-  try {
-    r = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  const tier = r.tier as string | undefined;
-  if (!tier || !["S", "A", "B", "C", "D"].includes(tier)) return null;
-  const axes = Object.entries(AXIS_LABELS)
-    .map(([key, label]) => {
-      const ax = r[key];
-      if (!ax || typeof ax === "string" || typeof ax.score !== "number") return null;
-      return { key, label, score: ax.score, note: ax.note };
-    })
-    .filter((a): a is NonNullable<typeof a> => a !== null);
-  return {
-    tier,
-    showTier: ["S", "A", "B"].includes(tier),
-    model: typeof r.model === "string" ? r.model : undefined,
-    quality: typeof r.quality_score === "number" ? r.quality_score : undefined,
-    checks: typeof r.checks_score === "number" ? r.checks_score : undefined,
-    axes,
-  };
+/** The Code checks score item by item, while the tier card (RANKING_V2) is off: the same list it shows. */
+function CodeChecksCard({ code }: { code: CodeChecks }) {
+  return (
+    <section aria-labelledby="code-checks" className="mb-4 rounded-xl border border-edge bg-card p-5">
+      <h2 id="code-checks" className="font-semibold">
+        Code checks score: <span className="tabular-nums">{shownPoints(code.check).total}</span> of 100
+      </h2>
+      <p className="mt-0.5 text-xs text-mute">Measured by code from the page, its speed and its share card. No AI is involved. The starting rank comes from this score; votes move it from there.</p>
+      <CheckItems check={code.check} />
+    </section>
+  );
 }
 
 export default async function PortfolioPage({
@@ -143,6 +115,8 @@ export default async function PortfolioPage({
   const url = decodeURIComponent(slug);
   const portfolio = (feed as Portfolio[]).find((p) => p.url === url);
   if (!portfolio) notFound();
+  // A site that is not working has no profile until it works again (lib/hidden.mjs GONE_WHERE).
+  if (await isGone(url)) notFound();
 
   await ensureSchema();
   let rating = { elo: BASE_ELO, votes: 0 };
@@ -181,17 +155,25 @@ export default async function PortfolioPage({
 
   const rubricRow = (
     await db().execute({
-      sql: "SELECT ai_rubric FROM portfolios WHERE url = ?",
+      // answers_at: where the site answers while its listed address does not (lib/profile.ts visitAddress).
+      sql: "SELECT ai_rubric, facts, (SELECT m.answers_at FROM health_marks m WHERE m.url = portfolios.url) AS answers_at FROM portfolios WHERE url = ?",
       args: [url],
     })
   ).rows[0];
+  const visitUrl = visitAddress(url, rubricRow?.answers_at);
   // A verified owner may remove their portfolio or hide its grade
   // (lib/games/claims.mjs); a removed one is gone at once.
-  const owner = await ownerState(db(), url);
+  // Fresh, never the minute cache: this render is kept at the edge for a day.
+  const owner = await ownerState(db(), url, { fresh: true });
   if (owner.removedAt) notFound();
-  const grade = owner.hideGrade ? null : publicGrade(rubricRow?.ai_rubric);
-  // Tiers by ELO, only while RANKING_V2 is on (lib/tiers-view.ts); null otherwise, and the page stays as it was.
+  // Tiers by ELO, only while RANKING_V2 is on (lib/tiers-view.ts); null otherwise.
   const eloTier = await loadProfileTier(url, rubricRow?.ai_rubric, owner.hideGrade);
+  // The Code checks score, one number for the site wherever it is shown: the tier card's, else made here.
+  const code: CodeChecks | null = eloTier
+    ? eloTier.check
+      ? { check: eloTier.check, fixes: eloTier.fixes }
+      : null
+    : await loadCodeChecks(url, rubricRow?.ai_rubric, owner.hideGrade);
 
   const [shot, facts] = await Promise.all([shotFor(url), seoFacts(portfolio)]);
   // A ProfilePage about the person and its breadcrumb trail, indexable profiles only.
@@ -242,7 +224,7 @@ export default async function PortfolioPage({
               <AddToListButton url={url} />
               <ShareButton url={`${SITE_URL}/p/${encodeURIComponent(url)}`} title={portfolio.name} />
               <a
-                href={url}
+                href={visitUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="rounded-lg bg-fill px-4 py-2 text-sm font-semibold text-on-fill transition hover:opacity-85"
@@ -258,69 +240,16 @@ export default async function PortfolioPage({
             fetchPriority="high"
             className="mt-4 h-56 w-full rounded-lg border border-edge bg-edge object-cover object-top sm:h-72"
           />
+          <ReportProblem url={url} domain={domainOf(url)} className="-mb-3 mt-0.5" />
         </div>
 
         {eloTier && <ProfileTier t={eloTier} />}
+        {!eloTier && code && <CodeChecksCard code={code} />}
 
         <DetailDiagnostics url={url} initialInspection={inspection} />
 
-        {grade && (
-          <div className="mt-4 rounded-xl border border-edge bg-card p-5">
-            <div className="flex items-center gap-3">
-              {/* With tiers by ELO the grade is the report card: no letter here (the tier above comes from votes). */}
-              <span
-                className={`flex h-10 w-10 items-center justify-center rounded-lg text-lg font-bold ${
-                  grade.showTier && !eloTier ? "bg-fill text-on-fill" : "bg-edge text-ink"
-                }`}
-              >
-                {grade.showTier && !eloTier ? grade.tier : "AI"}
-              </span>
-              <div>
-                <p className="font-semibold">{eloTier ? "Report card: how to improve" : "AI design review"}</p>
-                <p className="text-xs text-mute">
-                  by Gemini{grade.model ? ` (${grade.model})` : ""} - an opinion, not
-                  a verdict
-                </p>
-                {(grade.quality !== undefined || grade.checks !== undefined) && (
-                  <p className="mt-0.5 text-xs text-mute">
-                    {grade.quality !== undefined && (
-                      <>
-                        Quality <span className="font-semibold tabular-nums text-ink">{grade.quality.toFixed(1)}/5</span>
-                      </>
-                    )}
-                    {grade.quality !== undefined && grade.checks !== undefined && " · "}
-                    {grade.checks !== undefined && (
-                      <>
-                        Checks passed <span className="font-semibold tabular-nums text-ink">{grade.checks}/100</span>
-                      </>
-                    )}
-                  </p>
-                )}
-              </div>
-            </div>
-            <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {grade.axes.map((ax) => (
-                <div key={ax.key} className="rounded-lg border border-edge p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium">{ax.label}</span>
-                    <span className="text-sm font-bold tabular-nums">
-                      {ax.score}/5
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 w-full rounded-full bg-edge">
-                    <div
-                      className="h-1.5 rounded-full bg-accent"
-                      style={{ width: `${(ax.score / 5) * 100}%` }}
-                    />
-                  </div>
-                  {ax.note && (
-                    <p className="mt-1.5 text-xs text-mute">{ax.note}</p>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        {/* No Gemini report card (owner, 2026-11-23): rank and tier come from code measurements and votes, and
+            the model's answers are stored, not shown. */}
 
         <p className="py-8 text-center text-xs text-mute">
           Diagnostics run live against the site and are cached. Think something

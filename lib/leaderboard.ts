@@ -5,7 +5,10 @@ import { rankingConfig } from "@/lib/ranking/config.mjs";
 import { hiddenUrls } from "@/lib/roster";
 import { heroOf, mshotsUrl, shotBases } from "@/lib/shots";
 import { topPct } from "@/lib/games/pool.mjs";
-import { factLines, strengthsAndFixes } from "@/lib/grader/report.mjs";
+import { ownerMarks } from "@/lib/ownership/same-site.mjs";
+import { factLines } from "@/lib/grader/report.mjs";
+import { freshGrade } from "@/lib/fresh-facts.mjs";
+import { keptOutputs } from "@/pipeline/rubric.mjs";
 import { shownPlaces } from "@/lib/ranking/places.mjs";
 
 // What the /top page shows, read on the server: one page of a ranking view
@@ -93,41 +96,25 @@ export async function whyFor(urls: string[]): Promise<Map<string, Why>> {
   const out = new Map<string, Why>();
   if (!urls.length) return out;
   const grades = await db().execute({
-    sql: `SELECT url, ai_rubric FROM portfolios WHERE url IN (${marks(urls.length)}) AND ai_rubric IS NOT NULL`,
+    sql: `SELECT url, ai_rubric, facts FROM portfolios WHERE url IN (${marks(urls.length)}) AND ai_rubric IS NOT NULL`,
     args: urls,
   });
-  let hidden = new Set<string>();
-  try {
-    const h = await db().execute({
-      sql: `SELECT url FROM portfolio_owner WHERE hide_grade = 1 AND url IN (${marks(urls.length)})`,
-      args: urls,
-    });
-    hidden = new Set(h.rows.map((r) => String(r.url)));
-  } catch (e) {
-    if (!noTable(e)) throw e;
-  }
+  // A grade hidden under any spelling of the site (lib/ownership/same-site.mjs).
+  const { gradeHidden } = await ownerMarks(db());
   for (const r of grades.rows) {
     const url = String(r.url);
-    if (hidden.has(url)) continue;
-    let g: Record<string, unknown> | null = null;
-    try {
-      g = JSON.parse(String(r.ai_rubric));
-    } catch {
-      continue;
-    }
+    if (gradeHidden(url)) continue;
+    // The fact chips from the newest measured facts (lib/fresh-facts.mjs), code only: no Gemini answer is
+    // shown (owner, 2026-11-23), so there is no "best" line from the model.
+    const g = keptOutputs(freshGrade(String(r.ai_rubric), r.facts)) as Record<string, unknown> | null;
     if (!g || typeof g !== "object") continue;
-    const facts = (factLines(g) as { id: string; pass: boolean | null }[])
+    // Project links say how many load ("5 of 8 project links load") for facts of version 3; older ones keep their chip.
+    const facts = (factLines(g) as { id: string; label: string; pass: boolean | null; shownAs: string }[])
       .filter((f) => CHIP[f.id] && typeof f.pass === "boolean")
-      .map((f) => ({ label: CHIP[f.id], pass: f.pass as boolean }));
-    const top = (strengthsAndFixes(g).strengths as { title: string; why: string; by: string }[]).find((s) => s.by === "ai");
-    out.set(url, { facts, best: top ? { label: top.title, note: top.why } : null });
+      .map((f) => ({ label: f.id === "project_links" && f.shownAs !== f.label ? f.shownAs : CHIP[f.id], pass: f.pass as boolean }));
+    out.set(url, { facts, best: null });
   }
   return out;
-}
-
-/** The tier of each url's stored grade (ELO board), skipping hidden grades. */
-function tierOf(why: Map<string, Why>, tiers: Map<string, string>, url: string) {
-  return why.has(url) ? (tiers.get(url) ?? null) : null;
 }
 
 /** Places moved between the last two weekly snapshots of a view. */
@@ -253,7 +240,8 @@ export async function loadLeaderboard(kind: BoardKind, limit = 100): Promise<Lea
       move: moves.get(r.url) ?? null,
       likely: likely?.[i] ?? null,
       topPct: kind === "ai" ? topPct(r.rank, board.total) : null,
-      tier: why.has(r.url) ? r.tier : null,
+      // The views' tier is Gemini's letter (lib/ranking/views.mjs): never shown (owner, 2026-11-22).
+      tier: null,
       disagree: split.get(r.url) ?? null,
       votes: null,
       why: why.get(r.url) ?? null,
@@ -266,30 +254,28 @@ export async function loadLeaderboard(kind: BoardKind, limit = 100): Promise<Lea
 // the AI seed standing in until enough people have voted.
 const MIN_VOTES = 1;
 
-async function loadElo(limit: number): Promise<Leaderboard> {
+/**
+ * The ELO board's order (RANKING_V2 off): listed, shown sites with at least
+ * MIN_VOTES people's votes, best ELO first, as /top shows them; place i + 1.
+ * The home page reads the same order (lib/home.ts), so the two never disagree.
+ */
+export async function eloOrder(limit: number): Promise<{ url: string; elo: number; votes: number }[]> {
   const hidden = await hiddenUrls();
-  const [res, votes] = await db().batch(
-    [
-      { sql: "SELECT url, elo, votes FROM ratings WHERE votes >= ? ORDER BY elo DESC LIMIT ?", args: [MIN_VOTES, limit + 50] },
-      // Kept by triggers on votes (lib/schema.mjs COUNTERS): one row, not a count of the vote log.
-      "SELECT n FROM vote_totals WHERE k = 'all'",
-    ],
-    "read"
-  );
-  const ranked = res.rows
+  const res = await db().execute({ sql: "SELECT url, elo, votes FROM ratings WHERE votes >= ? ORDER BY elo DESC, url LIMIT ?", args: [MIN_VOTES, limit + 50] });
+  return res.rows
     .map((r) => ({ url: String(r.url), elo: Number(r.elo), votes: Number(r.votes) }))
     .filter((r) => byUrl.has(r.url) && !hidden.has(r.url))
     .slice(0, limit);
+}
+
+async function loadElo(limit: number): Promise<Leaderboard> {
+  const [ranked, votes] = await Promise.all([
+    eloOrder(limit),
+    // Kept by triggers on votes (lib/schema.mjs COUNTERS): one row, not a count of the vote log.
+    db().execute("SELECT n FROM vote_totals WHERE k = 'all'"),
+  ]);
   const urls = ranked.map((r) => r.url);
   const [bases, why] = await Promise.all([shotBases(urls), whyFor(urls)]);
-  const tiers = new Map<string, string>();
-  if (urls.length) {
-    const t = await db().execute({
-      sql: `SELECT url, json_extract(ai_rubric, '$.tier') AS tier FROM portfolios WHERE url IN (${marks(urls.length)}) AND ai_rubric IS NOT NULL AND json_valid(ai_rubric)`,
-      args: urls,
-    });
-    for (const r of t.rows) if (r.tier != null) tiers.set(String(r.url), String(r.tier));
-  }
   const rows: Entry[] = ranked.map((r, i) => {
     const p = byUrl.get(r.url)!;
     return {
@@ -305,7 +291,8 @@ async function loadElo(limit: number): Promise<Leaderboard> {
       move: null,
       likely: null,
       topPct: null,
-      tier: tierOf(why, tiers, r.url),
+      // Gemini's letter is never shown, and Tiers stay hidden on this board (RANKING_V2 off).
+      tier: null,
       disagree: null,
       votes: r.votes,
       why: why.get(r.url) ?? null,

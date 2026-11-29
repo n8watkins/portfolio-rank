@@ -1,14 +1,34 @@
-// Staging runs production's scheduled jobs less often, to keep its CPU time
-// low (wrangler.jsonc env.staging triggers): the hourly jobs every six hours
-// and the grader's five-minute tick every 30 minutes. Its cron strings differ,
-// so each is mapped to the production cron whose jobs it runs
-// (PEOPLE_QUEUE_CRON in ./night.ts, GRADER_CRON in ./grader.ts;
-// tests/staging.test.mjs keeps them equal); the nightly and weekly crons are
-// the same on both. Plain strings, so the tests can import this file.
-export const STAGING_CRON_ALIASES: Readonly<Record<string, string>> = {
-  "15 */6 * * *": "15 * * * *",
-  "*/30 * * * *": "*/5 * * * *",
+// Every task the scheduled() handler (./index.ts) runs, by the name it has
+// there, grouped by the cron that runs it (wrangler.jsonc triggers.crons).
+// tests/crons.test.mjs fails when a task is in the handler but not listed
+// here, or listed here but not run, so this stays the one list of what runs
+// on a schedule. Plain data, so the tests can import this file.
+
+/** The group of tasks each cron runs. */
+export const CRON_GROUPS: Readonly<Record<string, string>> = {
+  "30 3 * * *": "nightly",
+  "30 4 * * *": "nightly",
+  "15 * * * *": "hourly",
+  "0 16 * * MON": "weekly",
+  "*/5 * * * *": "five-minute",
 };
 
-/** The production cron whose jobs this trigger runs. */
-export const jobCron = (cron: string): string => STAGING_CRON_ALIASES[cron] ?? cron;
+/** Every scheduled task, by group. A new task in the handler goes here too. */
+export const SCHEDULED_TASKS: Readonly<Record<string, readonly string[]>> = {
+  nightly: ["night start"],
+  hourly: [
+    "recheck start",
+    "prewarm start",
+    "owner removals",
+    "removal alerts",
+    "edge purge",
+    "email caps",
+    "night watch",
+    "people queue",
+    "tiers",
+    "review auto-apply",
+    "image library",
+  ],
+  weekly: ["goals", "model watch"],
+  "five-minute": ["grader", "newsletter"],
+};

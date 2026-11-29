@@ -8,8 +8,8 @@
 //   EndOfDayWorkflow (NIGHT)  ->  1. the free checks: starts sync-upstream.yml
 //                                    on GitHub Actions (feed, capture of new
 //                                    sites, a re-capture of the oldest ones,
-//                                    page evidence, fingerprint changes) and,
-//                                    on Sundays, health.yml; waits for the
+//                                    page evidence, link checks) and,
+//                                    health.yml (every night); waits for the
 //                                    first until 21:15 at the latest
 //                                 2. the AI stages, one batch per step, paced
 //                                    (pipeline/night.mjs)
@@ -24,7 +24,7 @@
 import { PROFILES_TAG } from "./edge-cache";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { db as database } from "../lib/db";
-import { budgetPlan, isNightStart, nightTimeline, pacificParts } from "../pipeline/budget.mjs";
+import { budgetPlan, isNightStart, nightTimeline } from "../pipeline/budget.mjs";
 import { retention } from "../pipeline/retention.mjs";
 import { dailyQuota } from "../pipeline/gemini-log.mjs";
 import { DEFAULT_RPM } from "../pipeline/gemini.mjs";
@@ -32,14 +32,18 @@ import { dispatchWorkflow, workflowRun } from "../pipeline/github-dispatch.mjs";
 import { finishNight, planNight, runBatch, startNight } from "../pipeline/night.mjs";
 import { withGateway } from "../lib/ai-gateway.mjs";
 import { rankingConfig } from "../lib/ranking/config.mjs";
-import { dispatchTokenConditions, emailSender, nightConditions, reconcileAlerts, tractionConditions, tractionLevels } from "../pipeline/alerts.mjs";
+import { addressBrakeConditions, dispatchTokenConditions, emailSender, nightConditions, reconcileAlerts, tractionConditions, tractionLevels } from "../pipeline/alerts.mjs";
 import { isModelWatchAlert } from "../pipeline/model-watch.mjs";
 import { isRemovalAlert } from "../lib/games/claims.mjs";
 import { isEmailCapAlert } from "../lib/email/gate.mjs";
 import { drainPeopleQueue } from "../pipeline/people.mjs";
 import { contentMode } from "../lib/content/store.mjs";
+import { reviewAutoApplyEnabled } from "../lib/reviews/flag";
 import { contentSummaryConditions } from "../pipeline/content/engine.mjs";
+import { isNewsletterAlert } from "../lib/newsletter/alerts.mjs";
+import { ALERT_KEY as CAPTURE_PROBLEMS_ALERT, captureProblemConditionsOrLog } from "../lib/capture-problems.mjs";
 import { isDuplicateInstance, isNightWatchAlert } from "../pipeline/night-watch.mjs";
+import { isProblemReportAlert } from "../lib/problem-reports/store.mjs";
 
 /** The bindings and vars from wrangler.jsonc plus the Worker secrets this file reads. */
 export type NightEnv = CloudflareEnv & {
@@ -116,8 +120,11 @@ export function engine(env: NightEnv, runId: string) {
       contentMode: contentMode(env.CONTENT_MODE),
       // The most drafts a week the owner's automation settings may ask for (lib/content/automation.mjs).
       contentDraftsPerWeek: env.CONTENT_DRAFTS_PER_WEEK,
+      // Gemini poll generation's own switch (pipeline/polls.mjs pollGenerationOn), off unless "true".
+      pollGeneration: env.POLL_GENERATION_ENABLED,
       rankingV2: /^true$/i.test(String(env.RANKING_V2 ?? "")),
-      rubricRegrade: /^true$/i.test(String(env.RUBRIC_REGRADE ?? "")),
+      // The door's automatic removal of a Gemini "not a portfolio" shares the review queue's switch (lib/reviews/door.mjs).
+      reviewAutoApply: reviewAutoApplyEnabled(env),
       ranking: rankingConfig({
         RANKING_V2: env.RANKING_V2,
         RANKING_BUDGET: env.RANKING_BUDGET,
@@ -147,9 +154,17 @@ export function engine(env: NightEnv, runId: string) {
 
 // Batches never throw (pipeline/night.mjs ends the run instead); a step that
 // fails for another reason (the platform) is tried once more. The engine's
-// steps are idempotent.
+// steps are idempotent. A batch stops taking new items after the plan's
+// batchMinutes (10) and requests time out after requestTimeoutSeconds (60),
+// so a stalled Gemini ends a batch well inside the 20-minute step timeout.
 const ONCE_MORE = { retries: { limit: 1, delay: "1 minute", backoff: "constant" as const }, timeout: "20 minutes" };
-const MAX_BATCHES = 1500;
+// A ceiling, never the plan: a full night at the normal caps is about 40
+// batches of 20 requests, a few to open and close each stage, and at most 36
+// five-minute pauses for people in the three-hour window, so about 100. A run
+// that reaches this is stuck, and ends as "stopped" (finishNight). Every
+// batch must make progress or its stage ends (runBatch), so this is the
+// second line of defence, not the first.
+export const MAX_BATCHES = 250;
 
 export class EndOfDayWorkflow extends WorkflowEntrypoint<NightEnv, NightParams> {
   async run(event: WorkflowEvent<NightParams>, step: WorkflowStep) {
@@ -169,17 +184,14 @@ export class EndOfDayWorkflow extends WorkflowEntrypoint<NightEnv, NightParams> 
 
     // 1. The free checks on GitHub Actions, before any Gemini work.
     const checks = await step.do("start the free checks", ONCE_MORE, async () => {
-      // The weekly health check starts with Sunday's run.
-      const sunday = pacificParts(Date.parse(String(state.startedAt))).weekday === 0;
+      // The full health check of every listed site starts every night (owner, 2026-11-16: daily, not weekly).
       const nightly = await dispatchWorkflow({
         token: this.env.GITHUB_DISPATCH_TOKEN,
         workflow: "sync-upstream.yml",
-        inputs: { refresh: String(this.env.NIGHTLY_REFRESH ?? "150"), rubric_regrade: String(this.env.RUBRIC_REGRADE ?? "false") },
+        inputs: { refresh: String(this.env.NIGHTLY_REFRESH ?? "150") },
         log: (line) => log("night.checks", { line }),
       });
-      const health = sunday
-        ? await dispatchWorkflow({ token: this.env.GITHUB_DISPATCH_TOKEN, workflow: "health.yml", log: (line) => log("night.checks", { line }) })
-        : null;
+      const health = await dispatchWorkflow({ token: this.env.GITHUB_DISPATCH_TOKEN, workflow: "health.yml", log: (line) => log("night.checks", { line }) });
       return { nightly, health };
     });
     let checksSummary: string;
@@ -204,7 +216,7 @@ export class EndOfDayWorkflow extends WorkflowEntrypoint<NightEnv, NightParams> 
       checksSummary = "sync-upstream.yml started (GitHub gave no run id, so the AI stages did not wait for it)";
     }
     if (checks.health && "skipped" in checks.health) checksSummary += `; health.yml: ${checks.health.skipped}`;
-    else if (checks.health) checksSummary += `; health.yml started (Sunday) ${checks.health.url ?? ""}`.trimEnd();
+    else if (checks.health) checksSummary += `; health.yml started ${checks.health.url ?? ""}`.trimEnd();
     state = { ...state, checks: { summary: checksSummary, nightly: checks.nightly, health: checks.health } };
 
     // 2. The AI stages.
@@ -240,20 +252,29 @@ export class EndOfDayWorkflow extends WorkflowEntrypoint<NightEnv, NightParams> 
       const ctx = engine(this.env, runId);
       const night = { night: done.night, estimate: done.quotaLeft == null ? null : { quotaLeft: done.quotaLeft }, stages: done.stages, parked: done.parked };
       const startedAt = Date.parse(String(state.startedAt));
+      // Open capture problems per group, with the admin page's link (lib/capture-problems.mjs):
+      // emailed only when a count rose since the last email.
+      // Its own read of four groups: a failure is logged and never holds up the other alerts, and
+      // its alert is left as it was (out of scope below) rather than cleared.
+      const captureProblems = await captureProblemConditionsOrLog(ctx.db, { siteUrl: String(this.env.SITE_URL ?? ""), log: (error: string) => log("night.alerts.capture-problems.failed", { error }) });
       const conditions = [
         ...nightConditions(night, ctx.plan),
         // A missing or expiring GITHUB_DISPATCH_TOKEN (GitHub says when it expires on the dispatch's answer).
         ...dispatchTokenConditions((state.checks as { nightly?: { skipped?: string; tokenExpires?: string | null } } | undefined)?.nightly, { now: new Date(startedAt) }),
         ...(await tractionConditions(ctx.db, { now: new Date(startedAt), levels: tractionLevels(this.env.ALERT_TRACTION) })),
         ...(await contentSummaryConditions(ctx.db, { now: startedAt, mode: ctx.flags.contentMode })),
+        ...captureProblems.conditions,
+        // The address rule's brake: open while any row it held waits for the owner (lib/reviews/door.mjs addressBrake).
+        ...(await addressBrakeConditions(ctx.db)),
       ];
       // The weekly model watch, the hourly removals, the hourly email caps
-      // and the hourly dead-man check own their alerts (./model-watch.ts,
-      // ./owner-removals.ts, ./email-alerts.ts, ./night-watch.ts); the night
-      // never clears them.
+      // and the hourly dead-man check, the newsletter tick and visitor reports
+      // own their alerts (./model-watch.ts, ./owner-removals.ts,
+      // ./email-alerts.ts, ./night-watch.ts, ./newsletter.ts,
+      // lib/problem-reports); the night never clears them.
       const r = await reconcileAlerts(ctx.db, {
         conditions,
-        scope: (key: string) => !isModelWatchAlert(key) && !isRemovalAlert(key) && !isEmailCapAlert(key) && !isNightWatchAlert(key),
+        scope: (key: string) => !isModelWatchAlert(key) && !isRemovalAlert(key) && !isEmailCapAlert(key) && !isNightWatchAlert(key) && !isNewsletterAlert(key) && !isProblemReportAlert(key) && !(captureProblems.failed && key === CAPTURE_PROBLEMS_ALERT),
         email: ctx.email,
         to: this.env.OWNER_EMAIL ?? null,
         log: ctx.log,
