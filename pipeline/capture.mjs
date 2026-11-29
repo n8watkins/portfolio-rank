@@ -99,6 +99,8 @@ import { SERVE_FILES, contentTypeOf } from "./shot-files.mjs";
 import { rankFromCode } from "../lib/tiers-store.mjs";
 import { readCookieCheck, watchRequests, withReading } from "./cookie-check.mjs";
 import { MOBILE_MIN_LEFT_MS, firstFiveOf, readAtFive, readMobileFirstFive, readNow, withFirstFive } from "./first-five.mjs";
+import { designOf, pageBgNow, readDesign, watchReveals, withDesign } from "./design.mjs";
+import { paletteOf } from "./design-palette.mjs";
 
 /** Now as SQLite's datetime('now') writes it ("YYYY-MM-DD HH:MM:SS", UTC), like portfolios.captured_at. */
 const sqliteNow = () => new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -158,6 +160,15 @@ function storedPrivacy(facts) {
 function storedFirstFive(facts) {
   try {
     return JSON.parse(String(facts ?? "null"))?.first_five ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The stored facts' design reading (facts.design), or null. */
+function storedDesign(facts) {
+  try {
+    return JSON.parse(String(facts ?? "null"))?.design ?? null;
   } catch {
     return null;
   }
@@ -816,13 +827,29 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
     const f0 = await shot(page, { type: "png" });
     await page.waitForTimeout(3000);
     const f2 = await shot(page, { type: "png" });
-    const motion = lively >= 2 || pngDiff(f0, f2) > 0.02;
+    // The share of the first screen that changed in those 3 seconds (also the design reading's "keeps moving").
+    const ongoing = pngDiff(f0, f2);
+    const motion = lively >= 2 || ongoing > 0.02;
+
+    // The design reading (./design.mjs), on this visit, timed (design.ms): the colour behind the first
+    // screen in each colour scheme the dark mode check below emulates; it reads, never presses.
+    let designMs = 0;
+    const timed = async (p) => {
+      const t = Date.now();
+      try {
+        return await p;
+      } finally {
+        designMs += Date.now() - t;
+      }
+    };
+    const pageBgLight = await timed(pageBgNow(page));
 
     // Dark-mode support: pixel-diff light vs dark.
     await page.emulateMedia({ colorScheme: "dark" });
     await page.waitForTimeout(400);
     const dark = await shot(page, { type: "png" });
     const darkMode = pngDiff(f2, dark) > 0.05;
+    const pageBgDark = await timed(pageBgNow(page));
     await page.emulateMedia({ colorScheme: "light" });
 
     // DOM-shape hash + class signature (originality clustering input).
@@ -863,6 +890,8 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
     // (pipeline/fullpage.mjs). Its first screenful is the grade's hero.jpg;
     // if the stitch fails, a plain screenshot of the top stands in. The
     // fixed and sticky bars the stitching hides are shown again afterwards.
+    // The design reading watches which hidden parts show as the scroll-through reaches them (./design.mjs).
+    const revealWatch = await timed(watchReveals(page));
     const desktopView = await captureViewAsSeen(page, "desktop");
 
     // One reading of the page as a visitor sees it, after the scroll-through
@@ -877,6 +906,11 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
     // marked for the owner's review.
     const desktop = await judgeDesktop(page, doc, { splash, modal, mode }, seen.text, seen.html);
     if (desktop.verdict) return reject(desktop.verdict);
+    // The design reading (./design.mjs): the text contrast, the theme switch and the animation, on the
+    // desktop page after the scroll-through and before the narrow view resizes it; the main colours from
+    // the motion check's settled frame. Bounded; a failure is stored as not measured.
+    const designRaw = await timed(readDesign(page, revealWatch));
+    const designColours = await timed(paletteOf(f2).catch(() => null));
     const pageText = normalizePageText(seen.text);
     const heroJpg = desktopView.ok ? desktopView.files.crop : await shot(page, { type: "jpeg", quality: 75 });
 
@@ -919,6 +953,11 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
     // The cookie check read on arrival, stored with the facts under its region, beside the readings
     // other regions made (./cookie-check.mjs withReading). Facts from before it have no `privacy`: not measured.
     if (facts && cookieReading) facts.privacy = withReading(storedPrivacy(stored.facts), cookieReading);
+    // The design reading, stored with the facts; a reading that failed keeps a stored measured one (./design.mjs withDesign).
+    if (facts) {
+      const design = designOf({ page: designRaw, colours: designColours, pageBg: pageBgLight, pageBgDark, ongoing, darkShift: darkMode });
+      facts.design = withDesign(storedDesign(stored.facts), { ...design, ms: designMs });
+    }
 
     // A browser that died while the views were taken leaves them half made (their own errors are caught): not stored.
     if (await run.watch.lost()) return BROWSER_GONE;

@@ -164,6 +164,11 @@ test("the narrow view is the loaded page resized: one document load, a 390 x 844
   assert.ok(ff.desktop.at5.atMs >= 5000 && ff.mobile.at5.atMs >= 5000);
   assert.match(ff.mobile.applied, /^412x823 at 1\.75x; 562\.5 ms latency/);
   assert.equal(ff.desktop.applied, "1440x900 at 1x; no throttling");
+  // The design reading (pipeline/design.mjs), from the same one visit: stored with the facts, timed.
+  const design = JSON.parse(String((await rowOf("/once")).facts)).design;
+  assert.deepEqual([design.v, design.state], [1, "measured"], JSON.stringify(design));
+  assert.ok(design.contrast.checked > 0 && design.colours.length > 0, JSON.stringify(design));
+  assert.ok(Number.isInteger(design.ms) && design.ms >= 0);
 });
 
 test("a site that challenges every repeat visit is captured from its one visit, first capture and refresh alike", async () => {

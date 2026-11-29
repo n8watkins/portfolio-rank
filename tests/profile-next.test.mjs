@@ -439,6 +439,115 @@ test("first five seconds: a view that was not measured says so and why; with nei
   assert.ok(card(run({ facts: facts({ first_five: PRARIT }) }), "first5"));
 });
 
+// ---------------------------------------------------------------- Design
+
+/** A measured facts.design (pipeline/design.mjs), Prarit Sidana's reading in the preview's data by default. */
+const designReading = (over = {}) => ({
+  v: 1,
+  state: "measured",
+  at: "2026-11-24T07:00:00.000Z",
+  colours: [
+    { hex: "#141a23", share: 89.4 },
+    { hex: "#2c333b", share: 3.2 },
+    { hex: "#10b77f", share: 0.7 },
+  ],
+  pageBg: "#0e131b",
+  pageBgDark: "#0e131b",
+  followsSystem: false,
+  toggle: "Switch to light theme",
+  contrast: { checked: 48, failed: 1, unknown: 136, worst: { ratio: 1.98, fg: "#ffffff", bg: "#25d366", text: "WhatsApp", need: 4.5 } },
+  motion: { ongoingChangedPct: 0, cssAnimations: ["spin", "shimmer"], cssAnimationCount: 15, transitions: 28, hiddenUntilRevealed: 29, revealedOnScroll: 29, canvases: 0, videos: 0, reducedMotionRules: 4 },
+  ...over,
+});
+const designRow = (r, id) => card(r, "design").data.rows.find((x) => x.id === id);
+const detail = (row) => (row.more ?? []).map((p) => ("t" in p ? p.t : `[Aa ${p.chip.fg} on ${p.chip.bg}]`)).join("");
+
+test("design: the main colours, then text contrast, light or dark, and animation, after the other cards", () => {
+  const r = run({ inspect: inspect(), facts: facts(), psi: psi({ performance: 97, accessibility: 100, seo: 100, "best-practices": 96 }), design: designReading() });
+  assert.deepEqual(r.cards.map((c) => c.id), ["basics", "projects", "mobile", "design"]);
+  const c = card(r, "design");
+  assert.deepEqual([c.name, c.kind, c.tally], ["Design", "design", false]);
+  assert.deepEqual(c.data.colours, designReading().colours);
+  assert.deepEqual(
+    c.data.rows.map((x) => [x.label, x.value, x.st]),
+    [
+      ["Text contrast", "1 of 48 blocks fall short", "warn"],
+      ["Light or dark", "Dark, with a light switch", "info"],
+      ["Animation", "Yes", "info"],
+    ],
+  );
+  assert.equal(designRow(r, "contrast").def, "How clearly text stands out from its background.");
+  assert.equal(
+    detail(designRow(r, "contrast")),
+    "Worst: “WhatsApp” [Aa #ffffff on #25d366] 1.98 to 1, where 4.5 to 1 is the minimum. 136 more sit on a picture or gradient and were not checked.",
+  );
+  assert.equal(designRow(r, "theme").more, undefined, "no browse filter sentence");
+  assert.equal(detail(designRow(r, "anim")), "Parts appear as you scroll, a spinning effect, a shimmer effect. Calms down for visitors who ask for less motion.");
+  // One recommendation, the contrast, with the worst block in the prompt; the card is never counted.
+  assert.equal(c.fixes, 1);
+  assert.deepEqual(r.recommendations, ["Fix text contrast: 1 of the 48 text blocks falls below the minimum."]);
+  assert.match(
+    r.prompt,
+    /1\. Fix text contrast\. 1 of the 48 text blocks on a plain background falls below the WCAG minimum; the worst is the text "WhatsApp", #ffffff on #25d366, at 1\.98 to 1 where 4\.5 to 1 is needed\. Adjust those colours until each block meets the minimum\./,
+  );
+  assert.equal(r.checkedOn, "24 Nov 2026", "the reading's own time counts");
+});
+
+test("design: a page that passes, light pages with a switch, following the device, or only one look", () => {
+  const passes = designReading({ contrast: { checked: 37, failed: 0, unknown: 3, worst: null }, pageBg: "#f5f6f7", toggle: "Switch theme" });
+  const r = run({ design: passes });
+  assert.deepEqual([designRow(r, "contrast").value, designRow(r, "contrast").st], ["Passes", "yes"]);
+  assert.equal(detail(designRow(r, "contrast")), "All 37 blocks on a plain background pass. 3 more sit on a picture or gradient and were not checked.");
+  assert.equal(designRow(r, "theme").value, "Light, with a dark switch");
+  assert.deepEqual(r.recommendations, []);
+  assert.equal(designRow(run({ design: designReading({ toggle: null, followsSystem: true, pageBg: "#fafafa" }) }), "theme").value, "Light, follows the device");
+  assert.equal(designRow(run({ design: designReading({ toggle: null }) }), "theme").value, "Dark only");
+  // Whether it follows the device could not be read: neither said.
+  assert.equal(designRow(run({ design: designReading({ toggle: null, followsSystem: null }) }), "theme").value, "Dark");
+  // Without a page colour, the screen's main colour tells.
+  assert.equal(designRow(run({ design: designReading({ toggle: null, pageBg: null, colours: [{ hex: "#fafaf9", share: 89 }] }) }), "theme").value, "Light only");
+  // One block on a picture, none checked: "Not checked", and no recommendation.
+  const none = run({ design: designReading({ contrast: { checked: 0, failed: 0, unknown: 1, worst: null } }) });
+  assert.deepEqual([designRow(none, "contrast").value, designRow(none, "contrast").st], ["Not checked", "info"]);
+  assert.equal(detail(designRow(none, "contrast")), "The one text block sits on a picture or gradient and was not checked.");
+  const many = run({ design: designReading({ contrast: { checked: 0, failed: 0, unknown: 4, worst: null } }) });
+  assert.equal(detail(designRow(many, "contrast")), "All 4 text blocks sit on a picture or gradient and were not checked.");
+  const oneMore = run({ design: designReading({ contrast: { checked: 9, failed: 0, unknown: 1, worst: null } }) });
+  assert.equal(detail(designRow(oneMore, "contrast")), "All 9 blocks on a plain background pass. 1 more sits on a picture or gradient and was not checked.");
+});
+
+test("design: several blocks short, a block with no readable words, and the plural", () => {
+  const r = run({ design: designReading({ contrast: { checked: 131, failed: 35, unknown: 226, worst: { ratio: 3.3, fg: "#5b3df5", bg: "#06041a", text: "—", need: 4.5 } } }) });
+  assert.equal(designRow(r, "contrast").value, "35 of 131 blocks fall short");
+  assert.match(detail(designRow(r, "contrast")), /^Worst: a block with no readable words \[Aa #5b3df5 on #06041a\] 3\.3 to 1/);
+  assert.deepEqual(r.recommendations, ["Fix text contrast: 35 of the 131 text blocks fall below the minimum."]);
+  assert.match(r.prompt, /fall below the WCAG minimum; the worst is a block of text \(with no readable words\), #5b3df5 on #06041a, at 3\.3 to 1/);
+});
+
+test("design: animation found or not, and whether it calms down", () => {
+  const still = run({ design: designReading({ motion: { ongoingChangedPct: 0, cssAnimations: [], cssAnimationCount: 0, revealedOnScroll: 0, canvases: 0, videos: 0, reducedMotionRules: 0 } }) });
+  assert.deepEqual([designRow(still, "anim").value, designRow(still, "anim").more], ["None found", null]);
+  const busy = run({ design: designReading({ motion: { ongoingChangedPct: 47.8, cssAnimations: ["scroll"], revealedOnScroll: 0, canvases: 1, videos: 0, reducedMotionRules: 0 } }) });
+  assert.equal(detail(designRow(busy, "anim")), "A drawn animation, keeps moving while you watch. No setting found for visitors who ask for less motion.");
+  const risen = run({ design: designReading({ motion: { cssAnimations: ["rise-in"], reducedMotionRules: 3 } }) });
+  assert.equal(detail(designRow(risen, "anim")), "Text rises in as the page opens. Calms down for visitors who ask for less motion.");
+});
+
+test("design: the recommendation comes after the basics and the projects, before the Lighthouse scores", () => {
+  const r = run({ inspect: inspect({ description: null }), facts: facts(), psi: psi({ performance: 70 }), design: designReading() });
+  assert.deepEqual(r.recommendations, [
+    'Add a search description (<meta name="description">).',
+    "Fix text contrast: 1 of the 48 text blocks falls below the minimum.",
+    "Speed up the page on mobile: Lighthouse gives it 70 of 100.",
+  ]);
+});
+
+test("design: no card without a measured reading; the facts' own copy is read when none is given", () => {
+  assert.equal(card(run({ facts: facts() }), "design"), undefined, "facts from before the reading");
+  assert.equal(card(run({ design: { v: 1, state: "not-measured", reason: "x", at: "2026-11-24T07:00:00.000Z" } }), "design"), undefined);
+  assert.ok(card(run({ facts: facts({ design: designReading() }) }), "design"));
+});
+
 test("the launch switch: off unless PROFILE_NEXT is exactly true (any case), and on in production (owner, 2026-11-26)", () => {
   assert.equal(profileNextEnabled({}), false);
   assert.equal(profileNextEnabled({ PROFILE_NEXT: "false" }), false);

@@ -6,7 +6,10 @@
 // X-Robots-Tag header, is in no sitemap and linked from nowhere (the current
 // profile is unchanged), and has its card. The first five seconds card shows
 // from the seeded facts.first_five, first and full width, with no sideways
-// scroll on a phone or a desktop (PN_SHOTS_DIR saves screenshots of it). Two more servers on the same build:
+// scroll on a phone or a desktop (PN_SHOTS_DIR saves screenshots of it). The
+// Design card shows from the seeded facts.design, at the head of the second
+// column on a desktop and in the tiles' order on a phone (screenshots too).
+// Two more servers on the same build:
 // production's switches (TOOLS_ENABLED, GAMES_V2 and RANKING_V2 off) with the
 // page on, where it says only what is true there; and the page off, where it
 // and its card answer 404.
@@ -42,7 +45,7 @@ const PSI_AT = Date.parse("2026-11-23T09:30:00Z");
 /** One view of the first five seconds as the capture stores it (pipeline/first-five.mjs). */
 const ffView = (at5, intro, applied) => ({ state: "measured", at: "2026-11-22T08:00:00.000Z", applied, at5: { atMs: 5003, ...at5 }, later: null, intro });
 
-async function seed(db, url, { firstFive = false } = {}) {
+async function seed(db, url, { firstFive = false, design = false } = {}) {
   const facts = {
     v: 4,
     final_url: url,
@@ -82,6 +85,33 @@ async function seed(db, url, { firstFive = false } = {}) {
           },
         }
       : {}),
+    // The design reading (pipeline/design.mjs) as the capture stores it: a dark page with a light switch, one
+    // block short of the contrast minimum, parts that appear as you scroll.
+    ...(design
+      ? {
+          design: {
+            v: 1,
+            state: "measured",
+            at: "2026-11-22T08:00:00.000Z",
+            ms: 61,
+            colours: [
+              { hex: "#141a23", share: 89.4 },
+              { hex: "#2c333b", share: 3.2 },
+              { hex: "#646b76", share: 3.1 },
+              { hex: "#86888a", share: 0.7 },
+              { hex: "#e7e6e7", share: 0.7 },
+              { hex: "#10b77f", share: 0.7 },
+              { hex: "#454b55", share: 0.6 },
+            ],
+            pageBg: "#0e131b",
+            pageBgDark: "#0e131b",
+            followsSystem: false,
+            toggle: "Switch to light theme",
+            contrast: { checked: 48, failed: 1, unknown: 136, unseen: 0, worst: { ratio: 1.98, fg: "#ffffff", bg: "#25d366", text: "WhatsApp", need: 4.5 } },
+            motion: { ongoingChangedPct: 0, cssAnimations: ["spin", "shimmer"], cssAnimationCount: 15, transitions: 28, hiddenUntilRevealed: 29, revealedOnScroll: 29, canvases: 0, videos: 0, reducedMotionRules: 4, sheetsUnread: 0 },
+          },
+        }
+      : {}),
   };
   await db.execute({
     sql: "INSERT INTO portfolios (url, status, facts) VALUES (?, 'live', ?) ON CONFLICT(url) DO UPDATE SET status = 'live', health = NULL, facts = excluded.facts",
@@ -102,7 +132,7 @@ before(async () => {
   if (skip) return;
   const db = createClient({ url: DB_URL, timeout: 10000 });
   await migrate(db);
-  await seed(db, SITE.url, { firstFive: true });
+  await seed(db, SITE.url, { firstFive: true, design: true });
   await seed(db, PROD_SITE.url);
   // A site added through "Add your portfolio" (TOOLS_ENABLED, on in this run): known by its grade job, not listed.
   const now = new Date().toISOString();
@@ -171,9 +201,31 @@ test("with the switch on: the report from the saved checks, the actions, the cla
   assert.ok(html.includes(`href="/claim?url=${encodeURIComponent(SITE.url)}"`), "the claim link");
   // No score, no points, no Gemini card, nothing unmeasured, and no promise about what a shared link shows.
   const main = mainOf(html);
-  for (const gone of ["of 100 points", "Code checks score", "Gemini", "Other portfolios in this tier", ">Design<", ">Writing<", "Mobile only", "What people see when the link is posted", "this card goes with the link"]) {
+  for (const gone of ["of 100 points", "Code checks score", "Gemini", "Other portfolios in this tier", ">Writing<", "Mobile only", "What people see when the link is posted", "this card goes with the link", "Browse filter"]) {
     assert.ok(!main.includes(gone), `does not show "${gone}"`);
   }
+  // The design, from the capture's facts.design: the main colours, then a row each, shown and never counted.
+  for (const text of [
+    ">Design</h3>",
+    'aria-label="Main colours: #141a23 89%, #2c333b 3%, #646b76 3%, #86888a under 1%, #e7e6e7 under 1%, #10b77f under 1%, #454b55 under 1%"',
+    "<b>89%</b><small>#141a23</small>",
+    "<b>&lt;1%</b><small>#10b77f</small>",
+    "Text contrast",
+    "1 of 48 blocks fall short",
+    "How clearly text stands out from its background.",
+    "Worst: “WhatsApp” ",
+    'style="color:#ffffff;background:#25d366" role="img" aria-label="text colour #ffffff on #25d366">Aa</span>',
+    " 1.98 to 1, where 4.5 to 1 is the minimum. 136 more sit on a picture or gradient and were not checked.",
+    "Light or dark",
+    "Dark, with a light switch",
+    "Animation",
+    "Parts appear as you scroll, a spinning effect, a shimmer effect. Calms down for visitors who ask for less motion.",
+    "Fix text contrast: 1 of the 48 text blocks falls below the minimum.",
+  ]) {
+    assert.ok(main.includes(text), `the design card shows "${text}"`);
+  }
+  const designTile = main.slice(main.indexOf('href="#pn-card-design"'), main.indexOf("</a>", main.indexOf('href="#pn-card-design"')));
+  assert.ok(designTile.includes("Design") && !/to fix/.test(designTile), `the design tile says nothing: ${designTile}`);
   // The first five seconds, from the capture's facts.first_five and the stored Lighthouse results: the first card.
   assert.ok(main.indexOf(">First five seconds</h3>") > 0 && main.indexOf(">First five seconds</h3>") < main.indexOf(">Basics</h3>"), "the first card");
   for (const text of [
@@ -239,6 +291,50 @@ test("the first five seconds card on a phone and a desktop: no sideways scroll, 
         await p.evaluate(() => window.scrollTo(0, document.getElementById("pn-card-first5").getBoundingClientRect().top + window.scrollY - 300));
         await card.screenshot({ path: path.join(process.env.PN_SHOTS_DIR, `first5-card-${width}.png`) });
         await p.screenshot({ path: path.join(process.env.PN_SHOTS_DIR, `first5-page-${width}.png`), fullPage: true });
+      }
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test("the design card on a phone and a desktop: heads the second column, keeps the tiles' order on a phone, opens in place", { skip }, async () => {
+  const browser = await chromium.launch({ args: ["--mute-audio"] });
+  try {
+    for (const width of [390, 1280]) {
+      const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
+      const p = await ctx.newPage();
+      await p.goto(BASE + nextPath(SITE.url), { waitUntil: "load" });
+      const card = p.locator("#pn-card-design");
+      await card.scrollIntoViewIfNeeded();
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, `no sideways scroll at ${width}`);
+      assert.deepEqual(await card.locator("[data-fact]").evaluateAll((rows) => rows.map((r) => r.getAttribute("data-fact"))), ["contrast", "theme", "anim"]);
+      // Every row's detail opens in place; the light or dark row has none.
+      for (const s of await card.locator("summary").all()) await s.click();
+      assert.equal(await card.locator("details[open]").count(), 2);
+      const over = await card.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return [...el.querySelectorAll("span, p, b, small, i")].filter((c) => c.getBoundingClientRect().right > r.right + 0.5).length;
+      });
+      assert.equal(over, 0, `nothing sticks out of the card at ${width}`);
+      const top = (id) => p.evaluate((i) => document.getElementById(i).getBoundingClientRect().top, id);
+      const left = (id) => p.evaluate((i) => document.getElementById(i).getBoundingClientRect().left, id);
+      if (width >= 760) {
+        // Beside Basics, at the head of the second column, over the Lighthouse card.
+        assert.ok(Math.abs((await top("pn-card-design")) - (await top("pn-card-basics"))) < 1, "level with Basics");
+        assert.ok((await left("pn-card-design")) > (await left("pn-card-basics")), "in the second column");
+        assert.ok((await top("pn-card-mobile")) > (await top("pn-card-design")), "the Lighthouse card under it");
+      } else {
+        // On a phone the cards keep the tiles' order: Mobile, then Design.
+        assert.ok((await top("pn-card-design")) > (await top("pn-card-mobile")), "after the Mobile card");
+      }
+      if (process.env.PN_SHOTS_DIR) {
+        fs.mkdirSync(process.env.PN_SHOTS_DIR, { recursive: true });
+        await p.setViewportSize({ width, height: 2400 });
+        await p.evaluate(() => window.scrollTo(0, document.getElementById("pn-card-design").getBoundingClientRect().top + window.scrollY - 300));
+        await card.screenshot({ path: path.join(process.env.PN_SHOTS_DIR, `design-card-${width}.png`) });
+        await p.screenshot({ path: path.join(process.env.PN_SHOTS_DIR, `design-page-${width}.png`), fullPage: true });
       }
       await ctx.close();
     }
@@ -320,7 +416,7 @@ test("production's switches with the page on: the claim card offers the older fl
     assert.ok(main.includes(text), `shows "${text}"`);
   }
   // A site whose facts have no first five seconds reading has no such card (never a placeholder).
-  for (const gone of ["re-check", "small file", "GitHub Pages", "press Verify", "re-grade", "verified at once", "1,200", "Not placed in a tier", 'aria-label="Tier', ">Tier<", "Play the screenshots", "First five seconds"]) {
+  for (const gone of ["re-check", "small file", "GitHub Pages", "press Verify", "re-grade", "verified at once", "1,200", "Not placed in a tier", 'aria-label="Tier', ">Tier<", "Play the screenshots", "First five seconds", ">Design<"]) {
     assert.ok(!main.includes(gone), `does not show "${gone}"`);
   }
 });
