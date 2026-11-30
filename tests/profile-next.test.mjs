@@ -573,6 +573,112 @@ test("design: no card without a measured reading; the facts' own copy is read wh
   assert.ok(card(run({ facts: facts({ design: designReading() }) }), "design"));
 });
 
+// ---------------------------------------------------------------- Writing
+
+/** A measured facts.writing (pipeline/writing.mjs), Prarit Sidana's reading in the preview's data by default. */
+const writingReading = (over = {}) => ({
+  v: 1,
+  state: "measured",
+  at: "2026-11-24T07:00:00.000Z",
+  words: 736,
+  paragraphs: 14,
+  avgPara: 28,
+  bodySize: 16,
+  lineHeight: 1.61,
+  charsPerLine: 37,
+  smallTextShare: 1,
+  blog: { href: "https://praritsidana.com/blog", text: "Articles" },
+  ...over,
+});
+const writingRow = (r, id) => card(r, "writing").data.rows.find((x) => x.id === id);
+
+test("writing: the sample, then words, paragraphs, body text, line length and the blog, after the design card", () => {
+  const r = run({ inspect: inspect(), facts: facts(), psi: psi({ performance: 97, accessibility: 100, seo: 100, "best-practices": 96 }), writing: writingReading() });
+  assert.deepEqual(r.cards.map((c) => c.id), ["basics", "projects", "mobile", "writing"]);
+  const c = card(r, "writing");
+  assert.deepEqual([c.name, c.kind, c.tally, c.fixes], ["Writing", "writing", false, 0]);
+  assert.deepEqual(c.data.sample, { px: 16, lineHeight: 1.61, charsPerLine: 37 });
+  assert.deepEqual(
+    c.data.rows.map((x) => [x.id, x.label, x.value, x.st]),
+    [
+      ["words", "Words on the home page", "736", "yes"],
+      ["para", "Average paragraph", "28 words", "yes"],
+      ["body", "Body text", "16 px, comfortable", "yes"],
+      ["line", "Line length on mobile", "37 characters", "yes"],
+      ["blog", "Blog", "Yes", "info"],
+    ],
+  );
+  assert.equal(writingRow(r, "words").more, "Under about 1,000 reads easily.");
+  assert.equal(writingRow(r, "para").more, "Under about 60 words is easy to scan on mobile.");
+  assert.equal(writingRow(r, "body").more, "Line height 1.61. Comfortable is 16 px or larger with a line height of 1.4 to 1.8.");
+  assert.equal(writingRow(r, "line").more, "30 to 50 characters a line is comfortable on mobile.");
+  assert.deepEqual([writingRow(r, "blog").href, writingRow(r, "blog").more], ["https://praritsidana.com/blog", undefined], "a link, and no browse filter sentence");
+  assert.deepEqual(r.recommendations, []);
+  assert.equal(r.checkedOn, "24 Nov 2026", "the reading's own time counts");
+});
+
+test("writing: a long home page and small body text are recommendations, after text contrast and before the Lighthouse scores", () => {
+  // Abhishek Singh's reading in the preview's data: 4,527 words, 14 px body text, 44.7% of the words under 12 px on mobile.
+  const abhishek = writingReading({ words: 4527, avgPara: 39, bodySize: 14, lineHeight: 1.62, charsPerLine: 40, smallTextShare: 44.7, blog: null });
+  const r = run({ psi: psi({ performance: 70 }), writing: abhishek, design: { v: 1, state: "measured", at: "2026-11-24T07:00:00.000Z", contrast: { checked: 9, failed: 1, unknown: 0, worst: { ratio: 3, fg: "#777777", bg: "#ffffff", text: "x", need: 4.5 } } } });
+  assert.deepEqual(
+    card(r, "writing").data.rows.map((x) => [x.id, x.value, x.st]),
+    [
+      ["words", "4,527", "warn"],
+      ["para", "39 words", "yes"],
+      ["body", "14 px, small", "warn"],
+      ["line", "40 characters", "yes"],
+      ["blog", "No", "info"],
+    ],
+  );
+  assert.equal(writingRow(r, "body").more, "Line height 1.62. Comfortable is 16 px or larger with a line height of 1.4 to 1.8. On mobile, 45% of the words are under 12 px (repeated text counted once).");
+  assert.equal(writingRow(r, "blog").href, null);
+  assert.equal(card(r, "writing").fixes, 2);
+  assert.deepEqual(r.recommendations, [
+    "Fix text contrast: 1 of the 9 text blocks falls below the minimum.",
+    "Shorten the home page: it has 4,527 words.",
+    "Make the text larger on mobile: 45% of the words are under 12 px.",
+    "Speed up the page on mobile: Lighthouse gives it 70 of 100.",
+  ]);
+  assert.match(r.prompt, /\n\n2\. Shorten the home page\. It has 4,527 words\. Move detail to sub-pages so the home page stays under about 1,000\.\n\n/);
+  assert.match(
+    r.prompt,
+    /\n\n3\. Make the text larger on mobile\. 45% of the words are under 12 px \(repeated text counted once\), and the most common size is 14 px\. Make body text at least 16 px with a line height of 1\.4 to 1\.8, and keep all text at 12 px or more\.\n\n/,
+  );
+  // Small body text with few small words: "Raise the body text size".
+  const small = run({ writing: writingReading({ bodySize: 13, lineHeight: 1.3, smallTextShare: 0 }) });
+  assert.deepEqual([writingRow(small, "body").value, writingRow(small, "body").st], ["13 px, small", "warn"]);
+  assert.deepEqual(small.recommendations, ["Raise the body text size: the most common size is 13 px."]);
+  assert.match(small.prompt, /1\. Raise the body text size\. The most common text size is 13 px; make it at least 16 px with a line height of 1\.4 to 1\.8\./);
+});
+
+test("writing: tight lines, long paragraphs, no paragraphs, lines too short or long, and rows not measured left out", () => {
+  const tight = run({ writing: writingReading({ bodySize: 17, lineHeight: 1.2 }) });
+  assert.deepEqual([writingRow(tight, "body").value, writingRow(tight, "body").st], ["17 px, tight", "warn"]);
+  assert.deepEqual(tight.recommendations, [], "a tight line height is shown, never a recommendation (the preview's list)");
+  assert.deepEqual([writingRow(run({ writing: writingReading({ avgPara: 120 }) }), "para").value, writingRow(run({ writing: writingReading({ avgPara: 120 }) }), "para").st], ["120 words", "info"]);
+  const none = run({ writing: writingReading({ paragraphs: 0, avgPara: null }) });
+  assert.deepEqual([writingRow(none, "para").value, writingRow(none, "para").st], ["No paragraphs", "info"]);
+  assert.equal(writingRow(run({ writing: writingReading({ charsPerLine: 27 }) }), "line").st, "info");
+  assert.equal(writingRow(run({ writing: writingReading({ charsPerLine: 62 }) }), "line").st, "info");
+  // No phone view: no line length row, the rest stands.
+  const noPhone = run({ writing: writingReading({ charsPerLine: null, smallTextShare: null, phone: "no phone view" }) });
+  assert.deepEqual(card(noPhone, "writing").data.rows.map((x) => x.id), ["words", "para", "body", "blog"]);
+  assert.equal(card(noPhone, "writing").data.sample.charsPerLine, null);
+  // No body text measured: no sample, no body row.
+  const noBody = run({ writing: writingReading({ bodySize: null, lineHeight: null }) });
+  assert.equal(card(noBody, "writing").data.sample, null);
+  assert.deepEqual(card(noBody, "writing").data.rows.map((x) => x.id), ["words", "para", "line", "blog"]);
+  // A blog link that is not http(s) is never linked.
+  assert.equal(writingRow(run({ writing: writingReading({ blog: { href: "javascript:alert(1)", text: "Blog" } }) }), "blog").value, "No");
+});
+
+test("writing: no card without a measured reading; the facts' own copy is read when none is given", () => {
+  assert.equal(card(run({ facts: facts() }), "writing"), undefined, "facts from before the reading");
+  assert.equal(card(run({ writing: { v: 1, state: "not-measured", reason: "x", at: "2026-11-24T07:00:00.000Z" } }), "writing"), undefined);
+  assert.ok(card(run({ facts: facts({ writing: writingReading() }) }), "writing"));
+});
+
 test("the launch switch: off unless PROFILE_NEXT is exactly true (any case), and on in production (owner, 2026-11-26)", () => {
   assert.equal(profileNextEnabled({}), false);
   assert.equal(profileNextEnabled({ PROFILE_NEXT: "false" }), false);

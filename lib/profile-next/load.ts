@@ -89,13 +89,14 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
   const inspect = saved(`inspect:${url}`);
   const psi = saved(psiKey("mobile", url));
   const psiDesktop = saved(psiKey("desktop", url));
-  // The first five seconds and the design reading come from the newest capture's own facts (a grade's copy of the facts may predate them).
+  // The first five seconds, the design and the writing readings come from the newest capture's own facts (a grade's copy of the facts may predate them).
   const captured = parse(row?.facts);
   const firstFive = captured?.first_five ?? null;
   const design = captured?.design ?? null;
+  const writing = captured?.writing ?? null;
   const report = p.hideGrade
     ? null
-    : profileReport({ url, inspect: inspect.v, facts, psi: psi.v, psiDesktop: psiDesktop.v, firstFive, design, inspectAt: inspect.at, psiAt: psi.at });
+    : profileReport({ url, inspect: inspect.v, facts, psi: psi.v, psiDesktop: psiDesktop.v, firstFive, design, writing, inspectAt: inspect.at, psiAt: psi.at });
 
   const base = bases.get(url);
   const desktop: ShotView = full

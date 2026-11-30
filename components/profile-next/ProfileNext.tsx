@@ -16,6 +16,7 @@ import {
   Mail,
   Monitor,
   Palette,
+  PenLine,
   Search,
   Share2,
   ShieldCheck,
@@ -61,6 +62,8 @@ type PairRow = { id: string; label: string; def?: string; m: PairCell; d: PairCe
 type Colour = { hex: string; share: number };
 type DetailPart = { t: string } | { chip: { fg: string; bg: string } };
 type DesignRow = { id: string; label: string; def?: string; value: string; st: string; more?: DetailPart[] | null };
+type WritingRow = { id: string; label: string; value: string; st: string; more?: string; href?: string | null };
+type WritingSample = { px: number; lineHeight: number | null; charsPerLine: number | null };
 
 const ST_CLASS: Record<string, string> = { yes: s.stYes, no: s.stNo, warn: s.stWarn, info: s.stInfo };
 const ST_WORD: Record<string, string> = { yes: "Yes", no: "No", warn: "Needs work", info: "For information" };
@@ -74,7 +77,7 @@ function Status({ st }: { st: string }) {
   );
 }
 
-const CARD_ICON: Record<string, typeof ClipboardCheck> = { first5: Timer, basics: ClipboardCheck, projects: FolderCode, mobile: Smartphone, design: Palette };
+const CARD_ICON: Record<string, typeof ClipboardCheck> = { first5: Timer, basics: ClipboardCheck, projects: FolderCode, mobile: Smartphone, design: Palette, writing: PenLine };
 const BASICS_ICON: Record<string, typeof Mail> = { resume: FileText, mail: Mail, image: ImageIcon, search: Search, lock: Lock, calendar: Calendar, cookie: Cookie };
 
 const tint = (id: string) => s[`t-${id}`] ?? "";
@@ -476,9 +479,70 @@ function DesignBody({ colours, rows }: { colours: Colour[]; rows: DesignRow[] })
   );
 }
 
+/** A number the page may size with, kept within `lo` to `hi`, or null. */
+const within = (v: unknown, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi ? v : null);
+
+/** One row of the Writing card: as a Design row, with the blog's link in its detail. */
+function WritingRowLi({ r }: { r: WritingRow }) {
+  const href = typeof r.href === "string" && /^https?:\/\//i.test(r.href) ? r.href : null;
+  const head = (
+    <>
+      <Status st={r.st} />
+      <span className={s.rowK}>{r.label}</span>
+      <span className={s.rowV}>{r.value}</span>
+      {r.more || href ? <ChevronDown className={`${s.icS} ${s.chev}`} aria-hidden /> : <span aria-hidden />}
+    </>
+  );
+  if (!r.more && !href) {
+    return (
+      <li className={s.dRow} data-fact={r.id}>
+        <div className={s.dHead}>{head}</div>
+      </li>
+    );
+  }
+  return (
+    <li className={s.dRow} data-fact={r.id}>
+      <details className={s.dMore}>
+        <summary className={s.dHead}>{head}</summary>
+        <p className={s.dDetail}>
+          {r.more}
+          {href && (
+            <a className={s.blogA} href={href} target="_blank" rel="noopener noreferrer nofollow ugc">
+              Open the blog
+              <SquareArrowOutUpRight className={s.icS} aria-hidden />
+            </a>
+          )}
+        </p>
+      </details>
+    </li>
+  );
+}
+
+/** The writing: a paragraph drawn at the body text's size, line height and phone line length, then a row each (lib/profile-next/report.mjs writingCard). */
+function WritingBody({ sample, rows }: { sample: WritingSample | null; rows: WritingRow[] }) {
+  const px = within(sample?.px, 8, 40);
+  const lh = within(sample?.lineHeight, 0.8, 3);
+  const cpl = within(sample?.charsPerLine, 10, 200);
+  return (
+    <>
+      {px && (
+        <div className={s.sample} style={{ fontSize: `${px}px`, lineHeight: lh ?? undefined, maxWidth: cpl ? `min(100%, ${Math.round(cpl * 0.5 * px + 28)}px)` : undefined }}>
+          This is how a paragraph reads on this site: its text size, its spacing and about how wide its lines run.
+        </div>
+      )}
+      <ul className={s.rows}>
+        {rows.map((r) => (
+          <WritingRowLi key={r.id} r={r} />
+        ))}
+      </ul>
+    </>
+  );
+}
+
 /** The body for each kind of card (lib/profile-next/report.mjs CARD_BUILDERS). A new card adds its kind here. */
 function CardBody({ card }: { card: Card }) {
   const data = card.data as Record<string, unknown>;
+  if (card.kind === "writing") return <WritingBody sample={(data.sample as WritingSample | null) ?? null} rows={(data.rows as WritingRow[]) ?? []} />;
   if (card.kind === "design") return <DesignBody colours={(data.colours as Colour[]) ?? []} rows={(data.rows as DesignRow[]) ?? []} />;
   if (card.kind === "first5") return <FirstFiveBody caption={data.caption as string} rows={data.rows as PairRow[]} notes={(data.notes as string[]) ?? []} />;
   if (card.kind === "basics") return <BasicsBody items={data.items as BasicsItem[]} />;
@@ -490,13 +554,15 @@ function CardBody({ card }: { card: Card }) {
 function ReportSection({ report, prompt }: { report: Report; prompt: string }) {
   const { cards, recommendations, checkedOn } = report;
   // A wide card (the first five seconds) runs the full width above the others. Wide screens: two
-  // columns that end level, Basics over Projects, and Design over the Lighthouse card beside them (the
-  // owner's round 7 pair: Design heads the second column). On phones the columns drop away and the
-  // cards keep the tiles' order (--o).
+  // columns that end level, Basics over Projects, and Design over Writing beside them (the owner's round 7
+  // pair: Design heads the second column, Writing under it). The Lighthouse card goes under Design when
+  // there is no Writing card, else under Projects, so the two columns come out close in height. On phones
+  // the columns drop away and the cards keep the tiles' order (--o).
   const wide = cards.filter((c) => c.wide);
   const rest = cards.filter((c) => !c.wide);
-  const side = [...rest.filter((c) => c.kind === "design"), ...rest.filter((c) => c.kind === "lighthouse")];
-  const main = rest.filter((c) => c.kind !== "lighthouse" && c.kind !== "design");
+  const SIDE = rest.some((c) => c.kind === "writing") ? ["design", "writing"] : ["design", "lighthouse"];
+  const side = SIDE.flatMap((k) => rest.filter((c) => c.kind === k));
+  const main = rest.filter((c) => !SIDE.includes(c.kind));
   const columns =
     rest.length < 2 ? [rest] : side.length && main.length ? [main, side] : [rest.filter((_, i) => i % 2 === 0), rest.filter((_, i) => i % 2 === 1)];
   const cardOf = (c: Card) => {

@@ -20,7 +20,9 @@
 // when that code has pipeline/first-five.mjs declaring FIRST_FIVE_VERSION, a
 // done first five seconds reading (facts.first_five, hasFirstFive), and, when
 // that code has pipeline/design.mjs declaring DESIGN_VERSION, a done design
-// reading (facts.design, hasDesign), so a re-run after a failure only does
+// reading (facts.design, hasDesign), and, when that code has
+// pipeline/writing.mjs declaring WRITING_VERSION, a done writing reading
+// (facts.writing, hasWriting), so a re-run after a failure only does
 // what is left, and the whole-list run fills in the cookie check, the list and
 // the readings where they are missing. It imports nothing
 // from pipeline/ but roster.mjs, which every
@@ -163,6 +165,42 @@ export function measuresDesign(root) {
   }
 }
 
+/**
+ * The writing reading's version this script fills in (pipeline/writing.mjs
+ * WRITING_VERSION; tests/remeasure-shard.test.mjs keeps the two equal).
+ * Written out here, not imported, for the same reason as PRIVACY_VERSION.
+ */
+export const WRITING_VERSION = 1;
+
+/**
+ * Whether stored facts (an object or its JSON) carry a done writing reading
+ * (facts.writing): at WRITING_VERSION, and measured, or not measured but
+ * tried within UNKNOWN_RETRY_MS of `now` (tried once per run of the whole
+ * list, not again on its re-runs).
+ */
+export function hasWriting(facts, now = Date.now()) {
+  try {
+    const f = typeof facts === "string" ? JSON.parse(facts) : facts;
+    const w = f?.writing;
+    if (!w || Number(w.v) !== WRITING_VERSION) return false;
+    return w.state === "measured" || now - Date.parse(w.at) < UNKNOWN_RETRY_MS;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether the code tree at `root` makes the writing reading: it has
+ * pipeline/writing.mjs declaring WRITING_VERSION. Read as text, never imported.
+ */
+export function measuresWriting(root) {
+  try {
+    return /^export const WRITING_VERSION\b/m.test(fs.readFileSync(path.join(root, "pipeline", "writing.mjs"), "utf8"));
+  } catch {
+    return false;
+  }
+}
+
 /** The shard (0-based) an address belongs to, out of `shards`. Stable: a hash of the address alone. */
 export function shardOf(url, shards) {
   return createHash("sha1").update(String(url)).digest().readUInt32BE(0) % shards;
@@ -194,8 +232,11 @@ export function factsVersion(facts) {
  * without a done reading (hasFirstFive) still to do. `design`: likewise,
  * whether the code being run makes the design reading (measuresDesign); only
  * then is a row without a done design reading (hasDesign) still to do.
+ * `writing`: likewise, whether the code being run makes the writing reading
+ * (measuresWriting); only then is a row without a done writing reading
+ * (hasWriting) still to do.
  */
-export function pickShard({ feed, rows, shard, shards, skipVersion = 0, limit = 0, cookieCheck = false, linkItems = false, firstFive = false, design = false, now = Date.now() }) {
+export function pickShard({ feed, rows, shard, shards, skipVersion = 0, limit = 0, cookieCheck = false, linkItems = false, firstFive = false, design = false, writing = false, now = Date.now() }) {
   if (!Number.isInteger(shards) || shards < 1) throw new Error(`shards must be a whole number of 1 or more, got ${shards}`);
   if (!Number.isInteger(shard) || shard < 1 || shard > shards) throw new Error(`shard must be a whole number from 1 to ${shards}, got ${shard}`);
   const facts = new Map(rows.map((r) => [String(r.url), r.facts]));
@@ -203,14 +244,15 @@ export function pickShard({ feed, rows, shard, shards, skipVersion = 0, limit = 
   const mine = urls.filter((u) => shardOf(u, shards) === shard - 1);
   // Still to do: facts older than skipVersion, or, when the code measures it, facts with no done cookie
   // check reading (hasCookieCheck), or, when the code stores it, a link check without its list (hasLinkItems),
-  // or, when the code measures it, no done first five seconds reading (hasFirstFive) or design reading (hasDesign),
-  // so the whole-list run fills them in.
+  // or, when the code measures it, no done first five seconds reading (hasFirstFive), design reading (hasDesign)
+  // or writing reading (hasWriting), so the whole-list run fills them in.
   const done = (u) =>
     factsVersion(facts.get(u)) >= skipVersion &&
     (!cookieCheck || hasCookieCheck(facts.get(u), now)) &&
     (!linkItems || hasLinkItems(facts.get(u))) &&
     (!firstFive || hasFirstFive(facts.get(u), now)) &&
-    (!design || hasDesign(facts.get(u), now));
+    (!design || hasDesign(facts.get(u), now)) &&
+    (!writing || hasWriting(facts.get(u), now));
   const wanted = skipVersion > 0 ? mine.filter((u) => !done(u)) : mine;
   const capped = limit > 0 ? wanted.slice(0, limit) : wanted;
   return { urls: capped, listed: urls.length, inShard: mine.length, skipped: mine.length - wanted.length };
@@ -250,13 +292,15 @@ async function main() {
   const firstFive = measuresFirstFive(root);
   // And whether it makes the design reading.
   const design = measuresDesign(root);
-  const { urls, listed, inShard, skipped } = pickShard({ feed, rows, shard, shards, skipVersion, limit, cookieCheck, linkItems, firstFive, design });
+  // And whether it makes the writing reading.
+  const writing = measuresWriting(root);
+  const { urls, listed, inShard, skipped } = pickShard({ feed, rows, shard, shards, skipVersion, limit, cookieCheck, linkItems, firstFive, design, writing });
   fs.writeFileSync(out, urls.map((u) => `${u}\n`).join(""));
   console.log(
     `shard ${shard} of ${shards}: ${urls.length} site(s) to re-capture ` +
       `(${inShard} of the ${listed} listed, live and captured sites belong to it; ` +
       `${skipped} skipped for facts already at version ${skipVersion} or newer${cookieCheck ? ", with a cookie check" : ""}` +
-      `${linkItems ? ", with a list of project links" : ""}${firstFive ? ", with a first five seconds reading" : ""}${design ? ", with a design reading" : ""}; limit ${limit || "none"})`
+      `${linkItems ? ", with a list of project links" : ""}${firstFive ? ", with a first five seconds reading" : ""}${design ? ", with a design reading" : ""}${writing ? ", with a writing reading" : ""}; limit ${limit || "none"})`
   );
 }
 

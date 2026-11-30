@@ -320,6 +320,19 @@ AI grading was paused in production until these rules were built ([lib/reviews/d
   A part that changes only inside a box of its own that scrolls (the capture scrolls the page, not such a box) or on a press is read as it rests.
   It has its own version (`facts.design.v`), and the facts version stays 4, as for the cookie check.
 
+### The writing reading (2026-11-29)
+
+- **Words, paragraphs, body text, line length on a phone, and a blog** (the owner's round 7 profile design, "Writing"). Status: building (`feat/writing-card`).
+  It is shown on the redesigned profile and never counted: no grade, tier, rank or points read it, and its card has no tally; small body text and a home page over 1,000 words are recommendations, as the preview has them.
+  The preview's "Browse filter: Has a blog" sentence is left out: there are no browse filters.
+  It is read on the capture's own visit, with no visit of its own, and presses nothing: the words, paragraphs, body text and blog link from the desktop page after the scroll-through, the line length and small text from the phone view the capture already makes (the same page resized to 390 wide).
+  The word count is the facts' own (`facts.words`, the desktop reading's words), copied into the reading so the card's numbers all come from one capture.
+  The body text is the paragraphs' text (a `<p>`, or a block of 20 words or more with a sentence end, out of navigation, headers, the footer, headings and buttons), not every word on the page: a page whose project cards hold more small text than its paragraphs is read by its paragraphs; a page with no paragraphs by all its visible text.
+  Line length is counted from the drawn lines (the characters of a paragraph over its lines, the last line counted for its width), the middle value over the paragraphs that wrap; it is not estimated from the width.
+  Small text (the preview's "Make the text larger on mobile", which it puts in a Mobile and Desktop card the product does not have) is read with the phone part and shown in the Body text row's detail, so its recommendation rests on a row the card shows; it replaces "Raise the body text size" when both would apply, as in the preview.
+  A blog is a link named "Blog", "Articles", "Writing" or "Posts", the site's own /blog (or /posts, /articles, /writing), a blog host (Medium, Substack, dev.to, Hashnode and the like) or a blog subdomain; a link back to the page itself is not one.
+  It has its own version (`facts.writing.v`), and the facts version stays 4, as for the cookie check.
+
 ### Capture problems the owner can see (2026-11-22)
 
 - **A Capture problems page in the admin, and one line in the nightly alert** (owner, 2026-11-22: yes to a "Capture problems" list). Status: building (#275).

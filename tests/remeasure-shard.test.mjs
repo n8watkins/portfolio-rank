@@ -10,13 +10,16 @@ import {
   FIRST_FIVE_VERSION,
   PRIVACY_VERSION,
   UNKNOWN_RETRY_MS,
+  WRITING_VERSION,
   factsVersion,
   hasCookieCheck,
   hasDesign,
   hasFirstFive,
   hasLinkItems,
+  hasWriting,
   measuresDesign,
   measuresFirstFive,
+  measuresWriting,
   pickShard,
   shardOf,
   storesLinkItems,
@@ -24,6 +27,7 @@ import {
 import { PRIVACY_VERSION as MEASURED_VERSION } from "../pipeline/cookie-check.mjs";
 import { FIRST_FIVE_VERSION as MEASURED_FIRST_FIVE } from "../pipeline/first-five.mjs";
 import { DESIGN_VERSION as MEASURED_DESIGN } from "../pipeline/design.mjs";
+import { WRITING_VERSION as MEASURED_WRITING } from "../pipeline/writing.mjs";
 
 const urls = Array.from({ length: 500 }, (_, i) => `https://site-${i}.example/`);
 const feed = urls.map((url) => ({ url, name: url }));
@@ -205,10 +209,31 @@ test("a row without a done design reading is still to do, when the code makes it
   assert.equal(measuresDesign(path.join(import.meta.dirname, "no-such-tree")), false);
 });
 
+test("a row without a done writing reading is still to do, when the code makes it", () => {
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  const writing = (state, msAgo = 0, v = WRITING_VERSION) => ({ v, state, at: new Date(now - msAgo).toISOString() });
+  const row = (url, w) => ({ url, facts: JSON.stringify({ v: 4, privacy: CHECKED, ...(w ? { writing: w } : {}) }) });
+  const some = [
+    row("https://done.example/", writing("measured", 9e9)),
+    row("https://none.example/", null),
+    row("https://fresh-fail.example/", writing("not-measured", 60000)),
+    row("https://old-fail.example/", writing("not-measured", UNKNOWN_RETRY_MS + 60000)),
+    row("https://other-v.example/", writing("measured", 0, 99)),
+  ];
+  const got = pickShard({ feed: some, rows: some, shard: 1, shards: 1, skipVersion: 4, cookieCheck: true, writing: true, now });
+  assert.deepEqual(got.urls, ["https://none.example/", "https://old-fail.example/", "https://other-v.example/"]);
+  // On a released code tree that does not make it, the rule is off.
+  assert.deepEqual(pickShard({ feed: some, rows: some, shard: 1, shards: 1, skipVersion: 4, cookieCheck: true, writing: false, now }).urls, []);
+  assert.equal(hasWriting("not json", now), false);
+  assert.equal(measuresWriting(path.join(import.meta.dirname, "..")), true, "this tree makes it");
+  assert.equal(measuresWriting(path.join(import.meta.dirname, "no-such-tree")), false);
+});
+
 test("the shard script's privacy version is the measuring code's, and it imports nothing from pipeline/ but roster.mjs", () => {
   assert.equal(PRIVACY_VERSION, MEASURED_VERSION);
   assert.equal(FIRST_FIVE_VERSION, MEASURED_FIRST_FIVE);
   assert.equal(DESIGN_VERSION, MEASURED_DESIGN);
+  assert.equal(WRITING_VERSION, MEASURED_WRITING);
   const src = fs.readFileSync(path.join(import.meta.dirname, "..", "scripts", "remeasure-shard.mjs"), "utf8");
   const pipelineImports = [...src.matchAll(/(?:from|import\()\s*["']\.\.\/pipeline\/([^"']+)["']/g)].map((m) => m[1]);
   assert.deepEqual(pipelineImports, ["roster.mjs"]);
