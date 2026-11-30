@@ -67,6 +67,7 @@ import { homeProjectLinks, measurePage, projectsPageFor } from "./facts.mjs";
 import { readProjectsPage } from "./capture-projects.mjs";
 import { pngDiff } from "./png-diff.mjs";
 import { actionNote, passModal, passModePicker, passSplashGate } from "./splash.mjs";
+import { clickGuard, clickGuardNote } from "./click-guard.mjs";
 import {
   BLANK_FRAME,
   BLOCKED_PREFIX,
@@ -525,9 +526,11 @@ const NEXT_PAINT = () =>
  * `navigated`: the page made a new document load meanwhile (a site that
  * reloads when the window narrows), so it is no longer the page the desktop
  * view read; `endUrl` is where it ended.
+ * `guard`: the visit's click guard (./click-guard.mjs), which records what
+ * the passes' clicks held back.
  * @param {import("playwright").Page} page
  */
-export async function narrowView(page, doc) {
+export async function narrowView(page, doc, { guard } = {}) {
   const before = doc.navigations;
   const startUrl = page.url();
   const navigated = () => doc.navigations > before;
@@ -559,9 +562,9 @@ export async function narrowView(page, doc) {
   const arrive = async () => {
     // A gate, a dialog or a picker the narrow layout shows (the desktop's were passed already).
     passes = {
-      splash: await passSplashGate(page).catch(() => null),
-      modal: await passModal(page).catch(() => null),
-      mode: await passModePicker(page).catch(() => null),
+      splash: await passSplashGate(page, { guard }).catch(() => null),
+      modal: await passModal(page, { guard }).catch(() => null),
+      mode: await passModePicker(page, { guard }).catch(() => null),
     };
     // Transitions and images the new width started: a short wait for a still first screen.
     await settleFirstScreen(page, { polls: 4, diff: pngDiff }).catch(() => false);
@@ -735,6 +738,8 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
   const page = await ctx.newPage();
   run.watch.page = page;
   const doc = trackDocument(page);
+  // The passes' clicks send nothing on the visitor's behalf; what they held back is meta.clickGuard (./click-guard.mjs).
+  const guard = clickGuard(page);
   // Every request from the first one, for the cookie check (./cookie-check.mjs) read on arrival.
   const cookieWatch = watchRequests(page);
   let cookieReading = null;
@@ -781,14 +786,16 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
       // A splash gate ("CLICK TO CONTINUE", "Press any key", a loader at
       // 100%) is clicked through first, at most twice (./splash.mjs), so the
       // capture and the grade see the portfolio, not the gate.
-      const splash = await passSplashGate(page).catch(() => null);
+      // Every pass's clicks run inside the visit's click guard (./click-guard.mjs): nothing that would
+      // send data (a form post, a sign-up, a GET form's fields) leaves the browser meanwhile.
+      const splash = await passSplashGate(page, { guard }).catch(() => null);
       // A dialog on top of the page ("Choose a Theme", a welcome modal) is
       // closed the way a visitor would (./splash.mjs passModal), so the
       // capture shows the site's default view.
-      const modal = await passModal(page).catch(() => null);
+      const modal = await passModal(page, { guard }).catch(() => null);
       // A mode picker ("Recruiter / Developer", "Dark / Light", "2D / 3D") gets
       // its plainest option clicked (./splash.mjs passModePicker).
-      const mode = await passModePicker(page).catch(() => null);
+      const mode = await passModePicker(page, { guard }).catch(() => null);
       // Blank-page gate: visible text, or visual content (canvas apps such as
       // Flutter web have no text in the DOM), given up to 15 seconds to appear
       // (slow single-page apps render nothing at first; ./capture-steps.mjs).
@@ -941,7 +948,7 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
     // mobile.jpg) and the phone reading. The desktop view decides: a narrow
     // view that is not the site is recorded as missing (phoneMissing), and a
     // blocked one as a note (phoneBlocked); neither fails the capture.
-    const narrow = await narrowView(page, doc);
+    const narrow = await narrowView(page, doc, { guard });
     const phoneView = narrow.view;
     const { splash: mobileSplash, modal: mobileModal, mode: mobileMode } = narrow.passes;
     // Without a phone image no mobile.jpg is written: the pages read
@@ -1051,6 +1058,9 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
       ...(mode || mobileMode ? { mode: { ...(mode ?? {}), mobile: mobileMode ? mobileMode.passed : null } } : {}),
       // One line of what was done to reach the screenshots; only the screen after it is stored.
       ...(actionNote({ splash, modal, mode }) ? { action: actionNote({ splash, modal, mode }) } : {}),
+      // What the passes' clicks would have sent and the click guard held back (./click-guard.mjs):
+      // [{ after, method, host, n? }], at most MAX_BLOCKED, never a path, query or body.
+      ...(clickGuardNote(guard) ? { clickGuard: clickGuardNote(guard) } : {}),
       // What the blocked rules found on the narrow view, when its screen is not the site (judgeNarrow).
       ...(narrow.note ? { phoneBlocked: narrow.note } : {}),
       // Why there is no narrow view, when there is none (narrowView): the desktop capture is stored without it.
