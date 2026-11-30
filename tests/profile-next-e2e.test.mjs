@@ -343,6 +343,36 @@ test("the design card on a phone and a desktop: heads the second column, keeps t
   }
 });
 
+test("projects card lists no 'Not counted' row, and the floating bar shows the role alone on a phone", { skip }, async () => {
+  const browser = await chromium.launch({ args: ["--mute-audio"] });
+  try {
+    for (const width of [390, 1280]) {
+      const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
+      const p = await ctx.newPage();
+      await p.goto(BASE + nextPath(SITE.url), { waitUntil: "load" });
+      const card = p.locator("#pn-card-projects");
+      await card.scrollIntoViewIfNeeded();
+      const list = await card.locator("ul li").allInnerTexts();
+      assert.ok(list.length >= 4, `the checked links are listed at ${width}`);
+      assert.ok(!list.join("\n").includes("Not counted"), `no Not counted row at ${width}`);
+      assert.match(await card.innerText(), /1 other link on the page was not counted\./);
+      // The bar the hero folds into: the second line is the role alone on a phone, role and address on a desktop.
+      await p.evaluate(() => window.scrollTo(0, 1500));
+      await p.waitForFunction(() => document.querySelector("[data-bar='on']"));
+      const second = await p.locator("[data-bar='on'] small").first().evaluate((el) => el.textContent.replace(/\s+/g, " ").trim());
+      assert.equal(second, width < 760 ? SITE.tagline : `${SITE.tagline} · ${new URL(SITE.url).hostname.replace(/^www\./, "")}`, `the bar's second line at ${width}`);
+      if (process.env.PN_SHOTS_DIR) {
+        fs.mkdirSync(process.env.PN_SHOTS_DIR, { recursive: true });
+        await card.screenshot({ path: path.join(process.env.PN_SHOTS_DIR, `projects-card-${width}.png`) });
+        await p.screenshot({ path: path.join(process.env.PN_SHOTS_DIR, `bar-${width}.png`), clip: { x: 0, y: 0, width, height: 220 } });
+      }
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test("in no sitemap and linked from nowhere: the current profile is unchanged", { skip }, async () => {
   const current = await fetch(`${BASE}/p/${encodeURIComponent(SITE.url)}`);
   assert.equal(current.status, 200);
