@@ -963,7 +963,7 @@
   .cards[data-cols="2"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px;
-    align-items: stretch;
+    align-items: start;
   }
   .col {
     display: flex;
@@ -971,8 +971,10 @@
     gap: 18px;
     min-width: 0;
   }
+  /* Each card is as tall as what it holds: a card stretched to level the columns showed an empty
+     patch under its last row (Design and Writing on real profiles), so the shorter column ends sooner. */
   .col > .card {
-    flex: 1 1 auto;
+    flex: 0 0 auto;
   }
 }
 .card {
