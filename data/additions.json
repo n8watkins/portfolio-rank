@@ -469,5 +469,79 @@
     "url": "https://www.abhishekg.com.np",
     "source": "owner_relist",
     "relisted_on": "2026-11-29"
+  },
+  {
+    "name": "Aarav Sharma",
+    "url": "https://aarav-sharma-liart.vercel.app",
+    "tagline": "Founder at Wensity | Sr. design engineer | UI/UX developer in Rune",
+    "source": "left_community_list",
+    "left_on": "2026-11-30"
+  },
+  {
+    "name": "Abu Suhaib",
+    "url": "https://ceo.pronexus.in",
+    "tagline": "Leading Startup Founder",
+    "source": "left_community_list",
+    "left_on": "2026-11-30"
+  },
+  {
+    "name": "Andrii Ponomarienko",
+    "url": "https://andriiponomarenko.vercel.app",
+    "tagline": "Frontend Developer | React, Vue, Typescript",
+    "source": "left_community_list",
+    "left_on": "2026-11-30"
+  },
+  {
+    "name": "Cedric Karungu",
+    "url": "https://cedric-karungu.vercel.app",
+    "source": "left_community_list",
+    "left_on": "2026-11-30"
+  },
+  {
+    "name": "Dhvanit Monpara",
+    "url": "https://dhvanitmonpara.in",
+    "tagline": "Full Stack Developer",
+    "source": "left_community_list",
+    "left_on": "2026-11-30"
+  },
+  {
+    "name": "Jorge Cortés",
+    "url": "https://jorgecortes.dev",
+    "tagline": "Full Stack Developer",
+    "source": "left_community_list",
+    "left_on": "2026-11-30"
+  },
+  {
+    "name": "Mansha Qarib",
+    "url": "https://manshaqarib.vercel.app",
+    "source": "left_community_list",
+    "left_on": "2026-11-30"
+  },
+  {
+    "name": "Marciano Mavungo",
+    "url": "https://marcmav.dev",
+    "tagline": "Frontend Software Engineer | vanillaJS | TailwindCSS",
+    "source": "left_community_list",
+    "left_on": "2026-11-30"
+  },
+  {
+    "name": "Sharif Rahat",
+    "url": "https://sharifrahat.com",
+    "tagline": "Full Stack Developer",
+    "source": "left_community_list",
+    "left_on": "2026-11-30"
+  },
+  {
+    "name": "Shubham Gaur",
+    "url": "https://shubhamessier.github.io/portfolio",
+    "source": "left_community_list",
+    "left_on": "2026-11-30"
+  },
+  {
+    "name": "Walter Veriza",
+    "url": "https://walter-veriza.vercel.app",
+    "tagline": "Senior Product Owner | Product Manager & PMO",
+    "source": "left_community_list",
+    "left_on": "2026-11-30"
   }
 ]
