@@ -66,7 +66,7 @@ async function seed(db, url, { firstFive = false, design = false } = {}) {
         { url: "https://github.com/someone/gone", name: null, kind: "outbound", verdict: "broken" },
         { url: "https://old.example.dev/demo", name: "Old demo", kind: "outbound", verdict: "broken" },
         { url: "https://shop.example.dev/", name: "Shop", kind: "outbound", verdict: "blocked" },
-        // Only generic link text, and a long address: named by the address, cut to two lines.
+        // Not counted: never listed, only named in the counts line.
         { url: "https://firstnaukri.example.com/contests/codequezt-contest-sharp-3-with-a-very-long-path-name/leaderboard", name: "View →", kind: "outbound", verdict: "not_counted" },
         // A real name with a long address: the address line under it stays on one line.
         { url: "https://firstnaukri.example.com/contests/codequezt-contest-sharp-3-with-a-very-long-path-name/entries", name: "Contest platform", kind: "outbound", verdict: "ok" },
@@ -176,7 +176,6 @@ test("with the switch on: the report from the saved checks, the actions, the cla
     // The checked links themselves, each a link that opens in a new tab and passes no ranking credit.
     'href="https://chess.example.dev/" target="_blank" rel="noopener noreferrer nofollow ugc">Chess engine</a>',
     'href="https://github.com/someone/gone" target="_blank" rel="noopener noreferrer nofollow ugc" title="github.com/someone/gone">github.com/someone/gone</a>',
-    'ugc" title="firstnaukri.example.com/contests/codequezt-contest-sharp-3-with-a-very-long-path-name/leaderboard">firstnaukri.example.com/contests/codequezt-contest-sharp-3-with-a-very-long-path-name/leaderboard</a>',
     ' title="firstnaukri.example.com/contests/codequezt-contest-sharp-3-with-a-very-long-path-name/entries">firstnaukri.example.com/contests/codequezt-contest-sharp-3-with-a-very-long-path-name/entries</span>',
     "Does not load",
     "Behind a bot check",
@@ -359,7 +358,7 @@ test("projects card lists no 'Not counted' row, and the floating bar shows the r
       // The bar the hero folds into: the second line is the role alone on a phone, role and address on a desktop.
       await p.evaluate(() => window.scrollTo(0, 1500));
       await p.waitForFunction(() => document.querySelector("[data-bar='on']"));
-      const second = await p.locator("[data-bar='on'] small").first().evaluate((el) => el.textContent.replace(/\s+/g, " ").trim());
+      const second = await p.locator("[data-bar='on'] small").first().evaluate((el) => el.innerText.replace(/\s+/g, " ").trim());
       assert.equal(second, width < 760 ? SITE.tagline : `${SITE.tagline} · ${new URL(SITE.url).hostname.replace(/^www\./, "")}`, `the bar's second line at ${width}`);
       if (process.env.PN_SHOTS_DIR) {
         fs.mkdirSync(process.env.PN_SHOTS_DIR, { recursive: true });
