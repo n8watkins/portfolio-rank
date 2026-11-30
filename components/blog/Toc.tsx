@@ -109,7 +109,7 @@ export function TocToggle({ items }: { items: TocItem[] }) {
     };
   }, []);
   return (
-    <details ref={ref} className="toc-toggle group rounded-xl border border-edge bg-card/95 shadow-[var(--card-hi)] backdrop-blur">
+    <details ref={ref} className="toc-toggle group rounded-xl border border-edge bg-card shadow-[var(--card-hi)]">
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 text-sm [&::-webkit-details-marker]:hidden">
         <span className="shrink-0 font-semibold">On this page</span>
         {current && (
