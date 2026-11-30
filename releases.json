@@ -4,6 +4,42 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.12.1",
+      "tag": "v0.12.1",
+      "date": "2026-11-29",
+      "time": "2026-11-30T03:51:26Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.12.1",
+      "previous": "v0.12.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "list",
+          "text": "Two portfolios removed by mistake are listed again",
+          "breaking": false,
+          "pr": 330,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/330",
+          "commit": "807e53aaf2fb518025bedc8b2156e0d64f922afd",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/807e53aaf2fb518025bedc8b2156e0d64f922afd"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "capture",
+          "text": "The capture never submits a newsletter sign-up, contact form or vote when it clicks past a site's intro or dialog.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "9c71efb9a29fd6f788d330849618c8722271e4e8",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/9c71efb9a29fd6f788d330849618c8722271e4e8"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.12.0",
       "tag": "v0.12.0",
       "date": "2026-11-29",

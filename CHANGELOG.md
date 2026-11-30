@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.1 - 2026-11-29
+
+### Fixed
+
+- Two portfolios removed by mistake are listed again ([#330](https://github.com/n8watkins/portfolio-rank/pull/330))
+- The capture never submits a newsletter sign-up, contact form or vote when it clicks past a site's intro or dialog.
+
 ## 0.12.0 - 2026-11-29
 
 ### New
