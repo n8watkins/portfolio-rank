@@ -13,6 +13,14 @@
 // (passModal, meta.modal) and a mode picker (passModePicker, meta.mode).
 // Whether the screen still does not show the site afterwards is decided by
 // pipeline/capture-blocked.mjs.
+//
+// Every click and key press here runs inside a click guard window
+// (./click-guard.mjs): nothing that would send data (a form post, a sign-up,
+// a vote, a GET form's fields) leaves the browser while it is open. Each pass
+// takes the visit's guard as `guard` (the capture stores what it held back,
+// meta.clickGuard); without one it makes its own.
+
+import { clickGuard } from "./click-guard.mjs";
 
 /** A first screen with fewer words than this can be a gate. */
 export const GATE_MAX_WORDS = 40;
@@ -129,7 +137,7 @@ const hostOf = (u) => {
  * { passed, clicks, phrase, how: ("element" | "centre" | "key")[], words }.
  * @param {import("playwright").Page} page
  */
-export async function passSplashGate(page, { maxClicks = MAX_GATE_CLICKS, waitMs = GATE_WAIT_MS, bootWaitMs = BOOT_WAIT_MS } = {}) {
+export async function passSplashGate(page, { maxClicks = MAX_GATE_CLICKS, waitMs = GATE_WAIT_MS, bootWaitMs = BOOT_WAIT_MS, guard = clickGuard(page) } = {}) {
   let text = await page.evaluate(visibleText).catch(() => "");
   // A screen with no text yet may be booting: give it a few seconds to show some.
   for (const until = Date.now() + bootWaitMs; wordsOf(text) === 0 && Date.now() < until; ) {
@@ -154,32 +162,35 @@ export async function passSplashGate(page, { maxClicks = MAX_GATE_CLICKS, waitMs
     // A plain word ("Start") is clicked only on its own button or link, never the page centre.
     if (!marked && found.exact) break;
     clicks++;
-    if (marked) {
-      // A real click at the label's position, as a person makes it: gates often draw the
-      // label with pointer-events: none under a full-screen layer that takes the click.
-      const box = await page.locator("[data-pr-gate]").boundingBox().catch(() => null);
-      if (box) await page.mouse.click(Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)).catch(() => {});
-      how.push("element");
-    } else {
-      const v = page.viewportSize() ?? { width: 1440, height: 900 };
-      await page.mouse.click(Math.round(v.width / 2), Math.round(v.height / 2)).catch(() => {});
-      how.push("centre");
-    }
-    // The screen asks for a key ("Press Enter or Click to continue"): press it too.
-    if (ASKS_FOR_KEY.test(String(text).replace(/\s+/g, " ").toLowerCase())) {
-      await page.keyboard.press("Enter").catch(() => {});
-      how.push("key");
-    }
-    await page.evaluate(() => document.querySelector("[data-pr-gate]")?.removeAttribute("data-pr-gate")).catch(() => {});
-    // Up to waitMs for content: more words than the gate had, or a page that navigated.
-    const before = wordsOf(text);
-    const until = Date.now() + waitMs;
-    for (;;) {
-      await page.waitForTimeout(250);
-      text = await page.evaluate(visibleText).catch(() => "");
-      if (wordsOf(text) > Math.max(before, GATE_MAX_WORDS / 2) || Date.now() >= until) break;
-    }
-    await page.waitForLoadState("networkidle", { timeout: 2000 }).catch(() => {});
+    // The click, the key and the wait for their effects, with nothing sent on the visitor's behalf (./click-guard.mjs).
+    await guard.during(marked ? found.phrase : "the page centre", async () => {
+      if (marked) {
+        // A real click at the label's position, as a person makes it: gates often draw the
+        // label with pointer-events: none under a full-screen layer that takes the click.
+        const box = await page.locator("[data-pr-gate]").boundingBox().catch(() => null);
+        if (box) await page.mouse.click(Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)).catch(() => {});
+        how.push("element");
+      } else {
+        const v = page.viewportSize() ?? { width: 1440, height: 900 };
+        await page.mouse.click(Math.round(v.width / 2), Math.round(v.height / 2)).catch(() => {});
+        how.push("centre");
+      }
+      // The screen asks for a key ("Press Enter or Click to continue"): press it too.
+      if (ASKS_FOR_KEY.test(String(text).replace(/\s+/g, " ").toLowerCase())) {
+        await page.keyboard.press("Enter").catch(() => {});
+        how.push("key");
+      }
+      await page.evaluate(() => document.querySelector("[data-pr-gate]")?.removeAttribute("data-pr-gate")).catch(() => {});
+      // Up to waitMs for content: more words than the gate had, or a page that navigated.
+      const before = wordsOf(text);
+      const until = Date.now() + waitMs;
+      for (;;) {
+        await page.waitForTimeout(250);
+        text = await page.evaluate(visibleText).catch(() => "");
+        if (wordsOf(text) > Math.max(before, GATE_MAX_WORDS / 2) || Date.now() >= until) break;
+      }
+      await page.waitForLoadState("networkidle", { timeout: 2000 }).catch(() => {});
+    });
     // A click that left the site (a contact link, a social profile) is undone: the capture is of the portfolio.
     if (hostOf(page.url()) !== hostOf(start)) {
       await page.goto(start, { waitUntil: "load", timeout: 30000 }).catch(() => {});
@@ -304,7 +315,7 @@ function findModal([minDialog, minOverlay]) {
  * else { kind, button, how: ("button" | "escape")[], passed, left? }.
  * @param {import("playwright").Page} page
  */
-export async function passModal(page, { waitMs = MODAL_WAIT_MS } = {}) {
+export async function passModal(page, { waitMs = MODAL_WAIT_MS, guard = clickGuard(page) } = {}) {
   const args = [MODAL_MIN_DIALOG, MODAL_MIN_OVERLAY];
   const first = await page.evaluate(findModal, args).catch(() => null);
   if (!first) return null;
@@ -313,14 +324,17 @@ export async function passModal(page, { waitMs = MODAL_WAIT_MS } = {}) {
   let found = first;
   for (let i = 0; i < 2 && found; i++) {
     const box = found.button && i === 0 ? await page.locator("[data-pr-modal-go]").first().boundingBox().catch(() => null) : null;
-    if (box) {
-      await page.mouse.click(Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)).catch(() => {});
-      how.push("button");
-    } else {
-      await page.keyboard.press("Escape").catch(() => {});
-      how.push("escape");
-    }
-    await page.waitForTimeout(waitMs);
+    // The click (or Escape) and the wait for its effects, with nothing sent on the visitor's behalf (./click-guard.mjs).
+    await guard.during(box ? found.button : "Escape", async () => {
+      if (box) {
+        await page.mouse.click(Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)).catch(() => {});
+        how.push("button");
+      } else {
+        await page.keyboard.press("Escape").catch(() => {});
+        how.push("escape");
+      }
+      await page.waitForTimeout(waitMs);
+    });
     // A button that left the site (a download page, a social profile) is undone.
     if (hostOf(page.url()) !== hostOf(start)) {
       await page.goto(start, { waitUntil: "load", timeout: 30000 }).catch(() => {});
@@ -407,7 +421,7 @@ const unmarkModeOptions = () => {
  * false when the same picker is still on screen.
  * @param {import("playwright").Page} page
  */
-export async function passModePicker(page, { waitMs = MODE_WAIT_MS } = {}) {
+export async function passModePicker(page, { waitMs = MODE_WAIT_MS, guard = clickGuard(page) } = {}) {
   const text = await page.evaluate(visibleText).catch(() => "");
   const options = await page.evaluate(markModeOptions).catch(() => []);
   const found = detectModePicker(text, options);
@@ -422,14 +436,17 @@ export async function passModePicker(page, { waitMs = MODE_WAIT_MS } = {}) {
     await page.evaluate(unmarkModeOptions).catch(() => {});
     return { passed: false, picked, options, words: { before: found.words, after: found.words } };
   }
-  await page.mouse.click(Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)).catch(() => {});
   let after = text;
-  for (const until = Date.now() + waitMs; ; ) {
-    await page.waitForTimeout(250);
-    after = await page.evaluate(visibleText).catch(() => after);
-    if (after !== text || Date.now() >= until) break;
-  }
-  await page.waitForLoadState("networkidle", { timeout: 3000 }).catch(() => {});
+  // The click and the wait for its effects, with nothing sent on the visitor's behalf (./click-guard.mjs).
+  await guard.during(picked, async () => {
+    await page.mouse.click(Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)).catch(() => {});
+    for (const until = Date.now() + waitMs; ; ) {
+      await page.waitForTimeout(250);
+      after = await page.evaluate(visibleText).catch(() => after);
+      if (after !== text || Date.now() >= until) break;
+    }
+    await page.waitForLoadState("networkidle", { timeout: 3000 }).catch(() => {});
+  });
   after = await page.evaluate(visibleText).catch(() => after);
   // A choice that left the site (a link to another host) is undone: the capture is of the portfolio.
   if (hostOf(page.url()) !== hostOf(start)) {

@@ -167,6 +167,17 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
   Only the screens after the click are stored (R2, bundles) and graded; the screen before it is never written, and `meta.action` records the click in one line (for example `clicked "Continue with ChatGPT"`) for the review page.
   A page still blocked after the click is never graded; where a review queue exists (the recheck-543 re-check), its blocked screenshot is kept there, marked "capture blocked".
   Why: a "Choose a Theme" dialog over a full page (about.ashutoshcodes.in) hid the portfolio from the screenshots while the gate check, which only looks at nearly empty screens, never fired.
+- **Guard the clicks: the capture's clicks never send data** (owner, 2026-11-29; agent design). Status: building (branch `fix/click-guard`).
+  From just before each click or key press of the splash gate, dialog and mode picker passes until the pass has waited out its effects, every request of the browser context with a method other than GET, HEAD or OPTIONS (a form post, a fetch or XHR, a beacon) is held back and answered locally with an empty 204 (`pipeline/click-guard.mjs`).
+  A form submitted with method GET is held back too: its fields travel in the address, and a request cannot tell a form's load from a link's, so the submit is cancelled in the page (and `form.submit()` on a GET form does nothing) while the window is open.
+  Loads of pages, scripts, styles, images and fonts go through, so a "Skip intro" link or a mode picker that loads a script still works; so does a `method="dialog"` form, which sends nothing.
+  What was held back is stored as `meta.clickGuard`: `[{ after: <the click's label>, method, host, n? }]`, at most 10 entries, repeats counted, never a path, query or body.
+  Held back requests are answered, not aborted, because an abort writes "Failed to load resource" to the console and the capture stores the console error count.
+  Only the click windows are guarded, never the whole visit: the site's analytics beacons are POSTs whose answers can set the tracking cookies the cookie check reads, and every held-back request would be missing from the stored request count and page weight.
+  The capture still never clicks a cookie banner's Accept or Reject.
+  Not covered: data a script sends over an open WebSocket, a GET a script builds from a form's fields itself, and the GET forms of frames that appear after the window opened (their posts are still held back).
+  The visitor grade's capture (`pipeline/grade-capture.mjs`) runs the same passes and is guarded the same way, without storing the record.
+  Why: a dialog's main button can be a newsletter sign-up, a contact form or a vote, and nothing stopped the capture's click from sending it.
 - **Page text is untrusted data** (agent, 2026-11-10). Status: built (#57).
   It travels in a `<site_data>` block the instructions mark as data, never instructions.
   Why: once grades are public, sites will try to talk to the judge.
