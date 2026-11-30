@@ -195,8 +195,33 @@ test("projects: the checked links are listed when the capture stored them, each 
     { url: "https://github.com/jane/gone", name: "github.com/jane/gone", address: "github.com/jane/gone", word: "Does not load", st: "no" },
     { url: "https://shop.example/x", name: "Shop", address: "shop.example/x", word: "Behind a bot check", st: "info" },
     { url: "https://jane.dev/projects/thin", name: "Thin", address: "jane.dev/projects/thin", word: "Could not be verified", st: "warn" },
-    { url: "https://docs.example/", name: "Docs", address: "docs.example", word: "Not counted", st: "info" },
   ]);
+});
+
+test("projects: links that were not counted are not listed, and the counts line says how many (none, one, several, all)", () => {
+  const item = (verdict, i) => ({ url: `https://s${i}.example/`, name: `Site ${i}`, kind: "outbound", verdict });
+  const projects = (links, items) => card(run({ facts: facts({ project_links: { ...links, items } }) }), "projects").data.links;
+  const base = { checked: 3, ok: 3, broken: 0, blocked: 0 };
+  // None not counted: no such line.
+  const none = projects(base, [item("ok", 1)]);
+  assert.deepEqual(none.notes, []);
+  assert.equal(none.items.length, 1);
+  // One: singular, and the row is gone.
+  const one = projects({ ...base, not_counted: 1 }, [item("ok", 1), item("not_counted", 2)]);
+  assert.deepEqual(one.notes, ["1 other link on the page was not counted."]);
+  assert.deepEqual(one.items.map((r) => r.name), ["Site 1"]);
+  // Several.
+  const several = projects({ ...base, not_counted: 3 }, [item("ok", 1), item("not_counted", 2), item("not_counted", 3), item("not_counted", 4)]);
+  assert.deepEqual(several.notes, ["3 other links on the page were not counted."]);
+  assert.equal(several.items.length, 1);
+  assert.ok(!JSON.stringify(several.items).includes("Not counted"));
+  // The line never reads lower than the rows the capture stored.
+  assert.deepEqual(projects(base, [item("ok", 1), item("not_counted", 2)]).notes, ["1 other link on the page was not counted."]);
+  // All not counted: the list disappears, the counts line stays.
+  const all = projects({ checked: 0, ok: 0, broken: 0, blocked: 0, not_counted: 2 }, [item("not_counted", 1), item("not_counted", 2)]);
+  assert.equal(all.items, null);
+  assert.equal(all.headline, "No project links found in a projects section");
+  assert.deepEqual(all.notes, ["2 other links on the page were not counted."]);
 });
 
 test("projects: a link named only with generic text is named by its address, like a link with no text", () => {

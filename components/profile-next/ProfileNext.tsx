@@ -613,7 +613,16 @@ export function ProfileNext({ d, cardImage }: { d: NextProfile; cardImage: strin
             {tier.tier && <EloTierBadge tier={tier.tier} size="xs" />}
             <b>{p.name}</b>
           </span>
-          <small>{role ? `${role} · ${p.domain}` : p.domain}</small>
+          <small>
+            {role ? (
+              <>
+                {role}
+                <span className={s.pbarAddr}> · {p.domain}</span>
+              </>
+            ) : (
+              p.domain
+            )}
+          </small>
         </span>
         <Actions d={d} where="bar" />
       </FloatingBar>
