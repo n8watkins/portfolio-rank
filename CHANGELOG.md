@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 - 2026-11-29
+
+### New
+
+- A contents rail, TL;DR, image motion and More articles on posts ([#131](https://github.com/n8watkins/portfolio-rank/pull/131))
+
 ## 0.11.4 - 2026-11-29
 
 _Maintenance release: no user-facing changes._

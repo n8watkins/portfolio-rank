@@ -473,6 +473,7 @@ The tables are in [lib/games/schema.mjs](lib/games/schema.mjs) (schema version 5
 
 Owner decisions of 2026-11-10 ([docs/DECISIONS.md](docs/DECISIONS.md#grade-my-portfolio)): anyone can grade a portfolio with no account, on Gemini's free tier or their own key.
 The back end is built and off: every route answers 404 and the five-minute cron does nothing until the Worker variable `GRADER_ENABLED` is `"true"`, which waits for the redesign's `/grade` and `/grade/[id]` pages.
+To do before switching it on: the capture (`pipeline/grade-capture.mjs`) opens the visitor's site a second time at 390 px, which the capture of listed sites no longer does since #300 (owner, 2026-11-29: fix it when the grader is turned on).
 
 ```
 visitor ── POST /api/grade ──► Worker: address checks, rate limit, Turnstile, own key checked (free)

@@ -611,8 +611,8 @@ export function linkCard(site) {
   // A page of its own beyond the card (an about page, a CV, a writing list) is more than a card.
   const own = new Set(p.links.filter((l) => hostOf(l.href) === hostOf(p.finalUrl) && !/^#/.test(l.raw ?? "") && pathOf(l.href) !== pathOf(p.finalUrl)).map((l) => pathOf(l.href)));
   if (own.size > 1) return null;
-  // The owner has not ruled on a contact card yet (palmeida.netlify.app and ericc.vercel.app, which he kept):
-  // a flag for him to look at, never more.
+  // The owner ruled on 2026-11-29 that contact cards stay listed (palmeida.netlify.app and ericc.vercel.app, which he
+  // kept): the flag is a note, never a hold, and nothing queues or hides a site for it.
   return raised("link-card", `The page is ${p.text.length} characters of text with ${plural(profiles.length, "profile or contact link")} (${profiles.slice(0, 5).join(", ")}) and no projects: a contact card.`, profiles);
 }
 

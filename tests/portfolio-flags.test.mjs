@@ -289,7 +289,7 @@ test("blog-only: 'read more' links alone are not posts (testimonials have them)"
   assert.equal(blogOnly(recs), null);
 });
 
-test("link-card: a contact card, for the owner to rule on; work words or own pages protect", () => {
+test("link-card: a contact card (a note only, it stays listed); work words or own pages protect", () => {
   const card = page(`<h1>Damian Markowski</h1><p>Results-driven Technical Leader</p>
     <a href="https://linkedin.com/in/dm">LinkedIn</a> <a href="https://x.com/dm">X</a> <a href="https://chess.com/member/dm">Chess.com</a>
     <a href="mailto:contact@dm.com">contact@dm.com</a>`);
