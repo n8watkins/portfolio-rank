@@ -180,7 +180,11 @@ test("the scan is linear: hostile inputs stay fast in measurePage's parts and th
     visibleText(html);
     titleOf(html);
     const ms = performance.now() - t0;
-    assert.ok(ms < 1500, `${name}: ${Math.round(ms)} ms`);
+    // Each input takes 20 to 100 ms on an idle machine. A quadratic scan or a backtracking regex on
+    // these sizes takes minutes, so 10 s still catches one by a wide margin, while a machine loaded by
+    // parallel builds (about 2 s seen at a load average of 48) cannot fail it. A ratio of two sizes was
+    // tried and was noisier: very large strings grow a little faster than linear under memory pressure.
+    assert.ok(ms < 10000, `${name}: ${Math.round(ms)} ms`);
   }
 });
 

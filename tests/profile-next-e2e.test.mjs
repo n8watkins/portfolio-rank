@@ -8,7 +8,8 @@
 // from the seeded facts.first_five, first and full width, with no sideways
 // scroll on a phone or a desktop (PN_SHOTS_DIR saves screenshots of it). The
 // Design card shows from the seeded facts.design, at the head of the second
-// column on a desktop and in the tiles' order on a phone (screenshots too).
+// column on a desktop and in the tiles' order on a phone (screenshots too),
+// and the Writing card from the seeded facts.writing, under it.
 // Two more servers on the same build:
 // production's switches (TOOLS_ENABLED, GAMES_V2 and RANKING_V2 off) with the
 // page on, where it says only what is true there; and the page off, where it
@@ -45,7 +46,7 @@ const PSI_AT = Date.parse("2026-11-23T09:30:00Z");
 /** One view of the first five seconds as the capture stores it (pipeline/first-five.mjs). */
 const ffView = (at5, intro, applied) => ({ state: "measured", at: "2026-11-22T08:00:00.000Z", applied, at5: { atMs: 5003, ...at5 }, later: null, intro });
 
-async function seed(db, url, { firstFive = false, design = false } = {}) {
+async function seed(db, url, { firstFive = false, design = false, writing = false } = {}) {
   const facts = {
     v: 4,
     final_url: url,
@@ -66,7 +67,7 @@ async function seed(db, url, { firstFive = false, design = false } = {}) {
         { url: "https://github.com/someone/gone", name: null, kind: "outbound", verdict: "broken" },
         { url: "https://old.example.dev/demo", name: "Old demo", kind: "outbound", verdict: "broken" },
         { url: "https://shop.example.dev/", name: "Shop", kind: "outbound", verdict: "blocked" },
-        // Only generic link text, and a long address: named by the address, cut to two lines.
+        // Not counted: never listed, only named in the counts line.
         { url: "https://firstnaukri.example.com/contests/codequezt-contest-sharp-3-with-a-very-long-path-name/leaderboard", name: "View →", kind: "outbound", verdict: "not_counted" },
         // A real name with a long address: the address line under it stays on one line.
         { url: "https://firstnaukri.example.com/contests/codequezt-contest-sharp-3-with-a-very-long-path-name/entries", name: "Contest platform", kind: "outbound", verdict: "ok" },
@@ -112,6 +113,26 @@ async function seed(db, url, { firstFive = false, design = false } = {}) {
           },
         }
       : {}),
+    // The writing reading (pipeline/writing.mjs) as the capture stores it: a long home page in small 14 px text, a blog.
+    ...(writing
+      ? {
+          writing: {
+            v: 1,
+            state: "measured",
+            at: "2026-11-22T08:00:00.000Z",
+            ms: 140,
+            words: 4527,
+            paragraphs: 88,
+            avgPara: 39,
+            bodySize: 14,
+            lineHeight: 1.62,
+            bodyFrom: "paragraphs",
+            charsPerLine: 40,
+            smallTextShare: 2.1,
+            blog: { href: "https://blog.example.dev/", text: "Blog" },
+          },
+        }
+      : {}),
   };
   await db.execute({
     sql: "INSERT INTO portfolios (url, status, facts) VALUES (?, 'live', ?) ON CONFLICT(url) DO UPDATE SET status = 'live', health = NULL, facts = excluded.facts",
@@ -132,7 +153,7 @@ before(async () => {
   if (skip) return;
   const db = createClient({ url: DB_URL, timeout: 10000 });
   await migrate(db);
-  await seed(db, SITE.url, { firstFive: true, design: true });
+  await seed(db, SITE.url, { firstFive: true, design: true, writing: true });
   await seed(db, PROD_SITE.url);
   // A site added through "Add your portfolio" (TOOLS_ENABLED, on in this run): known by its grade job, not listed.
   const now = new Date().toISOString();
@@ -176,7 +197,6 @@ test("with the switch on: the report from the saved checks, the actions, the cla
     // The checked links themselves, each a link that opens in a new tab and passes no ranking credit.
     'href="https://chess.example.dev/" target="_blank" rel="noopener noreferrer nofollow ugc">Chess engine</a>',
     'href="https://github.com/someone/gone" target="_blank" rel="noopener noreferrer nofollow ugc" title="github.com/someone/gone">github.com/someone/gone</a>',
-    'ugc" title="firstnaukri.example.com/contests/codequezt-contest-sharp-3-with-a-very-long-path-name/leaderboard">firstnaukri.example.com/contests/codequezt-contest-sharp-3-with-a-very-long-path-name/leaderboard</a>',
     ' title="firstnaukri.example.com/contests/codequezt-contest-sharp-3-with-a-very-long-path-name/entries">firstnaukri.example.com/contests/codequezt-contest-sharp-3-with-a-very-long-path-name/entries</span>',
     "Does not load",
     "Behind a bot check",
@@ -201,9 +221,35 @@ test("with the switch on: the report from the saved checks, the actions, the cla
   assert.ok(html.includes(`href="/claim?url=${encodeURIComponent(SITE.url)}"`), "the claim link");
   // No score, no points, no Gemini card, nothing unmeasured, and no promise about what a shared link shows.
   const main = mainOf(html);
-  for (const gone of ["of 100 points", "Code checks score", "Gemini", "Other portfolios in this tier", ">Writing<", "Mobile only", "What people see when the link is posted", "this card goes with the link", "Browse filter"]) {
+  for (const gone of ["of 100 points", "Code checks score", "Gemini", "Other portfolios in this tier", "Mobile only", "What people see when the link is posted", "this card goes with the link", "Browse filter", "Has a blog"]) {
     assert.ok(!main.includes(gone), `does not show "${gone}"`);
   }
+  // The writing, from the capture's facts.writing: the sample, then a row each, shown and never counted.
+  for (const text of [
+    ">Writing</h3>",
+    'style="font-size:14px;line-height:1.62;max-width:min(100%, 308px)">This is how a paragraph reads on this site: its text size, its spacing and about how wide its lines run.</div>',
+    "Words on the home page",
+    ">4,527<",
+    "Under about 1,000 reads easily.",
+    "Average paragraph",
+    ">39 words<",
+    "Body text",
+    ">14 px, small<",
+    "Line height 1.62. Comfortable is 16 px or larger with a line height of 1.4 to 1.8.",
+    "Line length on mobile",
+    ">40 characters<",
+    "30 to 50 characters a line is comfortable on mobile.",
+    'href="https://blog.example.dev/" target="_blank" rel="noopener noreferrer nofollow ugc">Open the blog',
+    "Raise the body text size: the most common size is 14 px.",
+    "Shorten the home page: it has 4,527 words.",
+  ]) {
+    assert.ok(main.includes(text), `the writing card shows "${text}"`);
+  }
+  const writingTile = main.slice(main.indexOf('href="#pn-card-writing"'), main.indexOf("</a>", main.indexOf('href="#pn-card-writing"')));
+  assert.ok(writingTile.includes("Writing") && !/to fix/.test(writingTile), `the writing tile says nothing: ${writingTile}`);
+  // Its recommendations come after text contrast, before the Lighthouse scores.
+  const order = ["Fix text contrast:", "Shorten the home page:", "Raise the body text size:", "Speed up the page on mobile:"].map((t) => main.indexOf(t));
+  assert.deepEqual([...order].sort((a, b) => a - b), order, `in order: ${order}`);
   // The design, from the capture's facts.design: the main colours, then a row each, shown and never counted.
   for (const text of [
     ">Design</h3>",
@@ -343,6 +389,87 @@ test("the design card on a phone and a desktop: heads the second column, keeps t
   }
 });
 
+test("projects card lists no 'Not counted' row, and the floating bar shows the role alone on a phone", { skip }, async () => {
+  const browser = await chromium.launch({ args: ["--mute-audio"] });
+  try {
+    for (const width of [390, 1280]) {
+      const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
+      const p = await ctx.newPage();
+      await p.goto(BASE + nextPath(SITE.url), { waitUntil: "load" });
+      const card = p.locator("#pn-card-projects");
+      await card.scrollIntoViewIfNeeded();
+      const list = await card.locator("ul li").allInnerTexts();
+      assert.ok(list.length >= 4, `the checked links are listed at ${width}`);
+      assert.ok(!list.join("\n").includes("Not counted"), `no Not counted row at ${width}`);
+      assert.match(await card.innerText(), /1 other link on the page was not counted\./);
+      // The bar the hero folds into: the second line is the role alone on a phone, role and address on a desktop.
+      await p.evaluate(() => window.scrollTo(0, 1500));
+      await p.waitForFunction(() => document.querySelector("[data-bar='on']"));
+      const second = await p.locator("[data-bar='on'] small").first().evaluate((el) => el.innerText.replace(/\s+/g, " ").trim());
+      assert.equal(second, width < 760 ? SITE.tagline : `${SITE.tagline} · ${new URL(SITE.url).hostname.replace(/^www\./, "")}`, `the bar's second line at ${width}`);
+      if (process.env.PN_SHOTS_DIR) {
+        fs.mkdirSync(process.env.PN_SHOTS_DIR, { recursive: true });
+        await card.screenshot({ path: path.join(process.env.PN_SHOTS_DIR, `projects-card-${width}.png`) });
+        await p.screenshot({ path: path.join(process.env.PN_SHOTS_DIR, `bar-${width}.png`), clip: { x: 0, y: 0, width, height: 220 } });
+      }
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test("the writing card on a phone and a desktop: under Design, keeps the tiles' order on a phone, the sample at the site's size, the blog opens in a new tab", { skip }, async () => {
+  const browser = await chromium.launch({ args: ["--mute-audio"] });
+  try {
+    for (const width of [390, 1280]) {
+      const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
+      const p = await ctx.newPage();
+      await p.goto(BASE + nextPath(SITE.url), { waitUntil: "load" });
+      const card = p.locator("#pn-card-writing");
+      await card.scrollIntoViewIfNeeded();
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, `no sideways scroll at ${width}`);
+      assert.deepEqual(await card.locator("[data-fact]").evaluateAll((rows) => rows.map((r) => r.getAttribute("data-fact"))), ["words", "para", "body", "line", "blog"]);
+      // The sample is drawn at the site's measured size and line height.
+      const sample = await card.locator("div[style*='font-size']").evaluate((el) => [getComputedStyle(el).fontSize, getComputedStyle(el).lineHeight]);
+      assert.deepEqual(sample, ["14px", `${14 * 1.62}px`]);
+      // Every row's detail opens in place; the blog's holds its link, which opens a new tab.
+      for (const s of await card.locator("summary").all()) await s.click();
+      assert.equal(await card.locator("details[open]").count(), 5);
+      const blog = card.locator('[data-fact="blog"] a');
+      assert.deepEqual([await blog.getAttribute("href"), await blog.getAttribute("target")], ["https://blog.example.dev/", "_blank"]);
+      const over = await card.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return [...el.querySelectorAll("div, span, p, a")].filter((c) => c.getBoundingClientRect().right > r.right + 0.5).length;
+      });
+      assert.equal(over, 0, `nothing sticks out of the card at ${width}`);
+      const top = (id) => p.evaluate((i) => document.getElementById(i).getBoundingClientRect().top, id);
+      const left = (id) => p.evaluate((i) => document.getElementById(i).getBoundingClientRect().left, id);
+      if (width >= 760) {
+        // In the second column, under Design (the owner's round 7 pair).
+        assert.ok(Math.abs((await left("pn-card-writing")) - (await left("pn-card-design"))) < 1, "in Design's column");
+        assert.ok((await top("pn-card-writing")) > (await top("pn-card-design")), "under Design");
+        // The Lighthouse card then goes under Projects, so the two columns come out close in height.
+        assert.ok(Math.abs((await left("pn-card-mobile")) - (await left("pn-card-basics"))) < 1, "Lighthouse in the first column");
+        assert.ok((await top("pn-card-mobile")) > (await top("pn-card-projects")), "under Projects");
+      } else {
+        // On a phone the cards keep the tiles' order: Design, then Writing.
+        assert.ok((await top("pn-card-writing")) > (await top("pn-card-design")), "after the Design card");
+      }
+      if (process.env.PN_SHOTS_DIR) {
+        fs.mkdirSync(process.env.PN_SHOTS_DIR, { recursive: true });
+        await p.setViewportSize({ width, height: 2400 });
+        await p.evaluate(() => window.scrollTo(0, document.getElementById("pn-card-writing").getBoundingClientRect().top + window.scrollY - 300));
+        await card.screenshot({ path: path.join(process.env.PN_SHOTS_DIR, `writing-card-${width}.png`) });
+        await p.screenshot({ path: path.join(process.env.PN_SHOTS_DIR, `writing-page-${width}.png`), fullPage: true });
+      }
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test("in no sitemap and linked from nowhere: the current profile is unchanged", { skip }, async () => {
   const current = await fetch(`${BASE}/p/${encodeURIComponent(SITE.url)}`);
   assert.equal(current.status, 200);
@@ -416,7 +543,7 @@ test("production's switches with the page on: the claim card offers the older fl
     assert.ok(main.includes(text), `shows "${text}"`);
   }
   // A site whose facts have no first five seconds reading has no such card (never a placeholder).
-  for (const gone of ["re-check", "small file", "GitHub Pages", "press Verify", "re-grade", "verified at once", "1,200", "Not placed in a tier", 'aria-label="Tier', ">Tier<", "Play the screenshots", "First five seconds", ">Design<"]) {
+  for (const gone of ["re-check", "small file", "GitHub Pages", "press Verify", "re-grade", "verified at once", "1,200", "Not placed in a tier", 'aria-label="Tier', ">Tier<", "Play the screenshots", "First five seconds", ">Design<", ">Writing<"]) {
     assert.ok(!main.includes(gone), `does not show "${gone}"`);
   }
 });

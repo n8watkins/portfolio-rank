@@ -22,6 +22,8 @@
   --ink-first5: #a3bcff;
   --tint-design: rgba(244, 114, 182, 0.13);
   --ink-design: #f9a8d4;
+  --tint-writing: rgba(45, 212, 191, 0.13);
+  --ink-writing: #5eead4;
   --gold: linear-gradient(135deg, #fde68a 0%, #fbbf24 38%, #f59e0b 70%, #ea7a0c 100%);
   --header-h: 64px;
   --p: 0;
@@ -694,6 +696,15 @@
   font-size: 12.5px;
   color: var(--color-mute);
 }
+/* On a phone the second line is the role alone (the address stays when there is no role). */
+.pbarAddr {
+  display: none;
+}
+@media (min-width: 760px) {
+  .pbarAddr {
+    display: inline;
+  }
+}
 .actsBar {
   flex-wrap: nowrap;
   gap: 4px;
@@ -915,6 +926,14 @@
 .t-design .tileIc,
 .t-design .thIc {
   color: var(--ink-design);
+}
+
+.t-writing {
+  background: var(--tint-writing);
+}
+.t-writing .tileIc,
+.t-writing .thIc {
+  color: var(--ink-writing);
 }
 
 /* A wide card (the first five seconds) runs the full width above the columns, on every screen. */
@@ -1483,6 +1502,28 @@ summary.dHead:hover {
   color: var(--color-mute);
   overflow-wrap: anywhere;
 }
+/* Writing: a paragraph drawn at the site's body text size, line height and phone line length (the
+   owner's round 7 card); its rows are the Design card's. */
+.sample {
+  margin: 0 6px 6px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--color-raised);
+  border-left: 3px solid var(--ink-writing);
+  color: var(--color-ink);
+  overflow-wrap: break-word;
+}
+.dDetail .blogA {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  color: var(--ink-writing);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* The worst block's own colours, as a sample. */
 .aa {
   display: inline-grid;

@@ -101,6 +101,7 @@ import { readCookieCheck, watchRequests, withReading } from "./cookie-check.mjs"
 import { MOBILE_MIN_LEFT_MS, firstFiveOf, readAtFive, readMobileFirstFive, readNow, withFirstFive } from "./first-five.mjs";
 import { designOf, pageBgNow, readDesign, watchReveals, withDesign } from "./design.mjs";
 import { paletteOf } from "./design-palette.mjs";
+import { readWriting, withWriting, writingOf } from "./writing.mjs";
 
 /** Now as SQLite's datetime('now') writes it ("YYYY-MM-DD HH:MM:SS", UTC), like portfolios.captured_at. */
 const sqliteNow = () => new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -169,6 +170,15 @@ function storedFirstFive(facts) {
 function storedDesign(facts) {
   try {
     return JSON.parse(String(facts ?? "null"))?.design ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** One reading the stored facts hold (facts[key]), or null. */
+function storedFacet(facts, key) {
+  try {
+    return JSON.parse(String(facts ?? "null"))?.[key] ?? null;
   } catch {
     return null;
   }
@@ -522,7 +532,7 @@ export async function narrowView(page, doc) {
   const startUrl = page.url();
   const navigated = () => doc.navigations > before;
   let passes = { splash: null, modal: null, mode: null };
-  const done = (fields) => ({ crop: null, seen: null, overflow390: null, widthNote: null, passes, note: null, missing: null, firstScreen: null, navigated: navigated(), endUrl: page.url(), ...fields });
+  const done = (fields) => ({ crop: null, seen: null, overflow390: null, widthNote: null, passes, note: null, missing: null, firstScreen: null, writing: null, writingMs: 0, navigated: navigated(), endUrl: page.url(), ...fields });
   const missing = (reason) => done({ view: { ok: false, meta: { missing: reason } }, missing: reason });
   try {
     await page.setViewportSize(NARROW);
@@ -587,7 +597,11 @@ export async function narrowView(page, doc) {
   // A narrow view that is blocked (the note) or cannot be read adds nothing to the facts.
   const read = judged.note ? null : await page.evaluate(readRenderedPage).catch(() => null);
   const seen = read ? { html: read.html, text: read.text, finalUrl: page.url() } : null;
-  return done({ view, crop, seen, overflow390, widthNote, note: judged.note, firstScreen: judged.note ? null : firstScreen });
+  // The writing reading's phone part (./writing.mjs): line length and small text at 390 wide, after the
+  // phone scroll-through, timed. Bounded, never throws; a blocked view gives none.
+  const writingStart = Date.now();
+  const writing = judged.note ? null : await readWriting(page, { phone: true });
+  return done({ view, crop, seen, overflow390, widthNote, note: judged.note, firstScreen: judged.note ? null : firstScreen, writing, writingMs: Date.now() - writingStart });
 }
 
 /** A page this wide at 390 kept the desktop window's width (1440): an element sized once at load, not a phone layout. */
@@ -911,6 +925,11 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
     // the motion check's settled frame. Bounded; a failure is stored as not measured.
     const designRaw = await timed(readDesign(page, revealWatch));
     const designColours = await timed(paletteOf(f2).catch(() => null));
+    // The writing reading (./writing.mjs): paragraphs, body text and a blog link, on the same desktop
+    // page, timed (writing.ms); its phone part is read in the narrow view below. Bounded, never throws.
+    const writingStart = Date.now();
+    const writingRaw = await readWriting(page);
+    const writingDesktopMs = Date.now() - writingStart;
     const pageText = normalizePageText(seen.text);
     const heroJpg = desktopView.ok ? desktopView.files.crop : await shot(page, { type: "jpeg", quality: 75 });
 
@@ -957,6 +976,10 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
     if (facts) {
       const design = designOf({ page: designRaw, colours: designColours, pageBg: pageBgLight, pageBgDark, ongoing, darkShift: darkMode });
       facts.design = withDesign(storedDesign(stored.facts), { ...design, ms: designMs });
+      // The writing reading, with the facts' own word count; a reading that failed keeps a stored measured one (./writing.mjs withWriting).
+      const phoneWriting = narrow.writing ?? (narrow.missing ? { error: `no phone view (${narrow.missing})` } : narrow.note ? { error: "the phone view was blocked" } : null);
+      const writing = writingOf({ page: writingRaw, phone: phoneWriting, words: facts.words });
+      facts.writing = withWriting(storedFacet(stored.facts, "writing"), { ...writing, ms: writingDesktopMs + narrow.writingMs });
     }
 
     // A browser that died while the views were taken leaves them half made (their own errors are caught): not stored.
