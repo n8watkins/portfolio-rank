@@ -104,7 +104,7 @@ With the schema fingerprint (below), the order no longer matters to migrations; 
 
 **Wave 5: switch features on in production, one flag per pull request, a day apart.**
 
-16. `RANKING_V2`, then `GAMES_V2`, then `GRADER_ENABLED` (needs `TURNSTILE_SITE_KEY` in `wrangler.jsonc` and the redesign pages), then `TOOLS_ENABLED`, then `NEWSLETTER_ENABLED`.
+16. `RANKING_V2`, then `GAMES_V2`, then `GRADER_ENABLED` (needs `TURNSTILE_SITE_KEY` in `wrangler.jsonc`, the redesign pages, and the fix for the capture's second visit at 390 px in `pipeline/grade-capture.mjs`, owner 2026-11-29), then `TOOLS_ENABLED`, then `NEWSLETTER_ENABLED`.
 
 #141 (batch grading experiment) is an experiment script and should not land on main unless the owner wants it kept (D6).
 

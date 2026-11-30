@@ -91,7 +91,7 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
   It replaces the 3-weeks rule for pages that answer with the wrong thing ("Health check thresholds", below), which is gone.
   The archive (`down` and `dead` entries) is checked on days 7, 14 and 21 after archiving, then monthly, with the plain health check (no Gemini); a site that passes comes back as a new site, at any point after it was archived (owner: "It shouldn't keep its old votes because if they're uploading a new thing and it was deleted before ... It can't keep its own votes. We don't know if it's the same thing."): no old votes, rating, tier, grade, face-offs, likes, claim or review decisions; captured, measured and ranked from code like a site listed for the first time.
   The old rows move to a closed-off key, `archived:<day>:<address>` (`pipeline/archive-return.mjs`), kept as history; claims, owner verification and other rows pages list on their own are deleted. Moving one side of a face-off leaves the other site's rating exactly as it was while the old site was archived (measured on a test database).
-  A site back from the temporary pool, never archived, keeps everything (the orchestrator's reading of his words, his to overrule).
+  A site back from the temporary pool, never archived, keeps everything, votes included (the orchestrator's reading of his words; the owner confirmed it on 2026-11-29, "go with your recommendations"; `tests/pool-and-archive.test.mjs` measures it).
   After the independent review of the pull request: weak verdicts (blank, a blocked capture, a social redirect, a duplicate) are confirmed a week after the first failure, positive evidence the next day; at most 20 sites hidden in 24 hours, the rest waiting their turn without an alert (the second review replaced a brake that held a real cluster forever); a spike of new failures (over 100 in 48 hours, or 50 of one kind) holds those sites and alerts once, lifting by itself, with full evidence needed again after it; a challenge page with no words is a bot wall; an archived site comes back only when its page carries the listed person's whole name, in order, near the top (Unicode-aware; a one-word name in the title or first heading); a blocked-capture site keeps its captures in the pool; a nightly plain request can bring a hidden site back sooner, never fail it; a pool return rejoins the tiers at once.
   The third review: weak verdicts (now also "not the site" and the browser's error page) are hidden at most 5 a day and counted over 8 days for their own freeze (over 50), which lifts only when fewer than 50 of its held sites still fail, so a reader fault that keeps going hides no real site; the old rule's failing rows keep their first failure date on release night; an archived site also comes back with strong portfolio signals instead of the name (a handle), and a name of only short words is matched in the title or first heading, since a return starts fresh and goes through the door; detectors can veto a return (`RETURN_VETOES`).
   The fourth review: the weak freeze is per kind, so one kind's cluster leaves the others moving, and a site held 14 days is released into the weak drain, so no hold lasts forever; more than 15 weak hides in a week raises an alert with no hold, for a slow reader fault under the freeze's limit.
@@ -198,6 +198,17 @@ AI grading was paused in production until these rules were built ([lib/reviews/d
   A rule never removes a site again once the owner has undone or rejected its removal: a later "no" waits for him.
   Undo works at every stage: before the weekly export the site was never off the feed; after it, the daily sync's relist step (`undoneRemovals`, [pipeline/review-additions.mjs](../pipeline/review-additions.mjs)) takes it out of `data/excluded.json` and lists it again, but only when our own removal kept it out, so an undo never relists a site the community list dropped.
   Why no undo window: the relist step is needed for an undo after the export anyway, and with it a removal can leave the list at once.
+- **Two sites removed on blocked captures are listed again** (owner, 2026-11-29: "go with your recommendations"). Status: done.
+  www.abhishekg.com.np and dheerajgupta.netlify.app were removed by the owner on 2026-11-13, when their captures were blocked; on 2026-11-22 both read as real portfolios.
+  Neither has a "remove" or "relist" row (each has one "review" row the owner rejected), so there is no Undo to press and the relist step has nothing to read: the ruling is in the data files.
+  Both left `data/excluded.json`; Dheeraj Gupta is still on the community list, and Abhishek Ghimire, who is not, is in `data/additions.json` with `source: "owner_relist"`, a source the relist step never withdraws (it withdraws only `"review"` entries whose relist was undone).
+  `tests/owner-relist-two.test.mjs` holds that the daily sync keeps both listed.
+  Why the data files: a hand-written exclusion with no review row is what the 2026-11-24 sync undid; here the sync reads no database row for these two sites, so the files are the whole record.
+  Why: a blocked capture said nothing about the site; the later capture did.
+- **Contact cards stay listed** (owner, 2026-11-29: "go with your recommendations"). Status: done.
+  A page with a name, a line and a few profile or email links and nothing else (the `link-card` flag, `pipeline/portfolio-flags.mjs`) is a listed portfolio like any other: it ranks low on its own, and the new profile tells it what is missing.
+  The flag is a note, never a hold: no code reads it to hide, queue or remove a site (only the benchmark tests use the flags).
+  Why: a thin page is a weak portfolio, not a different kind of site, and the score already says so.
   A removal decided in the queue (the rule's or the owner's) stays down with its reason whatever the weekly check sees (it loads, fails, or looks like a duplicate), until an Undo or an owner decision.
   A waiting removal (the switch was off) is re-checked when the rule finally applies it: if the site was graded again, its grade says portfolio, its hold was settled, or the owner decided on it since, the row is closed without acting (status `closed`, with the reason) and shown under Decided.
   Every path that stores an AI grade goes through the door: the night run, and the fallback grader on GitHub Actions (`judge.mjs rubric`), which writes held grades and rows but leaves the removal to the hourly rule on the Worker.
@@ -445,6 +456,10 @@ AI grading was paused in production until these rules were built ([lib/reviews/d
 
 ## Experiments
 
+- **The two-model "is it a portfolio" experiment is closed** (owner, 2026-11-29). Status: done.
+  Code decides what it can prove, and a doubtful or reported site goes to the owner's review; no second model is asked.
+  The branch `exp/two-model-check` stays on GitHub as the experiment's record.
+  Why: the code rules and the owner's review settle the same sites without a second model's requests.
 - **Batched comparisons are experiment-only first** (owner, 2026-11-10). Status: planned.
   The 100 batched comparisons a day (one request, several sites) are tagged by method and count only as an experiment for the first two weeks; they join the ranking once they agree well enough with one-on-one.
   Why: one request for several sites is far cheaper, but it has to earn its place against the one-on-one judge.
@@ -488,6 +503,10 @@ AI grading was paused in production until these rules were built ([lib/reviews/d
 
 How it works is in [AUTOMATION.md](../AUTOMATION.md#grade-my-portfolio); the redesign preview (`preview/redesign`) shows the screens.
 
+- **To do when the grader is turned on: the capture's second visit** (owner, 2026-11-29: "go with your recommendations"). Status: planned.
+  After #300 the capture of a listed site makes no second visit, but the public "Grade my portfolio" capture (`pipeline/grade-capture.mjs`, the 390 px part after the desktop capture) still opens the site again at 390 px.
+  Fix it as part of switching `GRADER_ENABLED` on, before the switch: take the 390 px screenshot and `overflow390` from the one visit.
+  Why: a visitor's site should be opened once, like every other capture; the grader is off, so nothing visits twice today.
 - **Built behind a switch, off until the redesign's UI ships** (owner, 2026-11-10). Status: building (#81).
   The back end (the API under `/api/grade`, the capture workflow, the emails and the five-minute cron) is merged with the Worker variable `GRADER_ENABLED` set to `"false"`: every route answers 404 and the cron reads nothing.
   Why: the API and its guardrails can be reviewed, tested and deployed before anyone can reach them.

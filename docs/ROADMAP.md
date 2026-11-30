@@ -73,7 +73,7 @@ Depends on: can start alongside phase 2; the leaderboard tabs fill in when ranki
 | Security: cost abuse, SSRF through redirects and the browser (filtering proxy on the runner), report privacy, public Actions logs | building (#81, with tests); a full security review before `GRADER_ENABLED` goes on |
 | Cloudflare Email Service wired as the sender (binding, sender address), behind the shared email gate with caps under the beta daily limit; owner alerts to the verified address | building (#81); `OWNER_EMAIL` needs owner |
 | Free-tier notice where a visitor starts AI work (in the redesign) and a bring-your-own-key option for the grade (DECISIONS.md, "Free tier everywhere") | own-key back end building (#81); the notice is in the redesign preview |
-| Switch it on: `GRADER_ENABLED` to `"true"` once the redesign's grade pages ship | needs owner, after the redesign |
+| Switch it on: `GRADER_ENABLED` to `"true"` once the redesign's grade pages ship. To do first: `pipeline/grade-capture.mjs` still opens the site a second time at 390 px (owner, 2026-11-29: fix it when the grader is turned on) | needs owner, after the redesign |
 
 Depends on: phases 1 and 3; uses phase 2 for "you'd rank about #340".
 
