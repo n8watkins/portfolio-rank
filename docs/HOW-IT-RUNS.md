@@ -394,7 +394,7 @@ The health check answers "is this site alive", not "is this alive site a portfol
 A raised flag gives its name, one plain sentence quoting what it found on the page, and the snippets it matched.
 Email addresses and phone numbers in a quote are replaced by `[email]` and `[phone]`.
 They are not yet wired to anything: no flag removes, hides, ranks or queues a site today.
-The plan is that a flagged site goes to your review queue, listed meanwhile.
+The plan is that a flagged site goes to your review queue, listed meanwhile (except a `link-card`, which stays listed and is never queued).
 
 | Flag | What it looks for |
 | --- | --- |
@@ -402,7 +402,7 @@ The plan is that a flagged site goes to your review queue, listed meanwhile.
 | `placeholder-page` | A short page with no projects that says it is coming soon, under construction or a work in progress. |
 | `moved-notice` | A short page with no projects saying the site has moved to another site. |
 | `blog-only` | Only a blog, found two ways. Dated posts and nothing else the code can see: any project evidence keeps the page quiet (a projects section, heading or link, a "Projects" or "Work" menu entry or button, links to the site's own project pages, case studies), and so does a resume or work history. Or the site's name is a blog: its title, site name or first heading names it as one ("Patrick's Blog", "A blog about Rust", "Kişisel Blog", "a blog by Bouwe", "Ana Ruiz-Blog", or just "Blog"), that part of the name does not also say portfolio, projects, work, case study, resume or CV, and it has no projects menu entry, no plural projects heading, no resume heading and no project link shown outside its posts. Project links are code repositories, live demos and the site's own project pages; any one of them outside the posts protects the page whatever heading sits above it. Links inside a post (an `<article>`, a block marked as a post, or a card that carries a date or a link to a post) never protect it, and when the code cannot tell, a link counts as outside the posts, because missing a blog is the cheaper mistake. A name that only mentions a blog ("Code & Blog", "Portfolio & Blog", "I build things and blog about them") is never flagged, and having a blog is never a negative. |
-| `link-card` | A name, a line and a handful of profile or email links, nothing else: a contact card. You have not ruled on these yet. |
+| `link-card` | A name, a line and a handful of profile or email links, nothing else: a contact card. You ruled on 2026-11-29 that these stay listed: they rank low on their own, and the profile says what is missing. The flag never queues or hides one. |
 | `company-voice` | The page speaks as "we" far more than "I" and sells services or names a team or jobs. A freelancer or a one-person studio is protected; a page naming two people says so. |
 | `sells-teaching` | Coaching, courses, speaking or a book for sale, and no projects. |
 | `product-page` | One product's or tool's own site: pricing, sign up, documentation, terms, and no person behind it. A one-person business is protected, and so is a page that speaks as "I" or names its one-word domain as a person ("I'm Kunal" on kunal.dev). |
@@ -510,6 +510,7 @@ Every place that shows the Code checks score shows each item and the total to on
 
 The whole chain is Off: `GRADER_ENABLED` is false (per `wrangler.jsonc`).
 The routes answer 404 and the five-minute tick returns at once.
+To do before it is turned on: the capture (`pipeline/grade-capture.mjs`) still opens the visitor's site a second time at 390 px; the owner ruled on 2026-11-29 to fix that when the grader is turned on.
 
 1. **A visitor submits a site** (`app/api/grade/route.ts`), limited to 3 a day per visitor.
 2. **Capture** (`grade.yml`, started by the Worker for each request, `scripts/grade-jobs.mjs`).

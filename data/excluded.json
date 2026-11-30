@@ -1483,20 +1483,6 @@
     }
   },
   {
-    "url": "https://dheerajgupta.netlify.app",
-    "name": "Dheeraj Gupta",
-    "removed": "2026-11-13",
-    "kind": "not_portfolio",
-    "reason": "Not a portfolio, decided by the owner on review",
-    "decided_by": "owner",
-    "evidence": {
-      "prompt": "portfolio-definition-v2.1",
-      "gemini31": null,
-      "haiku": null,
-      "review": "Capture blocked, needs review: 0 words and no outbound links. Not sent to any model."
-    }
-  },
-  {
     "url": "https://gii-de.onrender.com",
     "name": "Gii-DE",
     "removed": "2026-11-13",
@@ -1936,20 +1922,6 @@
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "This is a gambling/slot machine site, not a personal developer portfolio.",
       "haiku": "This is a promotional gambling page for PIKA77, not a page about a person, so it is excluded."
-    }
-  },
-  {
-    "url": "https://www.abhishekg.com.np",
-    "name": "Abhishek Ghimire",
-    "removed": "2026-11-13",
-    "kind": "not_portfolio",
-    "reason": "Not a portfolio, decided by the owner on review",
-    "decided_by": "owner",
-    "evidence": {
-      "prompt": "portfolio-definition-v2.1",
-      "gemini31": null,
-      "haiku": null,
-      "review": "Capture blocked, needs review: 6 words and no outbound links. Not sent to any model."
     }
   },
   {
