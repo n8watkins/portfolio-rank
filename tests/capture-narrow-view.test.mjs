@@ -169,6 +169,12 @@ test("the narrow view is the loaded page resized: one document load, a 390 x 844
   assert.deepEqual([design.v, design.state], [1, "measured"], JSON.stringify(design));
   assert.ok(design.contrast.checked > 0 && design.colours.length > 0, JSON.stringify(design));
   assert.ok(Number.isInteger(design.ms) && design.ms >= 0);
+  // The writing reading (pipeline/writing.mjs), from the same one visit: the desktop page and its phone view, timed.
+  const facts = JSON.parse(String((await rowOf("/once")).facts));
+  const writing = facts.writing;
+  assert.deepEqual([writing.v, writing.state, writing.words, writing.phone], [1, "measured", facts.words, undefined], JSON.stringify(writing));
+  assert.ok(writing.bodySize > 0 && typeof writing.smallTextShare === "number", JSON.stringify(writing));
+  assert.ok(Number.isInteger(writing.ms) && writing.ms >= 0);
 });
 
 test("a site that challenges every repeat visit is captured from its one visit, first capture and refresh alike", async () => {
