@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.15.0",
+      "tag": "v0.15.0",
+      "date": "2026-12-01",
+      "time": "2026-12-01T18:34:54Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.15.0",
+      "previous": "v0.14.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "profile",
+          "text": "The new profile leads with fixes you tick and copy as a prompt",
+          "breaking": false,
+          "pr": 341,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/341",
+          "commit": "7e03a3836a00bbd47451bab7dbe47f1e89fec88e",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/7e03a3836a00bbd47451bab7dbe47f1e89fec88e"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.14.0",
       "tag": "v0.14.0",
       "date": "2026-11-30",

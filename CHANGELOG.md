@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0 - 2026-12-01
+
+### New
+
+- The new profile leads with fixes you tick and copy as a prompt ([#341](https://github.com/n8watkins/portfolio-rank/pull/341))
+
 ## 0.14.0 - 2026-11-30
 
 ### New
