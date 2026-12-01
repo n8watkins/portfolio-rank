@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0 - 2026-11-30
+
+### New
+
+- The new report is more compact and lists what to fix on each card ([#334](https://github.com/n8watkins/portfolio-rank/pull/334))
+
 ## 0.12.2 - 2026-11-30
 
 _Maintenance release: no user-facing changes._
