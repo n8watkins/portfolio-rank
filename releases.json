@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.14.0",
+      "tag": "v0.14.0",
+      "date": "2026-11-30",
+      "time": "2026-12-01T02:55:50Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.14.0",
+      "previous": "v0.13.1",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "profile",
+          "text": "Each fix is said once, on its card, with its verdict in the header",
+          "breaking": false,
+          "pr": 336,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/336",
+          "commit": "cfab1f3f883daf9c887d7b43bca232965bd5dead",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/cfab1f3f883daf9c887d7b43bca232965bd5dead"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.13.1",
       "tag": "v0.13.1",
       "date": "2026-11-30",

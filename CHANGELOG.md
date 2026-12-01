@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0 - 2026-11-30
+
+### New
+
+- Each fix is said once, on its card, with its verdict in the header ([#336](https://github.com/n8watkins/portfolio-rank/pull/336))
+
 ## 0.13.1 - 2026-11-30
 
 ### Fixed
