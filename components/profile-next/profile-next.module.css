@@ -1020,6 +1020,14 @@
   flex: 1;
   min-width: 0;
 }
+/* The verdict at the right of a card's header: the same pill as the card's tile. */
+.thVd {
+  margin-left: auto;
+  grid-column: auto;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .cardB {
   display: grid;
   align-content: start;
@@ -1472,7 +1480,7 @@
   height: 11px;
 }
 
-/* What to fix, at the top of a card that counts its findings (FIX_STRIP_CARDS). */
+/* What to fix, at the top of a card that counts its findings . */
 .fix {
   margin: 0;
   padding: 8px 10px;
@@ -1598,51 +1606,6 @@ summary.dHead:hover {
   vertical-align: middle;
 }
 
-/* What we recommend changing. */
-.recs {
-  border-radius: 16px;
-  border: 1px solid var(--color-edge);
-  background: linear-gradient(180deg, var(--card-top), transparent 45%), var(--color-card);
-  box-shadow: var(--card-hi), var(--card-drop);
-  overflow: hidden;
-  min-width: 0;
-}
-.recs > .th {
-  background: var(--color-accent-soft);
-}
-.recs > .th .thIc {
-  color: var(--color-accent);
-}
-.recsB {
-  display: grid;
-  gap: 12px;
-  padding: 14px 16px 16px;
-}
-.recsList {
-  margin: 0;
-  list-style: decimal;
-  padding-left: 22px;
-  display: grid;
-  gap: 10px;
-  font-size: 14px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-.recsList li::marker {
-  font-weight: 700;
-  color: var(--color-accent);
-}
-.recsActs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 14px;
-}
-.recsNote {
-  font-size: 12.5px;
-  color: var(--color-mute);
-}
 .doneBtn {
   display: inline-flex;
   align-items: center;

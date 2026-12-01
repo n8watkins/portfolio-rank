@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { PREFERRED_LEFT, TIE_PX, chooseColumns, estimateCardHeight } from "../lib/profile-next/columns.mjs";
-import { FIX_STRIP_CARDS, profileReport } from "../lib/profile-next/report.mjs";
+import { profileReport } from "../lib/profile-next/report.mjs";
 
 const measured = JSON.parse(fs.readFileSync(new URL("./fixtures/profile-next/card-heights.json", import.meta.url), "utf8"));
 
@@ -97,16 +97,16 @@ test("columns: the real estimate on a fixture picks the same split every time an
 
 const finding = (fix) => ({ fix, prompt: fix });
 
-test("fix strip: its lines add to the card's estimated height, and only for the cards listed", () => {
-  assert.deepEqual(FIX_STRIP_CARDS, ["first5", "design", "writing"]);
+test("fix strip: its lines add to the card's estimated height, on every card", () => {
   const plain = { id: "design", kind: "design", data: { colours: [], rows: [{ id: "a" }] }, findings: [] };
   const one = { ...plain, findings: [finding("Fix text contrast: 3 of the 20 text blocks fall below the minimum.")] };
   const two = { ...plain, findings: [finding("Fix text contrast: 3 of the 20 text blocks fall below the minimum."), finding("Another thing to fix.")] };
   assert.ok(estimateCardHeight(one) > estimateCardHeight(plain) + 30);
   assert.ok(estimateCardHeight(two) > estimateCardHeight(one) + 20);
-  // Basics is not listed (yet): its findings do not add a strip.
-  const basics = { id: "basics", kind: "basics", data: { items: [{ chip: "Resume" }] }, findings: [] };
-  assert.equal(estimateCardHeight({ ...basics, findings: [finding("Link your resume from the home page.")] }), estimateCardHeight(basics));
+  for (const [id, kind, data] of [["basics", "basics", { items: [{ chip: "Resume" }] }], ["projects", "projects", { links: null }], ["mobile", "lighthouse", { rows: [] }], ["first5", "first5", { rows: [] }]]) {
+    const bare = { id, kind, data, findings: [] };
+    assert.ok(estimateCardHeight({ ...bare, findings: [finding("Link your resume from the home page.")] }) > estimateCardHeight(bare) + 30, `${id} counts its strip`);
+  }
 });
 
 test("fix strip: the report's cards carry the fix sentences the strip lists, and the tiles count them", () => {
@@ -122,8 +122,9 @@ test("fix strip: the report's cards carry the fix sentences the strip lists, and
     writing: { v: 1, state: "measured", at: "2026-11-22T08:00:00.000Z", words: 800, paragraphs: 10, avgPara: 30, bodySize: 14, lineHeight: 1.6, charsPerLine: 40, smallTextShare: 0, blog: null },
   };
   const r = profileReport({ url: "https://x.example/", facts, now: new Date("2026-11-30T00:00:00Z") });
-  const strips = Object.fromEntries(r.cards.filter((c) => FIX_STRIP_CARDS.includes(c.id)).map((c) => [c.id, c.findings.map((f) => f.fix)]));
+  const strips = Object.fromEntries(r.cards.map((c) => [c.id, c.findings.map((f) => f.fix)]));
   assert.deepEqual(strips, {
+    basics: [],
     design: ["Fix text contrast: 3 of the 20 text blocks fall below the minimum."],
     writing: ["Raise the body text size: the most common size is 14 px."],
   });
