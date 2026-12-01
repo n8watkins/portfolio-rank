@@ -14,7 +14,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { HEAVY_BYTES, HEAVY_REQUESTS, MAIN_BY_MS, conditionChips, dayOf, failuresFirst, fixPrompt, metricState, pageSpeedUrl, profileReport, scoreState } from "../lib/profile-next/report.mjs";
+import { HEAVY_BYTES, HEAVY_REQUESTS, MAIN_BY_MS, conditionChips, dayOf, failuresFirst, fixPrompt, metricState, pageSpeedUrl, profileReport, scoreState, shareImageUrl } from "../lib/profile-next/report.mjs";
 import { fixPrompt as promptAlone } from "../lib/profile-next/prompt.mjs";
 import { claimCopy, claimIntro } from "../lib/profile-next/claim-copy.mjs";
 import { profileOrigin } from "../lib/profile-next/origin.mjs";
@@ -199,6 +199,19 @@ test("ways to improve: each thing that falls short is said once, in the sections
   assert.deepEqual([way(plain, "https").title, tile(plain, "domain").label], ["Serve the site over HTTPS", "Not secure"]);
   // A share image at an http address is never drawn.
   assert.equal(sec(run({ inspect: inspect({ ogImage: "http://jane.dev/og.png" }) }), "basics").data.share.image, null);
+  // A relative og:image ("/meta.png", as juliacodes.com writes it) is resolved against the page it was read on.
+  assert.equal(sec(run({ inspect: inspect({ ogImage: "/meta.png", finalUrl: "https://www.juliacodes.com/" }) }), "basics").data.share.image, "https://www.juliacodes.com/meta.png");
+});
+
+test("shareImageUrl resolves relative addresses and keeps only https", () => {
+  assert.equal(shareImageUrl("/meta.png", "https://www.juliacodes.com/"), "https://www.juliacodes.com/meta.png");
+  assert.equal(shareImageUrl("og.png", "https://jane.dev/about/"), "https://jane.dev/about/og.png");
+  assert.equal(shareImageUrl("https://cdn.jane.dev/og.png", "https://jane.dev/"), "https://cdn.jane.dev/og.png");
+  assert.equal(shareImageUrl("/meta.png", "http://jane.dev/"), null);
+  assert.equal(shareImageUrl("http://jane.dev/og.png", "https://jane.dev/"), null);
+  assert.equal(shareImageUrl("/meta.png", null), null);
+  assert.equal(shareImageUrl("", "https://jane.dev/"), null);
+  assert.equal(shareImageUrl(null, "https://jane.dev/"), null);
 });
 
 test("failuresFirst: failures, then what needs a look, then information, then passes, each group in its own order", () => {
