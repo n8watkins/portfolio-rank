@@ -8,7 +8,7 @@ import { btnSecondary } from "@/components/ui/styles";
  * "Re-check my site": shown only to the portfolio's verified owner
  * (GET /api/recheck says so), at most once an hour. Runs every check again
  * (about a minute) and reloads the profile with the new results. The speed
- * numbers (Lighthouse, two runs on each device) come from the daily job, so
+ * numbers (Lighthouse, three runs on each device) come from the daily job, so
  * they update within a day: the answer says so, and the notice is kept across
  * the reload (sessionStorage, once) so the owner sees it on the new page.
  */
