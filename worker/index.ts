@@ -14,7 +14,7 @@ import { sentryOptions } from "./sentry";
 import { serveImage } from "./assets";
 import { healthCheck } from "./health";
 import { anonymousSession } from "./anonymous-session";
-import { BLOG_TAG, appRequest, edgeRequest, forEdge, mayUseEdgeCache, probeAnswer, profileTag } from "./edge-cache";
+import { BLOG_TAG, appRequest, forEdge, mayUseEdgeCache, probeAnswer, profileTag, throughEdge } from "./edge-cache";
 // The build's static-files fingerprint (scripts/assets-fingerprint.mjs, written after
 // the OpenNext build), part of every edge cache key (./edge-cache.ts).
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -65,7 +65,7 @@ const app = openNext as Handler;
  */
 export class CachedPages extends WorkerEntrypoint<CloudflareEnv> {
   async fetch(request: Request): Promise<Response> {
-    return forEdge(request, await app.fetch(appRequest(request), this.env, this.ctx));
+    return forEdge(request, await app.fetch(appRequest(request), this.env, this.ctx), ASSETS);
   }
 
   /**
@@ -188,7 +188,12 @@ const worker = {
     const anonymous = anonymousSession(request);
     if (anonymous) return anonymous;
     if (mayUseEdgeCache(request, new URL(env.SITE_URL).hostname)) {
-      return (ctx as typeof ctx & CachedPagesExports).exports.CachedPages.fetch(edgeRequest(request, ASSETS));
+      return throughEdge(request, ASSETS, {
+        cached: (ctx as typeof ctx & CachedPagesExports).exports.CachedPages,
+        render: () => app.fetch(request, env, ctx),
+        waitUntil: (p) => ctx.waitUntil(p),
+        log: (line) => console.log(JSON.stringify(line)),
+      });
     }
     return (await serveImage(request, env, ctx)) ?? (await app.fetch(request, env, ctx));
   },
