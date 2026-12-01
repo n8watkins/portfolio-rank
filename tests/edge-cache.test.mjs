@@ -2,12 +2,16 @@
 // answered from Workers Cache, and which responses may be kept there.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appRequest, edgeRequest, forEdge, mayUseEdgeCache, probeAnswer, profileTag, tagsFor, ttlFor } from "../worker/edge-cache.ts";
+import { BUILD_HEADER, appRequest, edgeRequest, forEdge, madeBy, mayUseEdgeCache, pathTag, probeAnswer, profileTag, tagsFor, throughEdge, ttlFor } from "../worker/edge-cache.ts";
 
 const HOST = "portfoliorank.dev";
 const BASE = `https://${HOST}`;
+/** This build's static-files fingerprint. */
+const FP = "abc123";
 
 const get = (path, headers = {}) => new Request(`${BASE}${path}`, { headers });
+/** The request CachedPages gets from this build's default entrypoint. */
+const edge = (path, headers = {}) => edgeRequest(get(path, headers), FP);
 
 test("public pages, sitemap, robots.txt and the share image may be cached", () => {
   for (const path of ["/", "/top", "/top/new", "/browse", "/play", "/play?mode=guess", "/polls", "/how", "/grading", "/p/https%3A%2F%2Fexample.com", "/sitemap.xml", "/robots.txt", "/opengraph-image"]) {
@@ -45,19 +49,153 @@ test("only GET and HEAD on the site's own host, without auth or RSC headers", ()
 });
 
 test("a 200 without cookies is kept for its path's time; anything else is not", () => {
-  const ok = forEdge(get("/"), new Response("x", { headers: { "Cache-Control": "s-maxage=300" } }));
+  const ok = forEdge(edge("/"), new Response("x", { headers: { "Cache-Control": "s-maxage=300" } }), FP);
   assert.equal(ok.headers.get("Cloudflare-CDN-Cache-Control"), "public, max-age=300, stale-while-revalidate=86400");
   assert.equal(ok.headers.get("Cache-Control"), "s-maxage=300");
 
   assert.equal(ttlFor("/how"), 3600);
   assert.equal(ttlFor("/opengraph-image"), 86400);
 
-  const cookie = forEdge(get("/"), new Response("x", { headers: { "Set-Cookie": "pr_anon=1" } }));
+  const cookie = forEdge(edge("/"), new Response("x", { headers: { "Set-Cookie": "pr_anon=1" } }), FP);
   assert.equal(cookie.headers.get("Cloudflare-CDN-Cache-Control"), "no-store");
-  const missing = forEdge(get("/p/x"), new Response("x", { status: 404 }));
+  const missing = forEdge(edge("/p/x"), new Response("x", { status: 404 }), FP);
   assert.equal(missing.headers.get("Cloudflare-CDN-Cache-Control"), "no-store");
-  const error = forEdge(get("/"), new Response("x", { status: 500 }));
+  const error = forEdge(edge("/"), new Response("x", { status: 500 }), FP);
   assert.equal(error.headers.get("Cloudflare-CDN-Cache-Control"), "no-store");
+});
+
+test("a STALE copy is never kept: Next.js serves it once while it renders the page again", () => {
+  for (const path of ["/", "/p/https%3A%2F%2Fexample.com/next", "/blog/a-post"]) {
+    const stale = forEdge(edge(path), new Response("old", { headers: { "x-nextjs-cache": "STALE", "Cache-Control": "s-maxage=2, stale-while-revalidate=2592000" } }), FP);
+    assert.equal(stale.headers.get("Cloudflare-CDN-Cache-Control"), "no-store", path);
+    assert.equal(stale.headers.get("Cache-Tag"), null, path);
+    // A fresh render or a fresh copy is kept as before.
+    for (const state of ["MISS", "HIT", "REVALIDATED"]) {
+      const fresh = forEdge(edge(path), new Response("new", { headers: { "x-nextjs-cache": state } }), FP);
+      assert.match(fresh.headers.get("Cloudflare-CDN-Cache-Control"), /^public, max-age=/, `${path} ${state}`);
+    }
+  }
+});
+
+test("ISR revalidation requests from the queue always reach Next.js", () => {
+  const revalidate = new Request(`${BASE}/p/https%3A%2F%2Fexample.com/next`, { method: "HEAD", headers: { "x-prerender-revalidate": "id", "x-isr": "1" } });
+  assert.equal(mayUseEdgeCache(revalidate, HOST), false);
+  assert.equal(mayUseEdgeCache(new Request(`${BASE}/p/https%3A%2F%2Fexample.com/next`, { method: "HEAD" }), HOST), true);
+});
+
+test("a build keeps a response only under a key carrying its own fingerprint, and stamps every response", () => {
+  // The previous version answering a key the new version chose: nothing is kept.
+  const foreign = forEdge(edgeRequest(get("/p/x/next"), "new000"), new Response("x"), FP);
+  assert.equal(foreign.headers.get("Cloudflare-CDN-Cache-Control"), "no-store");
+  assert.equal(foreign.headers.get("Cache-Tag"), null);
+  assert.equal(foreign.headers.get(BUILD_HEADER), FP);
+  assert.equal(madeBy(foreign, FP), true);
+  assert.equal(madeBy(foreign, "new000"), false);
+  // A key without a fingerprint is no build's.
+  assert.equal(forEdge(get("/"), new Response("x"), FP).headers.get("Cloudflare-CDN-Cache-Control"), "no-store");
+  // Its own key: kept, stamped, and tagged with its path for a purge of that page alone.
+  const own = forEdge(edge("/top?x=1"), new Response("x"), FP);
+  assert.match(own.headers.get("Cloudflare-CDN-Cache-Control"), /^public/);
+  assert.equal(own.headers.get(BUILD_HEADER), FP);
+  assert.equal(own.headers.get("Cache-Tag"), pathTag("/top"));
+  assert.match(pathTag("/top"), /^u:[0-9a-f]{8}$/);
+  assert.notEqual(pathTag("/top"), pathTag("/"));
+});
+
+/**
+ * Workers Cache in front of CachedPages, as it behaves with cache.cross_version_cache:
+ * one store for every version, keyed by the caller's URL, filled by whichever version
+ * answers a miss, purged by tag.
+ */
+function workersCache() {
+  const store = new Map();
+  const kept = [];
+  let answering;
+  const cached = {
+    async fetch(request) {
+      const hit = store.get(request.url);
+      if (hit) return hit.clone();
+      const response = await answering(request);
+      if (/^public/.test(response.headers.get("Cloudflare-CDN-Cache-Control") ?? "")) {
+        store.set(request.url, response.clone());
+        kept.push(request.url);
+      }
+      return response;
+    },
+    async purgeTags(tags) {
+      for (const [key, response] of store) {
+        if ((response.headers.get("Cache-Tag") ?? "").split(",").some((t) => tags.includes(t))) store.delete(key);
+      }
+      return true;
+    },
+  };
+  return { cached, store, kept, answeredBy: (version) => (answering = version) };
+}
+
+/** A build's app: its page links its own stylesheet; its ISR copy of the page is STALE when `stale`. */
+const page = (css, { stale = false } = {}) =>
+  new Response(`<link rel="stylesheet" href="/_next/static/chunks/${css}.css">`, {
+    headers: { "Content-Type": "text/html", "x-nextjs-cache": stale ? "STALE" : "MISS" },
+  });
+/** CachedPages of a build with this fix. */
+const fixedVersion = (fp, css, opts) => async (request) => forEdge(request, page(css, opts), fp);
+/** CachedPages of a build before it (v0.13.0 and older): every 200 kept, no stamp, no fingerprint check. */
+const unfixedVersion = (css, opts) => async (request) => {
+  const response = page(css, opts);
+  response.headers.set("Cloudflare-CDN-Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
+  response.headers.set("Cache-Tag", tagsFor(new URL(request.url).pathname).join(","));
+  return response;
+};
+
+/** The default entrypoint of the new build (fingerprint FP, stylesheet "new"). */
+async function visit(cache, path, waits) {
+  const logs = [];
+  const response = await throughEdge(get(path), FP, {
+    cached: cache.cached,
+    render: async () => page("new"),
+    waitUntil: (p) => waits.push(p),
+    log: (line) => logs.push(line),
+  });
+  return { html: await response.text(), logs };
+}
+
+test("a deploy: the previous version answering the new key never serves or keeps its page (v0.13.0, 2026-12-01)", async () => {
+  const path = "/p/http%3A%2F%2Fjuliacodes.com/next";
+  // As on 2026-12-01: the old version, before this fix, answers the new build's key with its STALE render.
+  const cache = workersCache();
+  cache.answeredBy(unfixedVersion("old", { stale: true }));
+  const waits = [];
+  const first = await visit(cache, path, waits);
+  // The visitor gets the new build's page, never the old stylesheet,
+  assert.match(first.html, /new\.css/);
+  assert.equal(first.logs[0]?.event, "edge.other_build");
+  // and the old copy the cache kept under the new key is purged.
+  assert.deepEqual(cache.kept, [`${BASE}${path}?__a=${FP}`]);
+  await Promise.all(waits);
+  assert.equal(cache.store.size, 0);
+
+  // Once the new version answers, its page is kept and served from the cache.
+  cache.answeredBy(fixedVersion(FP, "new"));
+  assert.match((await visit(cache, path, waits)).html, /new\.css/);
+  assert.equal(cache.store.size, 1);
+  let rendered = 0;
+  cache.answeredBy(async () => (rendered++, page("never")));
+  const hit = await visit(cache, path, waits);
+  assert.match(hit.html, /new\.css/);
+  assert.equal(rendered, 0, "served from the cache");
+  assert.deepEqual(hit.logs, []);
+});
+
+test("a later deploy: an old version with this fix keeps nothing under the new key", async () => {
+  const cache = workersCache();
+  cache.answeredBy(fixedVersion("old000", "old"));
+  const waits = [];
+  for (const path of ["/", "/p/https%3A%2F%2Fexample.com/next", "/blog"]) {
+    const { html } = await visit(cache, path, waits);
+    assert.match(html, /new\.css/, path);
+  }
+  await Promise.all(waits);
+  assert.equal(cache.store.size, 0);
 });
 
 test("scanner probes and file-like paths that are not routes get a small, briefly cached 404", async () => {
@@ -95,9 +233,9 @@ test("every real route, dotted or not, is left to the app", () => {
 
 test("profiles and the blog are kept a day, stale for a week, and tagged for purging", () => {
   const url = "https://example.com";
-  const profile = forEdge(get(`/p/${encodeURIComponent(url)}`), new Response("x"));
+  const profile = forEdge(edge(`/p/${encodeURIComponent(url)}`), new Response("x"), FP);
   assert.equal(profile.headers.get("Cloudflare-CDN-Cache-Control"), "public, max-age=86400, stale-while-revalidate=604800");
-  assert.equal(profile.headers.get("Cache-Tag"), `profiles,${profileTag(url)}`);
+  assert.equal(profile.headers.get("Cache-Tag"), `profiles,${profileTag(url)},${pathTag(`/p/${encodeURIComponent(url)}`)}`);
   for (const path of ["/blog", "/blog/a-post", "/blog/tag/react", "/blog/rss.xml"]) {
     assert.equal(mayUseEdgeCache(get(path), HOST), true, path);
     assert.equal(ttlFor(path), 86400, path);
@@ -105,11 +243,11 @@ test("profiles and the blog are kept a day, stale for a week, and tagged for pur
   }
   // Blog images cache themselves; deeper paths and the bare /blog/media are not pages.
   for (const path of ["/blog/media", "/blog/media/abc/hero", "/blog/tag", "/blog/a/b"]) assert.equal(ttlFor(path), 0, path);
-  // The short-lived pages keep their five minutes and carry no tags.
-  const home = forEdge(get("/"), new Response("x"));
-  assert.equal(home.headers.get("Cache-Tag"), null);
-  // A failed render is never kept, so it carries no tag either.
-  assert.equal(forEdge(get("/p/x"), new Response("x", { status: 500 })).headers.get("Cache-Tag"), null);
+  // The short-lived pages keep their five minutes and carry only their path's tag.
+  const home = forEdge(edge("/"), new Response("x"), FP);
+  assert.equal(home.headers.get("Cache-Tag"), pathTag("/"));
+  // A failed render is never kept, so it carries no tag at all.
+  assert.equal(forEdge(edge("/p/x"), new Response("x", { status: 500 }), FP).headers.get("Cache-Tag"), null);
 });
 
 test("a profile's tag is stable and differs between sites", () => {
