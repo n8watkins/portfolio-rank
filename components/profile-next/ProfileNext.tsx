@@ -5,13 +5,11 @@ import {
   ChevronDown,
   ClipboardCheck,
   Cookie,
-  Copy,
   FileText,
   FolderCode,
   Heart,
   Image as ImageIcon,
   Info,
-  List,
   Lock,
   Mail,
   Monitor,
@@ -34,7 +32,6 @@ import { EloTierBadge } from "@/components/ui/badges";
 import { GH_PATH, LI_PATH, SocialIcon, X_PATH } from "@/components/ui/social-icons";
 import type { NextProfile } from "@/lib/profile-next/load";
 import { chooseColumns } from "@/lib/profile-next/columns.mjs";
-import { FIX_STRIP_CARDS } from "@/lib/profile-next/report.mjs";
 import { SITE_URL } from "@/lib/site";
 import { BASE_ELO } from "@/lib/elo";
 import { FloatingBar } from "./FloatingBar";
@@ -84,6 +81,15 @@ const BASICS_ICON: Record<string, typeof Mail> = { resume: FileText, mail: Mail,
 
 const tint = (id: string) => s[`t-${id}`] ?? "";
 const fixesWord = (n: number) => (n === 0 ? "Nothing to fix" : n === 1 ? "1 thing to fix" : `${n} things to fix`);
+
+/**
+ * A card's verdict: "2 things to fix", "Nothing to fix", or the card's notice (a note that is not a fix reads neutral).
+ * The tile and the card's header both draw it from here, so the two can never disagree.
+ */
+function VerdictPill({ card, className }: { card: Pick<Card, "notice"> & { fixes: number }; className?: string }) {
+  const tone = card.fixes ? s.vdWarn : card.notice ? s.vdInfo : s.vdYes;
+  return <span className={`${s.vd} ${tone}${className ? ` ${className}` : ""}`}>{card.fixes || !card.notice ? fixesWord(card.fixes) : card.notice}</span>;
+}
 
 // ---------------------------------------------------------------- actions
 
@@ -552,7 +558,7 @@ function ReportSection({ report, prompt }: { report: Report; prompt: string }) {
   const columns = rest.length < 2 ? [rest] : chooseColumns(rest).filter((col) => col.length > 0);
   const cardOf = (c: Card) => {
     const Icon = CARD_ICON[c.id] ?? ClipboardCheck;
-    const fixes = FIX_STRIP_CARDS.includes(c.id) ? c.findings.map((f) => f.fix) : [];
+    const fixes = c.findings.map((f) => f.fix);
     return (
       <article
         key={c.id}
@@ -568,6 +574,7 @@ function ReportSection({ report, prompt }: { report: Report; prompt: string }) {
           <h3 className={s.thN} id={`pn-card-${c.id}-h`}>
             {c.name}
           </h3>
+          <VerdictPill card={c} className={s.thVd} />
         </div>
         <div className={s.cardB}>
           {fixes.length > 0 && (
@@ -612,8 +619,7 @@ function ReportSection({ report, prompt }: { report: Report; prompt: string }) {
                 <Icon aria-hidden />
               </span>
               <span className={s.tileN}>{c.name}</span>
-              {/* "Nothing to fix" only when nothing is noted either: a note that is not a fix reads neutral. */}
-              <span className={`${s.vd} ${c.fixes ? s.vdWarn : c.notice ? s.vdInfo : s.vdYes}`}>{c.fixes || !c.notice ? fixesWord(c.fixes) : c.notice}</span>
+              <VerdictPill card={c} />
             </TileLink>
           );
         })}
@@ -627,32 +633,6 @@ function ReportSection({ report, prompt }: { report: Report; prompt: string }) {
             </div>
           ))}
         </div>
-      )}
-      {recommendations.length > 0 && (
-        <section className={s.recs} aria-labelledby="pn-recs">
-          <div className={s.th}>
-            <span className={s.thIc}>
-              <List aria-hidden />
-            </span>
-            <h3 className={s.thN} id="pn-recs">
-              What we recommend changing
-            </h3>
-          </div>
-          <div className={s.recsB}>
-            <ol className={s.recsList}>
-              {recommendations.map((r) => (
-                <li key={r}>{r}</li>
-              ))}
-            </ol>
-            <div className={s.recsActs}>
-              <span className={s.recsNote}>The same list, ready to paste into your AI coding tool.</span>
-              <PromptButton prompt={prompt} className={s.doneBtn}>
-                <Copy className={s.icS} aria-hidden />
-                Copy as a prompt
-              </PromptButton>
-            </div>
-          </div>
-        </section>
       )}
     </section>
   );

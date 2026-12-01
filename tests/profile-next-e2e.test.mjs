@@ -205,8 +205,7 @@ test("with the switch on: the report from the saved checks, the actions, the cla
     "Tracks before asking",
     "On our visit on 22 Nov 2026 from the United States,",
     "No cookie banner offering a choice was found on the page.",
-    "What we recommend changing",
-    "Copy as a prompt",
+    "Copy a prompt to fix this",
     "Is this your portfolio? Claim it or share it",
     // TOOLS_ENABLED is on in this run: the newer claim flow.
     "First prove it&#x27;s yours: put a short code we give you on your site. Then you can re-check it, hide its grade or remove it.",
@@ -216,6 +215,27 @@ test("with the switch on: the report from the saved checks, the actions, the cla
   }
   for (const r of ["Link your resume from the home page.", "Add a share image", "Fix or remove the 2 project links that do not load.", "Ask before tracking visitors: start ", "Speed up the page on mobile: Lighthouse gives it 71 of 100."]) {
     assert.ok(html.includes(r), `recommends "${r}"`);
+  }
+  // Each fix is said once, on its card: the list at the bottom is gone, and the prompt stays at the top.
+  assert.ok(!html.includes("What we recommend changing") && !html.includes("Copy as a prompt") && !html.includes("pn-recs"), "no list of recommendations at the bottom");
+  // Every card lists its fixes in a strip, and its header pill says what its tile says.
+  {
+    const ids = [...new Set([...html.matchAll(/href="#pn-card-([a-z0-9]+)"/g)].map((m) => m[1]))];
+    assert.ok(ids.length >= 5, "the tiles are there");
+    const pillOf = (chunk) => (/<span class="(?:[^"]*[\s_])?vd(?:[\s_][^"]*)?">([^<]*)<\/span>/.exec(chunk) ?? [])[1];
+    for (const id of ids) {
+      const tileAt = html.indexOf(`href="#pn-card-${id}"`);
+      const tile = html.slice(tileAt, html.indexOf("</a>", tileAt));
+      const card = html.slice(html.indexOf(`id="pn-card-${id}"`));
+      const article = card.slice(0, card.indexOf("</article>"));
+      const head = article.slice(0, article.indexOf("</h3>") + 400);
+      assert.ok(pillOf(tile), `the ${id} tile has a verdict`);
+      assert.equal(pillOf(head), pillOf(tile), `the ${id} header says what its tile says`);
+      const n = (pillOf(tile).match(/^(\d+) things? to fix$/) ?? [])[1];
+      const at = article.indexOf('aria-label="What to fix"');
+      assert.equal(at >= 0, Boolean(n), `the ${id} card has a strip exactly when it has fixes`);
+      if (n) assert.equal([...article.slice(at, article.indexOf("</ul>", at)).matchAll(/<li>/g)].length, Number(n), `the ${id} strip has ${n} lines`);
+    }
   }
   assert.ok(html.includes(`href="https://pagespeed.web.dev/analysis?url=${encodeURIComponent(SITE.url)}&amp;form_factor=mobile"`), "the PageSpeed link");
   assert.ok(html.includes(`href="/claim?url=${encodeURIComponent(SITE.url)}"`), "the claim link");
@@ -254,7 +274,7 @@ test("with the switch on: the report from the saved checks, the actions, the cla
     return at < 0 || at > card.indexOf("</article>") ? [] : [...card.slice(at, card.indexOf("</ul>", at)).matchAll(/<span>([^<]*)<\/span>/g)].map((m) => m[1]);
   };
   assert.deepEqual(strip("writing"), ["Shorten the home page: it has 4,527 words.", "Raise the body text size: the most common size is 14 px."]);
-  assert.deepEqual(strip("basics"), [], "Basics lists no strip (yet)");
+  assert.ok(strip("basics").includes("Link your resume from the home page."), "Basics lists its fixes in a strip too");
   // The sample opens inside the Body text row, after its text.
   const body = main.slice(main.indexOf('data-fact="body"'), main.indexOf('data-fact="line"'));
   assert.ok(body.indexOf("Comfortable is 16 px") > 0 && body.indexOf("This is how a paragraph reads") > body.indexOf("Comfortable is 16 px"), "the sample is in the Body text detail");
