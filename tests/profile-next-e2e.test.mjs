@@ -586,8 +586,14 @@ test("the layout on a phone and a desktop: the hero at the full width, a plain t
         assert.deepEqual(look, { bg: "rgba(0, 0, 0, 0)", border: "0px", shadow: "none", position: "sticky", left: true, under: true, heroFull: true });
         assert.equal(await toc.locator("a[aria-current]").innerText(), "Ways to improve");
         // Quiet: every name in the muted colour but the one in view.
-        const inks = await toc.locator("a").evaluateAll((els) => els.map((el) => getComputedStyle(el).color));
-        assert.ok(inks.slice(1).every((c) => c === inks[1]) && inks[0] !== inks[1], `the names are muted, the one in view is not: ${inks}`);
+        // (Waited for: the colours ease from one to the other.)
+        await assert.doesNotReject(
+          p.waitForFunction(() => {
+            const inks = [...document.querySelectorAll('nav[aria-label="On this page"] a')].map((el) => getComputedStyle(el).color);
+            return inks.slice(1).every((c) => c === "rgb(141, 141, 150)") && inks[0] === "rgb(236, 236, 239)";
+          }),
+          "the names are muted, the one in view is not",
+        );
         // It marks the section in view, and stays on screen while the report scrolls.
         for (const [id, label] of [["pn-basics", "Basics"], ["pn-speed", "Speed"], ["pn-design", "Design"]]) {
           await p.evaluate((i) => window.scrollTo(0, document.getElementById(i).getBoundingClientRect().top + window.scrollY - 150), id);
@@ -661,7 +667,7 @@ test("ticking and copying: the button counts the ticked ones and its prompt hold
       assert.match(some[0], /^1\. Put a contact or work link on the first screen on mobile\./);
       assert.ok(!some.join("\n").includes("Show my name") && !some.join("\n").includes("Link my resume"), "the unticked ones are left out");
       // An unticked card dims; its text stays readable.
-      assert.equal(await top.locator("li[data-way]").nth(0).evaluate((el) => getComputedStyle(el).opacity), "0.55");
+      await assert.doesNotReject(p.waitForFunction(() => getComputedStyle(document.querySelector("#pn-top li[data-way]")).opacity === "0.55" && getComputedStyle(document.querySelectorAll("#pn-top li[data-way]")[1]).opacity === "1"));
       await shot(top, `rich-${width}-unticked.png`);
       // None ticked: nothing to copy.
       for (const i of [1, 2, 4, 5, 6, 7, 8]) await boxes.nth(i).uncheck();
