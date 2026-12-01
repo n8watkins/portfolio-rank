@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.1 - 2026-11-30
+
+### Fixed
+
+- Pages no longer show up unstyled after a release ([#335](https://github.com/n8watkins/portfolio-rank/pull/335))
+
 ## 0.13.0 - 2026-11-30
 
 ### New

@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.13.1",
+      "tag": "v0.13.1",
+      "date": "2026-11-30",
+      "time": "2026-12-01T02:07:33Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.13.1",
+      "previous": "v0.13.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "cache",
+          "text": "Pages no longer show up unstyled after a release",
+          "breaking": false,
+          "pr": 335,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/335",
+          "commit": "6f3fe554d5e17e24f8e0b305a60371be2a7b61de",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/6f3fe554d5e17e24f8e0b305a60371be2a7b61de"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.13.0",
       "tag": "v0.13.0",
       "date": "2026-11-30",
