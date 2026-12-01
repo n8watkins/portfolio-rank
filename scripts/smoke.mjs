@@ -76,6 +76,30 @@ await check("a page read from the database at request time (/top)", async () => 
   expect(/\/shots\/[0-9a-f]+\//.test(await res.text()), "no screenshot links");
 });
 
+// A page made by another build (the previous version still answering, or its copy kept
+// in the edge cache) links stylesheets and scripts this deploy doesn't have, and shows
+// unstyled (worker/edge-cache.ts). Tried for about a minute, the time a version can take
+// to answer everywhere, before it counts as a failure.
+await check("the stylesheets and scripts the home page and /top link all load", async () => {
+  let missing = [];
+  for (let attempt = 1; attempt <= 6; attempt++) {
+    missing = [];
+    for (const path of ["/", "/top"]) {
+      const html = await (await get(path)).text();
+      const files = [...new Set([...html.matchAll(/(?:href|src)="(\/_next\/static\/[^"?#]+)/g)].map((m) => m[1]))];
+      expect(files.some((f) => f.endsWith(".css")), `${path} links no stylesheet`);
+      for (const file of files) {
+        const res = await get(file);
+        if (res.status !== 200) missing.push(`${path} -> ${file} (HTTP ${res.status})`);
+        await res.body?.cancel();
+      }
+    }
+    if (!missing.length) return;
+    await new Promise((r) => setTimeout(r, 10_000));
+  }
+  throw new Error(`missing static files: ${missing.join(", ")}`);
+});
+
 await check("a screenshot from R2", async () => {
   expect(shotPath, "no screenshot link on the home page");
   const res = await get(shotPath);
