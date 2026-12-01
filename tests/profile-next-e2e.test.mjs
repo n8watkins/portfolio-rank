@@ -222,7 +222,7 @@ test("with the switch on: the report from the saved checks, the actions, the cla
   {
     const ids = [...new Set([...html.matchAll(/href="#pn-card-([a-z0-9]+)"/g)].map((m) => m[1]))];
     assert.ok(ids.length >= 5, "the tiles are there");
-    const pillOf = (chunk) => (/<span class="[^"]*\bvd\b[^"]*">([^<]*)<\/span>/.exec(chunk) ?? [])[1];
+    const pillOf = (chunk) => (/<span class="(?:[^"]*[\s_])?vd(?:[\s_][^"]*)?">([^<]*)<\/span>/.exec(chunk) ?? [])[1];
     for (const id of ids) {
       const tileAt = html.indexOf(`href="#pn-card-${id}"`);
       const tile = html.slice(tileAt, html.indexOf("</a>", tileAt));
