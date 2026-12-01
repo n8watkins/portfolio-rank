@@ -8,7 +8,7 @@ import { fullPagePreview, heroOf, mobileOf, mshotsUrl, shotBases } from "@/lib/s
 import { hasPhoneFrame } from "@/lib/shot-url";
 import { toolsEnabled } from "@/lib/tools/server";
 import { psiKey } from "@/lib/tools/keys";
-import { profileReport } from "./report.mjs";
+import { profileReport, shareImageUrl } from "./report.mjs";
 import { claimCopy } from "./claim-copy.mjs";
 
 // Everything the redesigned profile (app/p/[slug]/next) shows, read once per
@@ -135,7 +135,7 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
     socials: ins ? { github: httpsLink(ins.githubUrl), linkedin: httpsLink(ins.linkedinUrl), x: httpsLink(ins.xUrl) } : { github: null, linkedin: null, x: null },
     // The site's own share card, as a posted link to it shows: its share image (only one that loads, over https) and its title.
     own: {
-      image: ins?.ogImageLoads === true ? httpsLink(ins.ogImage) : null,
+      image: ins?.ogImageLoads === true ? shareImageUrl(ins.ogImage, ins.finalUrl ?? url) : null,
       title: [ins?.ogTitle, ins?.title].map((v) => (typeof v === "string" ? v.trim() : "")).find(Boolean) ?? p.name,
     },
     report,
