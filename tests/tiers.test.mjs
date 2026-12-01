@@ -67,14 +67,14 @@ test("points from automated checks: 100 in all, measured from saved data, the me
   assert.equal(all.total, 100);
   assert.ok(all.items.every((i) => i.measured));
   assert.deepEqual(pointFixes(all), []);
-  // A known template costs nothing; two working links of the minimum three earn two thirds of the project points.
-  const template = checkShares({ grade: { checks: { original: false }, facts: { template: "Some theme", project_links: { checked: 2, ok: 2 } } } });
+  // A known template costs nothing; one working link of the minimum two earns half of the project points.
+  const template = checkShares({ grade: { checks: { original: false }, facts: { template: "Some theme", project_links: { checked: 1, ok: 1 } } } });
   const t = checkPoints(template, medians);
   assert.equal(t.items.find((i) => i.id === "template"), undefined);
   assert.equal(t.items.every((i) => i.points >= 0), true);
-  const same = checkPoints(checkShares({ grade: { checks: { original: true }, facts: { project_links: { checked: 2, ok: 2 } } } }), medians);
+  const same = checkPoints(checkShares({ grade: { checks: { original: true }, facts: { project_links: { checked: 1, ok: 1 } } } }), medians);
   assert.equal(t.total, same.total, "with or without a template, the same points");
-  assert.equal(t.items.find((i) => i.id === "projects").points, 10);
+  assert.equal(t.items.find((i) => i.id === "projects").points, 7.5);
   // Nothing measured: never a zero, the library median, marked.
   const none = checkPoints(checkShares({}), libraryMedians([full, checkShares({ psi: { ok: true, scores: { performance: 0 } } })]));
   const perf = none.items.find((i) => i.id === "perfMobile");

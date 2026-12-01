@@ -1,0 +1,64 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import r from "./report.module.css";
+
+// "Check again", beside "How we check". Checking a site again is the verified
+// owner's re-check (app/api/recheck, the same one components/profile/
+// RecheckButton.tsx runs: every check again, at most once an hour). For the
+// owner this is that button; for anyone else, and while it loads, it is a
+// link to the claim page, where an owner proves the site is theirs. With the
+// tools off (`enabled` false) there is no re-check to ask about: the link.
+
+export function CheckAgain({ url, enabled }: { url: string; enabled: boolean }) {
+  const [state, setState] = useState<{ owner: boolean; nextAt: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState("");
+
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    fetch(`/api/recheck?url=${encodeURIComponent(url)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((v) => {
+        if (alive && v) setState(v);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [url, enabled]);
+
+  if (!state?.owner) {
+    return (
+      <a className={r.methodA} href={`/claim?url=${encodeURIComponent(url)}`} title="The site's owner can check it again after claiming it">
+        Check again
+      </a>
+    );
+  }
+  // nextAt is only set while the hour has not passed (GET /api/recheck).
+  const wait = state.nextAt ? new Date(state.nextAt) : null;
+  return (
+    <>
+      <button
+        type="button"
+        className={r.methodA}
+        disabled={busy || Boolean(wait)}
+        onClick={async () => {
+          setBusy(true);
+          setSaid("");
+          const res = await fetch("/api/recheck", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) }).catch(() => null);
+          const body = (await res?.json().catch(() => ({}))) as { message?: string; nextAt?: string };
+          if (res?.ok) return window.location.reload();
+          setBusy(false);
+          setSaid(body?.message ?? "Couldn't check again. Try again later.");
+          if (body?.nextAt) setState({ owner: true, nextAt: body.nextAt });
+        }}
+      >
+        {busy ? "Checking, about a minute" : "Check again"}
+      </button>
+      {wait && !busy && <span> (again at {wait.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })})</span>}
+      {said && <span role="alert"> {said}</span>}
+    </>
+  );
+}

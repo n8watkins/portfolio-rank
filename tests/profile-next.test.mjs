@@ -3,22 +3,26 @@
 // (lib/profile-next/claim-copy.mjs), the hourly check of its answer
 // (lib/profile-next/origin.mjs) and its launch switch.
 //
-// Only measured facts become cards, each fact reads yes or no or its number,
-// nothing unmeasured shows as a placeholder, the product's own rules and words
-// are used (project links, the footer year), dates are when the results were
-// saved, and "What we recommend changing" and "Copy as a prompt" are made
-// from exactly the findings the cards show, the same way every time (no model).
+// Only measured facts become sections, nothing unmeasured shows as a
+// placeholder, the product's own rules and counting are used (project links,
+// the footer year), dates are when the results were saved, every
+// recommendation is said once ("Ways to improve": a short command with no
+// full stop, then one full sentence), whatever a section draws in red is one
+// of its recommendations, failures come first, and the prompt is made from
+// exactly the recommendations, the same way every time (no model).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { dayOf, fixPrompt, pageSpeedUrl, profileReport, scoreState } from "../lib/profile-next/report.mjs";
+import { HEAVY_BYTES, HEAVY_REQUESTS, MAIN_BY_MS, conditionChips, dayOf, failuresFirst, fixPrompt, metricState, pageSpeedUrl, profileReport, scoreState } from "../lib/profile-next/report.mjs";
+import { fixPrompt as promptAlone } from "../lib/profile-next/prompt.mjs";
 import { claimCopy, claimIntro } from "../lib/profile-next/claim-copy.mjs";
 import { profileOrigin } from "../lib/profile-next/origin.mjs";
 import { profileNextEnabled } from "../lib/profile-next/flag.ts";
-import { projectLinksText } from "../pipeline/facts.mjs";
+import { MIN_PROJECT_LINKS, projectLinksPass } from "../pipeline/facts.mjs";
 import { STALE_FOOTER_YEARS } from "../pipeline/rubric.mjs";
 import { makeReading, withReading } from "../pipeline/cookie-check.mjs";
+import { methodSentence } from "../lib/psi-runs.mjs";
 
 const cookieFixtures = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "fixtures", "cookie-check", "readings.json"), "utf8"));
 /** The stored cookie reading of one fixture case (tests/fixtures/cookie-check/readings.json), as facts.privacy. */
@@ -57,222 +61,241 @@ const facts = (over = {}) => ({
   measured_at: "2026-11-22T08:00:00Z",
   ...over,
 });
-const psi = (scores) => ({ ok: true, scores });
-const run = (over = {}) => profileReport({ url: URL_, inspectAt: INSPECT_AT, psiAt: PSI_AT, now: NOW, ...over });
+const GOOD = { performance: 97, accessibility: 100, "best-practices": 96, seo: 100 };
+const psi = (scores, over = {}) => ({ ok: true, scores, ...over });
+const run = (over = {}) => profileReport({ url: URL_, inspectAt: INSPECT_AT, psiAt: PSI_AT, psiDesktopAt: PSI_AT, now: NOW, ...over });
 
-const card = (r, id) => r.cards.find((c) => c.id === id);
-const item = (r, id) => card(r, "basics").data.items.find((i) => i.id === id);
+const sec = (r, id) => r.sections.find((c) => c.id === id);
+const tile = (r, id) => sec(r, "basics").data.tiles.find((i) => i.id === id);
+const way = (r, id) => r.ways.find((w) => w.id === id);
 
-test("a site with everything in place: three cards, nothing to fix, an empty prompt list", () => {
-  const r = run({ inspect: inspect(), facts: facts(), psi: psi({ performance: 97, accessibility: 100, seo: 100, "best-practices": 96 }) });
-  assert.deepEqual(r.cards.map((c) => [c.id, c.fixes]), [["basics", 0], ["projects", 0], ["mobile", 0]]);
-  assert.deepEqual(r.recommendations, []);
+/** The copy rule of "Ways to improve": the bold line is a short command with no full stop; the line under it is one full sentence. */
+function assertWayCopy(w) {
+  assert.match(w.title, /^[A-Z]/, `"${w.title}" starts with a capital`);
+  assert.ok(!/[.:!?]$/.test(w.title), `"${w.title}" has no full stop`);
+  assert.ok(!w.title.includes(": "), `"${w.title}" is one command`);
+  assert.match(w.detail, /^[A-Z0-9“]/, `"${w.detail}" starts with a capital`);
+  assert.match(w.detail, /\.$/, `"${w.detail}" ends with a full stop`);
+}
+
+test("a site with everything in place: three sections, all good, no ways to improve", () => {
+  const r = run({ inspect: inspect(), facts: facts(), psi: psi(GOOD) });
+  assert.deepEqual(r.sections.map((c) => [c.id, c.name, c.fixes]), [["basics", "Basics", 0], ["projects", "Projects", 0], ["speed", "Speed", 0]]);
+  assert.deepEqual(r.ways, []);
   assert.equal(r.checkedOn, "23 Nov 2026", "the newest saved measurement shown");
   assert.match(r.prompt, /Nothing was found to fix\.$/);
-  // GitHub is a header button when found, so Basics lists it only when it is missing.
-  assert.equal(item(r, "github"), undefined);
-  assert.deepEqual(card(r, "basics").data.items.map((i) => [i.id, i.value]), [
-    ["resume", "Yes"],
-    ["contact", "Yes"],
-    ["share", "Yes"],
-    ["desc", "Yes"],
-    ["domain", "Yes"],
-    ["year", "2026"],
+  // GitHub is a button in the hero when found, so Basics has a tile for it only when it is missing.
+  assert.equal(tile(r, "github"), undefined);
+  assert.deepEqual(sec(r, "basics").data.tiles.map((i) => [i.id, i.label, i.st]), [
+    ["resume", "Resume", "yes"],
+    ["contact", "Contact", "yes"],
+    ["desc", "Search text", "yes"],
+    ["domain", "Own domain", "yes"],
+    ["year", "Footer 2026", "yes"],
   ]);
+  // The share image is one card with the picture in it, not a tile.
+  assert.deepEqual(sec(r, "basics").data.share, { st: "yes", image: "https://jane.dev/og.png", text: "What chat and social apps show when someone posts jane.dev." });
 });
 
-test("dates are when the results were saved (the cache row's at), never a time inside the value", () => {
-  const r = run({ inspect: inspect({ measuredAt: "2030-01-01T00:00:00Z" }), psi: { ...psi({ performance: 97 }), measuredAt: "2030-01-01T00:00:00Z" }, facts: null });
-  assert.equal(card(r, "mobile").data.measuredOn, "23 Nov 2026");
+test("the sections are First five seconds, Basics, Projects, Speed, Design; Writing is gone and the page's language is never checked", () => {
+  const design = { state: "measured", at: "2026-11-24T06:00:00.000Z", colours: [{ hex: "#ffffff", share: 90 }], pageBg: "#ffffff", followsSystem: false };
+  const writing = { state: "measured", at: "2026-11-24T06:00:00.000Z", words: 9000, paragraphs: 80, avgPara: 90, bodySize: 11, lineHeight: 1.1, charsPerLine: 90, smallTextShare: 60 };
+  const langFix = { id: "html-has-lang", title: "The page doesn't say its language", tip: "Add lang.", category: "accessibility" };
+  const r = run({ inspect: inspect(), facts: { ...facts(), first_five: PRARIT, design, writing }, psi: psi(GOOD, { fixes: [langFix] }) });
+  assert.deepEqual(r.sections.map((c) => c.id), ["first5", "basics", "projects", "speed", "design"]);
+  assert.deepEqual(r.ways, [], "a long home page in small text is no recommendation any more");
+  const all = JSON.stringify(r);
+  for (const gone of ["Writing", "words", "Body text", "paragraph", "language", "lang"]) assert.ok(!all.includes(gone), `no "${gone}"`);
+});
+
+test("dates are when the results were saved (the cache row's at), or the run's own time, never a made-up one", () => {
+  const r = run({ inspect: inspect({ measuredAt: "2030-01-01T00:00:00Z" }), psi: psi({ performance: 97 }), facts: null });
+  assert.equal(sec(r, "speed").data.devices[0].method, "One Lighthouse run on 23 Nov 2026.");
   assert.equal(r.checkedOn, "23 Nov 2026");
-  // Without a saved time there is no date, not a made-up one.
+  // A result that says when it ran keeps its own day, and says how many runs were averaged (lib/psi-runs.mjs methodSentence).
+  const two = psi({ performance: 97 }, { runs: 2, runsAttempted: 2, runScores: [96, 98], ranAt: "2026-11-24T03:00:00.000Z" });
+  const averaged = run({ psi: two });
+  assert.equal(sec(averaged, "speed").data.devices[0].method, `${methodSentence(two)}.`);
+  assert.equal(sec(averaged, "speed").data.devices[0].method, "Two Lighthouse runs on 24 Nov 2026, averaged.");
+  assert.equal(averaged.checkedOn, "24 Nov 2026");
+  // Without a saved time there is no date.
   const none = profileReport({ url: URL_, psi: psi({ performance: 97 }), now: NOW });
-  assert.equal(card(none, "mobile").data.measuredOn, null);
+  assert.equal(sec(none, "speed").data.devices[0].method, "One Lighthouse run.");
   assert.equal(none.checkedOn, null);
 });
 
-test("no score and no points: presence checks read yes or no, measured things their number", () => {
-  const r = run({ inspect: inspect(), facts: facts(), psi: psi({ performance: 71, accessibility: 92, seo: 100, "best-practices": 96 }) });
-  assert.ok(!/points|\/100/i.test(JSON.stringify(r.cards.map((c) => c.data))), "no points in the cards");
-  for (const i of card(r, "basics").data.items) assert.ok(["Yes", "No", "None", "None found", "Not shown", "Shared host", "Not secure", "Does not load"].includes(i.value) || /^\d{4}$/.test(i.value), i.value);
-  const m = card(r, "mobile").data;
-  assert.equal(m.speed, 71);
-  assert.equal(m.speedState, "warn");
-  assert.deepEqual(m.rows.map((x) => [x.label, x.value]), [["Accessibility", 92], ["Search", 100], ["Best practices", 96]]);
-  assert.equal(m.measuredOn, "23 Nov 2026");
-  assert.equal(m.testUrl, "https://pagespeed.web.dev/analysis?url=https%3A%2F%2Fjane.dev%2F&form_factor=mobile");
-});
-
-test("what is not measured is left out, never a placeholder; a card with nothing measured is left out", () => {
+test("what is not measured is left out, never a placeholder; a section with nothing measured is left out", () => {
   // No polish check, no capture, no Lighthouse: no report at all.
-  assert.deepEqual(run().cards, []);
+  assert.deepEqual(run().sections, []);
   assert.equal(run().checkedOn, null);
   // A failed Lighthouse run and a failed polish check count as not measured, and their dates are not used.
   const unread = facts();
   delete unread.footer_year;
   const r = run({ inspect: { ok: false, error: "unreachable" }, facts: unread, psi: { ok: false, error: "timeout" } });
-  assert.deepEqual(r.cards.map((c) => c.id), ["basics", "projects"]);
+  assert.deepEqual(r.sections.map((c) => c.id), ["basics", "projects"]);
   assert.equal(r.checkedOn, "22 Nov 2026", "the facts' own time");
   // From the capture alone: resume, contact and the domain; no share image or description (only the polish check
   // reads them), and no footer year (never read).
-  assert.deepEqual(card(r, "basics").data.items.map((i) => i.id), ["resume", "contact", "domain"]);
-  // A footer read with no year in it is measured: "Not shown", which is not a fault.
+  assert.deepEqual(sec(r, "basics").data.tiles.map((i) => i.id), ["resume", "contact", "domain"]);
+  assert.equal(sec(r, "basics").data.share, null);
+  // A footer read with no year in it is measured: "not shown", which is not a fault.
   const noYear = run({ facts: facts({ footer_year: null }) });
-  assert.deepEqual([item(noYear, "year").value, item(noYear, "year").st, card(noYear, "basics").fixes], ["Not shown", "info", 0]);
-  // Without project links or a builder, no Projects card.
-  assert.equal(card(run({ inspect: inspect(), facts: facts({ project_links: null }) }), "projects"), undefined);
+  assert.deepEqual([tile(noYear, "year").label, tile(noYear, "year").st, sec(noYear, "basics").fixes], ["Footer year not shown", "info", 0]);
+  // Without project links or a builder, no Projects section.
+  assert.equal(sec(run({ inspect: inspect(), facts: facts({ project_links: null }) }), "projects"), undefined);
   // "Built with" only when a builder was recognised.
-  assert.equal(card(run({ facts: facts() }), "projects").data.builtWith, null);
-  assert.equal(card(run({ facts: facts({ builder: "Framer" }) }), "projects").data.builtWith, "Framer");
+  assert.equal(sec(run({ facts: facts() }), "projects").data.builtWith, null);
+  assert.equal(sec(run({ facts: facts({ builder: "Framer" }) }), "projects").data.builtWith, "Framer");
 });
 
 test("the footer year follows the rubric's rule (STALE_FOOTER_YEARS), not a second cutoff", () => {
   const year = NOW.getUTCFullYear();
-  const at = (y) => item(run({ facts: facts({ footer_year: y }) }), "year").st;
+  const at = (y) => tile(run({ facts: facts({ footer_year: y }) }), "year").st;
   assert.equal(at(year - STALE_FOOTER_YEARS), "yes", "exactly the limit is fresh");
   assert.equal(at(year - STALE_FOOTER_YEARS - 1), "no");
 });
 
-test("findings: each fact that falls short is one thing to fix, and one recommendation, in card order", () => {
+test("ways to improve: each thing that falls short is said once, in the sections' order, a command and a sentence", () => {
   const r = run({
-    inspect: inspect({ githubUrl: null, hasGithubLink: false, description: null, ogImage: null, ogImageLoads: false, customDomain: false, finalUrl: "https://jane.vercel.app/" }),
-    facts: facts({ github: false, resume: false, contact: false, footer_year: 2021, project_links: { checked: 4, ok: 2, broken: 2, blocked: 0 } }),
-    psi: psi({ performance: 48, accessibility: 88, seo: 100, "best-practices": 96 }),
+    inspect: inspect({ ogImage: null, ogImageLoads: false, description: "", customDomain: false, finalUrl: "https://jane.vercel.app/" }),
+    facts: facts({ github: false, resume: false, contact: false, footer_year: 2021, final_url: "https://jane.vercel.app/", project_links: { checked: 0, ok: 0, broken: 0, blocked: 0 } }),
+    psi: psi({ performance: 61, accessibility: 75, "best-practices": 81, seo: 92 }),
   });
-  assert.deepEqual(r.cards.map((c) => [c.id, c.fixes]), [["basics", 7], ["projects", 1], ["mobile", 2]]);
-  assert.equal(item(r, "github").value, "None found");
-  assert.equal(item(r, "share").value, "None");
-  assert.equal(item(r, "domain").value, "Shared host");
-  assert.equal(item(r, "year").st, "no");
-  assert.deepEqual(r.recommendations, [
-    "Link your GitHub profile from the home page.",
-    "Link your resume from the home page.",
-    "Add a way to reach you: an email link, a contact form or LinkedIn.",
-    "Add a share image, the picture shown when the link is posted.",
-    'Add a search description (<meta name="description">).',
-    "Move the site to a domain of your own.",
-    "Update the footer year (it says 2021).",
-    "Fix or remove the 2 project links that do not load.",
-    "Speed up the page on mobile: Lighthouse gives it 48 of 100.",
-    "Raise accessibility on mobile: Lighthouse gives it 88 of 100.",
+  assert.deepEqual(r.ways.map((w) => [w.section, w.title]), [
+    ["basics", "Link your GitHub profile from the home page"],
+    ["basics", "Link your resume from the home page"],
+    ["basics", "Add a way to reach you"],
+    ["basics", "Add a share image"],
+    ["basics", "Add a search description"],
+    ["basics", "Move the site to a domain of your own"],
+    ["basics", "Update the footer year"],
+    ["projects", "Link at least 2 projects"],
+    ["speed", "Raise your Lighthouse scores on mobile"],
   ]);
-  assert.match(r.prompt, /2 of the 4 project links checked on the home page and its projects page did not load/);
-});
-
-test("the prompt is deterministic: the same findings give the same text, numbered, with what done looks like", () => {
-  const input = { inspect: inspect({ description: null }), facts: facts({ project_links: { checked: 0, ok: 0, broken: 0, blocked: 0 } }), psi: psi({ performance: 95, accessibility: 100, seo: 100, "best-practices": 100 }) };
-  const a = run(input).prompt;
-  const b = run(structuredClone(input)).prompt;
-  assert.equal(a, b);
-  assert.ok(a.startsWith("My portfolio at https://jane.dev was checked on 23 Nov 2026. Please make the changes below in its code."), a);
-  const items = a.split("\n\n").slice(1);
-  assert.equal(items.length, 2);
-  assert.match(items[0], /^1\. Add a search description\. .* Done when it is in the page source\.$/);
-  assert.match(items[1], /^2\. Link my projects\. No project links were found in a projects section on the home page and its projects page\. .* Done when at least 3 project links load\.$/);
-  assert.equal(fixPrompt({ url: "https://a.dev", checkedOn: null, items: [] }), "My portfolio at https://a.dev was checked. Please make the changes below in its code. Each says what was found and what done looks like. Do not change anything else, and tell me which files you changed.\n\nNothing was found to fix.");
-});
-
-test("projects: the checked links are listed when the capture stored them, each a link that opens, with its verdict", () => {
-  const rowsOf = (items) => card(run({ facts: facts({ project_links: { checked: 4, ok: 1, broken: 1, blocked: 1, own_unverified: 1, not_counted: 1, ...(items ? { items } : {}) } }) }), "projects").data.links.items;
-  // A row measured before the list was stored: the counts alone, never an empty list.
-  assert.equal(rowsOf(null), null);
-  assert.equal(rowsOf([]), null);
-  const rows = rowsOf([
-    { url: "https://www.demo.dev/app/", name: "  Chess engine  ", kind: "outbound", verdict: "ok" },
-    { url: "https://github.com/jane/gone", name: null, kind: "outbound", verdict: "broken" },
-    { url: "https://shop.example/x", name: "Shop", kind: "outbound", verdict: "blocked" },
-    { url: "https://jane.dev/projects/thin", name: "Thin", kind: "own page", verdict: "own_unverified" },
-    { url: "https://docs.example/", name: "Docs", kind: "outbound", verdict: "not_counted" },
-    // In no count and never requested: not listed. Nor is anything that is not a web address, or a verdict we do not know.
-    { url: "http://192.168.0.4/", name: "Local", kind: "outbound", verdict: "not_checked" },
-    { url: "javascript:alert(1)", name: "Bad", kind: "outbound", verdict: "ok" },
-    { url: "not an address", name: "Worse", kind: "outbound", verdict: "ok" },
-    { url: "https://x.example/", name: "New", kind: "outbound", verdict: "something_new" },
+  for (const w of r.ways) assertWayCopy(w);
+  assert.equal(new Set(r.ways.map((w) => w.id)).size, r.ways.length, "each has its own id");
+  // A section's pill counts its ways; Lighthouse's low scores are one card that counts each score.
+  assert.deepEqual(r.sections.map((c) => [c.id, c.fixes]), [["basics", 7], ["projects", 1], ["speed", 3]]);
+  const lighthouse = way(r, "lighthouse");
+  assert.deepEqual(lighthouse.scores, [
+    { label: "Speed", value: 61, st: "warn" },
+    { label: "Accessibility", value: 75, st: "warn" },
+    { label: "Best practices", value: 81, st: "warn" },
   ]);
-  assert.deepEqual(rows, [
-    { url: "https://www.demo.dev/app/", name: "Chess engine", address: "demo.dev/app", word: "Loads", st: "yes" },
-    // No text on the page: the address is the name.
-    { url: "https://github.com/jane/gone", name: "github.com/jane/gone", address: "github.com/jane/gone", word: "Does not load", st: "no" },
-    { url: "https://shop.example/x", name: "Shop", address: "shop.example/x", word: "Behind a bot check", st: "info" },
-    { url: "https://jane.dev/projects/thin", name: "Thin", address: "jane.dev/projects/thin", word: "Could not be verified", st: "warn" },
+  assert.equal(lighthouse.count, 3);
+  assert.equal(lighthouse.detail, "90 and up is good.");
+  // Failures first in Basics: every failing tile before the first passing one.
+  const states = sec(r, "basics").data.tiles.map((t) => t.st);
+  assert.deepEqual(states, [...states].sort((a, b) => ["no", "warn", "info", "yes"].indexOf(a) - ["no", "warn", "info", "yes"].indexOf(b)));
+  assert.equal(states[0], "no");
+  // The missing share image leads its section as a failing card with no picture.
+  assert.deepEqual(sec(r, "basics").data.share, { st: "no", image: null, text: "None set." });
+  // A share image that is named but does not load is its own fix.
+  const named = run({ inspect: inspect({ ogImageLoads: false }) });
+  assert.deepEqual([way(named, "share").title, way(named, "share").detail], ["Fix the share image", "The page names one, but it does not load, so a posted link shows no picture."]);
+  assert.equal(sec(named, "basics").data.share.image, null, "never a picture that does not load");
+  // Not served over HTTPS is the fix before the domain.
+  const plain = run({ inspect: inspect({ https: false }) });
+  assert.deepEqual([way(plain, "https").title, tile(plain, "domain").label], ["Serve the site over HTTPS", "Not secure"]);
+  // A share image at an http address is never drawn.
+  assert.equal(sec(run({ inspect: inspect({ ogImage: "http://jane.dev/og.png" }) }), "basics").data.share.image, null);
+});
+
+test("failuresFirst: failures, then what needs a look, then information, then passes, each group in its own order", () => {
+  const items = [{ id: 1, st: "yes" }, { id: 2, st: "info" }, { id: 3, st: "no" }, { id: 4, st: "warn" }, { id: 5, st: "no" }, { id: 6, st: "yes" }];
+  assert.deepEqual(failuresFirst(items).map((i) => i.id), [3, 5, 4, 2, 1, 6]);
+});
+
+test("the prompt is deterministic: the same ways give the same text, numbered, with what done looks like", () => {
+  const input = { inspect: inspect({ ogImage: null, ogImageLoads: false }), facts: facts({ resume: false, project_links: { checked: 0, ok: 0, broken: 0, blocked: 0, not_counted: 2 } }), psi: psi({ ...GOOD, performance: 61 }) };
+  const a = run(input);
+  assert.equal(a.prompt, run(input).prompt);
+  assert.equal(a.url, URL_);
+  const items = a.prompt.split("\n\n").slice(1);
+  assert.equal(items.length, a.ways.length);
+  assert.match(a.prompt, /^My portfolio at https:\/\/jane\.dev was checked on 23 Nov 2026\. Please make the changes below in its code\./);
+  assert.match(items[0], /^1\. Link my resume\. .* Done when a link whose text or address says resume or CV is on the home page\.$/);
+  assert.match(items[2], /^3\. Link my projects\. No project links were found in a projects section on the home page and its projects page \(2 other links on the page were not counted, as they are not in a projects section\)\. .* Done when at least 2 project links load\.$/);
+  assert.match(items[3], /^4\. Raise my Lighthouse scores on mobile\. Speed is 61 of 100; 90 and up is good\. Run Lighthouse on mobile \(https:\/\/pagespeed\.web\.dev\/analysis\?url=https%3A%2F%2Fjane\.dev%2F&form_factor=mobile\) and fix what it lists, the largest first\. Done when each score is 90 or more\.$/);
+  // The page builds the prompt of the ticked ways with the same function, which has no imports of its own.
+  assert.equal(fixPrompt, promptAlone);
+  assert.equal(promptAlone({ url: a.url, checkedOn: a.checkedOn, items: a.ways.map((w) => w.prompt) }), a.prompt);
+  assert.equal(promptAlone({ url: a.url, checkedOn: a.checkedOn, items: [a.ways[1].prompt] }).split("\n\n").length, 2);
+  assert.ok(!/^import /m.test(fs.readFileSync(path.join(import.meta.dirname, "..", "lib", "profile-next", "prompt.mjs"), "utf8")), "prompt.mjs imports nothing");
+});
+
+// ---------------------------------------------------------------- Projects
+
+const LINK_ITEMS = [
+  { url: "https://chess.example.dev/", name: "Chess engine", kind: "outbound", verdict: "ok" },
+  { url: "https://github.com/jane/gone", name: null, kind: "outbound", verdict: "broken" },
+  { url: "https://shop.example.dev/", name: "Shop", kind: "outbound", verdict: "blocked" },
+  { url: "https://jane.dev/work/atlas", name: "Atlas", kind: "own page", verdict: "own_unverified" },
+  { url: "https://uni.example.edu/", name: "My university", kind: "outbound", verdict: "not_counted" },
+  { url: "javascript:alert(1)", name: "Bad", kind: "outbound", verdict: "ok" },
+  { url: "https://old.example.dev/demo/", name: "View →", kind: "outbound", verdict: "broken" },
+];
+
+test("projects: the bar is two links that load (MIN_PROJECT_LINKS), by the product's own pass", () => {
+  assert.equal(MIN_PROJECT_LINKS, 2);
+  const links = (ok, broken = 0, blocked = 0) => ({ checked: ok + broken + blocked, ok, broken, blocked });
+  // Two that load: all good.
+  const two = run({ facts: facts({ project_links: links(2) }) });
+  assert.equal(projectLinksPass(links(2), 4), true);
+  assert.deepEqual([sec(two, "projects").fixes, sec(two, "projects").data.links.headline, sec(two, "projects").data.links.bar], [0, "2 of 2 load", "Two that load is the bar."]);
+  // One that loads: short of the bar.
+  const one = run({ facts: facts({ project_links: links(1) }) });
+  assert.equal(projectLinksPass(links(1), 4), false);
+  assert.deepEqual([way(one, "projects-few").title, way(one, "projects-few").detail], ["Link more projects", "One loads, and two is the least that counts."]);
+  assert.equal(sec(one, "projects").data.links.headline, "1 of 1 loads");
+  assert.match(way(one, "projects-few").prompt, /Only 1 project link on the home page and its projects page loads\. Link at least 2 projects, .* Done when at least 2 project links load\.$/);
+  // None found: a failure card, not a bar.
+  const none = run({ facts: facts({ project_links: links(0) }) });
+  assert.deepEqual(sec(none, "projects").data.none, { title: "No project links", text: "Nothing on the home page or a projects page links to a project. Two that load is the bar.", notes: [] });
+  assert.equal(sec(none, "projects").data.links, null);
+  assert.deepEqual([way(none, "projects-none").title, way(none, "projects-none").detail], ["Link at least 2 projects", "No project links were found; each should go to a live demo or its repository."]);
+  // A link that does not load is a recommendation even when two others load: a red card is never under "All good".
+  const dead = run({ facts: facts({ project_links: links(3, 1) }) });
+  assert.equal(projectLinksPass(links(3, 1), 4), true);
+  assert.deepEqual([sec(dead, "projects").fixes, way(dead, "projects-broken").title, way(dead, "projects-broken").detail], [1, "Fix or remove the project link that does not load", "1 of the 4 project links checked did not load."]);
+  const deadTwo = run({ facts: facts({ project_links: links(1, 2) }) });
+  assert.equal(way(deadTwo, "projects-broken").title, "Fix or remove the 2 project links that do not load");
+  assert.equal(way(deadTwo, "projects-few"), undefined, "said once: the broken links are the fix");
+  for (const r of [one, none, dead, deadTwo]) for (const w of r.ways) assertWayCopy(w);
+});
+
+test("projects: a card per link, failures first, with the notes about what was left out and \"Built with\"", () => {
+  const r = run({ facts: facts({ builder: "Framer", project_links: { checked: 5, ok: 1, broken: 2, blocked: 1, own_unverified: 1, items: LINK_ITEMS } }) });
+  const p = sec(r, "projects").data;
+  // A link behind a bot check is out of the total; one that could not be verified does not load.
+  assert.deepEqual([p.links.ok, p.links.bad, p.links.blocked, p.links.tested, p.links.headline], [1, 3, 1, 4, "1 of 4 loads"]);
+  // Failures first, then what needs a look, then information, then what loads. A generic name is replaced by the
+  // address; only http and https addresses are listed; a link that was not counted is not listed.
+  assert.deepEqual(p.links.items.map((l) => [l.name, l.address, l.word, l.st]), [
+    ["github.com/jane/gone", "github.com/jane/gone", "Does not load", "no"],
+    ["old.example.dev/demo", "old.example.dev/demo", "Does not load", "no"],
+    ["Atlas", "jane.dev/work/atlas", "Could not be verified", "warn"],
+    ["Shop", "shop.example.dev", "Behind a bot check", "info"],
+    ["Chess engine", "chess.example.dev", "Loads", "yes"],
   ]);
+  assert.deepEqual(p.links.notes, [
+    "1 behind a bot check.",
+    "1 of the site's own project pages could not be told apart from an empty page, so they were not counted.",
+    "1 other link on the page was not counted.",
+  ]);
+  assert.equal(p.builtWith, "Framer");
+  // Counts stored before the list was: the bar alone.
+  const bare = run({ facts: facts({ project_links: { checked: 3, ok: 3, broken: 0, blocked: 0 } }) });
+  assert.equal(sec(bare, "projects").data.links.items, null);
+  // None found, with other links on the page that were not counted: the note under the failure card.
+  const others = run({ facts: facts({ project_links: { checked: 0, ok: 0, broken: 0, blocked: 0, not_counted: 1 } }) });
+  assert.deepEqual(sec(others, "projects").data.none.notes, ["1 other link on the page was not counted."]);
+  // Every link behind a bot check: nothing could be checked, and nothing is a fix.
+  const walled = run({ facts: facts({ project_links: { checked: 2, ok: 0, broken: 0, blocked: 2 } }) });
+  assert.deepEqual([sec(walled, "projects").data.links.headline, sec(walled, "projects").fixes], ["None could be checked", 0]);
 });
 
-test("projects: links that were not counted are not listed, and the counts line says how many (none, one, several, all)", () => {
-  const item = (verdict, i) => ({ url: `https://s${i}.example/`, name: `Site ${i}`, kind: "outbound", verdict });
-  const projects = (links, items) => card(run({ facts: facts({ project_links: { ...links, items } }) }), "projects").data.links;
-  const base = { checked: 3, ok: 3, broken: 0, blocked: 0 };
-  // None not counted: no such line.
-  const none = projects(base, [item("ok", 1)]);
-  assert.deepEqual(none.notes, []);
-  assert.equal(none.items.length, 1);
-  // One: singular, and the row is gone.
-  const one = projects({ ...base, not_counted: 1 }, [item("ok", 1), item("not_counted", 2)]);
-  assert.deepEqual(one.notes, ["1 other link on the page was not counted."]);
-  assert.deepEqual(one.items.map((r) => r.name), ["Site 1"]);
-  // Several.
-  const several = projects({ ...base, not_counted: 3 }, [item("ok", 1), item("not_counted", 2), item("not_counted", 3), item("not_counted", 4)]);
-  assert.deepEqual(several.notes, ["3 other links on the page were not counted."]);
-  assert.equal(several.items.length, 1);
-  assert.ok(!JSON.stringify(several.items).includes("Not counted"));
-  // The line never reads lower than the rows the capture stored.
-  assert.deepEqual(projects(base, [item("ok", 1), item("not_counted", 2)]).notes, ["1 other link on the page was not counted."]);
-  // All not counted: the list disappears, the counts line stays.
-  const all = projects({ checked: 0, ok: 0, broken: 0, blocked: 0, not_counted: 2 }, [item("not_counted", 1), item("not_counted", 2)]);
-  assert.equal(all.items, null);
-  assert.equal(all.headline, "No project links found in a projects section");
-  assert.deepEqual(all.notes, ["2 other links on the page were not counted."]);
-});
-
-test("projects: a link named only with generic text is named by its address, like a link with no text", () => {
-  const rowsOf = (names) =>
-    card(run({ facts: facts({ project_links: { checked: names.length, ok: names.length, broken: 0, blocked: 0, items: names.map((name, i) => ({ url: `https://p${i}.example.dev/app/`, name, kind: "outbound", verdict: "ok" })) } }) }), "projects").data.links.items;
-  const generic = ["View", "  view  ", "LIVE DEMO", "Visit Site →", "Demo ↗", "Click here.", "Learn more »", "Source Code", "GitHub", "Repo", "View Project  ›"];
-  for (const row of rowsOf(generic)) {
-    assert.equal(row.name, row.address, row.url);
-    assert.match(row.address, /^p\d+\.example\.dev\/app$/);
-  }
-  // A real name that merely contains a generic word keeps its name.
-  const kept = ["Viewfinder app", "Live chat", "Demo reel studio", "Open source tracker", "Code Quest"];
-  assert.deepEqual(rowsOf(kept).map((r) => r.name), kept);
-});
-
-test("projects: the product's words and counting, so this page and today's profile never disagree", () => {
-  const cases = [
-    { checked: 5, ok: 5, broken: 0, blocked: 0 },
-    { checked: 4, ok: 1, broken: 0, blocked: 3 },
-    { checked: 5, ok: 2, broken: 1, blocked: 1, own_unverified: 1 },
-    { checked: 0, ok: 0, broken: 0, blocked: 0, not_counted: 4 },
-    { checked: 0, ok: 0, broken: 0, blocked: 0 },
-    { checked: 3, ok: 3, broken: 0, blocked: 3 },
-  ];
-  for (const links of cases) {
-    const d = card(run({ facts: facts({ project_links: links }) }), "projects").data.links;
-    assert.equal([d.headline, ...d.notes.map((n) => n.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase()))].join("; "), projectLinksText(links, 4), JSON.stringify(links));
-  }
-  // A link behind a bot check is out of the total: 1 of 1, with the 3 named; not a fault.
-  const walled = card(run({ facts: facts({ project_links: { checked: 4, ok: 1, broken: 0, blocked: 3 } }) }), "projects");
-  assert.deepEqual([walled.data.links.headline, walled.data.links.notes, walled.data.links.ok, walled.data.links.bad, walled.fixes], ["1 of 1 project links load", ["3 behind a bot check."], 1, 0, 0]);
-  // Found, but not in a projects section: never "No project links found" without saying the others were not counted.
-  const uncounted = card(run({ facts: facts({ project_links: { checked: 0, ok: 0, broken: 0, blocked: 0, not_counted: 4 } }) }), "projects");
-  assert.equal(uncounted.data.links.headline, "No project links found in a projects section");
-  assert.deepEqual(uncounted.data.links.notes, ["4 other links on the page were not counted."]);
-  assert.match(run({ facts: facts({ project_links: { checked: 0, ok: 0, broken: 0, blocked: 0, not_counted: 4 } }) }).prompt, /\(4 other links on the page were not counted, as they are not in a projects section\)/);
-  // Enough load: passes even with one broken, as the rubric reads it, but never "Nothing to fix" beside a red
-  // mark: the broken one is noted as information.
-  const enough = card(run({ facts: facts({ project_links: { checked: 4, ok: 3, broken: 1, blocked: 0 } }) }), "projects");
-  assert.deepEqual([enough.fixes, enough.notice, enough.data.links.bad], [0, "1 link does not load", 1]);
-  assert.equal(card(run({ facts: facts({ project_links: { checked: 6, ok: 4, broken: 2, blocked: 0 } }) }), "projects").notice, "2 links do not load");
-  assert.equal(card(run({ facts: facts() }), "projects").notice, null, "every tested link loads: nothing noted");
-  // Too few: link more, on the home page and its projects page.
-  const few = run({ facts: facts({ project_links: { checked: 2, ok: 2, broken: 0, blocked: 0 } }) });
-  assert.deepEqual(few.recommendations, ["Link more projects: 2 load, and 3 is the least that counts."]);
-  assert.match(few.prompt, /Only 2 project links on the home page and its projects page load\./);
-  // "At least 3" is the rule only for facts of version 3 and up; older facts keep their own words.
-  assert.equal(card(run({ facts: facts() }), "projects").data.links.rule, true);
-  const old = card(run({ facts: facts({ v: 2, project_links: { checked: 4, ok: 3, broken: 1, blocked: 0 } }) }), "projects");
-  assert.deepEqual([old.data.links.rule, old.data.links.headline, old.fixes], [false, "3 of 4 load, 1 broken", 1]);
-});
+// ---------------------------------------------------------------- claim, origin, helpers
 
 test("the claim card says only what /claim offers in the running configuration", () => {
   // The card says what /claim's own introduction says: one sentence, shared (claimIntro).
@@ -333,350 +356,385 @@ test("the hourly check of a site that stops working: the current profile decides
   assert.match(route, /revalidatePath\("\/p\/\[slug\]\/next", "page"\)/);
 });
 
-test("tracking in Basics: none is a yes, asking first is a yes, tracking before asking is the one fix, the rest is information", () => {
-  const of = (name) => run({ inspect: inspect(), facts: facts({ privacy: privacy(name) }) });
-  const row = (name) => item(of(name), "tracking");
-  // No reading (a capture from before the cookie check): no row, never a placeholder.
-  assert.equal(item(run({ inspect: inspect(), facts: facts() }), "tracking"), undefined);
-
-  // The owner's rule: tracking is not a fault, and a site that tracks nothing has nothing to fix.
-  assert.deepEqual([row("none-plain").chip, row("none-plain").st, card(of("none-plain"), "basics").fixes], ["No tracking", "yes", 0]);
-  assert.deepEqual([row("after-consent-tool").chip, row("after-consent-tool").st, card(of("after-consent-tool"), "basics").fixes], ["Asks before tracking", "yes", 0]);
-
-  // The site's own tracking started before a choice: one fix, with the cookie check's own sentences.
-  for (const name of ["no-consent-cookies", "no-consent-beacon-only", "with-banner-tracker-fires-anyway"]) {
-    const r = of(name);
-    assert.deepEqual([row(name).chip, row(name).st, card(r, "basics").fixes], ["Tracks before asking", "no", 1], name);
-    assert.equal(r.recommendations.length, 1);
-    assert.match(r.recommendations[0], /^Ask before tracking visitors: start .+ only after the visitor agrees/);
-    assert.match(r.prompt, /On our visit on 25 Nov 2026 from the United States, .+ Done when no tracker runs and no tracking cookie is set until the visitor has agreed\./);
-    assert.doesNotMatch(`${row(name).explain} ${r.prompt}`, /law|illegal|GDPR|complian/i, "an observation, never a legal claim");
-  }
-  assert.match(row("no-consent-cookies").explain, /No cookie banner offering a choice was found on the page\./);
-  assert.match(row("with-banner-tracker-fires-anyway").explain, /A cookie banner was shown, but .+ had already started\./);
-
-  // Never blamed on the site: an embed's cookies, and a consent tool that showed our visit no banner.
-  for (const name of ["youtube-embed", "region-only-tool-tracks", "tool-no-banner-nothing-tracked"]) {
-    assert.deepEqual([row(name).st, card(of(name), "basics").fixes], ["info", 0], name);
-  }
-  assert.equal(row("youtube-embed").chip, "Cookies from an embed");
-});
-
-test("helpers: days in UTC, Lighthouse states, the PageSpeed link", () => {
+test("helpers: days in UTC, Lighthouse states, the PageSpeed link of each device", () => {
   assert.equal(dayOf("2026-01-05T23:59:00Z"), "5 Jan 2026");
   assert.equal(dayOf(Date.parse("2026-12-31T00:00:00Z")), "31 Dec 2026");
   assert.equal(dayOf(undefined), null);
   assert.deepEqual([95, 90, 89, 50, 49].map(scoreState), ["yes", "yes", "warn", "warn", "no"]);
   assert.equal(pageSpeedUrl("https://a.dev/x?y=1"), "https://pagespeed.web.dev/analysis?url=https%3A%2F%2Fa.dev%2Fx%3Fy%3D1&form_factor=mobile");
+  assert.equal(pageSpeedUrl("https://a.dev/", "desktop"), "https://pagespeed.web.dev/analysis?url=https%3A%2F%2Fa.dev%2F&form_factor=desktop");
+});
+
+// ---------------------------------------------------------------- Basics: tracking
+
+test("tracking in Basics: none is a yes, asking first is a yes, tracking before asking is the one fix, the rest is information", () => {
+  const of = (name) => run({ facts: facts({ privacy: privacy(name) }) });
+  const t = (name) => tile(of(name), "tracking");
+  assert.deepEqual([t("none-plain").label, t("none-plain").st, t("none-plain").detail], ["No tracking", "yes", null]);
+  assert.deepEqual([t("after-consent-tool").label, t("after-consent-tool").st], ["Asks before tracking", "yes"]);
+  for (const name of ["no-consent-cookies", "no-consent-beacon-only", "with-banner-tracker-fires-anyway"]) {
+    assert.deepEqual([t(name).label, t(name).st], ["Tracks before asking", "no"], name);
+    assert.equal(sec(of(name), "basics").fixes, 1, name);
+  }
+  for (const [name, label] of [["region-only-tool-tracks", "Tracks without asking"], ["tool-no-banner-nothing-tracked", "No tracking seen"], ["youtube-embed", "Cookies from an embed"], ["linkedin-badge", "Cookies from a widget"], ["ad-creative-only", "Tracking from an ad"], ["ad-cookies-no-ad-served", "Advertising cookies"]]) {
+    assert.deepEqual([t(name).label, t(name).st, sec(of(name), "basics").fixes], [label, "info", 0], name);
+    // What is only information keeps the cookie check's own sentence, in the section.
+    assert.match(t(name).detail.text, /^On our visit on 25 Nov 2026 from the United States, /, name);
+  }
+  // No reading: no tile, never a placeholder.
+  assert.equal(tile(run({ facts: facts() }), "tracking"), undefined);
+  assert.equal(tile(of("unknown-dom-unreadable"), "tracking"), undefined);
+});
+
+test("tracking in Basics: exactly what was seen sits in the section, and the recommendation says it once", () => {
+  const r = run({ facts: facts({ privacy: privacy("no-consent-cookies") }) });
+  const w = way(r, "tracking");
+  assert.equal(w.title, "Ask before tracking visitors");
+  assert.equal(w.detail, "Start Google Analytics and Hotjar only after the visitor agrees, or use analytics that set no cookies (such as Plausible or Cloudflare Web Analytics).");
+  assertWayCopy(w);
+  assert.match(w.prompt, /^Ask before tracking visitors\. On our visit on 25 Nov 2026 from the United States, Google Analytics and Hotjar set tracking cookies on the site's own domain as the page loaded, before anything was clicked\. No cookie banner offering a choice was found on the page\. Start Google Analytics and Hotjar only after the visitor agrees.* Done when no tracker runs and no tracking cookie is set until the visitor has agreed\.$/);
+  // Which tracker set which cookie, before any click, when and from where, and what the page showed about cookies.
+  const detail = sec(r, "basics").data.details.find((d) => d.id === "tracking");
+  assert.equal(detail.title, "Sets tracking cookies before asking permission");
+  assert.equal(detail.st, "no");
+  assert.deepEqual(detail.rows, [
+    { k: "Google Analytics", v: "Set the cookie _ga and sent data to www.google-analytics.com." },
+    { k: "Hotjar", v: "Set the cookie _hjSessionUser_6380611 and sent data to metrics.hotjar.io." },
+    { k: "When", v: "As the page loaded, before any click." },
+    { k: "Our visit", v: "25 Nov 2026, from the United States." },
+    { k: "Cookie banner", v: "None offering a choice was found." },
+  ]);
+  // The recommendation's sentence is not said again in the section.
+  assert.ok(!JSON.stringify(sec(r, "basics").data).includes("only after the visitor agrees"));
+  // A banner that was shown after the tracking had started, and a tracker seen by its request alone.
+  const banner = sec(run({ facts: facts({ privacy: privacy("with-banner-tracker-fires-anyway") }) }), "basics").data.details.find((d) => d.id === "tracking");
+  assert.equal(banner.rows.at(-1).v, "Shown, but the tracking had already started.");
+  const beacon = sec(run({ facts: facts({ privacy: privacy("no-consent-beacon-only") }) }), "basics").data.details.find((d) => d.id === "tracking");
+  assert.equal(beacon.title, "Tracks visitors before asking permission");
+  assert.match(beacon.rows[0].v, /^Sent data to [a-z0-9.-]+\.$/);
+  // A shared host says which address, in the section.
+  const shared = run({ inspect: inspect({ customDomain: false, finalUrl: "https://jane.vercel.app/" }) });
+  assert.deepEqual(sec(shared, "basics").data.details, [{ id: "domain", st: "no", title: "Shared host", text: "The address is jane.vercel.app, a shared host's.", rows: [] }]);
+  assert.equal(tile(shared, "domain").label, "Shared host");
 });
 
 // ---------------------------------------------------------------- First five seconds
 
 /** One view of facts.first_five (pipeline/first-five.mjs), measured. */
-const view = (at5, { intro = false, at = "2026-11-24T06:00:00.000Z" } = {}) => ({ state: "measured", at, applied: "x", at5: { atMs: 5004, words: 40, ...at5 }, later: null, intro });
+const view = (at5, { intro = false, at = "2026-11-24T06:00:00.000Z", applied = "x", main } = {}) => ({ state: "measured", at, applied, at5: { atMs: 5004, words: 40, ...at5 }, later: null, intro, ...(main ? { main } : {}) });
 const firstFive = (mobile, desktop) => ({ v: 1, mobile, desktop });
 const PRARIT = firstFive(view({ biggest: "Prarit Sidana", nameHit: "prarit", way: "Explore my work" }), view({ biggest: "Prarit Sidana", nameHit: "prarit", way: "Projects" }));
 /** A stored Lighthouse result with its Largest Contentful Paint (ms) and how many runs it averages. */
-const lh = (lcpMs, runs = 2) => ({ ok: true, scores: { performance: 90 }, runs, metrics: [{ id: "largest-contentful-paint", label: "Largest Contentful Paint", value: `${(lcpMs / 1000).toFixed(1)} s`, numeric: lcpMs }] });
-const pair = (r, id) => card(r, "first5").data.rows.find((x) => x.id === id);
+const lh = (lcpMs, runs = 2) => ({ ok: true, scores: { ...GOOD }, runs, metrics: [{ id: "largest-contentful-paint", label: "Largest Contentful Paint", value: `${(lcpMs / 1000).toFixed(1)} s`, numeric: lcpMs, score: 0.95 }] });
+const five = (r, id) => sec(r, "first5").data.views.find((v) => v.id === id);
+const checkOf = (r, id, check) => five(r, id).checks.find((c) => c.id === check);
 
-test("first five seconds: the card's rows, Mobile and Desktop side by side, first among the cards", () => {
-  const r = run({ inspect: inspect(), facts: facts(), firstFive: PRARIT, psi: lh(3400), psiDesktop: lh(1100) });
-  const c = card(r, "first5");
-  assert.equal(r.cards[0].id, "first5");
-  assert.deepEqual([c.name, c.kind, c.wide, "tally" in c], ["First five seconds", "first5", true, false]);
-  assert.equal(
-    c.data.caption,
-    "The first screen at five seconds, no scrolling. Mobile on a slow connection, Desktop on a fast one.",
-  );
-  assert.deepEqual(
-    c.data.rows.map((x) => [x.label, x.m.v, x.m.st, x.d.v, x.d.st]),
-    [
-      ["The first screen says", "“Prarit Sidana”", "info", "“Prarit Sidana”", "info"],
-      ["Your name is visible", "Yes", "yes", "Yes", "yes"],
-      ["A way to reach you or see your work is visible", "Yes", "yes", "Yes", "yes"],
-      ["Still on an intro or loading", "No", "yes", "No", "yes"],
-      ["Main content appears after", "3.4 s", "warn", "1.1 s", "yes"],
-    ],
-  );
-  assert.equal(pair(r, "says").def, undefined);
-  assert.equal(pair(r, "says").m.quote, true);
-  assert.equal(pair(r, "lcp").def, "Under 2.5 s is good.");
-  assert.deepEqual(c.data.notes, []);
-  // Nothing to fix, and the card is never counted.
-  assert.equal(c.fixes, 0);
-  assert.deepEqual(r.recommendations, []);
-  assert.equal(r.checkedOn, "24 Nov 2026", "the reading's own time counts");
-});
-
-test("first five seconds: the main content row needs a stored Lighthouse result, and is a row for each view that has one", () => {
-  assert.equal(pair(run({ firstFive: PRARIT }), "lcp"), undefined, "no Lighthouse result: no row");
-  const one = pair(run({ firstFive: PRARIT, psi: lh(2500, 1) }), "lcp");
-  assert.deepEqual([one.m.v, one.m.st, one.d.v, one.d.st], ["2.5 s", "yes", "Not measured", "info"]);
-  assert.equal(one.def, "Under 2.5 s is good.");
-  const mixed = pair(run({ firstFive: PRARIT, psi: lh(2600, 2), psiDesktop: { ...lh(900), runs: undefined } }), "lcp");
-  assert.equal(mixed.def, "Under 2.5 s is good.");
-  assert.equal(mixed.m.st, "warn");
-  // A failed Lighthouse run is not a result.
-  assert.equal(pair(run({ firstFive: PRARIT, psi: { ok: false, error: "timeout" } }), "lcp"), undefined);
-});
-
-test("first five seconds: no name and an intro on mobile are the two recommendations, after the basics", () => {
-  const ff = firstFive(view({ biggest: null, nameHit: null, way: null, words: 0 }, { intro: true }), view({ biggest: "Home About Projects Resume Contact", nameHit: null, way: "Projects", words: 5 }, { intro: true }));
-  const r = run({ inspect: inspect({ description: null }), facts: facts(), firstFive: ff });
-  const rows = card(r, "first5").data.rows;
-  assert.deepEqual(
-    rows.map((x) => [x.id, x.m.v, x.m.st, x.d.v, x.d.st]),
-    [
-      ["says", "Nothing readable yet", "info", "“Home About Projects Resume Contact”", "info"],
-      ["name", "No", "no", "No", "no"],
-      ["way", "No", "no", "Yes", "yes"],
-      ["intro", "Yes", "no", "Yes", "no"],
-    ],
-  );
-  assert.deepEqual(r.recommendations, [
-    'Add a search description (<meta name="description">).',
-    "Show your name on the first screen on mobile.",
-    "Shorten or remove the intro: on mobile the first screen is still loading after five seconds.",
+test("first five seconds: a Mobile card and a Desktop card, each with its chips, the biggest text and its checks, first among the sections", () => {
+  const MOBILE = "412x823 at 1.75x; 562.5 ms latency, 1474.56 Kbps down, 675 Kbps up; CPU 4x slower";
+  const DESKTOP = "1440x900 at 1x; no throttling";
+  const ff = firstFive(view({ biggest: "Prarit Sidana", nameHit: "prarit", way: "Explore my work" }, { applied: MOBILE }), view({ biggest: "Prarit Sidana", nameHit: "prarit", way: "Projects" }, { applied: DESKTOP }));
+  const r = run({ inspect: inspect(), facts: facts(), firstFive: ff, psi: psi(GOOD) });
+  assert.deepEqual(r.sections.map((c) => c.id), ["first5", "basics", "projects", "speed"]);
+  assert.deepEqual(sec(r, "first5").data.views.map((v) => [v.id, v.name, v.says]), [["mobile", "Mobile", "Prarit Sidana"], ["desktop", "Desktop", "Prarit Sidana"]]);
+  // The connection as chips, from what the capture recorded it applied.
+  assert.deepEqual(five(r, "mobile").chips.map((c) => c.text), ["412 × 823", "Slow 4G at 1.5 Mbps with 563 ms latency", "CPU 4× slower"]);
+  assert.deepEqual(five(r, "desktop").chips.map((c) => c.text), ["1440 × 900", "Full speed"]);
+  // Without a Lighthouse timing there are three checks; nothing is made up for the fourth.
+  assert.deepEqual(five(r, "mobile").checks.map((c) => [c.label, c.value, c.st]), [
+    ["Name on screen", "Yes", "yes"],
+    ["Contact or work link on screen", "Yes", "yes"],
+    ["Real page showing (not a loader or intro)", "Yes", "yes"],
   ]);
-  assert.match(r.prompt, /does not show my name \(nothing readable shows there yet\)\. Put my name near the top of the hero/);
-  assert.match(r.prompt, /Shorten or remove the intro\. Five seconds after loading on mobile over a slow 4G connection/);
-  // The biggest text is quoted in the prompt when there is one.
-  const named = run({ firstFive: firstFive(view({ biggest: "Portfolio", nameHit: null, way: "Let's talk" }), view({ biggest: "Portfolio", nameHit: "delba", way: "Let's talk" })) });
-  assert.match(named.prompt, /\(the biggest text there is "Portfolio"\)/);
-  assert.deepEqual(named.recommendations, ["Show your name on the first screen on mobile."]);
-  // The desktop alone never makes a recommendation (the owner's list is about mobile).
-  const desk = run({ firstFive: firstFive(view({ biggest: "Hi", nameHit: "jane", way: "Contact" }), view({ biggest: "Hi", nameHit: null, way: null }, { intro: true })) });
-  assert.deepEqual(desk.recommendations, []);
+  assert.equal(sec(r, "first5").fixes, 0);
+  assert.deepEqual(five(r, "mobile").pictures, []);
+  assert.equal(r.checkedOn, "24 Nov 2026", "the first five seconds' own time is the newest");
+  // A view with no record of what it applied gets what the capture is set to.
+  assert.deepEqual(conditionChips("mobile", "x").map((c) => c.text), ["412 × 823", "Slow 4G at 1.5 Mbps with 563 ms latency", "CPU 4× slower"]);
+  assert.deepEqual(conditionChips("desktop", undefined).map((c) => c.text), ["1440 × 900", "Full speed"]);
 });
 
-test("first five seconds: a view that was not measured says so and why; with neither measured there is no card", () => {
-  const failed = { state: "not-measured", reason: "the second visit was answered with HTTP 403 (challenge)", at: "2026-11-24T06:00:00.000Z", applied: "x" };
-  const r = run({ firstFive: firstFive(failed, PRARIT.desktop) });
-  const c = card(r, "first5");
-  assert.ok(c.data.rows.every((x) => x.m.v === "Not measured" && x.m.st === "info"));
-  assert.equal(pair(r, "name").d.v, "Yes");
-  assert.deepEqual(c.data.notes, ["Mobile was not measured: the second visit was answered with HTTP 403 (challenge)."]);
-  assert.deepEqual(r.recommendations, [], "nothing is recommended from a view that was not read");
-  assert.equal(card(run({ firstFive: firstFive(failed, failed) }), "first5"), undefined);
-  assert.equal(card(run({ facts: facts() }), "first5"), undefined, "facts from before the reading: no card");
-  // The facts' own copy is read when no separate one is given.
-  assert.ok(card(run({ facts: facts({ first_five: PRARIT }) }), "first5"));
+test("first five seconds: \"Main content loaded by 5 s\" comes from the stored Lighthouse LCP of each device, or from the capture's own reading", () => {
+  assert.equal(MAIN_BY_MS, 5000);
+  const r = run({ firstFive: PRARIT, psi: lh(10500), psiDesktop: lh(900) });
+  assert.deepEqual([checkOf(r, "mobile", "main").label, checkOf(r, "mobile", "main").value, checkOf(r, "mobile", "main").st], ["Main content loaded by 5 s", "10.5 s", "no"]);
+  assert.deepEqual([checkOf(r, "desktop", "main").value, checkOf(r, "desktop", "main").st], ["0.9 s", "yes"]);
+  // The card says whose timing it is while it is Lighthouse's.
+  assert.equal(five(r, "mobile").note, "The main content time is Lighthouse's, for now.");
+  // The failing check leads its card, and is the section's one recommendation.
+  assert.equal(five(r, "mobile").checks[0].id, "main");
+  assert.deepEqual(r.ways.map((w) => [w.section, w.title, w.detail]), [["first5", "Load the main content within 5 seconds on mobile", "It appeared after 10.5 s on mobile."]]);
+  assert.equal(sec(r, "first5").fixes, 1);
+  // Exactly five seconds is in time.
+  assert.equal(checkOf(run({ firstFive: PRARIT, psi: lh(5000) }), "mobile", "main").st, "yes");
+  // The capture's own reading wins when it has one, and then nothing is said about Lighthouse.
+  const own = firstFive(view({ biggest: "Prarit Sidana", nameHit: "prarit", way: "Work" }, { main: { lcpMs: 2140 } }), PRARIT.desktop);
+  const mine = run({ firstFive: own, psi: lh(10500), psiDesktop: lh(900) });
+  assert.deepEqual([checkOf(mine, "mobile", "main").value, checkOf(mine, "mobile", "main").st, five(mine, "mobile").note], ["2.1 s", "yes", null]);
+  assert.equal(five(mine, "desktop").note, "The main content time is Lighthouse's, for now.");
+  // Only one device has a timing: the other card has three checks.
+  const half = run({ firstFive: PRARIT, psi: lh(3000) });
+  assert.equal(checkOf(half, "desktop", "main"), undefined);
+  // Late on both devices: one recommendation that names both.
+  const both = run({ firstFive: PRARIT, psi: lh(10500), psiDesktop: lh(6100) });
+  assert.deepEqual(both.ways.map((w) => [w.title, w.detail]), [["Load the main content within 5 seconds on mobile and desktop", "It appeared after 10.5 s on mobile and 6.1 s on desktop."]]);
+  for (const w of [...r.ways, ...both.ways]) assertWayCopy(w);
+});
+
+test("first five seconds: every failing check is a recommendation, one for both devices when both fail", () => {
+  const loader = view({ biggest: "Loading 87%", nameHit: null, way: null }, { intro: true });
+  const ok = view({ biggest: "Hi, I'm Jane", nameHit: "jane", way: "Get in touch" });
+  const r = run({ inspect: inspect(), facts: facts({ resume: false }), firstFive: firstFive(loader, ok) });
+  assert.deepEqual(r.ways.map((w) => [w.section, w.title]), [
+    ["first5", "Show your name on the first screen on mobile"],
+    ["first5", "Put a contact or work link on the first screen on mobile"],
+    ["first5", "Shorten or remove the intro on mobile"],
+    ["basics", "Link your resume from the home page"],
+  ]);
+  for (const w of r.ways) assertWayCopy(w);
+  assert.equal(sec(r, "first5").fixes, 3);
+  assert.equal(way(r, "first5-name").detail, "Five seconds in, the first screen on mobile does not show your name.");
+  assert.match(way(r, "first5-name").prompt, /the biggest text there is "Loading 87%"/);
+  assert.deepEqual(five(r, "mobile").checks.map((c) => c.st), ["no", "no", "no"]);
+  assert.deepEqual(five(r, "desktop").checks.map((c) => c.st), ["yes", "yes", "yes"]);
+  // Nothing readable at five seconds: no quote.
+  const blank = run({ firstFive: firstFive(view({ biggest: "", nameHit: null, way: "Work" }), ok) });
+  assert.equal(five(blank, "mobile").says, null);
+  assert.match(way(blank, "first5-name").prompt, /nothing readable shows there yet/);
+  // Missing on the desktop alone, and on both.
+  const desk = run({ firstFive: firstFive(ok, view({ biggest: "Welcome", nameHit: null, way: "Work" })) });
+  assert.deepEqual(desk.ways.map((w) => w.title), ["Show your name on the first screen on desktop"]);
+  const both = run({ firstFive: firstFive(view({ biggest: "Welcome", nameHit: null, way: "Work" }), view({ biggest: "Welcome", nameHit: null, way: "Work" })) });
+  assert.deepEqual(both.ways.map((w) => [w.title, w.detail]), [["Show your name on the first screen on mobile and desktop", "Five seconds in, the first screen on mobile and desktop does not show your name."]]);
+});
+
+test("first five seconds: the pictures show only when the capture stored them and there is somewhere to serve them from", () => {
+  const withPics = firstFive(
+    view({ biggest: "Hi", nameHit: "jane", way: "Work", picture: { file: "v7/five-mobile-5s.avif", atMs: 5003, bytes: 9000 } }, { main: { lcpMs: 2140, picture: { file: "v7/five-mobile-main.avif", atMs: 2140, bytes: 8000 } } }),
+    view({ biggest: "Hi", nameHit: "jane", way: "Work", picture: { file: "v7/five-desktop-5s.avif", atMs: 5001, bytes: 9000 } }),
+  );
+  const r = run({ firstFive: withPics, picturesBase: "https://images.example/abc123/" });
+  assert.deepEqual(five(r, "mobile").pictures, [
+    { src: "https://images.example/abc123/v7/five-mobile-5s.avif", label: "At 5 s", alt: "The first screen on mobile five seconds in." },
+    { src: "https://images.example/abc123/v7/five-mobile-main.avif", label: "Main content, at 2.1 s", alt: "The first screen on mobile when its main content appeared." },
+  ]);
+  assert.deepEqual(five(r, "desktop").pictures.map((p) => p.label), ["At 5 s"]);
+  // No images address: nothing is drawn.
+  assert.deepEqual(five(run({ firstFive: withPics }), "mobile").pictures, []);
+  // A file name that is not one of the capture's own is never turned into an address.
+  for (const file of ["../secret.avif", "v7/hero.jpg", "https://evil.example/five-x.avif", "v7/five-a.avif?x=1", "v7/sub/five-a.avif"]) {
+    const odd = firstFive(view({ biggest: "Hi", nameHit: "jane", way: "Work", picture: { file, atMs: 5000 } }), null);
+    assert.deepEqual(five(run({ firstFive: odd, picturesBase: "https://images.example/abc123" }), "mobile").pictures, [], file);
+  }
+});
+
+test("first five seconds: a view that was not measured says so and why; with neither measured there is no section", () => {
+  const ok = view({ biggest: "Hi, I'm Jane", nameHit: "jane", way: "Get in touch" });
+  const r = run({ firstFive: firstFive({ state: "not-measured", reason: "the page did not answer in time." }, ok) });
+  assert.deepEqual(sec(r, "first5").data.views.map((v) => v.id), ["desktop"]);
+  assert.deepEqual(sec(r, "first5").data.notes, ["Mobile was not measured: the page did not answer in time."]);
+  assert.equal(sec(run({ firstFive: firstFive({ state: "not-measured", reason: "x" }, { state: "not-measured", reason: "y" }) }), "first5"), undefined);
+  assert.equal(sec(run({ firstFive: null, facts: facts() }), "first5"), undefined);
+  // The facts' own copy is read when none is given.
+  assert.ok(sec(run({ facts: facts({ first_five: PRARIT }) }), "first5"));
+});
+
+// ---------------------------------------------------------------- Speed
+
+const METRICS = [
+  { id: "largest-contentful-paint", label: "Largest Contentful Paint", value: "10.5 s", score: 0.01, numeric: 10500 },
+  { id: "first-contentful-paint", label: "First Contentful Paint", value: "2.9 s", score: 0.55, numeric: 2900 },
+  { id: "total-blocking-time", label: "Total Blocking Time", value: "260 ms", score: 0.83, numeric: 260 },
+  { id: "cumulative-layout-shift", label: "Cumulative Layout Shift", value: "0", score: 1, numeric: 0 },
+  { id: "speed-index", label: "Speed Index", value: "5.4 s", score: 0.56, numeric: 5400 },
+];
+const fix = (id, savings) => ({ id, title: `stored title of ${id}`, tip: `Tip for ${id}.`, category: "performance", ...(savings ? { savings } : {}) });
+
+test("speed: a tab for each device, four rings and five timings coloured by Google's thresholds, and how many runs were averaged", () => {
+  const mobile = psi({ performance: 61, accessibility: 75, "best-practices": 81, seo: 92 }, { metrics: METRICS, runs: 2, runsAttempted: 2, runScores: [59, 63], ranAt: "2026-11-23T03:00:00.000Z" });
+  const desktop = psi({ performance: 98, accessibility: 75, "best-practices": 81, seo: 92 }, { metrics: METRICS.map((m) => ({ ...m, score: 0.95 })), runs: 1, runsAttempted: 2, runScores: [98, null], ranAt: "2026-11-23T03:00:00.000Z" });
+  const r = run({ psi: mobile, psiDesktop: desktop });
+  const [m, d] = sec(r, "speed").data.devices;
+  assert.deepEqual([m.id, m.name, d.id, d.name], ["mobile", "Mobile", "desktop", "Desktop"]);
+  assert.deepEqual(m.scores.map((s) => [s.label, s.value, s.st]), [["Performance", 61, "warn"], ["Accessibility", 75, "warn"], ["Best practices", 81, "warn"], ["SEO", 92, "yes"]]);
+  assert.deepEqual(m.metrics.map((x) => [x.label, x.value, x.st]), [
+    ["Largest Contentful Paint", "10.5 s", "no"],
+    ["First Contentful Paint", "2.9 s", "warn"],
+    ["Total Blocking Time", "260 ms", "warn"],
+    ["Cumulative Layout Shift", "0", "yes"],
+    ["Speed Index", "5.4 s", "warn"],
+  ]);
+  assert.equal(m.method, "Two Lighthouse runs on 23 Nov 2026, averaged.");
+  assert.equal(d.method, "One Lighthouse run on 23 Nov 2026.");
+  assert.equal(m.how, "A Moto G Power on slow 4G, with the CPU 4× slower.");
+  assert.equal(d.how, "A desktop on a fast connection, at full speed.");
+  assert.equal(m.testUrl, pageSpeedUrl(URL_, "mobile"));
+  assert.equal(d.testUrl, pageSpeedUrl(URL_, "desktop"));
+  // Mobile's low scores are the one recommendation; desktop's are not said again.
+  assert.deepEqual(r.ways.map((w) => w.title), ["Raise your Lighthouse scores on mobile"]);
+  assert.equal(sec(r, "speed").fixes, 3);
+  // Only desktop falls short: the card is desktop's.
+  const deskOnly = run({ psi: psi(GOOD), psiDesktop: psi({ ...GOOD, performance: 70 }) });
+  assert.deepEqual(deskOnly.ways.map((w) => [w.title, w.count]), [["Raise your Lighthouse scores on desktop", 1]]);
+  // One device stored: one panel. Neither: no section.
+  assert.deepEqual(sec(run({ psiDesktop: desktop }), "speed").data.devices.map((x) => x.id), ["desktop"]);
+  assert.equal(sec(run({ psi: { ok: false, error: "timeout" } }), "speed"), undefined);
+  // A timing with no Lighthouse score of its own is coloured by Google's limits; with nothing to go by it is neutral.
+  assert.deepEqual([2500, 2501, 4000, 4001].map((numeric) => metricState({ id: "largest-contentful-paint", numeric })), ["yes", "warn", "warn", "no"]);
+  assert.deepEqual([0.1, 0.11, 0.26].map((numeric) => metricState({ id: "cumulative-layout-shift", numeric })), ["yes", "warn", "no"]);
+  assert.deepEqual([0.9, 0.89, 0.5, 0.49].map((score) => metricState({ id: "speed-index", score })), ["yes", "warn", "warn", "no"]);
+  assert.equal(metricState({ id: "speed-index", value: "5.4 s" }), "info");
+});
+
+test("speed: \"What slows it down\" and \"Accessibility and search\" show the chosen findings, in order; the rest stays stored", () => {
+  const stored = [
+    // Stored but never shown.
+    fix("legacy-javascript-insight"), fix("modern-http-insight"), fix("duplicated-javascript-insight"), fix("dom-size-insight"), fix("forced-reflow-insight"),
+    fix("network-dependency-tree-insight"), fix("lcp-discovery-insight"), fix("font-display-insight"), fix("heading-order"), fix("list"), fix("landmark-one-main"),
+    fix("aria-hidden-focus"), fix("robots-txt"), fix("canonical"), fix("link-text"), fix("bootup-time"), fix("mainthread-work-breakdown"), fix("html-has-lang"),
+    fix("total-byte-weight"), fix("color-contrast"), fix("meta-description"),
+    // Shown, given here out of order.
+    fix("third-parties-insight"), fix("cls-culprits-insight"), fix("document-latency-insight"), fix("render-blocking-insight", "Est savings of 450 ms"), fix("cache-insight"), fix("image-delivery-insight", "Est savings of 1,200 KiB"),
+    fix("viewport-insight"), fix("errors-in-console"), fix("is-crawlable"), fix("document-title"), fix("target-size"), fix("label"), fix("button-name"), fix("link-name"), fix("image-alt"),
+  ];
+  const r = run({ psi: psi({ ...GOOD, performance: 61 }, { fixes: stored, weight: { bytes: 4_200_000, requests: 132 } }) });
+  const m = sec(r, "speed").data.devices[0];
+  assert.deepEqual(m.slow.map((f) => [f.id, f.title]), [
+    ["image-delivery-insight", "Images bigger than needed"],
+    ["cache-insight", "Files not cached between visits"],
+    ["heavy", "Heavy page"],
+    ["render-blocking-insight", "Stylesheets and scripts hold up the first paint"],
+    ["document-latency-insight", "Slow server"],
+    ["cls-culprits-insight", "Layout jumps while loading"],
+    ["third-parties-insight", "Third-party scripts"],
+  ]);
+  assert.deepEqual(m.access.map((f) => [f.id, f.title]), [
+    ["image-alt", "Images without alt text"],
+    ["link-name", "Links without names"],
+    ["button-name", "Buttons without names"],
+    ["label", "Form fields without labels"],
+    ["target-size", "Small tap targets"],
+    ["document-title", "No page title"],
+    ["is-crawlable", "Hidden from search (noindex)"],
+    ["errors-in-console", "Errors in the console"],
+    ["viewport-insight", "Not set up for phones"],
+  ]);
+  // Each keeps the stored tip and Lighthouse's own estimate; the heavy page names its size and its requests.
+  assert.deepEqual(m.slow[0], { id: "image-delivery-insight", title: "Images bigger than needed", savings: "Est savings of 1,200 KiB", tip: "Tip for image-delivery-insight." });
+  assert.equal(m.slow[1].savings, null);
+  assert.equal(m.slow[2].savings, "4.2 MB over 132 requests");
+  // The prompt names what Lighthouse found on the device the card is about.
+  assert.match(way(r, "lighthouse").prompt, /Lighthouse found: images bigger than needed \(Est savings of 1,200 KiB\); files not cached between visits; heavy page \(4\.2 MB over 132 requests\); .*; not set up for phones\. Run Lighthouse on mobile/);
+  // The heavy page is flagged only over 3 MB or over 100 requests.
+  assert.deepEqual([HEAVY_BYTES, HEAVY_REQUESTS], [3_000_000, 100]);
+  const heavy = (weight) => sec(run({ psi: psi(GOOD, { weight }) }), "speed").data.devices[0].slow.map((f) => f.savings);
+  assert.deepEqual(heavy({ bytes: 3_000_000, requests: 100 }), []);
+  assert.deepEqual(heavy({ bytes: 3_000_001, requests: 12 }), ["3.0 MB over 12 requests"]);
+  assert.deepEqual(heavy({ bytes: 900_000, requests: 101 }), ["0.9 MB over 101 requests"]);
+  assert.deepEqual(heavy({ bytes: null, requests: 140 }), ["140 requests"]);
+  assert.deepEqual(heavy({ bytes: null, requests: null }), []);
+  // Nothing stored: nothing shown.
+  assert.deepEqual([sec(run({ psi: psi(GOOD) }), "speed").data.devices[0].slow, sec(run({ psi: psi(GOOD) }), "speed").data.devices[0].access], [[], []]);
 });
 
 // ---------------------------------------------------------------- Design
 
-/** A measured facts.design (pipeline/design.mjs), Prarit Sidana's reading in the preview's data by default. */
-const designReading = (over = {}) => ({
+const DESIGN = {
   v: 1,
   state: "measured",
   at: "2026-11-24T07:00:00.000Z",
-  colours: [
-    { hex: "#141a23", share: 89.4 },
-    { hex: "#2c333b", share: 3.2 },
-    { hex: "#10b77f", share: 0.7 },
-  ],
+  colours: [{ hex: "#141a23", share: 89.4 }, { hex: "#2c333b", share: 3.2 }, { hex: "#10b77f", share: 0.7 }, { hex: "not-a-colour", share: 5 }],
   pageBg: "#0e131b",
-  pageBgDark: "#0e131b",
   followsSystem: false,
   toggle: "Switch to light theme",
-  contrast: { checked: 48, failed: 1, unknown: 136, worst: { ratio: 1.98, fg: "#ffffff", bg: "#25d366", text: "WhatsApp", need: 4.5 } },
-  motion: { ongoingChangedPct: 0, cssAnimations: ["spin", "shimmer"], cssAnimationCount: 15, transitions: 28, hiddenUntilRevealed: 29, revealedOnScroll: 29, canvases: 0, videos: 0, reducedMotionRules: 4 },
-  ...over,
-});
-const designRow = (r, id) => card(r, "design").data.rows.find((x) => x.id === id);
-const detail = (row) => (row.more ?? []).map((p) => ("t" in p ? p.t : `[Aa ${p.chip.fg} on ${p.chip.bg}]`)).join("");
+  contrast: { checked: 48, failed: 1, unknown: 136, unseen: 0, worst: { ratio: 1.98, fg: "#ffffff", bg: "#25d366", text: "WhatsApp", need: 4.5 } },
+  motion: { ongoingChangedPct: 0, cssAnimations: ["spin", "shimmer"], cssAnimationCount: 15, transitions: 28, hiddenUntilRevealed: 29, revealedOnScroll: 29, canvases: 0, videos: 0, reducedMotionRules: 4, sheetsUnread: 0 },
+};
+const designOf = (over = {}) => sec(run({ design: { ...DESIGN, ...over } }), "design").data;
 
-test("design: the main colours, then text contrast, light or dark, and animation, after the other cards", () => {
-  const r = run({ inspect: inspect(), facts: facts(), psi: psi({ performance: 97, accessibility: 100, seo: 100, "best-practices": 96 }), design: designReading() });
-  assert.deepEqual(r.cards.map((c) => c.id), ["basics", "design", "projects", "mobile"]);
-  const c = card(r, "design");
-  assert.deepEqual([c.name, c.kind, c.fixes], ["Design", "design", 1]);
-  assert.deepEqual(c.data.colours, designReading().colours);
-  assert.deepEqual(
-    c.data.rows.map((x) => [x.label, x.value, x.st]),
-    [
-      ["Text contrast", "1 of 48 blocks fall short", "warn"],
-      ["Light or dark", "Dark, with a light switch", "info"],
-      ["Animation", "Yes", "info"],
-    ],
-  );
-  assert.equal(designRow(r, "contrast").def, undefined);
-  assert.equal(
-    detail(designRow(r, "contrast")),
-    "Worst: “WhatsApp” [Aa #ffffff on #25d366] 1.98 to 1, where 4.5 to 1 is the minimum. 136 more sit on a picture or gradient and were not checked.",
-  );
-  assert.equal(designRow(r, "theme").more, undefined, "no browse filter sentence");
-  assert.equal(detail(designRow(r, "anim")), "Parts appear as you scroll, a spinning effect, a shimmer effect. Calms down for visitors who ask for less motion.");
-  // One recommendation, the contrast, with the worst block in the prompt; the card is never counted.
-  assert.equal(c.fixes, 1);
-  assert.deepEqual(r.recommendations, ["Fix text contrast: 1 of the 48 text blocks falls below the minimum."]);
-  assert.match(
-    r.prompt,
-    /1\. Fix text contrast\. 1 of the 48 text blocks on a plain background falls below the WCAG minimum; the worst is the text "WhatsApp", #ffffff on #25d366, at 1\.98 to 1 where 4\.5 to 1 is needed\. Adjust those colours until each block meets the minimum\./,
-  );
-  assert.equal(r.checkedOn, "24 Nov 2026", "the reading's own time counts");
+test("design: the colour strip, text contrast with its worst pair and its details, light or dark, and motion, after the other sections", () => {
+  const r = run({ inspect: inspect(), facts: facts(), psi: psi(GOOD), design: DESIGN });
+  assert.deepEqual(r.sections.map((c) => c.id), ["basics", "projects", "speed", "design"]);
+  const d = sec(r, "design").data;
+  assert.deepEqual(d.colours, [{ hex: "#141a23", share: 89.4 }, { hex: "#2c333b", share: 3.2 }, { hex: "#10b77f", share: 0.7 }]);
+  // How many fail out of how many, the worst text and its colours, and how many sit on pictures and were not checked.
+  assert.deepEqual(d.contrast, {
+    st: "no",
+    headline: "1 of 48 text blocks fail",
+    worst: { fg: "#ffffff", bg: "#25d366", ratio: "Worst 1.98 to 1, needs 4.5 to 1.", text: "“WhatsApp”, #ffffff on #25d366." },
+    unchecked: "136 more sit on a picture or gradient and were not checked.",
+  });
+  assert.deepEqual(d.theme, { dark: true, other: true, text: "Has a light switch." });
+  assert.deepEqual(d.motion, { word: "Animated", text: "Parts appear as you scroll, a spinning effect, a shimmer effect. Calms down for visitors who ask for less motion." });
+  assert.deepEqual(r.ways.map((w) => [w.section, w.title, w.detail]), [["design", "Fix text contrast", "1 of the 48 text blocks falls below the minimum."]]);
+  assertWayCopy(r.ways[0]);
+  assert.match(r.ways[0].prompt, /the worst is the text "WhatsApp", #ffffff on #25d366, at 1\.98 to 1 where 4\.5 to 1 is needed/);
+  assert.equal(r.checkedOn, "24 Nov 2026");
 });
 
-test("design: a page that passes, light pages with a switch, following the device, or only one look", () => {
-  const passes = designReading({ contrast: { checked: 37, failed: 0, unknown: 3, worst: null }, pageBg: "#f5f6f7", toggle: "Switch theme" });
-  const r = run({ design: passes });
-  assert.deepEqual([designRow(r, "contrast").value, designRow(r, "contrast").st], ["Passes", "yes"]);
-  assert.equal(detail(designRow(r, "contrast")), "All 37 blocks on a plain background pass. 3 more sit on a picture or gradient and were not checked.");
-  assert.equal(designRow(r, "theme").value, "Light, with a dark switch");
-  assert.deepEqual(r.recommendations, []);
-  assert.equal(designRow(run({ design: designReading({ toggle: null, followsSystem: true, pageBg: "#fafafa" }) }), "theme").value, "Light, follows the device");
-  assert.equal(designRow(run({ design: designReading({ toggle: null }) }), "theme").value, "Dark only");
-  // Whether it follows the device could not be read: neither said.
-  assert.equal(designRow(run({ design: designReading({ toggle: null, followsSystem: null }) }), "theme").value, "Dark");
-  // Without a page colour, the screen's main colour tells.
-  assert.equal(designRow(run({ design: designReading({ toggle: null, pageBg: null, colours: [{ hex: "#fafaf9", share: 89 }] }) }), "theme").value, "Light only");
-  // One block on a picture, none checked: "Not checked", and no recommendation.
-  const none = run({ design: designReading({ contrast: { checked: 0, failed: 0, unknown: 1, worst: null } }) });
-  assert.deepEqual([designRow(none, "contrast").value, designRow(none, "contrast").st], ["Not checked", "info"]);
-  assert.equal(detail(designRow(none, "contrast")), "The one text block sits on a picture or gradient and was not checked.");
-  const many = run({ design: designReading({ contrast: { checked: 0, failed: 0, unknown: 4, worst: null } }) });
-  assert.equal(detail(designRow(many, "contrast")), "All 4 text blocks sit on a picture or gradient and were not checked.");
-  const oneMore = run({ design: designReading({ contrast: { checked: 9, failed: 0, unknown: 1, worst: null } }) });
-  assert.equal(detail(designRow(oneMore, "contrast")), "All 9 blocks on a plain background pass. 1 more sits on a picture or gradient and was not checked.");
+test("design: a site that follows the device says its contrast was checked in one look only, for now", () => {
+  const follows = designOf({ pageBg: "#ffffff", toggle: null, followsSystem: true });
+  assert.deepEqual(follows.theme, { dark: false, other: true, text: "Follows the device's setting. Contrast checked in light only, for now." });
+  assert.deepEqual(designOf({ toggle: null, followsSystem: true }).theme, { dark: true, other: true, text: "Follows the device's setting. Contrast checked in dark only, for now." });
+  assert.deepEqual(designOf({ pageBg: "#ffffff", toggle: null, followsSystem: false }).theme, { dark: false, other: false, text: "Light on every device; no switch found." });
+  assert.deepEqual(designOf({ pageBg: "#ffffff", toggle: "Dark mode" }).theme, { dark: false, other: true, text: "Has a dark switch." });
+  // Whether it follows the device unread: no sentence at all.
+  assert.deepEqual(designOf({ toggle: null, followsSystem: null }).theme, { dark: true, other: false, text: null });
+  // No background colour read: the screen's main colour decides.
+  assert.equal(designOf({ pageBg: null }).theme.dark, true);
 });
 
-test("design: several blocks short, a block with no readable words, and the plural", () => {
-  const r = run({ design: designReading({ contrast: { checked: 131, failed: 35, unknown: 226, worst: { ratio: 3.3, fg: "#5b3df5", bg: "#06041a", text: "—", need: 4.5 } } }) });
-  assert.equal(designRow(r, "contrast").value, "35 of 131 blocks fall short");
-  assert.match(detail(designRow(r, "contrast")), /^Worst: a block with no readable words \[Aa #5b3df5 on #06041a\] 3\.3 to 1/);
-  assert.deepEqual(r.recommendations, ["Fix text contrast: 35 of the 131 text blocks fall below the minimum."]);
-  assert.match(r.prompt, /fall below the WCAG minimum; the worst is a block of text \(with no readable words\), #5b3df5 on #06041a, at 3\.3 to 1/);
+test("design: a page that passes, several blocks short, a block with no readable words, text all on pictures, and motion found or not", () => {
+  const pass = designOf({ contrast: { checked: 12, failed: 0, unknown: 0 } });
+  assert.deepEqual(pass.contrast, { st: "yes", headline: "All 12 text blocks pass", worst: null, unchecked: null });
+  assert.deepEqual(sec(run({ design: { ...DESIGN, contrast: { checked: 12, failed: 0, unknown: 0 } } }), "design").fixes, 0);
+  const many = run({ design: { ...DESIGN, contrast: { checked: 10, failed: 4, unknown: 1, worst: { ratio: 2.164, fg: "#b0b0b0", bg: "#ffffff", text: " · ", need: 4.5 } } } });
+  assert.deepEqual(sec(many, "design").data.contrast, {
+    st: "no",
+    headline: "4 of 10 text blocks fail",
+    worst: { fg: "#b0b0b0", bg: "#ffffff", ratio: "Worst 2.16 to 1, needs 4.5 to 1.", text: "A block with no readable words, #b0b0b0 on #ffffff." },
+    unchecked: "1 more sits on a picture or gradient and was not checked.",
+  });
+  assert.equal(many.ways[0].detail, "4 of the 10 text blocks fall below the minimum.");
+  assert.deepEqual(designOf({ contrast: { checked: 0, failed: 0, unknown: 7 } }).contrast, { st: "info", headline: "Not checked", worst: null, unchecked: "All 7 text blocks sit on a picture or gradient and were not checked." });
+  assert.equal(designOf({ contrast: { checked: 0, failed: 0, unknown: 1 } }).contrast.unchecked, "The one text block sits on a picture or gradient and was not checked.");
+  assert.equal(designOf({ contrast: { checked: 0, failed: 0, unknown: 0 } }).contrast, null);
+  const still = { ...DESIGN.motion, cssAnimations: [], cssAnimationCount: 0, hiddenUntilRevealed: 0, revealedOnScroll: 0, transitions: 0, reducedMotionRules: 0 };
+  assert.deepEqual(designOf({ motion: still }).motion, { word: "Still", text: "No animation was found." });
+  assert.match(designOf({ motion: { ...DESIGN.motion, reducedMotionRules: 0 } }).motion.text, /No setting found for visitors who ask for less motion\.$/);
 });
 
-test("design: animation found or not, and whether it calms down", () => {
-  const still = run({ design: designReading({ motion: { ongoingChangedPct: 0, cssAnimations: [], cssAnimationCount: 0, revealedOnScroll: 0, canvases: 0, videos: 0, reducedMotionRules: 0 } }) });
-  assert.deepEqual([designRow(still, "anim").value, designRow(still, "anim").more], ["None found", null]);
-  const busy = run({ design: designReading({ motion: { ongoingChangedPct: 47.8, cssAnimations: ["scroll"], revealedOnScroll: 0, canvases: 1, videos: 0, reducedMotionRules: 0 } }) });
-  assert.equal(detail(designRow(busy, "anim")), "A drawn animation, keeps moving while you watch. No setting found for visitors who ask for less motion.");
-  const risen = run({ design: designReading({ motion: { cssAnimations: ["rise-in"], reducedMotionRules: 3 } }) });
-  assert.equal(detail(designRow(risen, "anim")), "Text rises in as the page opens. Calms down for visitors who ask for less motion.");
+test("design: no section without a measured reading; the facts' own copy is read when none is given", () => {
+  assert.equal(sec(run({ design: { state: "not-measured", reason: "x" } }), "design"), undefined);
+  assert.equal(sec(run({ design: null, facts: facts() }), "design"), undefined);
+  assert.ok(sec(run({ facts: facts({ design: DESIGN }) }), "design"));
+  assert.equal(sec(run({ design: { state: "measured", colours: [], contrast: null, motion: null, pageBg: null } }), "design"), undefined);
 });
 
-test("design: the recommendation comes after the basics and the projects, before the Lighthouse scores", () => {
-  const r = run({ inspect: inspect({ description: null }), facts: facts(), psi: psi({ performance: 70 }), design: designReading() });
-  assert.deepEqual(r.recommendations, [
-    'Add a search description (<meta name="description">).',
-    "Fix text contrast: 1 of the 48 text blocks falls below the minimum.",
-    "Speed up the page on mobile: Lighthouse gives it 70 of 100.",
-  ]);
-});
-
-test("design: no card without a measured reading; the facts' own copy is read when none is given", () => {
-  assert.equal(card(run({ facts: facts() }), "design"), undefined, "facts from before the reading");
-  assert.equal(card(run({ design: { v: 1, state: "not-measured", reason: "x", at: "2026-11-24T07:00:00.000Z" } }), "design"), undefined);
-  assert.ok(card(run({ facts: facts({ design: designReading() }) }), "design"));
-});
-
-// ---------------------------------------------------------------- Writing
-
-/** A measured facts.writing (pipeline/writing.mjs), Prarit Sidana's reading in the preview's data by default. */
-const writingReading = (over = {}) => ({
-  v: 1,
-  state: "measured",
-  at: "2026-11-24T07:00:00.000Z",
-  words: 736,
-  paragraphs: 14,
-  avgPara: 28,
-  bodySize: 16,
-  lineHeight: 1.61,
-  charsPerLine: 37,
-  smallTextShare: 1,
-  blog: { href: "https://praritsidana.com/blog", text: "Articles" },
-  ...over,
-});
-const writingRow = (r, id) => card(r, "writing").data.rows.find((x) => x.id === id);
-
-test("writing: the sample, then words, paragraphs, body text, line length and the blog, after the design card", () => {
-  const r = run({ inspect: inspect(), facts: facts(), psi: psi({ performance: 97, accessibility: 100, seo: 100, "best-practices": 96 }), writing: writingReading() });
-  assert.deepEqual(r.cards.map((c) => c.id), ["basics", "writing", "projects", "mobile"]);
-  const c = card(r, "writing");
-  assert.deepEqual([c.name, c.kind, c.fixes], ["Writing", "writing", 0]);
-  assert.deepEqual(c.data.sample, { px: 16, lineHeight: 1.61, charsPerLine: 37 });
-  assert.deepEqual(
-    c.data.rows.map((x) => [x.id, x.label, x.value, x.st]),
-    [
-      ["words", "Words on the home page", "736", "yes"],
-      ["para", "Average paragraph", "28 words", "yes"],
-      ["body", "Body text", "16 px, comfortable", "yes"],
-      ["line", "Line length on mobile", "37 characters", "yes"],
-      ["blog", "Blog", "Yes", "info"],
-    ],
-  );
-  assert.equal(writingRow(r, "words").more, "Under about 1,000 reads easily.");
-  assert.equal(writingRow(r, "para").more, "Under about 60 words is easy to scan on mobile.");
-  assert.equal(writingRow(r, "body").more, "Line height 1.61. Comfortable is 16 px or larger with a line height of 1.4 to 1.8.");
-  assert.equal(writingRow(r, "line").more, "30 to 50 characters a line is comfortable on mobile.");
-  assert.deepEqual([writingRow(r, "blog").href, writingRow(r, "blog").more], ["https://praritsidana.com/blog", undefined], "a link, and no browse filter sentence");
-  assert.deepEqual(r.recommendations, []);
-  assert.equal(r.checkedOn, "24 Nov 2026", "the reading's own time counts");
-});
-
-test("writing: a long home page and small body text are recommendations, after text contrast and before the Lighthouse scores", () => {
-  // Abhishek Singh's reading in the preview's data: 4,527 words, 14 px body text, 44.7% of the words under 12 px on mobile.
-  const abhishek = writingReading({ words: 4527, avgPara: 39, bodySize: 14, lineHeight: 1.62, charsPerLine: 40, smallTextShare: 44.7, blog: null });
-  const r = run({ psi: psi({ performance: 70 }), writing: abhishek, design: { v: 1, state: "measured", at: "2026-11-24T07:00:00.000Z", contrast: { checked: 9, failed: 1, unknown: 0, worst: { ratio: 3, fg: "#777777", bg: "#ffffff", text: "x", need: 4.5 } } } });
-  assert.deepEqual(
-    card(r, "writing").data.rows.map((x) => [x.id, x.value, x.st]),
-    [
-      ["words", "4,527", "warn"],
-      ["para", "39 words", "yes"],
-      ["body", "14 px, small", "warn"],
-      ["line", "40 characters", "yes"],
-      ["blog", "No", "info"],
-    ],
-  );
-  assert.equal(writingRow(r, "body").more, "Line height 1.62. Comfortable is 16 px or larger with a line height of 1.4 to 1.8. On mobile, 45% of the words are under 12 px (repeated text counted once).");
-  assert.equal(writingRow(r, "blog").href, null);
-  assert.equal(card(r, "writing").fixes, 2);
-  assert.deepEqual(r.recommendations, [
-    "Fix text contrast: 1 of the 9 text blocks falls below the minimum.",
-    "Shorten the home page: it has 4,527 words.",
-    "Make the text larger on mobile: 45% of the words are under 12 px.",
-    "Speed up the page on mobile: Lighthouse gives it 70 of 100.",
-  ]);
-  assert.match(r.prompt, /\n\n2\. Shorten the home page\. It has 4,527 words\. Move detail to sub-pages so the home page stays under about 1,000\.\n\n/);
-  assert.match(
-    r.prompt,
-    /\n\n3\. Make the text larger on mobile\. 45% of the words are under 12 px \(repeated text counted once\), and the most common size is 14 px\. Make body text at least 16 px with a line height of 1\.4 to 1\.8, and keep all text at 12 px or more\.\n\n/,
-  );
-  // Small body text with few small words: "Raise the body text size".
-  const small = run({ writing: writingReading({ bodySize: 13, lineHeight: 1.3, smallTextShare: 0 }) });
-  assert.deepEqual([writingRow(small, "body").value, writingRow(small, "body").st], ["13 px, small", "warn"]);
-  assert.deepEqual(small.recommendations, ["Raise the body text size: the most common size is 13 px."]);
-  assert.match(small.prompt, /1\. Raise the body text size\. The most common text size is 13 px; make it at least 16 px with a line height of 1\.4 to 1\.8\./);
-});
-
-test("writing: tight lines, long paragraphs, no paragraphs, lines too short or long, and rows not measured left out", () => {
-  const tight = run({ writing: writingReading({ bodySize: 17, lineHeight: 1.2 }) });
-  assert.deepEqual([writingRow(tight, "body").value, writingRow(tight, "body").st], ["17 px, tight", "warn"]);
-  assert.deepEqual(tight.recommendations, [], "a tight line height is shown, never a recommendation (the preview's list)");
-  assert.deepEqual([writingRow(run({ writing: writingReading({ avgPara: 120 }) }), "para").value, writingRow(run({ writing: writingReading({ avgPara: 120 }) }), "para").st], ["120 words", "info"]);
-  const none = run({ writing: writingReading({ paragraphs: 0, avgPara: null }) });
-  assert.deepEqual([writingRow(none, "para").value, writingRow(none, "para").st], ["No paragraphs", "info"]);
-  assert.equal(writingRow(run({ writing: writingReading({ charsPerLine: 27 }) }), "line").st, "info");
-  assert.equal(writingRow(run({ writing: writingReading({ charsPerLine: 62 }) }), "line").st, "info");
-  // No phone view: no line length row, the rest stands.
-  const noPhone = run({ writing: writingReading({ charsPerLine: null, smallTextShare: null, phone: "no phone view" }) });
-  assert.deepEqual(card(noPhone, "writing").data.rows.map((x) => x.id), ["words", "para", "body", "blog"]);
-  assert.equal(card(noPhone, "writing").data.sample.charsPerLine, null);
-  // No body text measured: no sample, no body row.
-  const noBody = run({ writing: writingReading({ bodySize: null, lineHeight: null }) });
-  assert.equal(card(noBody, "writing").data.sample, null);
-  assert.deepEqual(card(noBody, "writing").data.rows.map((x) => x.id), ["words", "para", "line", "blog"]);
-  // A blog link that is not http(s) is never linked.
-  assert.equal(writingRow(run({ writing: writingReading({ blog: { href: "javascript:alert(1)", text: "Blog" } }) }), "blog").value, "No");
-});
-
-test("writing: no card without a measured reading; the facts' own copy is read when none is given", () => {
-  assert.equal(card(run({ facts: facts() }), "writing"), undefined, "facts from before the reading");
-  assert.equal(card(run({ writing: { v: 1, state: "not-measured", reason: "x", at: "2026-11-24T07:00:00.000Z" } }), "writing"), undefined);
-  assert.ok(card(run({ facts: facts({ writing: writingReading() }) }), "writing"));
+test("whatever a section draws in red is one of its ways: a red mark never sits under \"All good\"", () => {
+  const loader = view({ biggest: "Loading", nameHit: null, way: null }, { intro: true });
+  const reports = [
+    run({ inspect: inspect({ ogImage: null, ogImageLoads: false, description: "", https: false }), facts: facts({ github: false, resume: false, contact: false, footer_year: 2020, privacy: privacy("no-consent-cookies"), project_links: { checked: 4, ok: 3, broken: 1, blocked: 0, items: LINK_ITEMS } }), firstFive: firstFive(loader, loader), psi: lh(9000), psiDesktop: lh(7000), design: DESIGN }),
+    run({ inspect: inspect(), facts: facts(), firstFive: PRARIT, psi: lh(1200), psiDesktop: lh(600), design: { ...DESIGN, contrast: { checked: 9, failed: 0, unknown: 0 } } }),
+    run({ inspect: inspect({ customDomain: false }), facts: facts({ project_links: { checked: 0, ok: 0, broken: 0, blocked: 0 } }) }),
+  ];
+  /** How many things a section draws as failing. */
+  const reds = (s) => {
+    const d = s.data;
+    if (s.id === "first5") return new Set(d.views.flatMap((v) => v.checks.filter((c) => c.st === "no").map((c) => c.id))).size;
+    if (s.id === "basics") return d.tiles.filter((t) => t.st === "no").length + (d.share?.st === "no" ? 1 : 0);
+    if (s.id === "projects") return (d.none ? 1 : 0) + (d.links?.bad > 0 ? 1 : 0);
+    if (s.id === "design") return d.contrast?.st === "no" ? 1 : 0;
+    return 0;
+  };
+  for (const r of reports) {
+    for (const s of r.sections) {
+      if (s.id === "speed") continue;
+      assert.equal(s.fixes, reds(s), `${s.id}: ${s.fixes} to fix, ${reds(s)} drawn in red`);
+    }
+    assert.equal(r.sections.reduce((n, s) => n + s.fixes, 0), r.ways.reduce((n, w) => n + (w.count ?? 1), 0));
+    for (const w of r.ways) assertWayCopy(w);
+  }
+  assert.ok(reports[0].ways.length >= 12 && reports[1].ways.length === 0);
 });
 
 test("the launch switch: off unless PROFILE_NEXT is exactly true (any case), and on in production (owner, 2026-11-26)", () => {

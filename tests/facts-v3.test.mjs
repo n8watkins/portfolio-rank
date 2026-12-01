@@ -1,5 +1,5 @@
 // Measuring version 3 (pipeline/facts.mjs FACTS_VERSION): project links are
-// picked from the projects first and pass when at least three load, the
+// picked from the projects first and pass when at least two load, the
 // footer year is read on either side of the mark, and the phone view's
 // reading is merged into the desktop's. The fixtures are the rendered pages
 // of three listed sites as a capture read them on 2026-11-22, cut down to
@@ -31,7 +31,8 @@ const fakeFetch = (status = 200) => {
 
 test("the measuring version is 4, and the whole-list re-measure skips by it", () => {
   assert.equal(FACTS_VERSION, 4);
-  assert.equal(MIN_PROJECT_LINKS, 3);
+  // Two since 2026-12-01 (the owner's decision; three before).
+  assert.equal(MIN_PROJECT_LINKS, 2);
   const wf = fs.readFileSync(path.join(import.meta.dirname, "..", ".github", "workflows", "remeasure-all.yml"), "utf8");
   assert.match(wf, new RegExp(`skip_version:[\\s\\S]*?default: "${FACTS_VERSION}"`));
   assert.equal([...wf.matchAll(/SKIP_VERSION:-(\d+)/g)].every((m) => Number(m[1]) === FACTS_VERSION), true);
@@ -104,7 +105,7 @@ test("facts of version 1 and 2 keep the old rule and the old words everywhere, s
   // The same links under version 3: a pass, full points, the new words and fix.
   const v3 = { v: 3, project_links: links };
   assert.equal(codeChecks(v3).project_links, true);
-  assert.equal(strengthsAndFixes({ checks: { project_links: false }, facts: v3 }).fixes.find((f) => f.criterion === "project_links").title, "Link at least 3 projects that load");
+  assert.equal(strengthsAndFixes({ checks: { project_links: false }, facts: v3 }).fixes.find((f) => f.criterion === "project_links").title, "Link at least 2 projects that load");
 });
 
 /** A fake host: `pages` maps a path to [status, html]; anything else answers `other` ([status, html]). Counts requests. */
@@ -174,25 +175,30 @@ test("a catch-all host whose pages do differ passes; two own pages with the same
 });
 
 test("a link behind a bot check is neither loading nor broken: left out of the count, unknown when it could decide", () => {
-  // 2 load and 1 behind a bot check: it could have been the third, so the check is unknown (no fail, no points of its own).
-  assert.equal(projectLinksShare({ checked: 3, ok: 2, broken: 0, blocked: 1 }, 3), null);
-  assert.equal(projectLinksPass({ checked: 3, ok: 2, broken: 0, blocked: 1 }, 3), null);
+  // 1 loads and 1 behind a bot check: it could have been the second, so the check is unknown (no fail, no points of its own).
+  assert.equal(projectLinksShare({ checked: 2, ok: 1, broken: 0, blocked: 1 }, 3), null);
+  assert.equal(projectLinksPass({ checked: 2, ok: 1, broken: 0, blocked: 1 }, 3), null);
+  assert.equal(projectLinksText({ checked: 2, ok: 1, broken: 0, blocked: 1 }, 3), "1 of 1 project links load; 1 behind a bot check");
+  // 2 load and 1 behind a bot check: a pass, whatever the third would have been.
+  assert.equal(projectLinksShare({ checked: 3, ok: 2, broken: 0, blocked: 1 }, 3), 1);
+  assert.equal(projectLinksPass({ checked: 3, ok: 2, broken: 0, blocked: 1 }, 3), true);
   assert.equal(projectLinksText({ checked: 3, ok: 2, broken: 0, blocked: 1 }, 3), "2 of 2 project links load; 1 behind a bot check");
-  // 3 load and 1 behind a bot check: a pass; 1 load, 1 broken, 1 behind a bot check: still short, a fail.
-  assert.equal(projectLinksPass({ checked: 4, ok: 3, broken: 0, blocked: 1 }, 3), true);
-  assert.equal(projectLinksShare({ checked: 3, ok: 1, broken: 1, blocked: 1 }, 3), 1 / 3);
+  // None loads, 1 broken, 1 behind a bot check: one more could not make two, so still short, a fail.
+  assert.equal(projectLinksShare({ checked: 2, ok: 0, broken: 1, blocked: 1 }, 3), 0);
+  assert.equal(projectLinksPass({ checked: 2, ok: 0, broken: 1, blocked: 1 }, 3), false);
   assert.equal(projectLinksText({ checked: 3, ok: 1, broken: 1, blocked: 1 }, 3), "1 of 2 project links load; 1 behind a bot check");
   assert.equal(projectLinksText({ checked: 2, ok: 0, broken: 0, blocked: 2 }, 3), "Project links: 2 behind a bot check");
 });
 
-test("one or two project links that load: a third or two thirds of the points, and the check fails; none found fails with nothing", () => {
+test("one project link that loads: half of the points, and the check fails; two pass; none found fails with nothing", () => {
   const share = (ok, checked) => projectLinksShare({ checked, ok, broken: checked - ok, blocked: 0 }, 3);
-  assert.equal(share(1, 1), 1 / 3);
-  assert.equal(share(2, 2), 2 / 3);
-  assert.equal(share(2, 8), 2 / 3);
+  assert.equal(share(1, 1), 1 / 2);
+  assert.equal(share(1, 8), 1 / 2);
+  assert.equal(share(2, 2), 1);
+  assert.equal(share(2, 8), 1);
   assert.equal(share(3, 3), 1);
   assert.equal(share(0, 0), 0);
-  for (const [ok, checked, pass] of [[1, 1, false], [2, 5, false], [3, 8, true], [0, 0, false]]) {
+  for (const [ok, checked, pass] of [[1, 1, false], [1, 5, false], [2, 5, true], [3, 8, true], [0, 0, false]]) {
     assert.equal(codeChecks({ v: 3, project_links: { checked, ok, broken: checked - ok, blocked: 0 } }).project_links, pass, `${ok} of ${checked}`);
   }
   assert.equal(projectLinksText({ checked: 0, ok: 0, broken: 0, blocked: 0 }, 3), "Project links: none found");
