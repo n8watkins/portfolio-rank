@@ -384,10 +384,10 @@ test("first five seconds: the card's rows, Mobile and Desktop side by side, firs
   const r = run({ inspect: inspect(), facts: facts(), firstFive: PRARIT, psi: lh(3400), psiDesktop: lh(1100) });
   const c = card(r, "first5");
   assert.equal(r.cards[0].id, "first5");
-  assert.deepEqual([c.name, c.kind, c.wide, c.tally], ["First five seconds", "first5", true, false]);
+  assert.deepEqual([c.name, c.kind, c.wide, "tally" in c], ["First five seconds", "first5", true, false]);
   assert.equal(
     c.data.caption,
-    "The first screen only, with no scrolling, read by code five seconds after the page starts loading. Mobile on a typical mobile connection, Desktop on a fast one.",
+    "The first screen at five seconds, no scrolling. Mobile on a slow connection, Desktop on a fast one.",
   );
   assert.deepEqual(
     c.data.rows.map((x) => [x.label, x.m.v, x.m.st, x.d.v, x.d.st]),
@@ -399,9 +399,9 @@ test("first five seconds: the card's rows, Mobile and Desktop side by side, firs
       ["Main content appears after", "3.4 s", "warn", "1.1 s", "yes"],
     ],
   );
-  assert.equal(pair(r, "says").def, "The biggest text on screen at that moment, quoted.");
+  assert.equal(pair(r, "says").def, undefined);
   assert.equal(pair(r, "says").m.quote, true);
-  assert.equal(pair(r, "lcp").def, "From Google Lighthouse, the average of two runs. Under 2.5 seconds is good.");
+  assert.equal(pair(r, "lcp").def, "Under 2.5 s is good.");
   assert.deepEqual(c.data.notes, []);
   // Nothing to fix, and the card is never counted.
   assert.equal(c.fixes, 0);
@@ -409,13 +409,13 @@ test("first five seconds: the card's rows, Mobile and Desktop side by side, firs
   assert.equal(r.checkedOn, "24 Nov 2026", "the reading's own time counts");
 });
 
-test("first five seconds: the main content row needs a stored Lighthouse result, and says one run where it is one", () => {
+test("first five seconds: the main content row needs a stored Lighthouse result, and is a row for each view that has one", () => {
   assert.equal(pair(run({ firstFive: PRARIT }), "lcp"), undefined, "no Lighthouse result: no row");
   const one = pair(run({ firstFive: PRARIT, psi: lh(2500, 1) }), "lcp");
   assert.deepEqual([one.m.v, one.m.st, one.d.v, one.d.st], ["2.5 s", "yes", "Not measured", "info"]);
-  assert.equal(one.def, "From Google Lighthouse, one run. Under 2.5 seconds is good.");
+  assert.equal(one.def, "Under 2.5 s is good.");
   const mixed = pair(run({ firstFive: PRARIT, psi: lh(2600, 2), psiDesktop: { ...lh(900), runs: undefined } }), "lcp");
-  assert.equal(mixed.def, "From Google Lighthouse (Mobile: the average of two runs; Desktop: one run). Under 2.5 seconds is good.");
+  assert.equal(mixed.def, "Under 2.5 s is good.");
   assert.equal(mixed.m.st, "warn");
   // A failed Lighthouse run is not a result.
   assert.equal(pair(run({ firstFive: PRARIT, psi: { ok: false, error: "timeout" } }), "lcp"), undefined);
@@ -489,9 +489,9 @@ const detail = (row) => (row.more ?? []).map((p) => ("t" in p ? p.t : `[Aa ${p.c
 
 test("design: the main colours, then text contrast, light or dark, and animation, after the other cards", () => {
   const r = run({ inspect: inspect(), facts: facts(), psi: psi({ performance: 97, accessibility: 100, seo: 100, "best-practices": 96 }), design: designReading() });
-  assert.deepEqual(r.cards.map((c) => c.id), ["basics", "projects", "mobile", "design"]);
+  assert.deepEqual(r.cards.map((c) => c.id), ["basics", "design", "projects", "mobile"]);
   const c = card(r, "design");
-  assert.deepEqual([c.name, c.kind, c.tally], ["Design", "design", false]);
+  assert.deepEqual([c.name, c.kind, c.fixes], ["Design", "design", 1]);
   assert.deepEqual(c.data.colours, designReading().colours);
   assert.deepEqual(
     c.data.rows.map((x) => [x.label, x.value, x.st]),
@@ -501,7 +501,7 @@ test("design: the main colours, then text contrast, light or dark, and animation
       ["Animation", "Yes", "info"],
     ],
   );
-  assert.equal(designRow(r, "contrast").def, "How clearly text stands out from its background.");
+  assert.equal(designRow(r, "contrast").def, undefined);
   assert.equal(
     detail(designRow(r, "contrast")),
     "Worst: “WhatsApp” [Aa #ffffff on #25d366] 1.98 to 1, where 4.5 to 1 is the minimum. 136 more sit on a picture or gradient and were not checked.",
@@ -594,9 +594,9 @@ const writingRow = (r, id) => card(r, "writing").data.rows.find((x) => x.id === 
 
 test("writing: the sample, then words, paragraphs, body text, line length and the blog, after the design card", () => {
   const r = run({ inspect: inspect(), facts: facts(), psi: psi({ performance: 97, accessibility: 100, seo: 100, "best-practices": 96 }), writing: writingReading() });
-  assert.deepEqual(r.cards.map((c) => c.id), ["basics", "projects", "mobile", "writing"]);
+  assert.deepEqual(r.cards.map((c) => c.id), ["basics", "writing", "projects", "mobile"]);
   const c = card(r, "writing");
-  assert.deepEqual([c.name, c.kind, c.tally, c.fixes], ["Writing", "writing", false, 0]);
+  assert.deepEqual([c.name, c.kind, c.fixes], ["Writing", "writing", 0]);
   assert.deepEqual(c.data.sample, { px: 16, lineHeight: 1.61, charsPerLine: 37 });
   assert.deepEqual(
     c.data.rows.map((x) => [x.id, x.label, x.value, x.st]),

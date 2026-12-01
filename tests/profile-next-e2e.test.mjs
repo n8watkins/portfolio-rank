@@ -190,7 +190,7 @@ test("with the switch on: the report from the saved checks, the actions, the cla
     "The report",
     // The newest saved check shown, from the rows' `at`.
     "Checked on 23 Nov 2026. No AI.",
-    "One Lighthouse run on 23 Nov 2026.",
+    "Google Lighthouse, 0 to 100; 90 and up is good. Run on 23 Nov 2026.",
     // The product's words (pipeline/facts.mjs projectLinksText): the link behind a bot check is out of the total.
     "1 of 3 project links load",
     "1 behind a bot check.",
@@ -224,7 +224,7 @@ test("with the switch on: the report from the saved checks, the actions, the cla
   for (const gone of ["of 100 points", "Code checks score", "Gemini", "Other portfolios in this tier", "Mobile only", "What people see when the link is posted", "this card goes with the link", "Browse filter", "Has a blog"]) {
     assert.ok(!main.includes(gone), `does not show "${gone}"`);
   }
-  // The writing, from the capture's facts.writing: the sample, then a row each, shown and never counted.
+  // The writing, from the capture's facts.writing: a row each, the sample inside the Body text row, its fixes counted on its tile.
   for (const text of [
     ">Writing</h3>",
     'style="font-size:14px;line-height:1.62;max-width:min(100%, 308px)">This is how a paragraph reads on this site: its text size, its spacing and about how wide its lines run.</div>',
@@ -246,19 +246,31 @@ test("with the switch on: the report from the saved checks, the actions, the cla
     assert.ok(main.includes(text), `the writing card shows "${text}"`);
   }
   const writingTile = main.slice(main.indexOf('href="#pn-card-writing"'), main.indexOf("</a>", main.indexOf('href="#pn-card-writing"')));
-  assert.ok(writingTile.includes("Writing") && !/to fix/.test(writingTile), `the writing tile says nothing: ${writingTile}`);
+  assert.ok(writingTile.includes("Writing") && writingTile.includes("2 things to fix"), `the writing tile counts its fixes: ${writingTile}`);
+  // The fix strip at the top of the card lists the same sentences.
+  const strip = (id) => {
+    const card = main.slice(main.indexOf(`id="pn-card-${id}"`));
+    const at = card.indexOf('aria-label="What to fix"');
+    return at < 0 || at > card.indexOf("</article>") ? [] : [...card.slice(at, card.indexOf("</ul>", at)).matchAll(/<span>([^<]*)<\/span>/g)].map((m) => m[1]);
+  };
+  assert.deepEqual(strip("writing"), ["Shorten the home page: it has 4,527 words.", "Raise the body text size: the most common size is 14 px."]);
+  assert.deepEqual(strip("basics"), [], "Basics lists no strip (yet)");
+  // The sample opens inside the Body text row, after its text.
+  const body = main.slice(main.indexOf('data-fact="body"'), main.indexOf('data-fact="line"'));
+  assert.ok(body.indexOf("Comfortable is 16 px") > 0 && body.indexOf("This is how a paragraph reads") > body.indexOf("Comfortable is 16 px"), "the sample is in the Body text detail");
   // Its recommendations come after text contrast, before the Lighthouse scores.
   const order = ["Fix text contrast:", "Shorten the home page:", "Raise the body text size:", "Speed up the page on mobile:"].map((t) => main.indexOf(t));
   assert.deepEqual([...order].sort((a, b) => a - b), order, `in order: ${order}`);
-  // The design, from the capture's facts.design: the main colours, then a row each, shown and never counted.
+  // The design, from the capture's facts.design: the main colours as a slim strip, then a row each, its fix counted on its tile.
   for (const text of [
     ">Design</h3>",
     'aria-label="Main colours: #141a23 89%, #2c333b 3%, #646b76 3%, #86888a under 1%, #e7e6e7 under 1%, #10b77f under 1%, #454b55 under 1%"',
-    "<b>89%</b><small>#141a23</small>",
-    "<b>&lt;1%</b><small>#10b77f</small>",
+    'title="#141a23, 89%"',
+    'title="#10b77f, under 1%"',
+    "<b>89%</b>",
+    "<b>&lt;1%</b>",
     "Text contrast",
     "1 of 48 blocks fall short",
-    "How clearly text stands out from its background.",
     "Worst: “WhatsApp” ",
     'style="color:#ffffff;background:#25d366" role="img" aria-label="text colour #ffffff on #25d366">Aa</span>',
     " 1.98 to 1, where 4.5 to 1 is the minimum. 136 more sit on a picture or gradient and were not checked.",
@@ -271,20 +283,23 @@ test("with the switch on: the report from the saved checks, the actions, the cla
     assert.ok(main.includes(text), `the design card shows "${text}"`);
   }
   const designTile = main.slice(main.indexOf('href="#pn-card-design"'), main.indexOf("</a>", main.indexOf('href="#pn-card-design"')));
-  assert.ok(designTile.includes("Design") && !/to fix/.test(designTile), `the design tile says nothing: ${designTile}`);
+  assert.ok(designTile.includes("Design") && designTile.includes("1 thing to fix"), `the design tile counts its fix: ${designTile}`);
+  assert.deepEqual(strip("design"), ["Fix text contrast: 1 of the 48 text blocks falls below the minimum."]);
+  assert.ok(!main.includes("<small>#141a23</small>"), "the hex is not drawn on the swatch");
+  assert.ok(!main.includes("How clearly text stands out from its background."), "no def under Text contrast");
   // The first five seconds, from the capture's facts.first_five and the stored Lighthouse results: the first card.
   assert.ok(main.indexOf(">First five seconds</h3>") > 0 && main.indexOf(">First five seconds</h3>") < main.indexOf(">Basics</h3>"), "the first card");
   for (const text of [
-    "The first screen only, with no scrolling, read by code five seconds after the page starts loading. Mobile on a typical mobile connection, Desktop on a fast one.",
+    "The first screen at five seconds, no scrolling. Mobile on a slow connection, Desktop on a fast one.",
     ">Mobile</span>",
     ">Desktop</span>",
-    "The first screen says<small>The biggest text on screen at that moment, quoted.</small>",
+    "The first screen says</th>",
     "“Loading the portfolio 87%”",
     "“Hi, I build calm interfaces for busy people and their very long headlines”",
     "Your name is visible",
     "A way to reach you or see your work is visible",
     "Still on an intro or loading",
-    "Main content appears after<small>From Google Lighthouse (Mobile: one run; Desktop: the average of two runs). Under 2.5 seconds is good.</small>",
+    "Main content appears after<small>Under 2.5 s is good.</small>",
     "3.4 s",
     "1.1 s",
     "Show your name on the first screen on mobile.",
@@ -292,9 +307,14 @@ test("with the switch on: the report from the saved checks, the actions, the cla
   ]) {
     assert.ok(main.includes(text), `the first five seconds shows "${text}"`);
   }
-  // Shown, never counted: its tile carries no verdict.
+  // Counted like the others: its tile carries the verdict, and its fix strip lists the two fixes.
   const tile = main.slice(main.indexOf('href="#pn-card-first5"'), main.indexOf("</a>", main.indexOf('href="#pn-card-first5"')));
-  assert.ok(tile.includes("First five seconds") && !/to fix/.test(tile), `the tile says nothing: ${tile}`);
+  assert.ok(tile.includes("First five seconds") && tile.includes("2 things to fix"), `the tile counts its fixes: ${tile}`);
+  assert.deepEqual(strip("first5"), ["Show your name on the first screen on mobile.", "Shorten or remove the intro: on mobile the first screen is still loading after five seconds."]);
+  // The Mobile card: no table, the ring and the scores listed beside it, one note.
+  const mobileCard = main.slice(main.indexOf('id="pn-card-mobile"'));
+  assert.ok(!mobileCard.slice(0, mobileCard.indexOf("</article>")).includes("<table"), "no table in the Mobile card");
+  assert.ok(mobileCard.includes('aria-label="Other scores"') && mobileCard.includes("Best practices") && !mobileCard.includes("Safe, current web code."));
   const card = await fetch(`${BASE}${nextPath(SITE.url)}/card`);
   assert.equal(card.status, 200);
   assert.equal(card.headers.get("content-type"), "image/png");
@@ -345,7 +365,29 @@ test("the first five seconds card on a phone and a desktop: no sideways scroll, 
   }
 });
 
-test("the design card on a phone and a desktop: heads the second column, keeps the tiles' order on a phone, opens in place", { skip }, async () => {
+/** On a wide screen the cards sit in two columns that end close together (lib/profile-next/columns.mjs), the first five seconds above them, and every card keeps the order Basics, Design, Writing, Projects, Mobile within its column. */
+async function levelColumns(p) {
+  const cards = await p.evaluate(() =>
+    [...document.querySelectorAll("article[id^='pn-card-']")].map((a) => {
+      const r = a.getBoundingClientRect();
+      return { id: a.id.replace("pn-card-", ""), left: Math.round(r.left), top: r.top + window.scrollY, bottom: r.bottom + window.scrollY };
+    }),
+  );
+  const first5 = cards.find((c) => c.id === "first5");
+  const rest = cards.filter((c) => c.id !== "first5");
+  assert.ok(rest.every((c) => c.top > first5.bottom - 1), "the first five seconds is on top");
+  const lefts = [...new Set(rest.map((c) => c.left))].sort((a, b) => a - b);
+  assert.equal(lefts.length, 2, "two columns");
+  const order = ["basics", "design", "writing", "projects", "mobile"];
+  const ends = lefts.map((x) => {
+    const col = rest.filter((c) => c.left === x).sort((a, b) => a.top - b.top);
+    assert.deepEqual(col.map((c) => c.id), order.filter((id) => col.some((c) => c.id === id)), "a column keeps the card order");
+    return col.at(-1).bottom;
+  });
+  assert.ok(Math.abs(ends[0] - ends[1]) < 80, `the columns end close together: ${ends.map(Math.round)}`);
+}
+
+test("the design card on a phone and a desktop: in the level columns, keeps the tiles' order on a phone, opens in place", { skip }, async () => {
   const browser = await chromium.launch({ args: ["--mute-audio"] });
   try {
     for (const width of [390, 1280]) {
@@ -354,6 +396,7 @@ test("the design card on a phone and a desktop: heads the second column, keeps t
       await p.goto(BASE + nextPath(SITE.url), { waitUntil: "load" });
       const card = p.locator("#pn-card-design");
       await card.scrollIntoViewIfNeeded();
+      if (width >= 760) await levelColumns(p);
       assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, `no sideways scroll at ${width}`);
       assert.deepEqual(await card.locator("[data-fact]").evaluateAll((rows) => rows.map((r) => r.getAttribute("data-fact"))), ["contrast", "theme", "anim"]);
       // Every row's detail opens in place; the light or dark row has none.
@@ -365,15 +408,10 @@ test("the design card on a phone and a desktop: heads the second column, keeps t
       });
       assert.equal(over, 0, `nothing sticks out of the card at ${width}`);
       const top = (id) => p.evaluate((i) => document.getElementById(i).getBoundingClientRect().top, id);
-      const left = (id) => p.evaluate((i) => document.getElementById(i).getBoundingClientRect().left, id);
-      if (width >= 760) {
-        // Beside Basics, at the head of the second column, over the Lighthouse card.
-        assert.ok(Math.abs((await top("pn-card-design")) - (await top("pn-card-basics"))) < 1, "level with Basics");
-        assert.ok((await left("pn-card-design")) > (await left("pn-card-basics")), "in the second column");
-        assert.ok((await top("pn-card-mobile")) > (await top("pn-card-design")), "the Lighthouse card under it");
-      } else {
-        // On a phone the cards keep the tiles' order: Mobile, then Design.
-        assert.ok((await top("pn-card-design")) > (await top("pn-card-mobile")), "after the Mobile card");
+      if (width < 760) {
+        // On a phone the cards keep the tiles' order: Design comes after Basics and before Writing.
+        assert.ok((await top("pn-card-design")) > (await top("pn-card-basics")), "after the Basics card");
+        assert.ok((await top("pn-card-design")) < (await top("pn-card-writing")), "before the Writing card");
       }
       if (process.env.PN_SHOTS_DIR) {
         fs.mkdirSync(process.env.PN_SHOTS_DIR, { recursive: true });
@@ -419,7 +457,7 @@ test("projects card lists no 'Not counted' row, and the floating bar shows the r
   }
 });
 
-test("the writing card on a phone and a desktop: under Design, keeps the tiles' order on a phone, the sample at the site's size, the blog opens in a new tab", { skip }, async () => {
+test("the writing card on a phone and a desktop: in the level columns, keeps the tiles' order on a phone, the sample at the site's size, the blog opens in a new tab", { skip }, async () => {
   const browser = await chromium.launch({ args: ["--mute-audio"] });
   try {
     for (const width of [390, 1280]) {
@@ -428,6 +466,7 @@ test("the writing card on a phone and a desktop: under Design, keeps the tiles' 
       await p.goto(BASE + nextPath(SITE.url), { waitUntil: "load" });
       const card = p.locator("#pn-card-writing");
       await card.scrollIntoViewIfNeeded();
+      if (width >= 760) await levelColumns(p);
       assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, `no sideways scroll at ${width}`);
       assert.deepEqual(await card.locator("[data-fact]").evaluateAll((rows) => rows.map((r) => r.getAttribute("data-fact"))), ["words", "para", "body", "line", "blog"]);
       // The sample is drawn at the site's measured size and line height.
@@ -444,17 +483,11 @@ test("the writing card on a phone and a desktop: under Design, keeps the tiles' 
       });
       assert.equal(over, 0, `nothing sticks out of the card at ${width}`);
       const top = (id) => p.evaluate((i) => document.getElementById(i).getBoundingClientRect().top, id);
-      const left = (id) => p.evaluate((i) => document.getElementById(i).getBoundingClientRect().left, id);
-      if (width >= 760) {
-        // In the second column, under Design (the owner's round 7 pair).
-        assert.ok(Math.abs((await left("pn-card-writing")) - (await left("pn-card-design"))) < 1, "in Design's column");
-        assert.ok((await top("pn-card-writing")) > (await top("pn-card-design")), "under Design");
-        // The Lighthouse card then goes under Projects, so the two columns come out close in height.
-        assert.ok(Math.abs((await left("pn-card-mobile")) - (await left("pn-card-basics"))) < 1, "Lighthouse in the first column");
-        assert.ok((await top("pn-card-mobile")) > (await top("pn-card-projects")), "under Projects");
-      } else {
-        // On a phone the cards keep the tiles' order: Design, then Writing.
+      if (width < 760) {
+        // On a phone the cards keep the tiles' order: Design, Writing, Projects, then Mobile.
         assert.ok((await top("pn-card-writing")) > (await top("pn-card-design")), "after the Design card");
+        assert.ok((await top("pn-card-projects")) > (await top("pn-card-writing")), "Projects after Writing");
+        assert.ok((await top("pn-card-mobile")) > (await top("pn-card-projects")), "Mobile last");
       }
       if (process.env.PN_SHOTS_DIR) {
         fs.mkdirSync(process.env.PN_SHOTS_DIR, { recursive: true });
@@ -538,7 +571,7 @@ test("production's switches with the page on: the claim card offers the older fl
     ">1200<",
     "<b>0</b><span>votes so far</span>",
     "Every site starts at an ELO of 1200; it moves as people vote in face-offs.",
-    "One Lighthouse run on 23 Nov 2026.",
+    "Google Lighthouse, 0 to 100; 90 and up is good. Run on 23 Nov 2026.",
   ]) {
     assert.ok(main.includes(text), `shows "${text}"`);
   }

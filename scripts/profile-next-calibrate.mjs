@@ -38,12 +38,15 @@ const COOKIES = ["none-plain", "no-consent-cookies", "youtube-embed", "after-con
 const COLOURS = ["#141a23", "#2c333b", "#646b76", "#86888a", "#e7e6e7", "#10b77f", "#454b55", "#ffffff", "#f5c542"];
 const TEXT = ["WhatsApp", "Get in touch", "", "Download my resume today"];
 
+// CAL_OFFSET picks another set of sites (a hold-out the numbers were not fitted on).
+const OFFSET = Number(process.env.CAL_OFFSET ?? 0);
+
 function makeSite(i) {
-  const r = rng(1000 + i * 7919);
+  const r = rng(1000 + (i + OFFSET) * 7919);
   const pick = (a) => a[Math.floor(r() * a.length)];
   const chance = (p) => r() < p;
   const int = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
-  const url = feed[2000 + i].url;
+  const url = feed[2000 + OFFSET + i].url;
   const hasInspect = chance(0.8);
   const inspect = hasInspect
     ? {
@@ -169,6 +172,7 @@ if (mode === "seed") {
       await p.close();
       continue;
     }
+    await p.evaluate(() => document.fonts.ready);
     const heights = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll("article[id^='pn-card-']")].map((a) => [a.id.replace("pn-card-", ""), a.getBoundingClientRect().height])));
     for (const c of rep.cards) {
       if (c.wide || heights[c.id] == null) continue;
