@@ -33,6 +33,8 @@ import { AddToListButton } from "@/components/AddToListButton";
 import { EloTierBadge } from "@/components/ui/badges";
 import { GH_PATH, LI_PATH, SocialIcon, X_PATH } from "@/components/ui/social-icons";
 import type { NextProfile } from "@/lib/profile-next/load";
+import { chooseColumns } from "@/lib/profile-next/columns.mjs";
+import { FIX_STRIP_CARDS } from "@/lib/profile-next/report.mjs";
 import { SITE_URL } from "@/lib/site";
 import { BASE_ELO } from "@/lib/elo";
 import { FloatingBar } from "./FloatingBar";
@@ -56,7 +58,7 @@ type Card = Report["cards"][number];
 type BasicsItem = { id: string; icon: string; label: string; chip: string; value: string; st: string; explain: string };
 type LinkRow = { url: string; name: string; address: string; word: string; st: string };
 type Links = { ok: number; bad: number; headline: string; notes: string[]; rule: boolean; min: number; items: LinkRow[] | null };
-type Row = { key: string; label: string; def: string; value: number; st: string };
+type Row = { key: string; label: string; value: number; st: string };
 type PairCell = { v: string; st: string; quote?: boolean };
 type PairRow = { id: string; label: string; def?: string; m: PairCell; d: PairCell };
 type Colour = { hex: string; share: number };
@@ -245,7 +247,7 @@ function ProjectsBody({ links, builtWith, notice }: { links: Links | null; built
               {notice}. It is not counted as a fix, because enough project links load.
             </p>
           )}
-          {links.rule && <p className={s.note}>Read from the home page and its projects page. At least {links.min} project links that load is what counts.</p>}
+          {links.rule && <p className={s.note}>Passes at {links.min} or more project links that load.</p>}
           {/* The links themselves, when the capture stored them: each opens in a new tab, and passes no ranking credit. */}
           {links.items && (
             <ul className={`${s.rows} ${s.linkRows}`}>
@@ -304,48 +306,38 @@ function Gauge({ n, label }: { n: number; label: string }) {
   );
 }
 
+/** The Lighthouse card: the speed ring beside a list of the other scores, then one note with the source, the day and the link to run it yourself. */
 function LighthouseBody({ speed, rows, measuredOn, testUrl }: { speed: number; rows: Row[]; measuredOn: string | null; testUrl: string }) {
   return (
-    <table className={s.pt}>
-      <caption className={s.dvCap}>
-        Speed and the scores under it are from Google Lighthouse, 0 to 100; 90 and up is good.{measuredOn ? ` One Lighthouse run on ${measuredOn}.` : " One Lighthouse run."}
-      </caption>
-      <thead>
-        <tr>
-          <th scope="col">
-            <span className={s.dvK}>Speed</span>
-          </th>
-          <th scope="col" className={s.dvH}>
-            <span className={s.ptH}>
-              <Smartphone className={s.icS} aria-hidden />
-              Mobile
-            </span>
-            <Gauge n={speed} label="Mobile" />
-            <a className={s.dvRun} href={testUrl} target="_blank" rel="noopener noreferrer">
-              Run this test{" "}
-              <span className={s.nowrap}>
-                yourself
-                <SquareArrowOutUpRight aria-hidden />
-              </span>
-            </a>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.key}>
-            <th scope="row">
-              {r.label}
-              <small>{r.def}</small>
-            </th>
-            <td>
-              <Status st={r.st} />
-              <span>{r.value}</span>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <>
+      <div className={s.lh}>
+        <div className={s.lhG}>
+          <span className={s.lhK}>Speed</span>
+          <Gauge n={speed} label="Mobile" />
+        </div>
+        <ul className={s.lhList} aria-label="Other scores">
+          {rows.map((r) => (
+            <li key={r.key}>
+              <span>{r.label}</span>
+              <b>
+                <Status st={r.st} />
+                {r.value}
+              </b>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p className={s.note}>
+        Google Lighthouse, 0 to 100; 90 and up is good.{measuredOn ? ` Run on ${measuredOn}.` : ""}{" "}
+        <a className={s.dvRun} href={testUrl} target="_blank" rel="noopener noreferrer">
+          Run this test{" "}
+          <span className={s.nowrap}>
+            yourself
+            <SquareArrowOutUpRight aria-hidden />
+          </span>
+        </a>
+      </p>
+    </>
   );
 }
 
@@ -462,10 +454,9 @@ function DesignBody({ colours, rows }: { colours: Colour[]; rows: DesignRow[] })
       {shown.length > 0 && (
         <div className={s.pal} role="img" aria-label={`Main colours: ${shown.map((c) => `${c.hex} ${c.share >= 1 ? Math.round(c.share) : "under 1"}%`).join(", ")}`}>
           {shown.map((c) => (
-            <span key={c.hex} className={s.palC}>
+            <span key={c.hex} className={s.palC} title={`${c.hex}, ${c.share >= 1 ? Math.round(c.share) : "under 1"}%`}>
               <i style={{ background: c.hex }} />
               <b>{c.share >= 1 ? Math.round(c.share) : "<1"}%</b>
-              <small>{c.hex}</small>
             </span>
           ))}
         </div>
@@ -483,17 +474,18 @@ function DesignBody({ colours, rows }: { colours: Colour[]; rows: DesignRow[] })
 const within = (v: unknown, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi ? v : null);
 
 /** One row of the Writing card: as a Design row, with the blog's link in its detail. */
-function WritingRowLi({ r }: { r: WritingRow }) {
+function WritingRowLi({ r, sample }: { r: WritingRow; sample?: React.ReactNode }) {
   const href = typeof r.href === "string" && /^https?:\/\//i.test(r.href) ? r.href : null;
+  const open = Boolean(r.more || href || sample);
   const head = (
     <>
       <Status st={r.st} />
       <span className={s.rowK}>{r.label}</span>
       <span className={s.rowV}>{r.value}</span>
-      {r.more || href ? <ChevronDown className={`${s.icS} ${s.chev}`} aria-hidden /> : <span aria-hidden />}
+      {open ? <ChevronDown className={`${s.icS} ${s.chev}`} aria-hidden /> : <span aria-hidden />}
     </>
   );
-  if (!r.more && !href) {
+  if (!open) {
     return (
       <li className={s.dRow} data-fact={r.id}>
         <div className={s.dHead}>{head}</div>
@@ -504,7 +496,7 @@ function WritingRowLi({ r }: { r: WritingRow }) {
     <li className={s.dRow} data-fact={r.id}>
       <details className={s.dMore}>
         <summary className={s.dHead}>{head}</summary>
-        <p className={s.dDetail}>
+        <div className={s.dDetail}>
           {r.more}
           {href && (
             <a className={s.blogA} href={href} target="_blank" rel="noopener noreferrer nofollow ugc">
@@ -512,30 +504,29 @@ function WritingRowLi({ r }: { r: WritingRow }) {
               <SquareArrowOutUpRight className={s.icS} aria-hidden />
             </a>
           )}
-        </p>
+          {sample}
+        </div>
       </details>
     </li>
   );
 }
 
-/** The writing: a paragraph drawn at the body text's size, line height and phone line length, then a row each (lib/profile-next/report.mjs writingCard). */
+/** The writing: a row each (lib/profile-next/report.mjs writingCard); the paragraph drawn at the body text's size, line height and phone line length opens inside the Body text row. */
 function WritingBody({ sample, rows }: { sample: WritingSample | null; rows: WritingRow[] }) {
   const px = within(sample?.px, 8, 40);
   const lh = within(sample?.lineHeight, 0.8, 3);
   const cpl = within(sample?.charsPerLine, 10, 200);
+  const paragraph = px ? (
+    <div className={s.sample} style={{ fontSize: `${px}px`, lineHeight: lh ?? undefined, maxWidth: cpl ? `min(100%, ${Math.round(cpl * 0.5 * px + 28)}px)` : undefined }}>
+      This is how a paragraph reads on this site: its text size, its spacing and about how wide its lines run.
+    </div>
+  ) : null;
   return (
-    <>
-      {px && (
-        <div className={s.sample} style={{ fontSize: `${px}px`, lineHeight: lh ?? undefined, maxWidth: cpl ? `min(100%, ${Math.round(cpl * 0.5 * px + 28)}px)` : undefined }}>
-          This is how a paragraph reads on this site: its text size, its spacing and about how wide its lines run.
-        </div>
-      )}
-      <ul className={s.rows}>
-        {rows.map((r) => (
-          <WritingRowLi key={r.id} r={r} />
-        ))}
-      </ul>
-    </>
+    <ul className={s.rows}>
+      {rows.map((r) => (
+        <WritingRowLi key={r.id} r={r} sample={r.id === "body" ? paragraph : undefined} />
+      ))}
+    </ul>
   );
 }
 
@@ -553,20 +544,15 @@ function CardBody({ card }: { card: Card }) {
 
 function ReportSection({ report, prompt }: { report: Report; prompt: string }) {
   const { cards, recommendations, checkedOn } = report;
-  // A wide card (the first five seconds) runs the full width above the others. Wide screens: two
-  // columns that end level, Basics over Projects, and Design over Writing beside them (the owner's round 7
-  // pair: Design heads the second column, Writing under it). The Lighthouse card goes under Design when
-  // there is no Writing card, else under Projects, so the two columns come out close in height. On phones
-  // the columns drop away and the cards keep the tiles' order (--o).
+  // A wide card (the first five seconds) runs the full width above the others. Wide screens: the rest split
+  // into two columns chosen on the server to end as level as the data allows (lib/profile-next/columns.mjs).
+  // On phones the columns drop away and the cards keep the tiles' order (--o).
   const wide = cards.filter((c) => c.wide);
   const rest = cards.filter((c) => !c.wide);
-  const SIDE = rest.some((c) => c.kind === "writing") ? ["design", "writing"] : ["design", "lighthouse"];
-  const side = SIDE.flatMap((k) => rest.filter((c) => c.kind === k));
-  const main = rest.filter((c) => !SIDE.includes(c.kind));
-  const columns =
-    rest.length < 2 ? [rest] : side.length && main.length ? [main, side] : [rest.filter((_, i) => i % 2 === 0), rest.filter((_, i) => i % 2 === 1)];
+  const columns = rest.length < 2 ? [rest] : chooseColumns(rest).filter((col) => col.length > 0);
   const cardOf = (c: Card) => {
     const Icon = CARD_ICON[c.id] ?? ClipboardCheck;
+    const fixes = FIX_STRIP_CARDS.includes(c.id) ? c.findings.map((f) => f.fix) : [];
     return (
       <article
         key={c.id}
@@ -584,6 +570,16 @@ function ReportSection({ report, prompt }: { report: Report; prompt: string }) {
           </h3>
         </div>
         <div className={s.cardB}>
+          {fixes.length > 0 && (
+            <ul className={s.fix} aria-label="What to fix">
+              {fixes.map((f) => (
+                <li key={f}>
+                  <TriangleAlert aria-hidden />
+                  <span>{f}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           <CardBody card={c} />
         </div>
       </article>
@@ -616,11 +612,8 @@ function ReportSection({ report, prompt }: { report: Report; prompt: string }) {
                 <Icon aria-hidden />
               </span>
               <span className={s.tileN}>{c.name}</span>
-              {/* "Nothing to fix" only when nothing is noted either: a note that is not a fix reads neutral.
-                  A card that is shown, never counted (tally: false), says nothing here. */}
-              {c.tally !== false && (
-                <span className={`${s.vd} ${c.fixes ? s.vdWarn : c.notice ? s.vdInfo : s.vdYes}`}>{c.fixes || !c.notice ? fixesWord(c.fixes) : c.notice}</span>
-              )}
+              {/* "Nothing to fix" only when nothing is noted either: a note that is not a fix reads neutral. */}
+              <span className={`${s.vd} ${c.fixes ? s.vdWarn : c.notice ? s.vdInfo : s.vdYes}`}>{c.fixes || !c.notice ? fixesWord(c.fixes) : c.notice}</span>
             </TileLink>
           );
         })}
