@@ -2,11 +2,12 @@ import {
   Bookmark,
   Calendar,
   Check,
-  ChevronDown,
   ClipboardCheck,
   Cookie,
+  Cpu,
   FileText,
   FolderCode,
+  Gauge as GaugeIcon,
   Heart,
   Image as ImageIcon,
   Info,
@@ -14,7 +15,6 @@ import {
   Mail,
   Monitor,
   Palette,
-  PenLine,
   Search,
   Share2,
   ShieldCheck,
@@ -22,7 +22,6 @@ import {
   SquareArrowOutUpRight,
   Timer,
   TriangleAlert,
-  WandSparkles,
   X,
 } from "lucide-react";
 import { LikeButton } from "@/components/LikeButton";
@@ -31,41 +30,66 @@ import { AddToListButton } from "@/components/AddToListButton";
 import { EloTierBadge } from "@/components/ui/badges";
 import { GH_PATH, LI_PATH, SocialIcon, X_PATH } from "@/components/ui/social-icons";
 import type { NextProfile } from "@/lib/profile-next/load";
-import { chooseColumns } from "@/lib/profile-next/columns.mjs";
-import { SITE_URL } from "@/lib/site";
+import { SITE_HOST, SITE_URL } from "@/lib/site";
 import { BASE_ELO } from "@/lib/elo";
+import { CheckAgain } from "./CheckAgain";
 import { FloatingBar } from "./FloatingBar";
-import { PromptButton } from "./PromptButton";
 import { Shots } from "./Shots";
+import { SpeedTabs } from "./SpeedTabs";
 import { TileLink } from "./TileLink";
+import { Toc } from "./Toc";
+import { Ways, type WayCard } from "./Ways";
 import s from "./profile-next.module.css";
+import r from "./report.module.css";
 
-// The redesigned profile (app/p/[slug]/next): the owner's "Banner" pick from
-// round 7 of the preview, built from what the product measures today. The
-// hero (name, role, address, tier and votes, the actions, the screenshots),
-// the bar it folds into, the report (overview tiles, then a card per kind of
-// check, then "What we recommend changing") and "Claim it or share it".
-// Nothing here depends on who is looking: Like and lists load in the browser.
+// The redesigned profile (app/p/[slug]/next), round six of the owner's
+// preview, built from what the product measures today. The hero (name, role,
+// address, tier and votes, the actions, the screenshots) at the full width,
+// and the bar it folds into. Under it the report: "Ways to improve" (each
+// recommendation said once, with a tick box, copied as a prompt), then a
+// section each for the first five seconds, the basics, the projects, the
+// speed and the design, which show what was measured without repeating the
+// sentence; then the two share cards and Claim. On wide screens a plain table
+// of contents sits to the left; phones have the section buttons instead.
+// Nothing here depends on who is looking: Like, lists and the owner's
+// "Check again" load in the browser.
 
 const ROOT_ID = "pn-root";
 const HERO_ID = "pn-hero";
 
 type Report = NonNullable<NextProfile["report"]>;
-type Card = Report["cards"][number];
-type BasicsItem = { id: string; icon: string; label: string; chip: string; value: string; st: string; explain: string };
-type LinkRow = { url: string; name: string; address: string; word: string; st: string };
-type Links = { ok: number; bad: number; headline: string; notes: string[]; rule: boolean; min: number; items: LinkRow[] | null };
-type Row = { key: string; label: string; value: number; st: string };
-type PairCell = { v: string; st: string; quote?: boolean };
-type PairRow = { id: string; label: string; def?: string; m: PairCell; d: PairCell };
-type Colour = { hex: string; share: number };
-type DetailPart = { t: string } | { chip: { fg: string; bg: string } };
-type DesignRow = { id: string; label: string; def?: string; value: string; st: string; more?: DetailPart[] | null };
-type WritingRow = { id: string; label: string; value: string; st: string; more?: string; href?: string | null };
-type WritingSample = { px: number; lineHeight: number | null; charsPerLine: number | null };
+type Section = Report["sections"][number];
+type Check = { id: string; label: string; st: string; value: string };
+type FiveView = { id: string; name: string; chips: { icon: string; text: string }[]; says: string | null; checks: Check[]; pictures: { src: string; label: string; alt: string }[]; note: string | null };
+type Detail = { id: string; st: string; title: string; text: string | null; rows: { k: string; v: string }[] };
+type BasicsData = { tiles: { id: string; icon: string; label: string; st: string }[]; share: { st: string; image: string | null; text: string } | null; details: Detail[] };
+type LinkCard = { url: string; name: string; address: string; word: string; st: string };
+type ProjectsData = {
+  links: { ok: number; bad: number; blocked: number; tested: number; headline: string; bar: string | null; notes: string[]; items: LinkCard[] | null } | null;
+  none: { title: string; text: string; notes: string[] } | null;
+  builtWith: string | null;
+};
+type Finding = { id: string; title: string; tip: string; savings: string | null };
+type Device = {
+  id: string;
+  name: string;
+  scores: { key: string; label: string; value: number; st: string }[];
+  metrics: { id: string; label: string; value: string; st: string }[];
+  how: string;
+  method: string | null;
+  slow: Finding[];
+  access: Finding[];
+  testUrl: string;
+};
+type DesignData = {
+  colours: { hex: string; share: number }[];
+  contrast: { st: string; headline: string; worst: { fg: string; bg: string; ratio: string; text: string } | null; unchecked: string | null } | null;
+  theme: { dark: boolean; other: boolean; text: string | null } | null;
+  motion: { word: string; text: string } | null;
+};
 
 const ST_CLASS: Record<string, string> = { yes: s.stYes, no: s.stNo, warn: s.stWarn, info: s.stInfo };
-const ST_WORD: Record<string, string> = { yes: "Yes", no: "No", warn: "Needs work", info: "For information" };
+const ST_WORD: Record<string, string> = { yes: "Passes", no: "Fails", warn: "Needs a look", info: "For information" };
 
 function Status({ st }: { st: string }) {
   const Icon = st === "yes" ? Check : st === "no" ? X : st === "warn" ? TriangleAlert : Info;
@@ -76,19 +100,34 @@ function Status({ st }: { st: string }) {
   );
 }
 
-const CARD_ICON: Record<string, typeof ClipboardCheck> = { first5: Timer, basics: ClipboardCheck, projects: FolderCode, mobile: Smartphone, design: Palette, writing: PenLine };
-const BASICS_ICON: Record<string, typeof Mail> = { resume: FileText, mail: Mail, image: ImageIcon, search: Search, lock: Lock, calendar: Calendar, cookie: Cookie };
+const SECTION_ICON: Record<string, typeof ClipboardCheck> = { first5: Timer, basics: ClipboardCheck, projects: FolderCode, speed: GaugeIcon, design: Palette };
+const SECTION_SUB: Record<string, string> = { first5: "What a visitor sees before they decide to stay", speed: "Google Lighthouse" };
+const BASICS_ICON: Record<string, typeof Mail> = { resume: FileText, mail: Mail, search: Search, lock: Lock, calendar: Calendar, cookie: Cookie };
+const CHIP_ICON: Record<string, typeof Mail> = { net: GaugeIcon, cpu: Cpu };
 
-const tint = (id: string) => s[`t-${id}`] ?? "";
-const fixesWord = (n: number) => (n === 0 ? "Nothing to fix" : n === 1 ? "1 thing to fix" : `${n} things to fix`);
+const anchor = (id: string) => `pn-${id}`;
 
-/**
- * A card's verdict: "2 things to fix", "Nothing to fix", or the card's notice (a note that is not a fix reads neutral).
- * The tile and the card's header both draw it from here, so the two can never disagree.
- */
-function VerdictPill({ card, className }: { card: Pick<Card, "notice"> & { fixes: number }; className?: string }) {
-  const tone = card.fixes ? s.vdWarn : card.notice ? s.vdInfo : s.vdYes;
-  return <span className={`${s.vd} ${tone}${className ? ` ${className}` : ""}`}>{card.fixes || !card.notice ? fixesWord(card.fixes) : card.notice}</span>;
+/** A section's verdict: "2 to fix" or "All good". */
+function Pill({ fixes, short = false }: { fixes: number; short?: boolean }) {
+  if (!fixes)
+    return (
+      <span className={`${r.pill} ${r.pillOk}`}>
+        {short ? (
+          <>
+            <Check aria-hidden />
+            <span className={s.vh}>All good</span>
+          </>
+        ) : (
+          "All good"
+        )}
+      </span>
+    );
+  return (
+    <span className={`${r.pill} ${r.pillBad}`}>
+      {fixes}
+      {short ? <span className={s.vh}> to fix</span> : " to fix"}
+    </span>
+  );
 }
 
 // ---------------------------------------------------------------- actions
@@ -116,6 +155,7 @@ function Actions({ d, where }: { d: NextProfile; where: "hero" | "bar" }) {
           <LikeButton url={p.url} name={p.name} hydrate={!bar} buttonClassName={`${s.act} ${s.like}`}>
             <Heart aria-hidden />
           </LikeButton>
+          {/* Bookmark sits beside Like, Share and Visit in the hero and in the bar alike. */}
           <AddToListButton url={p.url} className={s.listWrap} buttonClassName={s.act} ariaLabel={`Bookmark ${p.name} in a list`}>
             <Bookmark aria-hidden />
           </AddToListButton>
@@ -186,217 +226,64 @@ function Tier({ d }: { d: NextProfile }) {
   );
 }
 
-// ---------------------------------------------------------------- report cards
+// ---------------------------------------------------------------- First five seconds
 
-function BasicsBody({ items }: { items: BasicsItem[] }) {
+/** One device's first screen: the conditions as chips, the pictures when the capture stored them, the biggest text, then the checks. */
+function FiveCard({ v }: { v: FiveView }) {
+  const Icon = v.id === "desktop" ? Monitor : Smartphone;
   return (
-    <>
-      <div className={s.chips}>
-        {items.map((i) => {
-          const Icon = BASICS_ICON[i.icon];
+    <div className={r.dev} data-device={v.id}>
+      <h3 className={r.devH}>
+        <Icon aria-hidden />
+        {v.name}
+      </h3>
+      <ul className={r.cchips} aria-label="How it was loaded">
+        {v.chips.map((c) => {
+          const ChipIcon = c.icon === "screen" ? Icon : (CHIP_ICON[c.icon] ?? Info);
           return (
-            <span key={i.id} className={s.chip}>
-              {Icon ? <Icon aria-hidden /> : <SocialIcon path={GH_PATH} className="h-4 w-4" />}
-              <span>{i.chip}</span>
-              <Status st={i.st} />
-            </span>
+            <li key={c.text} className={r.cchip}>
+              <ChipIcon aria-hidden />
+              {c.text}
+            </li>
           );
         })}
-      </div>
-      <details className={s.explain}>
-        <summary>
-          <ChevronDown className={s.icS} aria-hidden />
-          <span>Explain</span>
-        </summary>
-        <ul>
-          {items.map((i) => (
-            <li key={i.id}>
-              <b>{i.label}:</b> {i.value}. {i.explain}
-            </li>
+      </ul>
+      {v.pictures.length > 0 && (
+        <div className={`${r.frames} ${v.pictures.length === 1 ? r.framesOne : ""}`}>
+          {v.pictures.map((pic) => (
+            <figure key={pic.src} className={r.frame}>
+              <figcaption>{pic.label}</figcaption>
+              {/* eslint-disable-next-line @next/next/no-img-element -- the capture's own picture, from the images bucket */}
+              <img src={pic.src} alt={pic.alt} loading="lazy" />
+            </figure>
           ))}
-        </ul>
-      </details>
-    </>
-  );
-}
-
-function ProjectsBody({ links, builtWith, notice }: { links: Links | null; builtWith: string | null; notice: string | null }) {
-  return (
-    <>
-      {links && (
-        <>
-          {/* The product's own words and counting (pipeline/facts.mjs projectLinksText), as today's profile reads them. */}
-          <div className={s.linksHead}>
-            {links.ok + links.bad > 0 && (
-              <span className={s.sq} aria-hidden>
-                {Array.from({ length: links.ok }, (_, i) => (
-                  <i key={`o${i}`} className={s.ok}>
-                    <Check />
-                  </i>
-                ))}
-                {Array.from({ length: links.bad }, (_, i) => (
-                  <i key={`b${i}`} className={s.bad}>
-                    <X />
-                  </i>
-                ))}
-              </span>
-            )}
-            <span className={s.linksN}>{links.headline}</span>
-          </div>
-          {links.notes.map((n) => (
-            <p key={n} className={s.note}>
-              {n}
-            </p>
-          ))}
-          {notice && (
-            <p className={s.note}>
-              {notice}. It is not counted as a fix, because enough project links load.
-            </p>
-          )}
-          {links.rule && <p className={s.note}>Passes at {links.min} or more project links that load.</p>}
-          {/* The links themselves, when the capture stored them: each opens in a new tab, and passes no ranking credit. */}
-          {links.items && (
-            <ul className={`${s.rows} ${s.linkRows}`}>
-              {links.items.map((l) => (
-                <li key={l.url} className={s.row}>
-                  <Status st={l.st} />
-                  <a
-                    className={`${s.rowK} ${s.rowLink}${l.name === l.address ? ` ${s.rowLinkAddr}` : ""}`}
-                    href={l.url}
-                    target="_blank"
-                    rel="noopener noreferrer nofollow ugc"
-                    title={l.name === l.address ? l.address : undefined}
-                  >
-                    {l.name}
-                  </a>
-                  <span className={s.rowV}>{l.word}</span>
-                  {l.name !== l.address && (
-                    <span className={s.rowDef} title={l.address}>
-                      {l.address}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
-      {builtWith && (
-        <ul className={s.rows}>
-          <li className={s.row}>
-            <Status st="info" />
-            <span className={s.rowK}>Built with</span>
-            <span className={s.rowV}>{builtWith}</span>
-          </li>
-        </ul>
-      )}
-    </>
-  );
-}
-
-function Gauge({ n, label }: { n: number; label: string }) {
-  const size = 76;
-  const r = size / 2 - 5;
-  const c = 2 * Math.PI * r;
-  const col = n >= 90 ? "var(--color-up)" : n >= 50 ? "var(--warn)" : "var(--color-down)";
-  return (
-    <span className={s.gauge}>
-      <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${label} speed ${n} of 100`}>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--color-edge)" strokeWidth="6" />
-        <circle className={s.arc} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={col} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(c * n) / 100} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
-      </svg>
-      <span className={s.gaugeN} aria-hidden>
-        {n}
-      </span>
-    </span>
-  );
-}
-
-/** The Lighthouse card: the speed ring beside a list of the other scores, then one note with the source, the day and the link to run it yourself. */
-function LighthouseBody({ speed, rows, measuredOn, testUrl }: { speed: number; rows: Row[]; measuredOn: string | null; testUrl: string }) {
-  return (
-    <>
-      <div className={s.lh}>
-        <div className={s.lhG}>
-          <span className={s.lhK}>Speed</span>
-          <Gauge n={speed} label="Mobile" />
         </div>
-        <ul className={s.lhList} aria-label="Other scores">
-          {rows.map((r) => (
-            <li key={r.key}>
-              <span>{r.label}</span>
-              <b>
-                <Status st={r.st} />
-                {r.value}
-              </b>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <p className={s.note}>
-        Google Lighthouse, 0 to 100; 90 and up is good.{measuredOn ? ` Run on ${measuredOn}.` : ""}{" "}
-        <a className={s.dvRun} href={testUrl} target="_blank" rel="noopener noreferrer">
-          Run this test{" "}
-          <span className={s.nowrap}>
-            yourself
-            <SquareArrowOutUpRight aria-hidden />
-          </span>
-        </a>
-      </p>
-    </>
+      )}
+      <p className={`${r.quote}${v.says ? "" : ` ${r.quoteNone}`}`}>{v.says ? `“${v.says}”` : "Nothing readable yet"}</p>
+      <ul className={r.checks}>
+        {v.checks.map((c) => (
+          <li key={c.id} data-check={c.id}>
+            <Status st={c.st} />
+            <span>{c.label}</span>
+            <b>{c.value}</b>
+          </li>
+        ))}
+      </ul>
+      {v.note && <p className={r.note}>{v.note}</p>}
+    </div>
   );
 }
 
-/** One answer of a Mobile and Desktop pair: a quote has no mark, the others their state's mark. */
-function PairTd({ c }: { c: PairCell }) {
-  return (
-    <td className={c.quote ? s.ptQuote : undefined}>
-      {!c.quote && <Status st={c.st} />}
-      <span>{c.v}</span>
-    </td>
-  );
-}
-
-/** The first five seconds: the caption, then each question with its Mobile and Desktop answers (lib/profile-next/report.mjs firstFiveCard). */
-function FirstFiveBody({ caption, rows, notes }: { caption: string; rows: PairRow[]; notes: string[] }) {
+function FirstFiveBody({ views, notes }: { views: FiveView[]; notes: string[] }) {
   return (
     <>
-      <p className={s.subcap}>{caption}</p>
-      <table className={`${s.pt} ${s.ptPairs}`}>
-        <thead>
-          <tr>
-            <th scope="col">
-              <span className={s.vh}>Question</span>
-            </th>
-            <th scope="col">
-              <span className={s.ptH}>
-                <Smartphone className={s.icS} aria-hidden />
-                Mobile
-              </span>
-            </th>
-            <th scope="col">
-              <span className={s.ptH}>
-                <Monitor className={s.icS} aria-hidden />
-                Desktop
-              </span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.id} data-fact={r.id}>
-              <th scope="row">
-                {r.label}
-                {r.def && <small>{r.def}</small>}
-              </th>
-              <PairTd c={r.m} />
-              <PairTd c={r.d} />
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className={`${r.two}${views.length === 1 ? ` ${r.twoOne}` : ""}`}>
+        {views.map((v) => (
+          <FiveCard key={v.id} v={v} />
+        ))}
+      </div>
       {notes.map((n) => (
-        <p key={n} className={s.note}>
+        <p key={n} className={r.note}>
           {n}
         </p>
       ))}
@@ -404,236 +291,460 @@ function FirstFiveBody({ caption, rows, notes }: { caption: string; rows: PairRo
   );
 }
 
-/** A colour the page may paint with: only "#rrggbb" (the reading's own format). */
-const safeHex = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : null);
+// ---------------------------------------------------------------- Basics
 
-/** One part of a design row's detail: words, or the worst block's colours as an "Aa" sample. */
-function Detail({ part }: { part: DetailPart }) {
-  if ("t" in part) return <>{part.t}</>;
-  const fg = safeHex(part.chip.fg);
-  const bg = safeHex(part.chip.bg);
-  if (!fg || !bg) return null;
+function ShareImageCard({ share }: { share: NonNullable<BasicsData["share"]> }) {
   return (
-    <span className={s.aa} style={{ color: fg, background: bg }} role="img" aria-label={`text colour ${fg} on ${bg}`}>
-      Aa
-    </span>
-  );
-}
-
-/** One row of the Design card: its mark, question and answer; the detail, when there is one, opens under it. */
-function DesignRowLi({ r }: { r: DesignRow }) {
-  const head = (
-    <>
-      <Status st={r.st} />
-      <span className={s.rowK}>{r.label}</span>
-      <span className={s.rowV}>{r.value}</span>
-      {r.more ? <ChevronDown className={`${s.icS} ${s.chev}`} aria-hidden /> : <span aria-hidden />}
-      {r.def && <span className={s.rowDef}>{r.def}</span>}
-    </>
-  );
-  if (!r.more?.length) {
-    return (
-      <li className={s.dRow} data-fact={r.id}>
-        <div className={s.dHead}>{head}</div>
-      </li>
-    );
-  }
-  return (
-    <li className={s.dRow} data-fact={r.id}>
-      <details className={s.dMore}>
-        <summary className={s.dHead}>{head}</summary>
-        <p className={s.dDetail}>
-          {r.more.map((part, i) => (
-            <Detail key={i} part={part} />
-          ))}
-        </p>
-      </details>
-    </li>
-  );
-}
-
-/** The design: the main colours with their share of the screen, then a row each (lib/profile-next/report.mjs designCard). */
-function DesignBody({ colours, rows }: { colours: Colour[]; rows: DesignRow[] }) {
-  const shown = colours.filter((c) => safeHex(c.hex));
-  return (
-    <>
-      {shown.length > 0 && (
-        <div className={s.pal} role="img" aria-label={`Main colours: ${shown.map((c) => `${c.hex} ${c.share >= 1 ? Math.round(c.share) : "under 1"}%`).join(", ")}`}>
-          {shown.map((c) => (
-            <span key={c.hex} className={s.palC} title={`${c.hex}, ${c.share >= 1 ? Math.round(c.share) : "under 1"}%`}>
-              <i style={{ background: c.hex }} />
-              <b>{c.share >= 1 ? Math.round(c.share) : "<1"}%</b>
-            </span>
-          ))}
-        </div>
+    <div className={`${r.sharecard}${share.st === "no" ? ` ${r.bad}` : ""}${share.image ? "" : ` ${r.sharecardBare}`}`} data-tile="share">
+      {share.image && (
+        // eslint-disable-next-line @next/next/no-img-element -- the site's own share image, at its own address
+        <img src={share.image} alt="The site's own share image." loading="lazy" referrerPolicy="no-referrer" />
       )}
-      <ul className={s.rows}>
-        {rows.map((r) => (
-          <DesignRowLi key={r.id} r={r} />
-        ))}
-      </ul>
-    </>
-  );
-}
-
-/** A number the page may size with, kept within `lo` to `hi`, or null. */
-const within = (v: unknown, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi ? v : null);
-
-/** One row of the Writing card: as a Design row, with the blog's link in its detail. */
-function WritingRowLi({ r, sample }: { r: WritingRow; sample?: React.ReactNode }) {
-  const href = typeof r.href === "string" && /^https?:\/\//i.test(r.href) ? r.href : null;
-  const open = Boolean(r.more || href || sample);
-  const head = (
-    <>
-      <Status st={r.st} />
-      <span className={s.rowK}>{r.label}</span>
-      <span className={s.rowV}>{r.value}</span>
-      {open ? <ChevronDown className={`${s.icS} ${s.chev}`} aria-hidden /> : <span aria-hidden />}
-    </>
-  );
-  if (!open) {
-    return (
-      <li className={s.dRow} data-fact={r.id}>
-        <div className={s.dHead}>{head}</div>
-      </li>
-    );
-  }
-  return (
-    <li className={s.dRow} data-fact={r.id}>
-      <details className={s.dMore}>
-        <summary className={s.dHead}>{head}</summary>
-        <div className={s.dDetail}>
-          {r.more}
-          {href && (
-            <a className={s.blogA} href={href} target="_blank" rel="noopener noreferrer nofollow ugc">
-              Open the blog
-              <SquareArrowOutUpRight className={s.icS} aria-hidden />
-            </a>
-          )}
-          {sample}
-        </div>
-      </details>
-    </li>
-  );
-}
-
-/** The writing: a row each (lib/profile-next/report.mjs writingCard); the paragraph drawn at the body text's size, line height and phone line length opens inside the Body text row. */
-function WritingBody({ sample, rows }: { sample: WritingSample | null; rows: WritingRow[] }) {
-  const px = within(sample?.px, 8, 40);
-  const lh = within(sample?.lineHeight, 0.8, 3);
-  const cpl = within(sample?.charsPerLine, 10, 200);
-  const paragraph = px ? (
-    <div className={s.sample} style={{ fontSize: `${px}px`, lineHeight: lh ?? undefined, maxWidth: cpl ? `min(100%, ${Math.round(cpl * 0.5 * px + 28)}px)` : undefined }}>
-      This is how a paragraph reads on this site: its text size, its spacing and about how wide its lines run.
+      <div>
+        <b>
+          <Status st={share.st} />
+          Share image
+        </b>
+        <p>{share.text}</p>
+      </div>
     </div>
-  ) : null;
-  return (
-    <ul className={s.rows}>
-      {rows.map((r) => (
-        <WritingRowLi key={r.id} r={r} sample={r.id === "body" ? paragraph : undefined} />
-      ))}
+  );
+}
+
+function BasicsBody({ data }: { data: BasicsData }) {
+  const tiles = (
+    <ul className={r.tiles}>
+      {data.tiles.map((t) => {
+        const Icon = BASICS_ICON[t.icon];
+        return (
+          <li key={t.id} className={`${r.tile}${t.st === "no" ? ` ${r.bad}` : ""}`} data-tile={t.id}>
+            {Icon ? <Icon aria-hidden /> : <SocialIcon path={GH_PATH} className="h-[17px] w-[17px]" />}
+            <span>{t.label}</span>
+            <Status st={t.st} />
+          </li>
+        );
+      })}
     </ul>
   );
-}
-
-/** The body for each kind of card (lib/profile-next/report.mjs CARD_BUILDERS). A new card adds its kind here. */
-function CardBody({ card }: { card: Card }) {
-  const data = card.data as Record<string, unknown>;
-  if (card.kind === "writing") return <WritingBody sample={(data.sample as WritingSample | null) ?? null} rows={(data.rows as WritingRow[]) ?? []} />;
-  if (card.kind === "design") return <DesignBody colours={(data.colours as Colour[]) ?? []} rows={(data.rows as DesignRow[]) ?? []} />;
-  if (card.kind === "first5") return <FirstFiveBody caption={data.caption as string} rows={data.rows as PairRow[]} notes={(data.notes as string[]) ?? []} />;
-  if (card.kind === "basics") return <BasicsBody items={data.items as BasicsItem[]} />;
-  if (card.kind === "projects") return <ProjectsBody links={data.links as Links | null} builtWith={data.builtWith as string | null} notice={card.notice ?? null} />;
-  if (card.kind === "lighthouse") return <LighthouseBody speed={data.speed as number} rows={data.rows as Row[]} measuredOn={data.measuredOn as string | null} testUrl={data.testUrl as string} />;
-  return null;
-}
-
-function ReportSection({ report, prompt }: { report: Report; prompt: string }) {
-  const { cards, recommendations, checkedOn } = report;
-  // A wide card (the first five seconds) runs the full width above the others. Wide screens: the rest split
-  // into two columns chosen on the server to end as level as the data allows (lib/profile-next/columns.mjs).
-  // On phones the columns drop away and the cards keep the tiles' order (--o).
-  const wide = cards.filter((c) => c.wide);
-  const rest = cards.filter((c) => !c.wide);
-  const columns = rest.length < 2 ? [rest] : chooseColumns(rest).filter((col) => col.length > 0);
-  const cardOf = (c: Card) => {
-    const Icon = CARD_ICON[c.id] ?? ClipboardCheck;
-    const fixes = c.findings.map((f) => f.fix);
-    return (
-      <article
-        key={c.id}
-        id={`pn-card-${c.id}`}
-        className={s.card}
-        aria-labelledby={`pn-card-${c.id}-h`}
-        style={{ "--o": cards.indexOf(c) } as React.CSSProperties}
-      >
-        <div className={`${s.th} ${tint(c.id)}`}>
-          <span className={s.thIc}>
-            <Icon aria-hidden />
-          </span>
-          <h3 className={s.thN} id={`pn-card-${c.id}-h`}>
-            {c.name}
-          </h3>
-          <VerdictPill card={c} className={s.thVd} />
+  const share = data.share ? <ShareImageCard share={data.share} /> : null;
+  return (
+    <>
+      {/* Failures first: a share image that is missing leads, one that loads follows the tiles. */}
+      {data.share?.st === "no" ? (
+        <>
+          {share}
+          {data.tiles.length > 0 && tiles}
+        </>
+      ) : (
+        <>
+          {data.tiles.length > 0 && tiles}
+          {share}
+        </>
+      )}
+      {data.details.map((d) => (
+        <div key={d.id} className={`${r.detail}${d.st === "no" ? ` ${r.bad}` : ""}`} data-detail={d.id}>
+          <b>{d.title}</b>
+          {d.rows.length > 0 && (
+            <dl>
+              {d.rows.map((row) => (
+                <div key={`${row.k}${row.v}`}>
+                  <dt>{row.k}</dt>
+                  <dd>{row.v}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {d.text && <p>{d.text}</p>}
         </div>
-        <div className={s.cardB}>
-          {fixes.length > 0 && (
-            <ul className={s.fix} aria-label="What to fix">
-              {fixes.map((f) => (
-                <li key={f}>
-                  <TriangleAlert aria-hidden />
-                  <span>{f}</span>
+      ))}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Projects
+
+const PROJ_CLASS: Record<string, string> = { yes: r.projOk, no: r.bad };
+
+function ProjectsBody({ data }: { data: ProjectsData }) {
+  const { links, none, builtWith } = data;
+  return (
+    <>
+      {none && (
+        <>
+          <div className={r.noproj}>
+            <Status st="no" />
+            <div>
+              <b>{none.title}</b>
+              <p>{none.text}</p>
+            </div>
+          </div>
+          {none.notes.map((n) => (
+            <p key={n} className={r.note}>
+              {n}
+            </p>
+          ))}
+        </>
+      )}
+      {links && (
+        <>
+          <div className={r.meter}>
+            <p>
+              <b>{links.headline}</b>
+              {links.bar && <span>{links.bar}</span>}
+            </p>
+            {links.tested + links.blocked > 0 && (
+              <span className={r.bar} aria-hidden>
+                {Array.from({ length: links.bad }, (_, i) => (
+                  <i key={`b${i}`} className={r.barBad} />
+                ))}
+                {Array.from({ length: links.blocked }, (_, i) => (
+                  <i key={`w${i}`} />
+                ))}
+                {Array.from({ length: links.ok }, (_, i) => (
+                  <i key={`o${i}`} className={r.barOk} />
+                ))}
+              </span>
+            )}
+          </div>
+          {/* The links themselves, when the capture stored them: each opens in a new tab, and passes no ranking credit. */}
+          {links.items && (
+            <ul className={r.pgrid}>
+              {links.items.map((l) => (
+                <li key={l.url}>
+                  <a className={`${r.proj} ${PROJ_CLASS[l.st] ?? ""}`} href={l.url} target="_blank" rel="noopener noreferrer nofollow ugc">
+                    <b title={l.name}>{l.name}</b>
+                    {l.name !== l.address && <small title={l.address}>{l.address}</small>}
+                    <span className={r.projSt}>
+                      <Status st={l.st} />
+                      {l.word}
+                    </span>
+                  </a>
                 </li>
               ))}
             </ul>
           )}
-          <CardBody card={c} />
-        </div>
-      </article>
-    );
-  };
-  return (
+          {links.notes.map((n) => (
+            <p key={n} className={r.note}>
+              {n}
+            </p>
+          ))}
+        </>
+      )}
+      {builtWith && (
+        <p className={r.built}>
+          <span>Built with</span>
+          <b>{builtWith}</b>
+        </p>
+      )}
+    </>
+  );
+}
 
-    <section className={s.reportSec} aria-labelledby="pn-report">
-      <div className={s.repHead}>
-        <div>
-          <p className={s.eyebrow}>Measured by code</p>
-          <h2 className={s.h2} id="pn-report">
-            The report
-          </h2>
-          <p className={s.sub}>{checkedOn ? `Checked on ${checkedOn}. No AI.` : "No AI."}</p>
-        </div>
-        {recommendations.length > 0 && (
-          <PromptButton prompt={prompt} className={s.fixBtn}>
-            <WandSparkles className={s.icS} aria-hidden />
-            Copy a prompt to fix this
-          </PromptButton>
-        )}
-      </div>
-      <nav className={s.tiles} aria-label="The report's parts" style={{ "--n": Math.min(cards.length, 6) } as React.CSSProperties}>
-        {cards.map((c) => {
-          const Icon = CARD_ICON[c.id] ?? ClipboardCheck;
-          return (
-            <TileLink key={c.id} target={`pn-card-${c.id}`} className={`${s.tile} ${tint(c.id)}`}>
-              <span className={s.tileIc}>
-                <Icon aria-hidden />
-              </span>
-              <span className={s.tileN}>{c.name}</span>
-              <VerdictPill card={c} />
-            </TileLink>
-          );
-        })}
-      </nav>
-      {wide.length > 0 && <div className={s.wideCards}>{wide.map(cardOf)}</div>}
-      {rest.length > 0 && (
-        <div className={s.cards} data-cols={columns.length}>
-          {columns.map((col, i) => (
-            <div key={i} className={s.col}>
-              {col.map(cardOf)}
+// ---------------------------------------------------------------- Speed
+
+const RING: Record<string, string> = { yes: "var(--color-up)", warn: "var(--warn)", no: "var(--color-down)" };
+
+function Ring({ n, label, st }: { n: number; label: string; st: string }) {
+  const size = 76;
+  const rad = size / 2 - 5;
+  const c = 2 * Math.PI * rad;
+  return (
+    <div className={r.ring}>
+      <span className={r.gauge}>
+        <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${label} ${n} of 100`}>
+          <circle cx={size / 2} cy={size / 2} r={rad} fill="none" stroke="var(--color-edge)" strokeWidth="6" />
+          <circle className={r.arc} cx={size / 2} cy={size / 2} r={rad} fill="none" stroke={RING[st] ?? RING.warn} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(c * n) / 100} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+        </svg>
+        <span className={r.gaugeN} aria-hidden>
+          {n}
+        </span>
+      </span>
+      <span className={r.ringL}>{label}</span>
+    </div>
+  );
+}
+
+function Findings({ title, items }: { title: string; items: Finding[] }) {
+  if (!items.length) return null;
+  return (
+    <div className={r.finds}>
+      <h3>{title}</h3>
+      <ul>
+        {items.map((f) => (
+          <li key={f.id} data-finding={f.id}>
+            <Status st="warn" />
+            <div>
+              <b>
+                {f.title}
+                {f.savings && <span>{f.savings}</span>}
+              </b>
+              {f.tip && <p>{f.tip}</p>}
             </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const METRIC_CLASS: Record<string, string> = { yes: r.mYes, warn: r.mWarn, no: r.mNo };
+
+/** One device's Lighthouse result: the four rings, the five timings, how it was measured, then what was found. */
+function DevicePanel({ d }: { d: Device }) {
+  return (
+    <>
+      <div className={r.rings}>
+        {d.scores.map((sc) => (
+          <Ring key={sc.key} n={sc.value} label={sc.label} st={sc.st} />
+        ))}
+      </div>
+      {d.metrics.length > 0 && (
+        <dl className={r.metrics}>
+          {d.metrics.map((m) => (
+            <div key={m.id} className={METRIC_CLASS[m.st] ?? ""}>
+              <dt>{m.label}</dt>
+              <dd>{m.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <p className={r.note}>
+        {d.how}
+        {d.method ? ` ${d.method}` : ""}{" "}
+        <a className={r.run} href={d.testUrl} target="_blank" rel="noopener noreferrer">
+          Run it{" "}
+          <span className={r.nowrap}>
+            yourself
+            <SquareArrowOutUpRight aria-hidden />
+          </span>
+        </a>
+      </p>
+      <Findings title="What slows it down" items={d.slow} />
+      <Findings title="Accessibility and search" items={d.access} />
+    </>
+  );
+}
+
+function SpeedBody({ devices }: { devices: Device[] }) {
+  if (devices.length === 1) {
+    return (
+      <>
+        <p className={r.onlyDev}>{devices[0].name} only: the other device has no stored result yet.</p>
+        <DevicePanel d={devices[0]} />
+      </>
+    );
+  }
+  return <SpeedTabs tabs={devices.map((d) => ({ id: d.id, name: d.name, panel: <DevicePanel d={d} /> }))} />;
+}
+
+// ---------------------------------------------------------------- Design
+
+/** A colour the page may paint with: only "#rrggbb" (the reading's own format). */
+const safeHex = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : null);
+
+/** Whether dark text reads better than light on a colour (its perceived brightness). */
+const lightBg = (hex: string) => {
+  const v = parseInt(hex.slice(1), 16);
+  return (0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255 > 0.55;
+};
+
+const pct = (share: number) => (share >= 1 ? `${Math.round(share)}%` : "under 1%");
+
+function DesignBody({ data }: { data: DesignData }) {
+  const shown = data.colours.filter((c) => safeHex(c.hex));
+  const { contrast, theme, motion } = data;
+  const fg = safeHex(contrast?.worst?.fg);
+  const bg = safeHex(contrast?.worst?.bg);
+  return (
+    <>
+      {shown.length > 0 && (
+        <div className={r.swatches} role="img" aria-label={`Main colours: ${shown.map((c) => `${c.hex} ${pct(c.share)}`).join(", ")}`}>
+          {shown.map((c) => (
+            <i key={c.hex} title={`${c.hex}, ${pct(c.share)}`} style={{ background: c.hex, flexGrow: Math.max(c.share, 5), color: lightBg(c.hex) ? "#111" : "#fff" }}>
+              {c.share >= 8 ? `${Math.round(c.share)}%` : ""}
+            </i>
           ))}
         </div>
       )}
+      <div className={r.facts}>
+        {contrast && (
+          <div className={`${r.fact}${contrast.st === "no" ? ` ${r.bad}` : ""}`} data-fact="contrast">
+            <small>Text contrast</small>
+            <div className={r.aaRow}>
+              {fg && bg ? (
+                <span className={r.aa} style={{ color: fg, background: bg }} role="img" aria-label={`text colour ${fg} on ${bg}`}>
+                  Aa
+                </span>
+              ) : (
+                <Status st={contrast.st} />
+              )}
+              <div>
+                <b>{contrast.headline}</b>
+                {contrast.worst && <p>{contrast.worst.ratio}</p>}
+              </div>
+            </div>
+            {contrast.worst && <p>{contrast.worst.text}</p>}
+            {contrast.unchecked && <p>{contrast.unchecked}</p>}
+          </div>
+        )}
+        {theme && (
+          <div className={r.fact} data-fact="theme">
+            <small>Light or dark</small>
+            <div className={r.mode}>
+              <span className={theme.dark ? r.modeDark : r.modeLight}>{theme.dark ? "Dark" : "Light"}</span>
+              {theme.other && <span className={theme.dark ? r.modeLight : r.modeDark}>{theme.dark ? "Light" : "Dark"}</span>}
+            </div>
+            {theme.text && <p>{theme.text}</p>}
+          </div>
+        )}
+        {motion && (
+          <div className={r.fact} data-fact="motion">
+            <small>Motion</small>
+            <b>{motion.word}</b>
+            <p>{motion.text}</p>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- the report
+
+/** The body for each kind of section (lib/profile-next/report.mjs SECTION_BUILDERS). A new section adds its kind here. */
+function SectionBody({ sec }: { sec: Section }) {
+  const data = sec.data as Record<string, unknown>;
+  if (sec.kind === "first5") return <FirstFiveBody views={data.views as FiveView[]} notes={(data.notes as string[]) ?? []} />;
+  if (sec.kind === "basics") return <BasicsBody data={data as unknown as BasicsData} />;
+  if (sec.kind === "projects") return <ProjectsBody data={data as unknown as ProjectsData} />;
+  if (sec.kind === "speed") return <SpeedBody devices={data.devices as Device[]} />;
+  if (sec.kind === "design") return <DesignBody data={data as unknown as DesignData} />;
+  return null;
+}
+
+function ReportSections({ d, report }: { d: NextProfile; report: Report }) {
+  const { sections, ways, checkedOn } = report;
+  const nameOf = new Map(sections.map((x) => [x.id, x.name]));
+  const cards: WayCard[] = ways.map((w) => ({ id: w.id, section: w.section, sectionName: nameOf.get(w.section) ?? "", title: w.title, detail: w.detail, prompt: w.prompt, scores: w.scores }));
+  const method = (
+    <p className={r.method}>
+      {checkedOn ? `Checked ${checkedOn} by code` : "Checked by code"}, the same checks for every site.{" "}
+      <span className={r.nowrap}>
+        <a className={r.methodA} href="/grading">
+          How we check
+        </a>
+        {" · "}
+        <CheckAgain url={d.p.url} enabled={d.recheck} />
+      </span>
+    </p>
+  );
+  return (
+    <>
+      <section className={`${r.panel} ${r.ways}`} id={anchor("top")} aria-labelledby="pn-ways-h">
+        <Ways ways={cards} url={report.url} checkedOn={checkedOn} method={method} />
+        {/* Phones: a button per section. Wide screens have the table of contents instead. */}
+        <nav className={r.jump} aria-label="Sections">
+          {sections.map((sec) => {
+            const Icon = SECTION_ICON[sec.id] ?? ClipboardCheck;
+            return (
+              <TileLink key={sec.id} target={anchor(sec.id)} className={r.jumpA}>
+                <span className={`${r.jumpIc} ${r[`ink-${sec.id}`] ?? ""}`}>
+                  <Icon aria-hidden />
+                </span>
+                <b>{sec.name}</b>
+                <Pill fixes={sec.fixes} short />
+              </TileLink>
+            );
+          })}
+        </nav>
+      </section>
+      {sections.map((sec) => {
+        const Icon = SECTION_ICON[sec.id] ?? ClipboardCheck;
+        return (
+          <section key={sec.id} className={`${r.panel} ${r.sec}`} id={anchor(sec.id)} aria-labelledby={`${anchor(sec.id)}-h`} data-section={sec.id}>
+            <div className={r.sh}>
+              <span className={`${r.shIc} ${r[`ink-${sec.id}`] ?? ""}`}>
+                <Icon aria-hidden />
+              </span>
+              <h2 className={r.shH} id={`${anchor(sec.id)}-h`}>
+                {sec.name}
+                {SECTION_SUB[sec.id] && <small>{SECTION_SUB[sec.id]}</small>}
+              </h2>
+              <Pill fixes={sec.fixes} />
+            </div>
+            <div className={r.sb}>
+              <SectionBody sec={sec} />
+            </div>
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- share and claim
+
+/**
+ * "Share this profile" with PortfolioRank's own card and "Share the portfolio" with the site's own share image,
+ * side by side, and Claim under them. Share posts the current profile's address, whose share image is not this
+ * card yet: nothing here promises what a posted link shows.
+ */
+function ShareAndClaim({ d, cardImage }: { d: NextProfile; cardImage: string }) {
+  const { p, tier, own } = d;
+  return (
+    <section className={`${r.panel} ${r.sec}`} id={anchor("share")} aria-label="Share and claim">
+      <div className={r.shares}>
+        <div className={r.shareCol}>
+          <figure className={r.og}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- the card is our own generated PNG */}
+            <img src={cardImage} width={1200} height={630} alt={`A card for ${p.name}${tier.tier ? `: tier ${tier.letter}, ${tier.word}` : ""}, with a picture of the site`} loading="lazy" />
+            <figcaption>
+              <small>{SITE_HOST}</small>
+              <b>{p.name} on PortfolioRank</b>
+            </figcaption>
+          </figure>
+          <h2 className={r.shareH}>Share this profile</h2>
+          <p className={r.shareP}>Its page on PortfolioRank, with PortfolioRank&apos;s card.</p>
+          <ShareButton url={`${SITE_URL}${p.path}`} title={p.name} buttonClassName={`${s.ctaShare} ${r.shareMain}`}>
+            <Share2 aria-hidden />
+            Share profile
+          </ShareButton>
+        </div>
+        <div className={r.shareCol}>
+          <figure className={r.og}>
+            {own.image ? (
+              // eslint-disable-next-line @next/next/no-img-element -- the site's own share image, at its own address
+              <img src={own.image} alt={`${p.domain}'s own share image`} loading="lazy" referrerPolicy="no-referrer" />
+            ) : (
+              <div className={r.ogNone}>
+                <ImageIcon aria-hidden />
+                No share image
+              </div>
+            )}
+            <figcaption>
+              <small>{p.domain}</small>
+              <b>{own.title}</b>
+            </figcaption>
+          </figure>
+          <h2 className={r.shareH}>Share the portfolio</h2>
+          <p className={r.shareP}>Their own site, with their own card.</p>
+          <ShareButton url={p.visitUrl} title={p.name} buttonClassName={s.ctaShare}>
+            <Share2 aria-hidden />
+            Share portfolio
+          </ShareButton>
+        </div>
+      </div>
+      <div className={r.claimrow}>
+        <div>
+          <h2 className={r.shareH}>Is this your portfolio?</h2>
+          <p className={r.shareP}>{d.claim.can}</p>
+          <p className={r.claimSteps}>{d.claim.steps}</p>
+        </div>
+        <a className={s.ctaClaim} href={`/claim?url=${encodeURIComponent(p.url)}`}>
+          <ShieldCheck aria-hidden />
+          Claim
+        </a>
+      </div>
     </section>
   );
 }
@@ -643,6 +754,10 @@ function ReportSection({ report, prompt }: { report: Report; prompt: string }) {
 export function ProfileNext({ d, cardImage }: { d: NextProfile; cardImage: string }) {
   const { p, tier, shots, report } = d;
   const role = p.tagline;
+  const shown = report && report.sections.length > 0 ? report : null;
+  const toc = shown
+    ? [{ id: anchor("top"), label: "Ways to improve" }, ...shown.sections.map((sec) => ({ id: anchor(sec.id), label: sec.name })), { id: anchor("share"), label: "Share" }]
+    : [];
   return (
     <div id={ROOT_ID} className={s.root}>
       <FloatingBar rootId={ROOT_ID} heroId={HERO_ID}>
@@ -685,39 +800,17 @@ export function ProfileNext({ d, cardImage }: { d: NextProfile; cardImage: strin
           </div>
         </section>
 
-        {report && report.cards.length > 0 ? (
-          <ReportSection report={report} prompt={report.prompt} />
-        ) : (
-          <p className={s.hidden}>{p.hideGrade ? "The owner of this portfolio chose to hide its report." : "No measurements of this site are saved yet. They are taken when the site is captured."}</p>
-        )}
-
-        {/* Share posts the current profile's address, whose share image is not this card yet. When this page
-            becomes the profile and this card its share image, the caption goes back to "What people see when
-            the link is posted." and the text gains "Share it and this card goes with the link." */}
-        <section className={s.cta} aria-labelledby="pn-cta">
-          <figure className={s.ctaPic}>
-            {/* eslint-disable-next-line @next/next/no-img-element -- the card is our own generated PNG */}
-            <img src={cardImage} width={1200} height={630} alt={`A card for ${p.name}${tier.tier ? `: tier ${tier.letter}, ${tier.word}` : ""}, with a picture of the site`} loading="lazy" />
-            <figcaption className={s.ctaCap}>{p.name} on PortfolioRank.</figcaption>
-          </figure>
-          <div className={s.ctaT}>
-            <h2 className={s.ctaH} id="pn-cta">
-              Is this your portfolio? Claim it or share it
-            </h2>
-            <p className={s.ctaP}>{d.claim.can}</p>
-            <div className={s.ctaActs}>
-              <a className={s.ctaClaim} href={`/claim?url=${encodeURIComponent(p.url)}`}>
-                <ShieldCheck aria-hidden />
-                Claim
-              </a>
-              <ShareButton url={`${SITE_URL}${p.path}`} title={p.name} buttonClassName={s.ctaShare}>
-                <Share2 aria-hidden />
-                Share
-              </ShareButton>
-            </div>
-            <p className={s.ctaSteps}>{d.claim.steps}</p>
+        <div className={`${r.layout}${shown ? "" : ` ${r.layoutBare}`}`}>
+          {shown && <Toc items={toc} />}
+          <div className={r.main}>
+            {shown ? (
+              <ReportSections d={d} report={shown} />
+            ) : (
+              <p className={s.hidden}>{p.hideGrade ? "The owner of this portfolio chose to hide its report." : "No measurements of this site are saved yet. They are taken when the site is captured."}</p>
+            )}
+            <ShareAndClaim d={d} cardImage={cardImage} />
           </div>
-        </section>
+        </div>
       </div>
     </div>
   );

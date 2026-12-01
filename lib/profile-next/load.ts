@@ -43,8 +43,10 @@ export type NextProfile = {
   tier: NextTier;
   shots: { desktop: ShotView; phone: ShotView | null; thumb: string };
   socials: { github: string | null; linkedin: string | null; x: string | null };
+  own: { image: string | null; title: string };
   report: ReturnType<typeof profileReport> | null;
   claim: ReturnType<typeof claimCopy>;
+  recheck: boolean;
 };
 
 const parse = (v: unknown): Record<string, unknown> | null => {
@@ -69,7 +71,7 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
   if (!p || p.gone) return null;
   const client = db();
   const [row, rows, bases, full] = await Promise.all([
-    client.execute({ sql: "SELECT ai_rubric, facts FROM portfolios WHERE url = ?", args: [url] }).then((r) => r.rows[0]),
+    client.execute({ sql: "SELECT ai_rubric, facts, shot_key FROM portfolios WHERE url = ?", args: [url] }).then((r) => r.rows[0]),
     client
       .execute({ sql: "SELECT k, v, at FROM cache WHERE k IN (?, ?, ?)", args: [`inspect:${url}`, psiKey("mobile", url), psiKey("desktop", url)] })
       .then((r) => r.rows),
@@ -89,14 +91,16 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
   const inspect = saved(`inspect:${url}`);
   const psi = saved(psiKey("mobile", url));
   const psiDesktop = saved(psiKey("desktop", url));
-  // The first five seconds, the design and the writing readings come from the newest capture's own facts (a grade's copy of the facts may predate them).
+  // The first five seconds and the design readings come from the newest capture's own facts (a grade's copy of the facts may predate them).
   const captured = parse(row?.facts);
   const firstFive = captured?.first_five ?? null;
   const design = captured?.design ?? null;
-  const writing = captured?.writing ?? null;
+  // Where the capture's own pictures are served from (the first five seconds' pictures): the images bucket, under the site's key.
+  const imagesBase = String(process.env.IMAGES_BASE_URL ?? "").replace(/\/+$/, "");
+  const picturesBase = imagesBase && row?.shot_key ? `${imagesBase}/${String(row.shot_key)}` : null;
   const report = p.hideGrade
     ? null
-    : profileReport({ url, inspect: inspect.v, facts, psi: psi.v, psiDesktop: psiDesktop.v, firstFive, design, writing, inspectAt: inspect.at, psiAt: psi.at });
+    : profileReport({ url, inspect: inspect.v, facts, psi: psi.v, psiDesktop: psiDesktop.v, firstFive, design, inspectAt: inspect.at, psiAt: psi.at, psiDesktopAt: psiDesktop.at, picturesBase });
 
   const base = bases.get(url);
   const desktop: ShotView = full
@@ -129,7 +133,14 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
     },
     shots: { desktop, phone, thumb: full ? full.desktop.thumb : desktop.src },
     socials: ins ? { github: httpsLink(ins.githubUrl), linkedin: httpsLink(ins.linkedinUrl), x: httpsLink(ins.xUrl) } : { github: null, linkedin: null, x: null },
+    // The site's own share card, as a posted link to it shows: its share image (only one that loads, over https) and its title.
+    own: {
+      image: ins?.ogImageLoads === true ? httpsLink(ins.ogImage) : null,
+      title: [ins?.ogTitle, ins?.title].map((v) => (typeof v === "string" ? v.trim() : "")).find(Boolean) ?? p.name,
+    },
     report,
     claim: claimCopy({ tools: toolsEnabled() }),
+    // "Check again" is the verified owner's re-check (app/api/recheck), which exists only with the tools on.
+    recheck: toolsEnabled(),
   };
 });
