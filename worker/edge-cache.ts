@@ -11,7 +11,11 @@
 // no owned grade reports (pr_grades), no face-off intro flag. Those visitors may see
 // something of their own, so they always reach Next.js. A response is kept only if it is
 // a 200 that sets no cookie. POSTs, the API, grade reports, the admin and every page for
-// one person are never cached.
+// one person are never cached. Nor is a response Next.js marks STALE (x-nextjs-cache):
+// it is the old copy Next.js serves once while it renders the page again in the
+// background, and OpenNext asks a CDN to keep it for 2 seconds, not a day. Nor is
+// Next.js's own ISR revalidation request (x-prerender-revalidate, sent by the
+// revalidation queue): it must reach Next.js, not a cached copy.
 //
 // Profiles and the blog are kept for a day and served stale for a week while one
 // request refreshes them (docs/BOTS-AND-SEO.md: a crawler visits a long-tail page once in
@@ -27,6 +31,17 @@
 // (scripts/assets-fingerprint.mjs): a deploy that changes no CSS or JavaScript keeps
 // every cached page, and one that does starts fresh, so a cached page never points at a
 // stylesheet or script the live version no longer has.
+//
+// The key alone does not guarantee that: the cache stores whatever CachedPages answers
+// under the key the caller chose, and while a deploy rolls out, the call can be answered
+// by the previous version. That happened on the v0.13.0 deploy (2026-12-01): for about a
+// minute after it reached 100%, the old version answered two calls keyed with the new
+// fingerprint, and its STALE v0.12.2 render of /p/<address>/next, whose stylesheet the
+// new build no longer has, was kept for a day under the new key. So each side checks:
+// CachedPages keeps a response only for a key carrying its own build's fingerprint, and
+// stamps every response with it (BUILD_HEADER); the default entrypoint uses a response
+// only when the stamp is its own build's, and otherwise renders the page itself and
+// purges that path's cached copy (pathTag), so the next visitor refills it.
 
 import { siteKeyOf } from "../lib/grader/url.mjs";
 
@@ -132,6 +147,14 @@ function addressOf(slug: string): string {
   return /^https?:\/\//i.test(decoded) ? decoded : `https://${decoded}`;
 }
 
+/**
+ * Every cached response's tag for its own path (every query of it, every fingerprint), so
+ * one page's copy can be purged on its own: the one another build answered.
+ */
+export function pathTag(pathname: string): string {
+  return `u:${fnv(pathname)}`;
+}
+
 /** The tags a response for this path carries (none for the short-lived pages). */
 export function tagsFor(pathname: string): string[] {
   const slug = profileSlug(pathname);
@@ -169,6 +192,9 @@ export function mayUseEdgeCache(request: Request, host: string): boolean {
     return false;
   }
   if (PERSONAL_COOKIE.test(request.headers.get("cookie") ?? "")) return false;
+  // The ISR revalidation queue's request (a HEAD from OpenNext's Durable Object) must make
+  // Next.js render the page again; a cached copy would answer it and nothing would refresh.
+  if (request.headers.has("x-prerender-revalidate")) return false;
   return true;
 }
 
@@ -192,22 +218,73 @@ export function appRequest(request: Request): Request {
   return new Request(url, request);
 }
 
+/** The response header naming the build (its static-files fingerprint) that made a page CachedPages answered. */
+export const BUILD_HEADER = "X-PR-Assets";
+
 /**
- * The response marked for the edge: kept for its path's time when it is a 200 that sets
- * no cookie, otherwise never, and tagged for purging. Cloudflare reads
- * Cloudflare-CDN-Cache-Control and strips it, so browsers keep the Cache-Control
- * Next.js sent.
+ * The response marked for the edge by the build whose static-files fingerprint is
+ * `assets`: kept for its path's time when it is a 200 that sets no cookie, is not a STALE
+ * copy, and the request's key carries this same build's fingerprint (a key the previous
+ * or the next version chose is not this build's to fill); otherwise never. Tagged for
+ * purging and stamped with the build (BUILD_HEADER), stamp included in what the cache
+ * keeps. Cloudflare reads Cloudflare-CDN-Cache-Control and strips it, so browsers keep
+ * the Cache-Control Next.js sent.
  */
-export function forEdge(request: Request, response: Response): Response {
-  const { pathname } = new URL(request.url);
+export function forEdge(request: Request, response: Response, assets: string): Response {
+  const url = new URL(request.url);
+  const { pathname } = url;
   const ttl = ttlFor(pathname);
-  const cacheable = ttl > 0 && response.status === 200 && !response.headers.has("set-cookie");
+  const cacheable =
+    ttl > 0 &&
+    response.status === 200 &&
+    !response.headers.has("set-cookie") &&
+    response.headers.get("x-nextjs-cache") !== "STALE" &&
+    url.searchParams.get("__a") === assets;
   const marked = new Response(response.body, response);
   const stale = longLived(pathname) ? LONG_STALE_SECONDS : EDGE_STALE_SECONDS;
   marked.headers.set("Cloudflare-CDN-Cache-Control", cacheable ? `public, max-age=${ttl}, stale-while-revalidate=${stale}` : "no-store");
-  const tags = cacheable ? tagsFor(pathname) : [];
-  if (tags.length) marked.headers.set("Cache-Tag", tags.join(","));
+  marked.headers.set(BUILD_HEADER, assets);
+  if (cacheable) marked.headers.set("Cache-Tag", [...tagsFor(pathname), pathTag(pathname)].join(","));
   return marked;
+}
+
+/** Whether a response CachedPages answered (from the cache or not) was made by the build whose fingerprint is `assets`. */
+export function madeBy(response: Response, assets: string): boolean {
+  return response.headers.get(BUILD_HEADER) === assets;
+}
+
+type ThroughEdge = {
+  /** The CachedPages entrypoint (ctx.exports), the cache in front of its fetch. */
+  cached: { fetch(request: Request): Promise<Response>; purgeTags(tags: string[]): Promise<boolean> };
+  /** This build's app, uncached. */
+  render: () => Promise<Response>;
+  waitUntil: (promise: Promise<unknown>) => void;
+  log: (line: Record<string, unknown>) => void;
+};
+
+/**
+ * A cacheable request (mayUseEdgeCache) from the default entrypoint of the build whose
+ * fingerprint is `assets`: CachedPages' answer when this build made it; otherwise
+ * (another version answered while a deploy rolled out, or its copy was kept) this
+ * build's own render, uncached, and that path's cached copy purged in the background
+ * (with its profile's or the blog's other pages when it carries such a tag: one more
+ * render each, only in a deploy's first minute).
+ */
+export async function throughEdge(request: Request, assets: string, { cached, render, waitUntil, log }: ThroughEdge): Promise<Response> {
+  const response = await cached.fetch(edgeRequest(request, assets));
+  if (madeBy(response, assets)) return response;
+  // Not awaited: a body whose stream is shared (teed) settles its cancel only with the other reader's.
+  response.body?.cancel().catch(() => {});
+  const { pathname } = new URL(request.url);
+  log({ event: "edge.other_build", path: pathname, build: response.headers.get(BUILD_HEADER), ours: assets });
+  // The path's own tag, and its profile or blog tag: copies kept before pathTag existed carry only those.
+  waitUntil(
+    cached.purgeTags([...tagsFor(pathname), pathTag(pathname)]).then(
+      (ok) => (ok ? undefined : log({ event: "edge.purge_failed", where: "other-build", error: "purge refused" })),
+      (e) => log({ event: "edge.purge_failed", where: "other-build", error: String((e as Error)?.message ?? e).slice(0, 200) })
+    )
+  );
+  return render();
 }
 
 /** Scanners probing for /.env, /.git/config, /.claude/settings.json, /wp-admin and *.php. */
