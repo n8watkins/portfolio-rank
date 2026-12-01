@@ -35,7 +35,7 @@
   },
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1175.0",
-    "@opennextjs/cloudflare": "1.20.18",
+    "@opennextjs/cloudflare": "1.20.19",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.6",
     "@types/react": "^19.1.0",
