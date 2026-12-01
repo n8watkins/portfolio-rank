@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.15.1",
+      "tag": "v0.15.1",
+      "date": "2026-12-01",
+      "time": "2026-12-01T22:50:11Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.15.1",
+      "previous": "v0.15.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "profile",
+          "text": "A site's share image shows when it gives a relative address",
+          "breaking": false,
+          "pr": 342,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/342",
+          "commit": "045803fac81d2f01ffda95743387a58917a6d949",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/045803fac81d2f01ffda95743387a58917a6d949"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.15.0",
       "tag": "v0.15.0",
       "date": "2026-12-01",

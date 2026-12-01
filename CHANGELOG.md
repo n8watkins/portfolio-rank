@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.1 - 2026-12-01
+
+### Fixed
+
+- A site's share image shows when it gives a relative address ([#342](https://github.com/n8watkins/portfolio-rank/pull/342))
+
 ## 0.15.0 - 2026-12-01
 
 ### New
