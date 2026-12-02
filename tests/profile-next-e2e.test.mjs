@@ -650,7 +650,9 @@ test("the layout on a phone and a desktop: the table of contents on its own side
       }
       // The maker's card: a column of its own to the right of the report on a very wide screen, where the report is as
       // wide as without it (954 px); below that, the last thing on the page, as wide as the report.
+      // (Back at the top with the hero unfolded: the bar's progress, --p, moves the card with it.)
       await p.evaluate(() => window.scrollTo(0, 0));
+      await p.waitForFunction(() => window.scrollY === 0 && Number(getComputedStyle(document.getElementById("pn-root")).getPropertyValue("--p") || 0) === 0);
       const rail = await p.locator('aside[aria-label="More from the maker"]').evaluate((el) => {
         const r = el.getBoundingClientRect();
         const hero = document.getElementById("pn-hero").getBoundingClientRect();
@@ -884,14 +886,17 @@ test("a site like juliacodes.com on a phone and a desktop: no project links is a
       if (width >= 760) assert.ok(a.top === b.top && b.left > a.left, `side by side at ${width}`);
       else assert.ok(b.top > a.bottom && a.left === b.left, `stacked at ${width}`);
       assert.ok(claim.top > Math.max(a.bottom, b.bottom), "Claim under them");
-      // Basics' share image is big enough to read: 400 px wide beside its line on a wide screen, the card's width on a phone, in a share card's shape.
+      // Basics' share image is big enough to read: 400 px wide beside its line on a wide screen, the card's width on a phone,
+      // in the picture's own shape (the stand-in is 1200 by 630), never cropped.
       const og = await p.locator('#pn-basics [data-tile="share"]').evaluate((el) => {
-        const img = el.querySelector("img").getBoundingClientRect();
+        const i = el.querySelector("img");
+        const img = i.getBoundingClientRect();
         const card = el.getBoundingClientRect();
-        return { w: Math.round(img.width), shape: Math.round((img.width / img.height) * 100) / 100, fills: card.width - img.width };
+        return { w: Math.round(img.width), own: Math.abs(img.width / img.height - i.naturalWidth / i.naturalHeight) < 0.02, fit: getComputedStyle(i).objectFit, fills: card.width - img.width };
       });
-      if (width >= 760) assert.deepEqual([og.w, og.shape], [400, 1.9], `the share image at ${width}: ${JSON.stringify(og)}`);
-      else assert.ok(og.w >= 290 && og.fills < 32 && og.shape === 1.9, `the share image at ${width}: ${JSON.stringify(og)}`);
+      assert.deepEqual([og.own, og.fit], [true, "contain"], `the share image keeps its shape at ${width}: ${JSON.stringify(og)}`);
+      if (width >= 760) assert.equal(og.w, 400, `the share image at ${width}: ${JSON.stringify(og)}`);
+      else assert.ok(og.w >= 290 && og.fills < 32, `the share image at ${width}: ${JSON.stringify(og)}`);
       // The colour strip is as wide as its section's body, and the light and dark samples show both looks.
       assert.deepEqual(await p.locator('#pn-design [data-fact="theme"] div span').allInnerTexts(), ["Light", "Dark"]);
       await shot(p, `julia-${width}-top.png`);

@@ -719,13 +719,17 @@
 .sharecardBare {
   grid-template-columns: minmax(0, 1fr);
 }
-/* Big enough to read: the card's full width on a phone, 400 px beside its line on a wide screen. */
+/* Big enough to read: the card's full width on a phone, 400 px beside its line on a wide screen. The whole
+   picture in its own shape, never cropped (a share card's shape holds its place until it loads); a very tall
+   one is fitted into 420 px. */
 .sharecard img {
   display: block;
   width: 400px;
   max-width: 100%;
-  aspect-ratio: 1200 / 630;
-  object-fit: cover;
+  height: auto;
+  max-height: 420px;
+  aspect-ratio: auto 1200 / 630;
+  object-fit: contain;
   border-radius: 9px;
   border: 1px solid var(--color-edge-strong);
   background: var(--color-card);
