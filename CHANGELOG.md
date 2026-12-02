@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.0 - 2026-12-02
+
+### New
+
+- Sign up on the blog to get each new post by email ([#345](https://github.com/n8watkins/portfolio-rank/pull/345))
+
 ## 0.18.0 - 2026-12-02
 
 ### New

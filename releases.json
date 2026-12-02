@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.19.0",
+      "tag": "v0.19.0",
+      "date": "2026-12-02",
+      "time": "2026-12-02T23:38:53Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.19.0",
+      "previous": "v0.18.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "blog",
+          "text": "Sign up on the blog to get each new post by email",
+          "breaking": false,
+          "pr": 345,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/345",
+          "commit": "1cb7b6969b26e1c42cd8a05c6cf9b1ca818d68d2",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/1cb7b6969b26e1c42cd8a05c6cf9b1ca818d68d2"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.18.0",
       "tag": "v0.18.0",
       "date": "2026-12-02",
