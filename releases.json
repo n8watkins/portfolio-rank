@@ -4,6 +4,42 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.18.0",
+      "tag": "v0.18.0",
+      "date": "2026-12-02",
+      "time": "2026-12-02T17:39:28Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.18.0",
+      "previous": "v0.17.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "profile",
+          "text": "The new profile preview now shows each listed portfolio's tier letter and its top percentage next to its code score.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "0c421bafb37a5c70b4f001314f2c297c6237dd64",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/0c421bafb37a5c70b4f001314f2c297c6237dd64"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "capture",
+          "text": "The picture of a site's first five seconds no longer goes missing on slow sites, and a screen that was still blank says so.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "bb060890559c9ef7662029bf4084912a10895ea4",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/bb060890559c9ef7662029bf4084912a10895ea4"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.17.0",
       "tag": "v0.17.0",
       "date": "2026-12-02",

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.18.0 - 2026-12-02
+
+### New
+
+- The new profile preview now shows each listed portfolio's tier letter and its top percentage next to its code score.
+
+### Fixed
+
+- The picture of a site's first five seconds no longer goes missing on slow sites, and a screen that was still blank says so.
+
 ## 0.17.0 - 2026-12-02
 
 ### New
