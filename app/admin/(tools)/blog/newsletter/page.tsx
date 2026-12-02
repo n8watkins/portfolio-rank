@@ -133,7 +133,7 @@ export default async function AdminNewsletterPage() {
             </h2>
             {issues.length === 0 ? (
               <EmptyState icon={Inbox} title="Nothing sent yet" className="mt-4">
-                Publishing a post queues its email here; the next 10-minute tick hands it to Kit.
+                Publishing a post queues its email here; the next five-minute tick hands it to Kit.
               </EmptyState>
             ) : (
               <ul className="mt-4 grid gap-2">

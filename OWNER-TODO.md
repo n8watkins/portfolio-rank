@@ -27,6 +27,14 @@ New values go into pass-env with `pass-env set <entry>` in your own terminal; ag
 - [x] `AUTH_SECRET` on the Worker; R2, Turso and sync secrets in Actions: set.
 - [ ] `GITHUB_DISPATCH_TOKEN`: fine-grained token for this repo only, Actions read and write; `pass-env set portfolio-rank/GITHUB_DISPATCH_TOKEN`; the agent sends it to the Worker. Lets Cloudflare start the screenshot jobs on time.
 - [x] Turso login in pass-env, for the recompute and restore commands: `portfolio-rank/TURSO_DATABASE_URL` and `portfolio-rank/TURSO_AUTH_TOKEN` are set and read production (checked read-only 2026-11-10).
+- [x] `KIT_API_KEY` in pass-env (`portfolio-rank/KIT_API_KEY`): set, and Kit accepts it (checked read-only 2026-12-01 with `scripts/kit-check.mjs`: one active form, no subscribers yet).
+- [ ] Newsletter launch, in this order (AUTOMATION.md "Newsletter"):
+  1. The key on the Worker: `pass-env pipe portfolio-rank/KIT_API_KEY -- npx wrangler secret put KIT_API_KEY` (an agent can run it; it changes nothing people see).
+  2. In Kit: check the sending domain says Verified (Settings, Email), and that the one form has double opt-in on (its Settings, Incentive: "Send incentive email").
+  3. Merge and release the launch pull request (`NEWSLETTER_ENABLED` "true").
+  4. On `/admin/blog/newsletter`: "Create a test draft in Kit", open it in Kit, "Send test email" to yourself, then delete the draft.
+  5. Same page: "Turn newsletter on". The sign-up forms appear within a minute; sign up with a second address of yours and confirm it.
+  6. Each new post then lands in Kit as a draft and you get a one-line email; send it from Kit. After a few look right, ask for `KIT_BROADCAST_MODE` "send".
 - [ ] Before the public grader launches: a paid Gemini key (billing on this project, with a budget alert).
 - [ ] Content engine keys (all optional; the engine runs without them, cutting outside claims and skipping stock photos), each from a free tier, set with `pass-env set <entry>`; the agent sends them to the Worker as secrets of the same name without the prefix:
   - `portfolio-rank/TAVILY_API_KEY`: a new PortfolioRank key (not Wren's) from https://app.tavily.com (free plan: 1,000 credits a month; the engine uses about 100).

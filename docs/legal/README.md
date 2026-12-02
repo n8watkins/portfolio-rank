@@ -6,10 +6,10 @@ A lawyer has not reviewed them; have them checked before relying on them, especi
 
 | Source | Page | Status |
 | --- | --- | --- |
-| [privacy.md](privacy.md) | `/privacy` (`app/privacy/page.tsx`) | live since 2026-11-12; add the newsletter and email sign-in sections when they launch |
+| [privacy.md](privacy.md) | `/privacy` (`app/privacy/page.tsx`) | live since 2026-11-12; the newsletter section added 2026-12-01; add the email sign-in section when it launches |
 | [terms.md](terms.md) | `/terms` (`app/terms/page.tsx`) | live since 2026-11-12 |
 | [removal.md](removal.md) | `/removal` (`app/removal/page.tsx`) | live since 2026-11-12 |
-| [newsletter.md](newsletter.md) | the newsletter sign-up box and `/newsletter` | draft, needed before the first newsletter email |
+| [newsletter.md](newsletter.md) | no page; the sign-up box, the settings note and `/privacy` carry its promises | draft, rewritten for Kit 2026-12-01 |
 | [ai-content.md](ai-content.md) | `/about-posts` | live with the blog pages (2026-11-11) |
 
 Each live page links the other two and the contact email, and every page's footer links all three (`components/shell/SiteFooter.tsx`).
@@ -20,7 +20,6 @@ The owner's answers of 2026-11-10 are in: the contact email (nate@n8builds.dev),
 On 2026-11-13 the owner decided the pages name "n8builds" as the operator, with https://x.com/n8watkins as a contact beside the email.
 Still open:
 
-- the newsletter's sender address;
 - whether big policy changes are also announced in the newsletter.
 
 The pages are written in the first person, in the owner's voice (`~/.claude/skills/writing/VOICE.md`): plain, short, no hype.

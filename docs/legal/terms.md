@@ -2,7 +2,7 @@
 
 > Live at `/terms` (`app/terms/page.tsx`); keep the two in step. Not legal advice. See [README.md](README.md).
 
-Last updated: November 12, 2026.
+Last updated: December 1, 2026.
 
 PortfolioRank is a free side project run by n8builds.
 By using the site you agree to these terms.

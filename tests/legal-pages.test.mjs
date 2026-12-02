@@ -46,6 +46,11 @@ test("the promises: checking adds a site, removal any time, backups expire in 35
   assert.ok(privacy.includes("Checking a site adds it to PortfolioRank; you can ask for removal at any time."));
   assert.ok(privacy.includes("Nightly database backups 35 days"));
   assert.ok(privacy.includes("complete within 35 days"));
+  // The newsletter (docs/legal/privacy.md): Kit keeps the list, this site keeps no address.
+  assert.ok(privacy.includes("Your address goes to Kit (kit.com), the service that keeps the list and sends the emails. This site keeps no copy of it."));
+  assert.ok(privacy.includes("Kit sends one confirm email, and nothing else comes until you confirm."));
+  assert.ok(privacy.includes("Every email has an Unsubscribe link that works in one click."));
+  assert.ok(privacy.includes("Kit The newsletter: keeps the list of addresses and sends the emails"));
   const removal = text(await (await fetch(BASE + "/removal")).text());
   assert.ok(removal.includes("including while it's still waiting to be graded"));
   assert.ok(removal.includes("nate@n8builds.dev"));
