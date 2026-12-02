@@ -125,6 +125,9 @@
     // out; it moves to "send" after the owner has checked a few drafts.
     "NEWSLETTER_ENABLED": "true",
     "KIT_BROADCAST_MODE": "draft",
+    // The Kit form sign-ups join: "Newsletter site". Set because the account has
+    // more than one active form, so "the only active form" cannot pick it.
+    "KIT_FORM_ID": "10184153",
     // Games, badges, claims, live stats and report downloads (lib/games):
     // every one of their routes answers 404 until this is "true", which
     // happens with the redesign.
