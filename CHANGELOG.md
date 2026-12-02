@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0 - 2026-12-02
+
+### New
+
+- The new profile preview shows each site's code score, folds long explanations under one line and adds icons to its contents.
+
 ## 0.16.0 - 2026-12-01
 
 ### New

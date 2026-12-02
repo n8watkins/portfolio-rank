@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.17.0",
+      "tag": "v0.17.0",
+      "date": "2026-12-02",
+      "time": "2026-12-02T09:32:23Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.17.0",
+      "previous": "v0.16.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "profile",
+          "text": "The new profile preview shows each site's code score, folds long explanations under one line and adds icons to its contents.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "87eb4f93867e401cb69e736ea0d38114fd1ad0ee",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/87eb4f93867e401cb69e736ea0d38114fd1ad0ee"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.16.0",
       "tag": "v0.16.0",
       "date": "2026-12-01",
