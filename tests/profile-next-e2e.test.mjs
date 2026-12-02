@@ -29,6 +29,8 @@ import { spawn } from "node:child_process";
 import { createClient } from "@libsql/client";
 import feed from "../data/feed.json" with { type: "json" };
 import { migrate } from "../lib/schema.mjs";
+import { bucketOf, ensureTierSchema, readTierMeta, writeTierMeta } from "../lib/tiers-db.mjs";
+import { cautious } from "../lib/tiers.mjs";
 import { makeReading, withReading } from "../pipeline/cookie-check.mjs";
 import { chromium } from "playwright";
 
@@ -249,7 +251,22 @@ before(async () => {
     sql: "INSERT OR REPLACE INTO grade_jobs (id, url, site_key, status, created_at, updated_at) VALUES ('profileNextAdded000001', ?, ?, 'queued', ?, ?)",
     args: [ADDED, new URL(ADDED).hostname, now, now],
   });
+  // The tier the ranking system stored for SITE (a library member), and its place in the daily meta: 79 sites above,
+  // 21 in its bucket, so place 90 of 200, the top 45%. The other sites have no tier row (not in the library).
+  await ensureTierSchema(db);
+  await db.execute({ sql: "DELETE FROM tier_ratings WHERE url IN (?, ?, ?, ?)", args: [OFF_SITE.url, PROD_SITE.url, JULIA.url, PICS.url] });
+  await db.execute({
+    sql: "INSERT OR REPLACE INTO tier_ratings (url, mu, sigma, rating, bucket, member, seeded, points, tier) VALUES (?, ?, ?, ?, ?, 1, 1, 61.5, 'B+')",
+    args: [SITE.url, SITE_RATING.mu, SITE_RATING.sigma, cautious(SITE_RATING), SITE_BUCKET],
+  });
+  // Keep what other tests' meta holds (the code checks' medians); only the library's size and histogram are set.
+  const meta = (await readTierMeta(db)) ?? {};
+  await writeTierMeta(db, { ...meta, n: 200, hist: [[SITE_BUCKET + 1, 79], [SITE_BUCKET, 21]], perPoint: 4 });
 });
+
+/** SITE's stored rating (lib/tiers-db.mjs tier_ratings) and its bucket in the histogram. */
+const SITE_RATING = { mu: 30, sigma: 2 };
+const SITE_BUCKET = bucketOf(cautious(SITE_RATING));
 
 // React separates neighbouring text with <!-- --> markers; the text a visitor reads has none.
 const page = async (base, url) => {
@@ -294,12 +311,18 @@ test("with the switch on: ways to improve said once, the five sections from the 
   for (const text of ['aria-label="How ranking works"', 'aria-label="Visit portfolio"', `aria-label="Bookmark ${SITE.name} in a list"`, 'aria-label="Share"', "Report a problem"]) {
     assert.ok(main.includes(text), `keeps "${text}"`);
   }
-  // The code score under the ELO: the checks' points out of 100, as today's profile prints them (one decimal at most), and no tier letter by it.
+  // The code score under the ELO: the checks' points out of 100, as today's profile prints them (one decimal at most).
   const hero = main.slice(main.indexOf('id="pn-hero"'), main.indexOf('id="pn-top"'));
   const score = hero.match(/data-code-score="(\d{1,3}(?:\.\d)?)"/)?.[1];
   assert.ok(score && Number(score) > 0 && Number(score) <= 100, `the code score is a number of points: ${score}`);
-  assert.ok(hero.includes(`>Code score</p>`) && hero.includes(`>${score}<small> / 100</small></p>`) && hero.includes("Points from the automated checks, the same for every site."), "the code score, out of 100, with what it is");
+  assert.ok(hero.includes(`>Code score</p>`) && hero.includes(`>${score}<small> / 100</small></p>`), "the code score, out of 100");
   assert.ok(hero.indexOf("votes so far") < hero.indexOf("Code score"), "under the ELO and its votes");
+  // Beside it, with RANKING_V2 off, the tier the ranking system stored for this library member and its place.
+  const code = hero.slice(hero.indexOf("data-code-score="));
+  assert.ok(code.includes('data-code-tier="B+"') && code.includes('aria-label="Tier B plus"'), "the stored tier's badge");
+  assert.ok(code.includes(">Tier</p>") && code.includes(">Top 45%<small> of 200</small></p>"), "its place in the library");
+  assert.ok(code.includes("Points and tier from the automated checks, the same for every site; people&#x27;s votes will refine the tier."), "what they are");
+  assert.equal(count(hero, 'aria-label="Tier'), 1, "one letter in the hero");
 
   // Ways to improve, at the top.
   for (const text of [
@@ -597,6 +620,16 @@ test("the layout on a phone and a desktop: the table of contents on its own side
       await settle(p);
       assert.equal(await sideways(p), 0, `no sideways scroll at ${width}`);
       assert.deepEqual(await stickingOut(p), [], `nothing sticks out of a section at ${width}`);
+      // The stored tier beside the code score stays inside the tier block, its place on one line.
+      const codeTier = await p.evaluate(() => {
+        const block = document.querySelector("[data-code-tier]");
+        const box = block.parentElement.getBoundingClientRect();
+        const r = block.getBoundingClientRect();
+        const place = [...block.querySelectorAll("p")].find((x) => x.textContent.startsWith("Top ")).getBoundingClientRect();
+        return { inside: r.left >= box.left - 0.5 && r.right <= box.right + 0.5, oneLine: place.height < 30 };
+      });
+      assert.deepEqual(codeTier, { inside: true, oneLine: true }, `the stored tier fits at ${width}`);
+      if (SHOTS) await p.locator("#pn-hero").screenshot({ path: path.join(SHOTS, `hero-tier-${width}.png`) });
       // The parts in order, top to bottom.
       const tops = await p.evaluate(() => ["pn-hero", "pn-top", "pn-first5", "pn-basics", "pn-projects", "pn-speed", "pn-design", "pn-share"].map((id) => document.getElementById(id).getBoundingClientRect().top));
       assert.deepEqual([...tops].sort((a, b) => a - b), tops, `in order at ${width}`);
@@ -826,6 +859,10 @@ test("a site like juliacodes.com on a phone and a desktop: no project links is a
   assert.equal(res.status, 200);
   const main = mainOf(html);
   const read = withoutDialogs(main);
+  // Not in the library (no stored tier): the code score alone, as before.
+  const hero = main.slice(main.indexOf('id="pn-hero"'), main.indexOf('id="pn-top"'));
+  assert.ok(hero.includes(">Code score</p>") && hero.includes("Points from the automated checks, the same for every site."), "the code score");
+  assert.ok(!hero.includes("data-code-tier") && !hero.includes('aria-label="Tier') && !hero.includes(">Tier<") && !hero.includes("Top "), "no tier letter or place");
   for (const text of [
     ">6 ways to improve</h2>",
     "Checked 30 Nov 2026 by code, the same checks for every site.",

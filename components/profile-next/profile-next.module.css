@@ -305,6 +305,12 @@
   flex: 1 1 180px;
   margin: 0;
 }
+/* The stored tier beside the code score: its badge, then its place. */
+.codeTier {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 
 /* ---------------------------------------------------------------- the actions */
 .acts {
