@@ -38,7 +38,8 @@
   .toc {
     display: block;
     position: sticky;
-    top: calc(var(--header-h) + 96px);
+    /* Level with the hero at the top of the page; 48 px lower once the bar is out (--p, 0 to 1, set by FloatingBar). */
+    top: calc(var(--header-h) + 24px + var(--p, 0) * 48px);
     padding-top: 6px;
   }
   .toc ul {
