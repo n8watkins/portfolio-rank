@@ -2,7 +2,7 @@
 
 > Live at `/removal` (`app/removal/page.tsx`); keep the two in step. Not legal advice. See [README.md](README.md).
 
-Last updated: November 12, 2026.
+Last updated: December 1, 2026.
 
 PortfolioRank lists real people's portfolios, ranks them, and writes about what it finds.
 If you're one of them, you decide how much of that you want.

@@ -550,8 +550,8 @@ To do before it is turned on: the capture (`pipeline/grade-capture.mjs`) still o
    The blog's cached page is cleared in the hour a post's time comes.
 7. **Newsletter** (five-minute tick, `worker/newsletter.ts`).
    Sends a published post through Kit.
-   Off: `NEWSLETTER_ENABLED` is false (per `wrangler.jsonc`).
-   It also needs a Kit key, which is not confirmed.
+   `NEWSLETTER_ENABLED` is true (per `wrangler.jsonc`), with `KIT_BROADCAST_MODE` `draft`: each post becomes a draft in Kit that you send by hand.
+   It does nothing until the Worker has the `KIT_API_KEY` secret and you turn on the switch on `/admin/blog/newsletter`.
 
 ### Discovery
 
@@ -625,7 +625,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `30 3 * * *` and `30 4 * * *` | nightly | `night start` (only the one that is 20:30 Pacific acts) | Running |
 | `15 * * * *` | hourly | the ten tasks in section 3 | Running, with the states in section 3 |
 | `0 16 * * MON` | weekly | `goals`, then `model watch` | Running |
-| `*/5 * * * *` | five-minute | `grader`, then `newsletter` | Off |
+| `*/5 * * * *` | five-minute | `grader`, then `newsletter` | Running; `grader` is Off, `newsletter` waits for your switch |
 
 ### Worker tasks
 
@@ -646,7 +646,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `goals` | weekly goals email | Running |
 | `model watch` | weekly model list check | Running |
 | `grader` | report emails, stuck captures | Off (`GRADER_ENABLED`) |
-| `newsletter` | sends posts through Kit | Off (`NEWSLETTER_ENABLED`) |
+| `newsletter` | sends posts through Kit, as drafts | Waits for the `KIT_API_KEY` secret and your switch on `/admin/blog/newsletter` (`NEWSLETTER_ENABLED` true) |
 
 Other settings, per `wrangler.jsonc`: `RANKING_V2` false, `GAMES_V2` false, `TOOLS_ENABLED` false, `EMAIL_SIGNIN_ENABLED` false, `CONTENT_MODE` `dry-run`, `KIT_BROADCAST_MODE` `draft`, `POLL_GENERATION_ENABLED` false.
 

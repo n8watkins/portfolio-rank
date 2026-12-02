@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 // do no work per request.
 
 /** The date the policy pages last changed; shown at the top of each. */
-export const LEGAL_UPDATED = "November 12, 2026";
+export const LEGAL_UPDATED = "December 1, 2026";
 export const CONTACT_EMAIL = "nate@n8builds.dev";
 /** Who runs PortfolioRank, as the policy pages name it (owner decision 2026-11-13). */
 export const OPERATOR = "n8builds";
