@@ -1,10 +1,12 @@
 /* The redesigned profile's report (components/profile-next/ProfileNext.tsx),
-   round six of the owner's preview: "Ways to improve", a section per area,
-   the share cards and Claim, and on wide screens a plain table of contents
-   to the left. It uses the site's tokens (app/globals.css) and the page's own
-   colours, which profile-next.module.css sets on the page's root (--warn,
-   --up-soft, --tint-*, --ink-*, --header-h). 1100 px and up is the layout
-   with the table of contents; 760 px and up is two columns inside a section. */
+   round seven of the owner's preview: "Ways to improve", a section per area,
+   the share cards and Claim, on wide screens a plain table of contents to
+   the left, and on very wide ones the maker's card to the right. It uses the
+   site's tokens (app/globals.css) and the page's own colours, which
+   profile-next.module.css sets on the page's root (--warn, --up-soft,
+   --tint-*, --ink-*, --header-h). 1100 px and up is the layout with the table
+   of contents; 1440 px and up adds the right rail; 760 px and up is two
+   columns inside a section. */
 
 /* ---------------------------------------------------------------- layout */
 .layout {
@@ -25,7 +27,7 @@
 }
 @media (min-width: 1100px) {
   .layout {
-    grid-template-columns: 150px minmax(0, 1fr);
+    grid-template-columns: 172px minmax(0, 1fr);
     gap: 28px;
     align-items: start;
   }
@@ -38,8 +40,9 @@
   .toc {
     display: block;
     position: sticky;
-    top: calc(var(--header-h) + 96px);
-    padding-top: 6px;
+    /* A third of the way down the window, from the top of the page on (the owner, round 7); never under the
+       site header and the profile's bar on a short window. */
+    top: max(33vh, calc(var(--header-h) + 72px));
   }
   .toc ul {
     list-style: none;
@@ -48,9 +51,11 @@
     border-left: 1px solid var(--color-edge);
   }
   .toc a {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin-left: -1px;
-    padding: 6px 0 6px 13px;
+    padding: 6px 0 6px 12px;
     border-left: 2px solid transparent;
     font-size: 13.5px;
     line-height: 1.3;
@@ -58,13 +63,109 @@
     text-decoration: none;
     transition: color 0.15s ease, border-color 0.15s ease;
   }
+  /* Each entry's icon, the one its section's heading has, in the section's colour; quieter until it is the one in view. */
+  .tocIc {
+    flex: none;
+    display: grid;
+    opacity: 0.7;
+    transition: opacity 0.15s ease;
+  }
+  .tocIc svg {
+    width: 15px;
+    height: 15px;
+  }
   .toc a:hover {
     color: var(--color-ink) !important;
+  }
+  .toc a:hover .tocIc,
+  .toc a[aria-current] .tocIc {
+    opacity: 1;
   }
   .toc a[aria-current] {
     color: var(--color-ink) !important;
     font-weight: 600;
     border-left-color: var(--color-accent);
+  }
+  /* The maker's card keeps to the last column: under the report here, beside it from 1440 px. */
+  .rail {
+    grid-column: -2 / -1;
+  }
+}
+
+/* The maker's card (./Rail.tsx): the last thing on the page, one quiet row; on a very wide screen a column of its
+   own to the right of the report, which keeps its width (profile-next.module.css widens the page by as much). */
+.rail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.railCard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--color-edge);
+  background: var(--color-card);
+  min-width: 0;
+}
+.railK {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--color-accent);
+}
+.railP {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--color-mute);
+}
+.railA {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--color-ink) !important;
+  text-decoration: underline;
+  text-decoration-color: var(--color-edge-strong);
+  text-underline-offset: 3px;
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+.railA:hover {
+  color: var(--color-accent) !important;
+  text-decoration-color: var(--color-accent);
+}
+.railA svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.railNews {
+  min-width: 0;
+}
+@media (min-width: 1440px) {
+  .layout {
+    grid-template-columns: 172px minmax(0, 1fr) 210px;
+  }
+  .layoutBare {
+    grid-template-columns: minmax(0, 1fr) 210px;
+  }
+  .rail {
+    position: sticky;
+    /* Level with the hero at the top of the page; 48 px lower once the bar is out (--p, 0 to 1, set by FloatingBar). */
+    top: calc(var(--header-h) + 24px + var(--p, 0) * 48px);
+  }
+  .railCard {
+    display: grid;
+    justify-content: stretch;
+    box-shadow: var(--card-hi), var(--card-drop);
   }
 }
 
@@ -531,8 +632,20 @@
   border: 1px solid var(--color-edge-strong);
   background: #000;
 }
-.dev[data-device="mobile"] .frame img {
+.dev[data-device="mobile"] .frame img,
+.dev[data-device="mobile"] .frameBlank {
   max-width: 220px;
+}
+/* A screen with nothing on it at all (no picture was stored for it): an empty screen of the device's shape. */
+.frameBlank {
+  width: 100%;
+  aspect-ratio: 1440 / 900;
+  border-radius: 9px;
+  border: 1px solid var(--color-edge-strong);
+  background: #fff;
+}
+.dev[data-device="mobile"] .frameBlank {
+  aspect-ratio: 412 / 823;
 }
 .quote {
   margin: 0;
@@ -618,11 +731,17 @@
 .sharecardBare {
   grid-template-columns: minmax(0, 1fr);
 }
+/* Big enough to read: the card's full width on a phone, 400 px beside its line on a wide screen. The whole
+   picture in its own shape, never cropped (a share card's shape holds its place until it loads); a very tall
+   one is fitted into 420 px. */
 .sharecard img {
   display: block;
-  width: 168px;
-  aspect-ratio: 1200 / 630;
-  object-fit: cover;
+  width: 400px;
+  max-width: 100%;
+  height: auto;
+  max-height: 420px;
+  aspect-ratio: auto 1200 / 630;
+  object-fit: contain;
   border-radius: 9px;
   border: 1px solid var(--color-edge-strong);
   background: var(--color-card);
@@ -638,26 +757,71 @@
   font-size: 13px;
   color: var(--color-mute);
 }
-@media (max-width: 480px) {
+@media (max-width: 759px) {
   .sharecard {
     grid-template-columns: minmax(0, 1fr);
   }
   .sharecard img {
     width: 100%;
+    max-width: 420px;
   }
 }
-/* Exactly what a check saw: a title, then a row per fact. */
+/* A folded line (<details>): its one-line summary, "Details" and an arrow at the end, and what it opens. The
+   whole summary is the button; closed to begin with, and it opens without script. */
+.disc {
+  min-width: 0;
+}
+.disc > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  list-style: none;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.disc > summary::-webkit-details-marker {
+  display: none;
+}
+.disc > summary > b {
+  flex: 1;
+  min-width: 0;
+}
+.discMore {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-mute);
+  transition: color 0.15s ease;
+}
+.disc > summary:hover .discMore {
+  color: var(--color-ink);
+}
+.discMore svg {
+  width: 15px;
+  height: 15px;
+  transition: transform 0.15s ease;
+}
+.disc[open] > summary .discMore svg {
+  transform: rotate(180deg);
+}
+/* Exactly what a check saw: its title, and folded under it a row per fact. */
 .detail {
-  display: grid;
-  gap: 8px;
   padding: 12px 14px;
   border-radius: 13px;
   border: 1px solid var(--color-edge);
   background: var(--color-raised);
   min-width: 0;
 }
-.detail > b {
+.detail > summary > b {
   font-size: 14px;
+}
+.detail .discBody {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
 }
 .detail dl {
   margin: 0;
@@ -1027,20 +1191,26 @@
 @media (min-width: 760px) {
   .finds ul {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* One opened does not stretch the one beside it. */
+    align-items: start;
   }
 }
+/* One line each: the finding and what it would save; what to do about it is folded under it (.disc). */
 .finds li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 10px;
   padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid var(--color-edge);
   background: var(--color-raised);
   min-width: 0;
 }
+.findLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 .finds li b {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -1055,7 +1225,7 @@
   color: var(--warn);
 }
 .finds li p {
-  margin: 3px 0 0;
+  margin: 8px 0 0 32px;
   font-size: 12.5px;
   color: var(--color-mute);
   overflow-wrap: anywhere;

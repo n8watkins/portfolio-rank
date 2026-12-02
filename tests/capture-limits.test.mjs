@@ -11,7 +11,11 @@
 //     tried again, and repeated failures end the run with an error;
 //   - the old image version is deleted only after the row points at the new
 //     one; a capture that fails after uploading (all or part of a version)
-//     removes its own new images and leaves the row's.
+//     removes its own new images and leaves the row's;
+//   - the first five seconds' pictures (pipeline/first-five.mjs) go up beside
+//     them, are named in facts.first_five, replace the stored ones (deleted
+//     once the row names the new ones), are removed with a capture that is
+//     not stored, and a failed picture upload never fails the capture.
 // Every outbound link points at .invalid hosts.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
@@ -51,11 +55,11 @@ const OLD_TEXT = "Old good page text of the portfolio";
 const OLD_AT = "2026-07-01 00:00:00";
 const OLD_META = { motion: false, fullPage: { v: "oldv", textHash: "x", desktop: { bytes: 1 }, phone: { bytes: 1 } } };
 
-async function seedGood(p, meta = OLD_META) {
+async function seedGood(p, meta = OLD_META, facts = {}) {
   await db.execute({ sql: "DELETE FROM portfolios WHERE url = ?", args: [url(p)] });
   await db.execute({
-    sql: "INSERT INTO portfolios (url, name, status, reason, shot_key, meta, page_text, facts, checked_at, captured_at) VALUES (?, 'Old Site', 'live', '', ?, ?, ?, '{}', ?, ?)",
-    args: [url(p), keyOf(url(p)), JSON.stringify(meta), OLD_TEXT, OLD_AT, OLD_AT],
+    sql: "INSERT INTO portfolios (url, name, status, reason, shot_key, meta, page_text, facts, checked_at, captured_at) VALUES (?, 'Old Site', 'live', '', ?, ?, ?, ?, ?, ?)",
+    args: [url(p), keyOf(url(p)), JSON.stringify(meta), OLD_TEXT, JSON.stringify(facts), OLD_AT, OLD_AT],
   });
 }
 
@@ -243,8 +247,9 @@ function fakeBucket(p, { failPut = null, hangDelete = false } = {}) {
     send: async (cmd) => {
       const name = cmd.constructor.name;
       const keys = cmd.input.Key ? [cmd.input.Key] : (cmd.input.Delete?.Objects ?? []).map((o) => o.Key);
-      const rowV = (await db.execute({ sql: "SELECT json_extract(meta, '$.fullPage.v') AS v FROM portfolios WHERE url = ?", args: [url(p)] })).rows[0]?.v ?? null;
-      log.push({ name, keys, rowV });
+      const row = (await db.execute({ sql: "SELECT json_extract(meta, '$.fullPage.v') AS v, json_extract(facts, '$.first_five') AS ff FROM portfolios WHERE url = ?", args: [url(p)] })).rows[0];
+      const rowV = row?.v ?? null;
+      log.push({ name, keys, rowV, rowFirstFive: row?.ff ? JSON.parse(String(row.ff)) : null });
       if (name === "PutObjectCommand" && failPut && failPut(cmd.input.Key, ++puts)) throw new Error("R2 503 SlowDown (stand-in)");
       if (name === "DeleteObjectsCommand" && hangDelete) return new Promise(() => {});
       return {};
@@ -264,8 +269,12 @@ async function withImagesBucket(fn) {
   }
 }
 
-const newVersionDeletes = (log) => log.filter((l) => l.name === "DeleteObjectsCommand" && !l.keys.some((k) => k.includes("/oldv/")));
-const oldVersionDeletes = (log) => log.filter((l) => l.name === "DeleteObjectsCommand" && l.keys.some((k) => k.includes("/oldv/")));
+/** The first five seconds' pictures (pipeline/first-five.mjs FIRST_FIVE_PICTURES), kept apart from the full-page images. */
+const isPicture = (k) => /\/five-[a-z-]+\.avif$/.test(k);
+const newVersionDeletes = (log) => log.filter((l) => l.name === "DeleteObjectsCommand" && !l.keys.some(isPicture) && !l.keys.some((k) => k.includes("/oldv/")));
+const oldVersionDeletes = (log) => log.filter((l) => l.name === "DeleteObjectsCommand" && !l.keys.some(isPicture) && l.keys.some((k) => k.includes("/oldv/")));
+const picturePuts = (log) => log.filter((l) => l.name === "PutObjectCommand" && l.keys.some(isPicture)).flatMap((l) => l.keys);
+const pictureDeletes = (log) => log.filter((l) => l.name === "DeleteObjectsCommand" && l.keys.some(isPicture));
 
 test("images: a failed upload leaves the row and its images; the new version, whole or partial, is removed", SLOW, async () => {
   await withImagesBucket(async () => {
@@ -278,9 +287,13 @@ test("images: a failed upload leaves the row and its images; the new version, wh
     assert.equal(newVersionDeletes(late.log).length, 1, "the new version is removed");
     assert.equal((await rowOf("/site")).page_text, OLD_TEXT);
     assert.equal(JSON.parse(String((await rowOf("/site")).meta)).fullPage.v, "oldv");
+    // The first five seconds' pictures it had uploaded are removed too.
+    const up = picturePuts(late.log);
+    assert.ok(up.length >= 2, JSON.stringify(late.log));
+    assert.deepEqual(pictureDeletes(late.log).flatMap((l) => l.keys).sort(), [...up].sort());
 
-    // The third of the four image uploads fails: the two already up are removed too.
-    const partial = fakeBucket("/site", { failPut: (_key, n) => n === 3 });
+    // The third of the four image uploads (phone.avif) fails: the two already up are removed too.
+    const partial = fakeBucket("/site", { failPut: (key) => /\/phone\.avif$/.test(key) });
     const r2 = await captureSite(browser, { url: url("/site"), name: "Jane Doe" }, { refresh: true, db, s3: partial, root });
     assert.match(r2, /^error \(R2 503/, r2);
     assert.equal(oldVersionDeletes(partial.log).length, 0);
@@ -309,6 +322,50 @@ test("images: the old version is deleted only after the row points at the new on
     assert.match(r2, /^live/, r2);
     assert.ok(Date.now() - t0 < 200000);
     assert.notEqual(JSON.parse(String((await rowOf("/site")).meta)).fullPage.v, "oldv");
+  });
+});
+
+test("first five seconds: the pictures go up beside the images, are named in the facts, and replace the stored ones after the row does", SLOW, async () => {
+  await withImagesBucket(async () => {
+    const at = new Date().toISOString();
+    const oldView = (file) => ({ state: "measured", at, applied: "x", at5: { atMs: 5001, words: 3, picture: { file, atMs: 5010, bytes: 9 } }, later: null, intro: false });
+    const oldFF = { v: 1, mobile: { ...oldView("oldff/five-phone.avif"), main: { lcpMs: 1200, settled: true, sameAsAt5: true, picture: { file: "oldff/five-phone.avif", atMs: 5010, bytes: 9 } } }, desktop: oldView("oldff/five-desktop.avif") };
+    await seedGood("/site", OLD_META, { first_five: oldFF });
+    const ok = fakeBucket("/site");
+    const r1 = await captureSite(browser, { url: url("/site"), name: "Jane Doe" }, { refresh: true, db, s3: ok, root });
+    assert.match(r1, /^live/, r1);
+    const key = keyOf(url("/site"));
+    const ff = JSON.parse(String((await rowOf("/site")).facts)).first_five;
+    // Each five-second reading names its picture, from the same moment: under <shot_key>/<v>/, taken within a second of the reading.
+    const d = ff.desktop.at5.picture;
+    const m = ff.mobile.at5.picture;
+    assert.match(d.file, /^[0-9a-z]+\/five-desktop\.avif$/, JSON.stringify(ff.desktop));
+    assert.match(m.file, /^[0-9a-z]+\/five-phone\.avif$/, JSON.stringify(ff.mobile));
+    assert.ok(Math.abs(d.atMs - ff.desktop.at5.atMs) <= 1000 && Math.abs(m.atMs - ff.mobile.at5.atMs) <= 1000, JSON.stringify(ff));
+    assert.ok(d.bytes > 0 && m.bytes > 0);
+    // The phone's main-content moment: this page paints everything at once, so the five-second picture stands for it.
+    assert.equal(ff.mobile.main.sameAsAt5, true, JSON.stringify(ff.mobile.main));
+    assert.equal(ff.mobile.main.picture.file, m.file);
+    assert.ok(ff.mobile.main.lcpMs > 0 && ff.mobile.main.lcpMs <= ff.mobile.at5.atMs);
+    // Uploaded under the shot key, each once.
+    assert.deepEqual(picturePuts(ok.log).sort(), [`${key}/${d.file}`, `${key}/${m.file}`].sort());
+    // The stored pictures are deleted, and only once the row names the new ones.
+    const del = pictureDeletes(ok.log);
+    assert.equal(del.length, 1, JSON.stringify(del));
+    assert.deepEqual(del[0].keys.sort(), [`${key}/oldff/five-desktop.avif`, `${key}/oldff/five-phone.avif`]);
+    assert.equal(del[0].rowFirstFive.desktop.at5.picture.file, d.file, "the row already named the new pictures");
+    // And kept in the capture's own folder.
+    assert.ok(fs.existsSync(path.join(root, "captures", key, d.file)));
+
+    // A picture upload that fails never fails the capture: the readings are stored, their pictures marked as not stored.
+    await seedGood("/site");
+    const failing = fakeBucket("/site", { failPut: (k) => isPicture(k) });
+    const r2 = await captureSite(browser, { url: url("/site"), name: "Jane Doe" }, { refresh: true, db, s3: failing, root });
+    assert.match(r2, /^live/, r2);
+    const ff2 = JSON.parse(String((await rowOf("/site")).facts)).first_five;
+    assert.equal(ff2.desktop.state, "measured");
+    assert.deepEqual([ff2.desktop.at5.picture.file, ff2.desktop.at5.picture.notStored, ff2.desktop.at5.picture.reason], [undefined, true, "the upload failed"]);
+    assert.equal(ff2.mobile.at5.picture.file, undefined);
   });
 });
 

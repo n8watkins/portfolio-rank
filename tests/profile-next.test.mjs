@@ -475,7 +475,7 @@ test("first five seconds: \"Main content loaded by 5 s\" comes from the stored L
   assert.equal(five(r, "mobile").note, "The main content time is Lighthouse's, for now.");
   // The failing check leads its card, and is the section's one recommendation.
   assert.equal(five(r, "mobile").checks[0].id, "main");
-  assert.deepEqual(r.ways.map((w) => [w.section, w.title, w.detail]), [["first5", "Load the main content within 5 seconds on mobile", "It appeared after 10.5 s on mobile."]]);
+  assert.deepEqual(r.ways.map((w) => [w.section, w.title, w.detail]), [["first5", "Slow first five seconds on mobile", "At five seconds the main content was not on screen yet; it appeared after 10.5 s."]]);
   assert.equal(sec(r, "first5").fixes, 1);
   // Exactly five seconds is in time.
   assert.equal(checkOf(run({ firstFive: PRARIT, psi: lh(5000) }), "mobile", "main").st, "yes");
@@ -487,37 +487,38 @@ test("first five seconds: \"Main content loaded by 5 s\" comes from the stored L
   // Only one device has a timing: the other card has three checks.
   const half = run({ firstFive: PRARIT, psi: lh(3000) });
   assert.equal(checkOf(half, "desktop", "main"), undefined);
-  // Late on both devices: one recommendation that names both.
+  // Late on both devices: one card for each.
   const both = run({ firstFive: PRARIT, psi: lh(10500), psiDesktop: lh(6100) });
-  assert.deepEqual(both.ways.map((w) => [w.title, w.detail]), [["Load the main content within 5 seconds on mobile and desktop", "It appeared after 10.5 s on mobile and 6.1 s on desktop."]]);
+  assert.deepEqual(both.ways.map((w) => [w.title, w.detail]), [["Slow first five seconds on mobile", "At five seconds the main content was not on screen yet; it appeared after 10.5 s."], ["Slow first five seconds on desktop", "At five seconds the main content was not on screen yet; it appeared after 6.1 s."]]);
   for (const w of [...r.ways, ...both.ways]) assertWayCopy(w);
 });
 
-test("first five seconds: every failing check is a recommendation, one for both devices when both fail", () => {
+test("first five seconds: a device with any failing check is one recommendation, with every missing item in its prompt", () => {
   const loader = view({ biggest: "Loading 87%", nameHit: null, way: null }, { intro: true });
   const ok = view({ biggest: "Hi, I'm Jane", nameHit: "jane", way: "Get in touch" });
   const r = run({ inspect: inspect(), facts: facts({ resume: false }), firstFive: firstFive(loader, ok) });
   assert.deepEqual(r.ways.map((w) => [w.section, w.title]), [
-    ["first5", "Show your name on the first screen on mobile"],
-    ["first5", "Put a contact or work link on the first screen on mobile"],
-    ["first5", "Shorten or remove the intro on mobile"],
+    ["first5", "Slow first five seconds on mobile"],
     ["basics", "Link your resume from the home page"],
   ]);
   for (const w of r.ways) assertWayCopy(w);
-  assert.equal(sec(r, "first5").fixes, 3);
-  assert.equal(way(r, "first5-name").detail, "Five seconds in, the first screen on mobile does not show your name.");
-  assert.match(way(r, "first5-name").prompt, /the biggest text there is "Loading 87%"/);
+  // The count is the device cards (here one), not the failing checks (three).
+  assert.equal(sec(r, "first5").fixes, 1);
+  assert.equal(way(r, "first5-mobile").detail, "At five seconds your name, a contact or work link and the real page were not on screen yet; it was still loading or on an intro.");
+  assert.match(way(r, "first5-mobile").prompt, /the biggest text there is "Loading 87%"/);
+  assert.match(way(r, "first5-mobile").prompt, /no link or button to reach me/);
+  assert.match(way(r, "first5-mobile").prompt, /still on an intro or still loading/);
   assert.deepEqual(five(r, "mobile").checks.map((c) => c.st), ["no", "no", "no"]);
   assert.deepEqual(five(r, "desktop").checks.map((c) => c.st), ["yes", "yes", "yes"]);
   // Nothing readable at five seconds: no quote.
   const blank = run({ firstFive: firstFive(view({ biggest: "", nameHit: null, way: "Work" }), ok) });
   assert.equal(five(blank, "mobile").says, null);
-  assert.match(way(blank, "first5-name").prompt, /nothing readable shows there yet/);
+  assert.match(way(blank, "first5-mobile").prompt, /nothing readable shows there yet/);
   // Missing on the desktop alone, and on both.
   const desk = run({ firstFive: firstFive(ok, view({ biggest: "Welcome", nameHit: null, way: "Work" })) });
-  assert.deepEqual(desk.ways.map((w) => w.title), ["Show your name on the first screen on desktop"]);
+  assert.deepEqual(desk.ways.map((w) => w.title), ["Slow first five seconds on desktop"]);
   const both = run({ firstFive: firstFive(view({ biggest: "Welcome", nameHit: null, way: "Work" }), view({ biggest: "Welcome", nameHit: null, way: "Work" })) });
-  assert.deepEqual(both.ways.map((w) => [w.title, w.detail]), [["Show your name on the first screen on mobile and desktop", "Five seconds in, the first screen on mobile and desktop does not show your name."]]);
+  assert.deepEqual(both.ways.map((w) => [w.title, w.detail]), [["Slow first five seconds on mobile", "At five seconds your name was not on screen yet."], ["Slow first five seconds on desktop", "At five seconds your name was not on screen yet."]]);
 });
 
 test("first five seconds: the pictures show only when the capture stored them and there is somewhere to serve them from", () => {
@@ -538,6 +539,28 @@ test("first five seconds: the pictures show only when the capture stored them an
     const odd = firstFive(view({ biggest: "Hi", nameHit: "jane", way: "Work", picture: { file, atMs: 5000 } }), null);
     assert.deepEqual(five(run({ firstFive: odd, picturesBase: "https://images.example/abc123" }), "mobile").pictures, [], file);
   }
+});
+
+test("first five seconds: one picture when the main content was already showing at 5 s, a blank screen is said, and the main picture carries the row's time", () => {
+  const base = "https://images.example/abc123";
+  const at5 = { file: "v8/five-phone.avif", atMs: 5021, bytes: 9000 };
+  const late = { lcpMs: 8800, settled: true, picture: { file: "v8/five-phone-main.avif", atMs: 9020, bytes: 9000 } };
+  const pictures = (mobile) => five(run({ firstFive: firstFive(mobile, null), picturesBase: base }), "mobile").pictures;
+  // The capture stores one file for both moments (main.sameAsAt5): it is drawn once, and says the main content is in it.
+  const same = pictures(view({ biggest: "Hi", nameHit: "jane", way: "Work", picture: at5 }, { main: { lcpMs: 1840, settled: true, sameAsAt5: true, picture: at5 } }));
+  assert.deepEqual(same, [{ src: `${base}/v8/five-phone.avif`, label: "At 5 s, main content showing", alt: "The first screen on mobile five seconds in." }]);
+  // A screen still blank at five seconds: its picture is drawn, and the label says what it is.
+  const blank = pictures(view({ biggest: null, nameHit: null, way: null, words: 0, picture: { ...at5, blank: true } }, { intro: true, main: late }));
+  assert.deepEqual(blank.map((p) => [p.label, p.alt]), [
+    ["At 5 s: blank screen", "The first screen on mobile five seconds in: still blank."],
+    // The picture came 0.2 s after the main content; the label gives the main content's time, as the row beside it does.
+    ["Main content, at 8.8 s", "The first screen on mobile when its main content appeared."],
+  ]);
+  const r = run({ firstFive: firstFive(view({ biggest: "Hi", nameHit: "jane", way: "Work", picture: at5 }, { main: late }), null), picturesBase: base });
+  assert.equal(checkOf(r, "mobile", "main").value, "8.8 s");
+  assert.equal(five(r, "mobile").pictures[1].label, `Main content, at ${checkOf(r, "mobile", "main").value}`);
+  // A main-content moment with no time of its own (never stored so, but read safely): the picture's own time.
+  assert.equal(pictures(view({ biggest: "Hi", picture: at5 }, { main: { picture: late.picture } }))[1].label, "Main content, at 9.0 s");
 });
 
 test("first five seconds: a view that was not measured says so and why; with neither measured there is no section", () => {
@@ -733,7 +756,7 @@ test("whatever a section draws in red is one of its ways: a red mark never sits 
   /** How many things a section draws as failing. */
   const reds = (s) => {
     const d = s.data;
-    if (s.id === "first5") return new Set(d.views.flatMap((v) => v.checks.filter((c) => c.st === "no").map((c) => c.id))).size;
+    if (s.id === "first5") return d.views.filter((v) => v.checks.some((c) => c.st === "no")).length;
     if (s.id === "basics") return d.tiles.filter((t) => t.st === "no").length + (d.share?.st === "no" ? 1 : 0);
     if (s.id === "projects") return (d.none ? 1 : 0) + (d.links?.bad > 0 ? 1 : 0);
     if (s.id === "design") return d.contrast?.st === "no" ? 1 : 0;

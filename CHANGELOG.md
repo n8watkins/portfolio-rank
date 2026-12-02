@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.18.0 - 2026-12-02
+
+### New
+
+- The new profile preview now shows each listed portfolio's tier letter and its top percentage next to its code score.
+
+### Fixed
+
+- The picture of a site's first five seconds no longer goes missing on slow sites, and a screen that was still blank says so.
+
+## 0.17.0 - 2026-12-02
+
+### New
+
+- The new profile preview shows each site's code score, folds long explanations under one line and adds icons to its contents.
+
+## 0.16.0 - 2026-12-01
+
+### New
+
+- The new profile's hero scrolls through the whole page ([#344](https://github.com/n8watkins/portfolio-rank/pull/344))
+- The first five seconds now come with pictures of the screen, taken in the same moment as the reading.
+
+### Fixed
+
+- Contents on their own side, and one first-five card per device ([#346](https://github.com/n8watkins/portfolio-rank/pull/346))
+
 ## 0.15.1 - 2026-12-01
 
 ### Fixed
