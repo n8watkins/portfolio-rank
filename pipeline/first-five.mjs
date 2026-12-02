@@ -29,8 +29,32 @@
 // mobile visit is bounded (MOBILE_LIMIT_MS) and skipped when the capture's own
 // time limit is too near (MOBILE_MIN_LEFT_MS).
 //
+// Pictures, from the same moment of the same visit as the readings (the owner,
+// 2026-12-01: a reading and a picture made on two visits disagreed on real
+// sites, as a site's first seconds differ from one load to the next). Each
+// five-second reading takes a screenshot of the viewport in the same instant
+// (takeReading: the screenshot and the reading are asked for together, and a
+// picture that came more than PICTURE_GAP_MS away from its reading is not
+// kept). The phone's visit also takes the main-content moment: Chrome's
+// Largest Contentful Paint entries for the visit's document, reported over
+// CDP (PerformanceTimeline, so nothing is added to the page), each pictured
+// as it comes, until the visit ends (MOBILE_LIMIT_MS less MAIN_MARGIN_MS): the
+// last one is the main content, with its picture (main: { lcpMs, settled,
+// picture }; settled when it had held for MAIN_QUIET_MS by then). The visit
+// runs to its end because an intro can hold the screen for many seconds
+// before the main content comes. That time is ours and agrees with the
+// pictures; Lighthouse's LCP, from another visit, stays on the Speed card.
+// The pictures are small AVIF files (encodePicture: the phone 412 CSS px wide
+// at 1x, the desktop scaled to 720 wide), stored beside the full-page images
+// as <shot_key>/<v>/five-*.avif (FIRST_FIVE_PICTURES, attachPictures,
+// pipeline/shot-store.mjs storeFiles), and named with their times in the
+// readings: at5.picture and main.picture = { file, atMs, bytes }. A picture
+// that could not be taken or stored says why ({ error } or notStored), and the
+// reading stands without it.
+//
 // Every failure is a reading stored as not measured with its reason; nothing
 // here throws into the capture.
+import sharp from "sharp";
 
 /** The version of the reading (facts.first_five.v); scripts/remeasure-shard.mjs fills it in where it is missing. */
 export const FIRST_FIVE_VERSION = 1;
@@ -48,6 +72,22 @@ export const MOBILE_MIN_LEFT_MS = 90000;
 export const READY_WORDS = 20;
 /** The biggest text is quoted up to this many characters. */
 export const BIGGEST_MAX = 80;
+
+/**
+ * The pictures' file names inside a version folder (<shot_key>/<v>/<name>);
+ * scripts/remeasure-shard.mjs reads this declaration to know the code takes them.
+ */
+export const FIRST_FIVE_PICTURES = Object.freeze({ phoneAt5: "five-phone.avif", phoneMain: "five-phone-main.avif", desktopAt5: "five-desktop.avif" });
+/** The pictures' widths in pixels: the phone at 1x (its CSS width), the desktop scaled down. */
+export const PICTURE_WIDTH = Object.freeze({ phone: 412, desktop: 720 });
+/** AVIF settings of the pictures (as pipeline/fullpage.mjs AVIF_THUMB: small text stays legible). */
+export const AVIF_PICTURE = Object.freeze({ quality: 50, effort: 3, chromaSubsampling: "4:2:0" });
+/** A picture that came back further than this from its reading is not of the same moment, and is not kept. */
+export const PICTURE_GAP_MS = 1000;
+/** The main content had settled (main.settled) when the last Largest Contentful Paint had held this long at the visit's end. */
+export const MAIN_QUIET_MS = 2000;
+/** The part of the mobile visit's limit kept for the last picture, its encoding and the closing. */
+export const MAIN_MARGIN_MS = 3000;
 
 /**
  * The phone, as Lighthouse's mobile run emulates it (its "slow 4G" devtools
@@ -273,7 +313,9 @@ export const notMeasured = (reason, { applied, at = new Date() } = {}) => ({ sta
  *   desktopLater  readNow's answer on the settled desktop page, or null
  *   phoneLater    readFirstScreen's answer on the settled phone view, or null
  *   mobile        readMobileFirstFive's answer, or { error } when it was not made
- * `name` is the listed name; `viewport` the desktop visit's size.
+ * `name` is the listed name; `viewport` the desktop visit's size. The phone's
+ * main-content moment (mobile.main) is kept on its measured view; the pictures
+ * are attached afterwards (attachPictures).
  */
 export function firstFiveOf({ desktopAt5, desktopLater = null, phoneLater = null, mobile, name = "", viewport, at = new Date() }) {
   const dApplied = desktopApplied(viewport);
@@ -285,9 +327,94 @@ export function firstFiveOf({ desktopAt5, desktopLater = null, phoneLater = null
   else if (blockedAnswer(desktopAt5) || CHECK_TEXT.test(String(desktopAt5.raw?.text ?? "")))
     desktop = notMeasured(`a bot check or an error page (HTTP ${desktopAt5.status}) was showing at five seconds`, { applied: dApplied, at });
   else desktop = measuredView({ at5: screenReading(desktopAt5.raw, { name, atMs: desktopAt5.atMs }), later: dLater, applied: dApplied, at, siteWords });
-  const m = !mobile || mobile.error ? notMeasured(mobile?.error ?? "not read", { applied: MOBILE_APPLIED, at }) : measuredView({ at5: mobile.at5, later: mLater, applied: MOBILE_APPLIED, at, siteWords });
+  const m =
+    !mobile || mobile.error
+      ? notMeasured(mobile?.error ?? "not read", { applied: MOBILE_APPLIED, at })
+      : { ...measuredView({ at5: mobile.at5, later: mLater, applied: MOBILE_APPLIED, at, siteWords }), ...(mobile.main ? { main: mobile.main } : {}) };
   return { v: FIRST_FIVE_VERSION, mobile: m, desktop };
 }
+
+/** One screenshot (PNG) as a picture: AVIF, `width` pixels wide (FIRST_FIVE_PICTURES). */
+export const encodePicture = (png, width) => sharp(png).resize({ width }).avif(AVIF_PICTURE).toBuffer();
+
+/**
+ * Adds the pictures to a capture's first_five (firstFiveOf's answer) and
+ * encodes them: returns { firstFive, files }, `files` mapping each picture's
+ * path in the version folder (`<v>/<name>`, FIRST_FIVE_PICTURES) to its AVIF
+ * bytes, to be stored under the capture's shot key. Only a measured view gets
+ * pictures; each reading's picture is { file, atMs, bytes }, or { error } when
+ * it could not be taken. The phone's main-content picture is the five-second
+ * one when the main content had already settled by then (main.sameAsAt5).
+ * Never throws.
+ */
+export async function attachPictures(firstFive, { desktopAt5 = null, mobile = null, v }) {
+  const files = {};
+  const put = async (shot, name, width) => {
+    if (!shot) return undefined;
+    if (shot.error || !shot.png) return { error: String(shot.error ?? "no picture").slice(0, 160) };
+    try {
+      const avif = await encodePicture(shot.png, width);
+      const file = `${v}/${name}`;
+      files[file] = avif;
+      return { file, atMs: Math.round(shot.atMs), bytes: avif.length };
+    } catch (e) {
+      return { error: `the picture could not be encoded (${String(e?.message ?? e).slice(0, 80)})` };
+    }
+  };
+  const ff = { ...firstFive };
+  if (ff.desktop?.state === "measured" && ff.desktop.at5) {
+    const picture = await put(desktopAt5?.picture, FIRST_FIVE_PICTURES.desktopAt5, PICTURE_WIDTH.desktop);
+    ff.desktop = { ...ff.desktop, at5: { ...ff.desktop.at5, ...(picture ? { picture } : {}) } };
+  }
+  if (ff.mobile?.state === "measured" && ff.mobile.at5) {
+    const at5Picture = await put(mobile?.pictures?.at5, FIRST_FIVE_PICTURES.phoneAt5, PICTURE_WIDTH.phone);
+    const mobileView = { ...ff.mobile, at5: { ...ff.mobile.at5, ...(at5Picture ? { picture: at5Picture } : {}) } };
+    const main = ff.mobile.main;
+    if (main && !main.error) {
+      const picture = main.sameAsAt5 ? at5Picture : await put(mobile?.pictures?.main, FIRST_FIVE_PICTURES.phoneMain, PICTURE_WIDTH.phone);
+      mobileView.main = { ...main, ...(picture ? { picture } : {}) };
+    }
+    ff.mobile = mobileView;
+  }
+  return { firstFive: ff, files };
+}
+
+/** Every picture a first_five names (at5.picture.file and main.picture.file of each view), once each. */
+export function pictureFiles(firstFive) {
+  const out = new Set();
+  for (const view of [firstFive?.mobile, firstFive?.desktop]) {
+    for (const p of [view?.at5?.picture, view?.main?.picture]) if (p && typeof p.file === "string" && p.file) out.add(p.file);
+  }
+  return [...out];
+}
+
+/**
+ * The first_five with its pictures marked as not stored (no images bucket, or
+ * the upload failed): each keeps its time and size, loses its file, and says
+ * `notStored` (with `reason` when given), so nothing points at a file that is not there.
+ */
+export function picturesNotStored(firstFive, reason = "") {
+  const strip = (p) => {
+    if (!p?.file) return p;
+    const rest = { ...p };
+    delete rest.file;
+    return { ...rest, notStored: true, ...(reason ? { reason: String(reason).slice(0, 160) } : {}) };
+  };
+  const view = (v) => {
+    if (!v || v.state !== "measured") return v;
+    const out = { ...v };
+    if (v.at5?.picture) out.at5 = { ...v.at5, picture: strip(v.at5.picture) };
+    if (v.main?.picture) out.main = { ...v.main, picture: strip(v.main.picture) };
+    return out;
+  };
+  return { ...firstFive, mobile: view(firstFive?.mobile), desktop: view(firstFive?.desktop) };
+}
+
+/** The pictures `stored` names that `next` no longer does: to delete once the row points at `next`. */
+export const stalePictures = (stored, next) => {
+  const keep = new Set(pictureFiles(next));
+  return pictureFiles(stored).filter((f) => !keep.has(f));
+};
 
 /**
  * The stored facts' first_five with a new capture's readings: a view the new
@@ -297,7 +424,9 @@ export function firstFiveOf({ desktopAt5, desktopLater = null, phoneLater = null
 export function withFirstFive(stored, next) {
   const prev = stored && typeof stored === "object" && Number(stored.v) === FIRST_FIVE_VERSION ? stored : null;
   const pick = (k) => (next?.[k]?.state === "measured" || prev?.[k]?.state !== "measured" ? next?.[k] ?? prev?.[k] ?? null : prev[k]);
-  return { v: FIRST_FIVE_VERSION, mobile: pick("mobile"), desktop: pick("desktop") };
+  // When this capture tried (a kept view keeps its own date): scripts/remeasure-shard.mjs hasFirstFivePictures.
+  const tried = next?.desktop?.at ?? next?.mobile?.at ?? null;
+  return { v: FIRST_FIVE_VERSION, ...(tried ? { tried } : {}), mobile: pick("mobile"), desktop: pick("desktop") };
 }
 
 // ---------------------------------------------------------------- in the browser
@@ -318,25 +447,58 @@ const within = (promise, ms, what) => {
 };
 
 /**
+ * A screenshot of the viewport as it is now, over the page's CDP session:
+ * { png, atMs } (atMs: when it came back, from `startedAt`) or { error }.
+ * Straight from the compositor, with none of Playwright's waits (fonts,
+ * stable layout), so it shows the moment it was asked for. Never throws.
+ */
+export async function grabPicture(cdp, startedAt) {
+  try {
+    const { data } = await within(cdp.send("Page.captureScreenshot", { format: "png", fromSurface: true, captureBeyondViewport: false }), READ_LIMIT_MS, "the picture");
+    return { png: Buffer.from(data, "base64"), atMs: Date.now() - startedAt };
+  } catch (e) {
+    return { error: `the picture could not be taken (${String(e?.message ?? e).slice(0, 80)})` };
+  }
+}
+
+/**
+ * Whether a picture is of its reading's moment: taken, and back within
+ * PICTURE_GAP_MS of the reading. Returns the picture, or { error } saying why not.
+ */
+export function sameMoment(picture, readingAtMs, gapMs = PICTURE_GAP_MS) {
+  if (!picture || picture.error) return picture ?? { error: "no picture" };
+  const gap = Math.abs(picture.atMs - readingAtMs);
+  return gap > gapMs ? { error: `the picture came ${gap} ms away from the reading` } : picture;
+}
+
+/**
  * Reads the screen of `page` at `startedAt + AT_MS`. Never throws: returns
  * { raw, atMs } or { error }. A reading made while a new document replaced the
- * old one is tried once more at once.
+ * old one is tried once more at once. With `cdp` (the page's CDP session) the
+ * reading also takes its picture in the same instant (grabPicture, asked for
+ * together with the reading): { raw, atMs, picture: { png, atMs } | { error } }.
  * @param {import("playwright").Page} page
  */
-export async function readAtFive(page, startedAt, { atMs = AT_MS, lateMs = LATE_MS } = {}) {
+export async function readAtFive(page, startedAt, { atMs = AT_MS, lateMs = LATE_MS, cdp = null } = {}) {
   const wait = startedAt + atMs - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   // No document yet at five seconds (the site has not answered, or its page has not begun to arrive):
   // the visitor sees a blank screen. Asked now, since a reading asked for would wait for the document.
-  if (!page.isClosed() && /^about:blank$/.test(page.url())) return { raw: BLANK, atMs: Date.now() - startedAt };
+  if (!page.isClosed() && /^about:blank$/.test(page.url())) {
+    const at = Date.now() - startedAt;
+    return { raw: BLANK, atMs: at, ...(cdp ? { picture: sameMoment(await grabPicture(cdp, startedAt), at) } : {}) };
+  }
   for (let attempt = 0; attempt < 2; attempt++) {
+    // Asked for together with the reading below; awaited whatever the reading does.
+    const shot = cdp && !page.isClosed() ? grabPicture(cdp, startedAt) : null;
     try {
       if (page.isClosed()) return { error: "the page closed before five seconds" };
       const raw = await within(page.evaluate(readFirstScreen), READ_LIMIT_MS, "reading the screen");
       const at = Date.now() - startedAt;
       if (at > lateMs) return { error: `the page was too busy to read until ${(at / 1000).toFixed(1)} s` };
-      return { raw, atMs: at };
+      return { raw, atMs: at, ...(shot ? { picture: sameMoment(await shot, at) } : {}) };
     } catch (e) {
+      await shot;
       const msg = String(e?.message ?? e);
       if (attempt === 0 && /context was destroyed|navigat/i.test(msg)) continue;
       if (/took over/.test(msg)) return { error: "the page did not answer at five seconds" };
@@ -357,10 +519,72 @@ export async function readNow(page, startedAt) {
 }
 
 /**
+ * The latest Largest Contentful Paint of the main frame's current document,
+ * as Chrome reports it over `cdp` (PerformanceTimeline; nothing is added to
+ * the page): `latest()` gives { lcpMs, seenAt } (lcpMs from `startedAt`,
+ * seenAt the wall-clock time it was reported) or null. A new document in the
+ * main frame starts over.
+ */
+export async function watchLargestPaint(cdp, startedAt) {
+  let latest = null;
+  const { frameTree } = await cdp.send("Page.getFrameTree");
+  const mainId = frameTree?.frame?.id;
+  cdp.on("Page.frameNavigated", ({ frame }) => {
+    if (frame && !frame.parentId) latest = null;
+  });
+  cdp.on("PerformanceTimeline.timelineEventAdded", ({ event }) => {
+    if (event?.type !== "largest-contentful-paint" || (mainId && event.frameId && event.frameId !== mainId)) return;
+    const d = event.lcpDetails ?? {};
+    const sec = d.renderTime || d.loadTime || event.time;
+    if (!sec) return;
+    latest = { lcpMs: Math.round(sec * 1000 - startedAt), seenAt: Date.now() };
+  });
+  await cdp.send("Page.enable");
+  await cdp.send("PerformanceTimeline.enable", { eventTypes: ["largest-contentful-paint"] });
+  return { latest: () => latest };
+}
+
+/**
+ * The phone's main-content moment, after its five-second reading: the visit
+ * goes on until `endAt` (wall clock), and each new Largest Contentful Paint
+ * that comes is pictured as soon as it is seen (within `pollMs`), so the last
+ * one before the visit ends has its picture. When none came after the
+ * five-second picture, that picture stands for it (sameAsAt5). `settled`: the
+ * last one had held for MAIN_QUIET_MS when the visit ended. Returns
+ * { main, picture }: main { lcpMs, settled, sameAsAt5? } or { error };
+ * picture { png, atMs } or { error } or null.
+ */
+export async function mainMoment({ lcp, cdp, startedAt, endAt, at5Picture = null, quietMs = MAIN_QUIET_MS, pollMs = 100 }) {
+  const at5Seen = at5Picture && !at5Picture.error ? startedAt + at5Picture.atMs : -Infinity;
+  let pictured = null;
+  let picture = null;
+  for (;;) {
+    const l = lcp.latest();
+    // A paint after the five-second picture, not yet pictured: pictured now.
+    if (l && l !== pictured && l.seenAt > at5Seen) {
+      pictured = l;
+      picture = await grabPicture(cdp, startedAt);
+    }
+    if (Date.now() >= endAt) break;
+    await new Promise((r) => setTimeout(r, Math.min(pollMs, Math.max(0, endAt - Date.now()))));
+  }
+  const l = lcp.latest();
+  if (!l) return { main: { error: `no main content was painted by ${((endAt - startedAt) / 1000).toFixed(1)} s` }, picture: null };
+  const settled = Date.now() - l.seenAt >= quietMs;
+  // A paint seen after the last picture (in the last poll): pictured now.
+  if (l !== pictured && l.seenAt > at5Seen) return { main: { lcpMs: l.lcpMs, settled }, picture: await grabPicture(cdp, startedAt) };
+  // Already painted when the five-second picture was taken: that picture shows it.
+  if (!pictured && at5Picture && !at5Picture.error) return { main: { lcpMs: l.lcpMs, settled, sameAsAt5: true }, picture: at5Picture };
+  return { main: { lcpMs: l.lcpMs, settled }, picture: picture ?? (await grabPicture(cdp, startedAt)) };
+}
+
+/**
  * The phone's first five seconds: a separate visit to `url` in a fresh
- * context of `browser`, throttled as MOBILE, read at AT_MS and closed.
- * Returns { at5 } or { error }; never throws, and takes at most `limitMs`
- * (the closing of the context included, bounded too).
+ * context of `browser`, throttled as MOBILE, read at AT_MS with its picture,
+ * then held to its end for the main content's moment and picture
+ * (mainMoment), and closed. Returns { at5, main, pictures: { at5, main } } or { error };
+ * never throws, and takes at most `limitMs` (the closing of the context
+ * included, bounded too).
  * `isBlocked({ status, cfMitigated })`: whether the visit's main document
  * answered with a bot check or an error (the capture's own rule), which makes
  * the reading not measured.
@@ -399,8 +623,9 @@ export async function readMobileFirstFive(browser, url, { name = "", userAgent, 
       }
     });
     const startedAt = Date.now();
+    const lcp = await watchLargestPaint(cdp, startedAt);
     page.goto(url, { waitUntil: "commit", timeout: limitMs }).catch(() => {});
-    const r = await readAtFive(page, startedAt);
+    const r = await readAtFive(page, startedAt, { cdp });
     // Nothing had answered by five seconds: a blank screen is what a visitor sees, unless the answer
     // that comes is a bot check or an error, which is about this visit, not the site. A few seconds tell.
     const until = Date.now() + ANSWER_WAIT_MS;
@@ -408,7 +633,9 @@ export async function readMobileFirstFive(browser, url, { name = "", userAgent, 
     if (isBlocked(doc) || CHECK_TEXT.test(String(r.raw?.text ?? "")))
       return { error: doc.status >= 400 ? `the second visit was answered with HTTP ${doc.status}${doc.cfMitigated ? ` (${doc.cfMitigated})` : ""}` : "the second visit was answered with a bot check" };
     if (r.error) return { error: r.error };
-    return { at5: screenReading(r.raw, { name, atMs: r.atMs }) };
+    const at5 = screenReading(r.raw, { name, atMs: r.atMs });
+    const { main, picture } = await mainMoment({ lcp, cdp, startedAt, endAt: startedAt + limitMs - MAIN_MARGIN_MS, at5Picture: r.picture });
+    return { at5, main, pictures: { at5: r.picture ?? null, main: picture } };
   };
   try {
     return await within(run(), limitMs, "the mobile visit");
