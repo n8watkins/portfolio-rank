@@ -240,7 +240,8 @@ before(async () => {
       first_five: {
         v: 1,
         mobile: ffView({ ...hi, picture: pic("mobile-5s", 5003) }, false, MOBILE_APPLIED, { main: { lcpMs: 2140, picture: pic("mobile-main", 2140) } }),
-        desktop: ffView({ ...hi, picture: pic("desktop-5s", 5001) }, false, DESKTOP_APPLIED, { main: { lcpMs: 6200 } }),
+        // The desktop's screen was still blank at five seconds: its picture is stored all the same, and marked.
+        desktop: ffView({ ...hi, picture: { ...pic("desktop-5s", 5001), blank: true } }, false, DESKTOP_APPLIED, { main: { lcpMs: 6200 } }),
       },
     },
   });
@@ -1036,7 +1037,7 @@ test("with an images address: the first five seconds shows the pictures the capt
   assert.deepEqual([...first5.matchAll(/<figcaption>([^<]*)<\/figcaption><img src="([^"]+)"/g)].map((m) => [m[1], m[2]]), [
     ["At 5 s", "https://images.example/pics-key-0001/v9/five-mobile-5s.avif"],
     ["Main content, at 2.1 s", "https://images.example/pics-key-0001/v9/five-mobile-main.avif"],
-    ["At 5 s", "https://images.example/pics-key-0001/v9/five-desktop-5s.avif"],
+    ["At 5 s: blank screen", "https://images.example/pics-key-0001/v9/five-desktop-5s.avif"],
   ]);
   // The capture's own main content time: in time on the phone, late on the desktop, and nothing said about Lighthouse where it is the capture's.
   assert.ok(first5.includes("<b>2.1 s</b>") && first5.includes("<b>6.2 s</b>"));
