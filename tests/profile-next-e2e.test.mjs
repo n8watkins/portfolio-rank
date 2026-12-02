@@ -291,22 +291,20 @@ test("with the switch on: ways to improve said once, the five sections from the 
 
   // Ways to improve, at the top.
   for (const text of [
-    ">9 ways to improve</h2>",
+    ">7 ways to improve</h2>",
     // The newest saved check shown, from the rows' `at`.
     "Checked 23 Nov 2026 by code, the same checks for every site.",
     'href="/grading">How we check</a>',
     // Not the owner: "Check again" goes to the claim page.
     `href="/claim?url=${encodeURIComponent(SITE.url)}" title="The site&#x27;s owner can check it again after claiming it">Check again</a>`,
     "Tick the ones to work on, then copy them.",
-    "Copy 9 as a prompt",
+    "Copy 7 as a prompt",
   ]) {
     assert.ok(main.includes(text), `shows "${text}"`);
   }
   // One card per recommendation, in the sections' order: a command with no full stop, then a full sentence.
   const WAYS = [
-    ["first5", "Show your name on the first screen on mobile", "Five seconds in, the first screen on mobile does not show your name."],
-    ["first5", "Put a contact or work link on the first screen on mobile", "Five seconds in, the first screen on mobile has no link to reach you or to see your work."],
-    ["first5", "Shorten or remove the intro on mobile", "Five seconds in, the first screen on mobile is still an intro or still loading."],
+    ["first5", "Slow first five seconds on mobile", "At five seconds your name, a contact or work link and the real page were not on screen yet; it was still loading or on an intro."],
     ["basics", "Link your resume from the home page", "No link to a resume or CV was found on the home page."],
     ["basics", "Add a share image", "Without one, a posted link shows no picture in chat and social apps."],
     ["basics", "Ask before tracking visitors", "Start Google Analytics and Hotjar only after the visitor agrees, or use analytics that set no cookies (such as Plausible or Cloudflare Web Analytics)."],
@@ -326,13 +324,13 @@ test("with the switch on: ways to improve said once, the five sections from the 
     assert.equal(count(read, detail), 1, `"${detail}" is said once`);
   });
   // Lighthouse's low scores are folded into one card, with the scores under its title.
-  assert.ok(cards[7][2].includes("Speed <b>71</b>") && !cards[7][2].includes("Accessibility"), `the scores under 90: ${cards[7][2]}`);
+  assert.ok(cards[5][2].includes("Speed <b>71</b>") && !cards[5][2].includes("Accessibility"), `the scores under 90: ${cards[5][2]}`);
 
   // The sections, in order, each with its pill. Writing is gone.
   const order = [...main.matchAll(/data-section="([a-z0-9]+)"/g)].map((m) => m[1]);
   assert.deepEqual(order, ["first5", "basics", "projects", "speed", "design"]);
   const pill = (id) => sectionOf(main, id).match(/<\/h2><span class="[^"]*">([^<]*)<\/span>/)?.[1];
-  assert.deepEqual(order.map(pill), ["3 to fix", "3 to fix", "1 to fix", "1 to fix", "1 to fix"]);
+  assert.deepEqual(order.map(pill), ["1 to fix", "3 to fix", "1 to fix", "1 to fix", "1 to fix"]);
   // Phones' section buttons carry the same counts (hidden on a wide screen), the table of contents names only.
   const jump = main.slice(main.indexOf('aria-label="Sections"'), main.indexOf("</nav>", main.indexOf('aria-label="Sections"')));
   assert.deepEqual([...jump.matchAll(/<b>([^<]+)<\/b>/g)].map((m) => m[1]), ["First five seconds", "Basics", "Projects", "Speed", "Design"]);
@@ -556,10 +554,10 @@ async function settle(p) {
   });
 }
 
-test("the layout on a phone and a desktop: the hero at the full width, a plain table of contents on wide screens only, no sideways scroll", { skip }, async () => {
+test("the layout on a phone and a desktop: the table of contents on its own side from the top and the hero as wide as the report on wide screens, nothing on a phone, no sideways scroll", { skip }, async () => {
   const browser = await chromium.launch({ args: ["--mute-audio"] });
   try {
-    for (const width of [390, 1280]) {
+    for (const width of [390, 1100, 1280, 1440]) {
       const ctx = await windowOf(browser, width);
       const p = await ctx.newPage();
       await p.goto(BASE + nextPath(SITE.url), { waitUntil: "load" });
@@ -575,15 +573,15 @@ test("the layout on a phone and a desktop: the hero at the full width, a plain t
         assert.ok(await toc.isVisible(), "the table of contents shows on a wide screen");
         assert.ok(!(await jump.isVisible()), "the section buttons do not");
         assert.equal((await toc.innerText()).replace(/\s*\n\s*/g, " | "), "Ways to improve | First five seconds | Basics | Projects | Speed | Design | Share");
-        // Plain: no box or card around it, quiet text, sticky, to the left of the report and under the full-width hero.
+        // Plain: no box or card around it, quiet text, sticky, to the left of the hero and the report, from the top of the page.
         const look = await toc.evaluate((el) => {
           const cs = getComputedStyle(el);
           const hero = document.getElementById("pn-hero").getBoundingClientRect();
           const top = document.getElementById("pn-top").getBoundingClientRect();
           const r = el.getBoundingClientRect();
-          return { bg: cs.backgroundColor, border: cs.borderTopWidth, shadow: cs.boxShadow, position: cs.position, left: r.right <= top.left, under: r.top >= hero.bottom, heroFull: Math.abs(hero.left - r.left) < 1 && Math.abs(hero.right - top.right) < 1 };
+          return { bg: cs.backgroundColor, border: cs.borderTopWidth, shadow: cs.boxShadow, position: cs.position, left: r.right <= hero.left && r.right <= top.left, fromTop: r.top <= hero.top + 12, sameWidth: Math.abs(hero.left - top.left) < 1 && Math.abs(hero.right - top.right) < 1 };
         });
-        assert.deepEqual(look, { bg: "rgba(0, 0, 0, 0)", border: "0px", shadow: "none", position: "sticky", left: true, under: true, heroFull: true });
+        assert.deepEqual(look, { bg: "rgba(0, 0, 0, 0)", border: "0px", shadow: "none", position: "sticky", left: true, fromTop: true, sameWidth: true });
         assert.equal(await toc.locator("a[aria-current]").innerText(), "Ways to improve");
         // Quiet: every name in the muted colour but the one in view.
         // (Waited for: the colours ease from one to the other.)
@@ -646,8 +644,8 @@ test("ticking and copying: the button counts the ticked ones and its prompt hold
       const top = p.locator("#pn-top");
       const button = top.locator('button[aria-haspopup="dialog"]');
       const boxes = top.locator('li[data-way] input[type="checkbox"]');
-      await assert.doesNotReject(button.getByText("Copy 9 as a prompt").waitFor());
-      assert.equal(await boxes.count(), 9);
+      await assert.doesNotReject(button.getByText("Copy 7 as a prompt").waitFor());
+      assert.equal(await boxes.count(), 7);
       const promptItems = async () => {
         await button.click();
         const text = await top.locator("dialog textarea").inputValue();
@@ -655,29 +653,29 @@ test("ticking and copying: the button counts the ticked ones and its prompt hold
         return text.split("\n\n").slice(1);
       };
       const all = await promptItems();
-      assert.equal(all.length, 9);
-      assert.match(all[0], /^1\. Show my name on the first screen on mobile\./);
-      assert.match(all[7], /^8\. Raise my Lighthouse scores on mobile\. Speed is 71 of 100; 90 and up is good\. Lighthouse found: images bigger than needed \(Est savings of 1,200 KiB\); heavy page \(4\.2 MB over 132 requests\); stylesheets and scripts hold up the first paint; images without alt text\./);
-      // Untick the first and the resume: seven left, renumbered, without those two.
+      assert.equal(all.length, 7);
+      assert.match(all[0], /^1\. Speed up the first five seconds on mobile\..*Put my name near the top of the hero.*no link or button to reach me.*still on an intro or still loading/);
+      assert.match(all[5], /^6\. Raise my Lighthouse scores on mobile\. Speed is 71 of 100; 90 and up is good\. Lighthouse found: images bigger than needed \(Est savings of 1,200 KiB\); heavy page \(4\.2 MB over 132 requests\); stylesheets and scripts hold up the first paint; images without alt text\./);
+      // Untick the first and the resume: five left, renumbered, without those two.
       await boxes.nth(0).uncheck();
-      await boxes.nth(3).uncheck();
-      await assert.doesNotReject(button.getByText("Copy 7 as a prompt").waitFor());
+      await boxes.nth(1).uncheck();
+      await assert.doesNotReject(button.getByText("Copy 5 as a prompt").waitFor());
       const some = await promptItems();
-      assert.equal(some.length, 7);
-      assert.match(some[0], /^1\. Put a contact or work link on the first screen on mobile\./);
-      assert.ok(!some.join("\n").includes("Show my name") && !some.join("\n").includes("Link my resume"), "the unticked ones are left out");
+      assert.equal(some.length, 5);
+      assert.match(some[0], /^1\. Add a share image/);
+      assert.ok(!some.join("\n").includes("Put my name") && !some.join("\n").includes("Link my resume"), "the unticked ones are left out");
       // An unticked card dims; its text stays readable.
-      await assert.doesNotReject(p.waitForFunction(() => getComputedStyle(document.querySelector("#pn-top li[data-way]")).opacity === "0.55" && getComputedStyle(document.querySelectorAll("#pn-top li[data-way]")[1]).opacity === "1"));
+      await assert.doesNotReject(p.waitForFunction(() => getComputedStyle(document.querySelector("#pn-top li[data-way]")).opacity === "0.55" && getComputedStyle(document.querySelectorAll("#pn-top li[data-way]")[2]).opacity === "1"));
       await shot(top, `rich-${width}-unticked.png`);
       // None ticked: nothing to copy.
-      for (const i of [1, 2, 4, 5, 6, 7, 8]) await boxes.nth(i).uncheck();
+      for (const i of [2, 3, 4, 5, 6]) await boxes.nth(i).uncheck();
       await assert.doesNotReject(button.getByText("Tick one to copy").waitFor());
       assert.ok(await button.isDisabled());
-      await boxes.nth(8).check();
+      await boxes.nth(6).check();
       await assert.doesNotReject(button.getByText("Copy 1 as a prompt").waitFor());
       assert.match((await promptItems())[0], /^1\. Fix text contrast\./);
       // A card's section name goes to that section.
-      await top.locator("li[data-way]").nth(6).getByRole("link").click();
+      await top.locator("li[data-way]").nth(4).getByRole("link").click();
       await p.waitForFunction(() => Math.abs(document.getElementById("pn-projects").getBoundingClientRect().top) < 200);
       assert.equal(await sideways(p), 0);
       await ctx.close();
@@ -734,8 +732,8 @@ test("a site like juliacodes.com on a phone and a desktop: no project links is a
     "Checked 30 Nov 2026 by code, the same checks for every site.",
     "Copy 6 as a prompt",
     // The restored check: the main content came after five seconds on the phone.
-    "<b>Load the main content within 5 seconds on mobile</b>",
-    "<small>It appeared after 10.5 s on mobile.</small>",
+    "<b>Slow first five seconds on mobile</b>",
+    "<small>At five seconds the main content was not on screen yet; it appeared after 10.5 s.</small>",
     "<b>Link your resume from the home page</b>",
     "<b>Ask before tracking visitors</b>",
     "<small>Start Google Analytics only after the visitor agrees, or use analytics that set no cookies (such as Plausible or Cloudflare Web Analytics).</small>",
@@ -894,7 +892,7 @@ test("with an images address: the first five seconds shows the pictures the capt
   // The capture's own main content time: in time on the phone, late on the desktop, and nothing said about Lighthouse where it is the capture's.
   assert.ok(first5.includes("<b>2.1 s</b>") && first5.includes("<b>6.2 s</b>"));
   assert.ok(!first5.includes("Lighthouse"), "both times are the capture's own");
-  assert.ok(html.replace(/<dialog[\s\S]*?<\/dialog>/g, "").includes("<b>Load the main content within 5 seconds on desktop</b>"));
+  assert.ok(html.replace(/<dialog[\s\S]*?<\/dialog>/g, "").includes("<b>Slow first five seconds on desktop</b>"));
   const browser = await chromium.launch({ args: ["--mute-audio"] });
   try {
     for (const width of [390, 1280]) {
