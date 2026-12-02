@@ -342,7 +342,7 @@ function Tier({ d }: { d: NextProfile }) {
       </div>
     );
   }
-  const code = <CodeScore code={d.code} />;
+  const code = <CodeScore code={d.code} letterAbove={Boolean(t.tier)} />;
   const votes = t.votes.toLocaleString("en-US");
   // With tiers shown (RANKING_V2) the letter, as designed; otherwise what today's profile shows: the ELO, printed
   // as it prints it, and its votes.
@@ -380,13 +380,15 @@ function Tier({ d }: { d: NextProfile }) {
 
 /**
  * The code score under the ELO: the points the saved checks add up to, out of 100 (lib/check-points.mjs), the
- * number a site's rank starts from. No tier letter beside it: a letter by code checks needs every site's points
- * as they are today, and the list's stored points are only as new as the last full rebuild.
+ * number a site's rank starts from. Beside it, for a site in the library, the tier the ranking system stored for
+ * it (lib/profile-next/code-tier.mjs) and its "top N%", with tiers on or off; not again when the tier block above
+ * already shows the letter (RANKING_V2 on). A site outside the library shows the score alone.
  */
-function CodeScore({ code }: { code: NextProfile["code"] }) {
+function CodeScore({ code, letterAbove = false }: { code: NextProfile["code"]; letterAbove?: boolean }) {
   if (!code) return null;
+  const tier = letterAbove ? null : code.tier;
   return (
-    <div className={s.code} data-code-score={code.points}>
+    <div className={s.code} data-code-score={code.points} data-code-tier={tier?.tier}>
       <div>
         <p className={s.tierK}>Code score</p>
         <p className={s.tierV}>
@@ -394,7 +396,28 @@ function CodeScore({ code }: { code: NextProfile["code"] }) {
           <small> / {code.max}</small>
         </p>
       </div>
-      <p className={s.tierP}>Points from the automated checks, the same for every site.</p>
+      {tier && (
+        <div className={s.codeTier}>
+          <EloTierBadge tier={tier.tier} size="md" />
+          <div>
+            <p className={s.tierK}>Tier</p>
+            <p className={s.tierV}>
+              {tier.top != null ? (
+                <>
+                  Top {tier.top}%{tier.of != null && <small> of {tier.of.toLocaleString("en-US")}</small>}
+                </>
+              ) : (
+                tier.letter
+              )}
+            </p>
+          </div>
+        </div>
+      )}
+      <p className={s.tierP}>
+        {tier
+          ? "Points and tier from the automated checks, the same for every site; people's votes will refine the tier."
+          : "Points from the automated checks, the same for every site."}
+      </p>
     </div>
   );
 }

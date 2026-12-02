@@ -4,6 +4,8 @@ import { loadProfile, type Profile } from "@/lib/profile";
 import { freshFactsFor } from "@/lib/fresh-facts.mjs";
 import { loadCodeChecks, loadProfileTier } from "@/lib/tiers-view";
 import { formatPoints } from "@/lib/check-points.mjs";
+import { peekTierMeta } from "@/lib/tiers-db.mjs";
+import { codeTier } from "./code-tier.mjs";
 import { TIER_LADDER, tierLabel } from "@/lib/tiers.mjs";
 import { fullPagePreview, heroOf, mobileOf, mshotsUrl, shotBases } from "@/lib/shots";
 import { hasPhoneFrame } from "@/lib/shot-url";
@@ -43,7 +45,15 @@ export type NextTier = {
  * The code score: the points the saved checks add up to, as shown everywhere (lib/check-points.mjs formatPoints:
  * one decimal when not whole, never rounded up to the maximum), out of `max`. The same number today's profile shows.
  */
-export type CodeScore = { points: string; max: number };
+export type CodeScore = {
+  points: string;
+  max: number;
+  /**
+   * The tier the ranking system stored for the site (./code-tier.mjs: tier_ratings.tier), shown with tiers on or off,
+   * and its "top N%" of `of` sites from the daily meta; null for a site outside the library.
+   */
+  tier: { tier: string; letter: string; top: number | null; of: number | null } | null;
+};
 
 export type NextProfile = {
   p: Profile;
@@ -95,10 +105,22 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
     return r ? { v: parse(r.v), at: Number.isFinite(Number(r.at)) ? Number(r.at) : null } : { v: null, at: null };
   };
   const grade = p.hideGrade ? null : parse(row?.ai_rubric);
-  const t = await loadProfileTier(url, row?.ai_rubric ?? null, p.hideGrade);
+  // The daily tier meta (one row), shared by the code score's medians and the stored tier's place.
+  const [t, meta] = await Promise.all([loadProfileTier(url, row?.ai_rubric ?? null, p.hideGrade), peekTierMeta(client)]);
   // The code score is shown with tiers on or off: the tier's own copy when tiers are shown, else made now (two reads by key).
-  const check = t ? t.check : ((await loadCodeChecks(url, row?.ai_rubric ?? null, p.hideGrade))?.check ?? null);
-  const code = check && Number.isFinite(check.total) ? { points: formatPoints(check.total, CODE_MAX), max: CODE_MAX } : null;
+  // Beside it, the tier the ranking system stored for the site (one read by key), with tiers on or off.
+  const [check, stored] = await Promise.all([
+    t ? t.check : loadCodeChecks(url, row?.ai_rubric ?? null, p.hideGrade, meta).then((c) => c?.check ?? null),
+    p.hideGrade ? null : codeTier(client, url, meta),
+  ]);
+  const code: CodeScore | null =
+    check && Number.isFinite(check.total)
+      ? {
+          points: formatPoints(check.total, CODE_MAX),
+          max: CODE_MAX,
+          tier: stored ? { tier: stored.tier, letter: tierLabel(stored.tier), top: stored.top, of: stored.of } : null,
+        }
+      : null;
 
   // The newest measured facts when they are at least as new a measuring version as the grade's copy (lib/fresh-facts.mjs);
   // an added site's from its free checks.
