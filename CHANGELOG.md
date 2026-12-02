@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.0 - 2026-12-01
+
+### New
+
+- The new profile's hero scrolls through the whole page ([#344](https://github.com/n8watkins/portfolio-rank/pull/344))
+- The first five seconds now come with pictures of the screen, taken in the same moment as the reading.
+
+### Fixed
+
+- Contents on their own side, and one first-five card per device ([#346](https://github.com/n8watkins/portfolio-rank/pull/346))
+
 ## 0.15.1 - 2026-12-01
 
 ### Fixed
