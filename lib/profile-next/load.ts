@@ -2,7 +2,8 @@ import { cache } from "react";
 import { db } from "@/lib/db";
 import { loadProfile, type Profile } from "@/lib/profile";
 import { freshFactsFor } from "@/lib/fresh-facts.mjs";
-import { loadProfileTier } from "@/lib/tiers-view";
+import { loadCodeChecks, loadProfileTier } from "@/lib/tiers-view";
+import { formatPoints } from "@/lib/check-points.mjs";
 import { TIER_LADDER, tierLabel } from "@/lib/tiers.mjs";
 import { fullPagePreview, heroOf, mobileOf, mshotsUrl, shotBases } from "@/lib/shots";
 import { hasPhoneFrame } from "@/lib/shot-url";
@@ -38,9 +39,17 @@ export type NextTier = {
   inFaceoffs: boolean;
 };
 
+/**
+ * The code score: the points the saved checks add up to, as shown everywhere (lib/check-points.mjs formatPoints:
+ * one decimal when not whole, never rounded up to the maximum), out of `max`. The same number today's profile shows.
+ */
+export type CodeScore = { points: string; max: number };
+
 export type NextProfile = {
   p: Profile;
   tier: NextTier;
+  /** Null when nothing was measured or the owner hid the grade. */
+  code: CodeScore | null;
   shots: { desktop: ShotView; phone: ShotView | null; thumb: string };
   socials: { github: string | null; linkedin: string | null; x: string | null };
   own: { image: string | null; title: string };
@@ -48,6 +57,9 @@ export type NextProfile = {
   claim: ReturnType<typeof claimCopy>;
   recheck: boolean;
 };
+
+/** What the code score is out of (lib/check-points.mjs CHECK_POINTS add up to it). */
+const CODE_MAX = 100;
 
 const parse = (v: unknown): Record<string, unknown> | null => {
   if (v == null || v === "") return null;
@@ -84,6 +96,9 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
   };
   const grade = p.hideGrade ? null : parse(row?.ai_rubric);
   const t = await loadProfileTier(url, row?.ai_rubric ?? null, p.hideGrade);
+  // The code score is shown with tiers on or off: the tier's own copy when tiers are shown, else made now (two reads by key).
+  const check = t ? t.check : ((await loadCodeChecks(url, row?.ai_rubric ?? null, p.hideGrade))?.check ?? null);
+  const code = check && Number.isFinite(check.total) ? { points: formatPoints(check.total, CODE_MAX), max: CODE_MAX } : null;
 
   // The newest measured facts when they are at least as new a measuring version as the grade's copy (lib/fresh-facts.mjs);
   // an added site's from its free checks.
@@ -131,6 +146,7 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
       // A site added through "Add your portfolio" is not in the face-offs until it is graded and listed.
       inFaceoffs: Boolean(p.listed),
     },
+    code,
     shots: { desktop, phone, thumb: full ? full.desktop.thumb : desktop.src },
     socials: ins ? { github: httpsLink(ins.githubUrl), linkedin: httpsLink(ins.linkedinUrl), x: httpsLink(ins.xUrl) } : { github: null, linkedin: null, x: null },
     // The site's own share card, as a posted link to it shows: its share image (only one that loads, over https) and its title.
