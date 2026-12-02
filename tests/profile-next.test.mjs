@@ -541,6 +541,28 @@ test("first five seconds: the pictures show only when the capture stored them an
   }
 });
 
+test("first five seconds: one picture when the main content was already showing at 5 s, a blank screen is said, and the main picture carries the row's time", () => {
+  const base = "https://images.example/abc123";
+  const at5 = { file: "v8/five-phone.avif", atMs: 5021, bytes: 9000 };
+  const late = { lcpMs: 8800, settled: true, picture: { file: "v8/five-phone-main.avif", atMs: 9020, bytes: 9000 } };
+  const pictures = (mobile) => five(run({ firstFive: firstFive(mobile, null), picturesBase: base }), "mobile").pictures;
+  // The capture stores one file for both moments (main.sameAsAt5): it is drawn once, and says the main content is in it.
+  const same = pictures(view({ biggest: "Hi", nameHit: "jane", way: "Work", picture: at5 }, { main: { lcpMs: 1840, settled: true, sameAsAt5: true, picture: at5 } }));
+  assert.deepEqual(same, [{ src: `${base}/v8/five-phone.avif`, label: "At 5 s, main content showing", alt: "The first screen on mobile five seconds in." }]);
+  // A screen still blank at five seconds: its picture is drawn, and the label says what it is.
+  const blank = pictures(view({ biggest: null, nameHit: null, way: null, words: 0, picture: { ...at5, blank: true } }, { intro: true, main: late }));
+  assert.deepEqual(blank.map((p) => [p.label, p.alt]), [
+    ["At 5 s: blank screen", "The first screen on mobile five seconds in: still blank."],
+    // The picture came 0.2 s after the main content; the label gives the main content's time, as the row beside it does.
+    ["Main content, at 8.8 s", "The first screen on mobile when its main content appeared."],
+  ]);
+  const r = run({ firstFive: firstFive(view({ biggest: "Hi", nameHit: "jane", way: "Work", picture: at5 }, { main: late }), null), picturesBase: base });
+  assert.equal(checkOf(r, "mobile", "main").value, "8.8 s");
+  assert.equal(five(r, "mobile").pictures[1].label, `Main content, at ${checkOf(r, "mobile", "main").value}`);
+  // A main-content moment with no time of its own (never stored so, but read safely): the picture's own time.
+  assert.equal(pictures(view({ biggest: "Hi", picture: at5 }, { main: { picture: late.picture } }))[1].label, "Main content, at 9.0 s");
+});
+
 test("first five seconds: a view that was not measured says so and why; with neither measured there is no section", () => {
   const ok = view({ biggest: "Hi, I'm Jane", nameHit: "jane", way: "Get in touch" });
   const r = run({ firstFive: firstFive({ state: "not-measured", reason: "the page did not answer in time." }, ok) });

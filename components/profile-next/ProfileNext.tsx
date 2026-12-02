@@ -81,7 +81,8 @@ type FiveView = {
   chips: { icon: string; text: string }[];
   says: string | null;
   checks: Check[];
-  pictures: { src: string; label: string; alt: string }[];
+  /** `src` null: the screen had nothing on it at all, and an empty screen is drawn for it. */
+  pictures: { src: string | null; label: string; alt: string }[];
   note: string | null;
 };
 type Detail = {
@@ -427,10 +428,14 @@ function FiveCard({ v }: { v: FiveView }) {
           className={`${r.frames} ${v.pictures.length === 1 ? r.framesOne : ""}`}
         >
           {v.pictures.map((pic) => (
-            <figure key={pic.src} className={r.frame}>
+            <figure key={pic.label} className={r.frame}>
               <figcaption>{pic.label}</figcaption>
-              {/* eslint-disable-next-line @next/next/no-img-element -- the capture's own picture, from the images bucket */}
-              <img src={pic.src} alt={pic.alt} loading="lazy" />
+              {pic.src ? (
+                // eslint-disable-next-line @next/next/no-img-element -- the capture's own picture, from the images bucket
+                <img src={pic.src} alt={pic.alt} loading="lazy" />
+              ) : (
+                <div className={r.frameBlank} role="img" aria-label={pic.alt} />
+              )}
             </figure>
           ))}
         </div>

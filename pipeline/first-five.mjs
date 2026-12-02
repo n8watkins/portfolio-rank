@@ -32,10 +32,19 @@
 // Pictures, from the same moment of the same visit as the readings (the owner,
 // 2026-12-01: a reading and a picture made on two visits disagreed on real
 // sites, as a site's first seconds differ from one load to the next). Each
-// five-second reading takes a screenshot of the viewport in the same instant
-// (takeReading: the screenshot and the reading are asked for together, and a
-// picture that came more than PICTURE_GAP_MS away from its reading is not
-// kept). The phone's visit also takes the main-content moment: Chrome's
+// five-second reading is pictured as soon as it has answered (readAtFive), and
+// a picture from more than PICTURE_GAP_MS after its reading is not kept. A
+// picture is the frame the screen is showing, from the browser's compositor
+// (watchScreen: a CDP screencast, watched from before the navigation). It
+// never waits for the page: a CDP screenshot does, for the page's main
+// thread, and on a page still busy loading (a slowed phone above all) it came
+// seconds late or not at all, on the very sites whose five seconds most need
+// showing (the first 1,192 sites: 55 phone and 39 desktop pictures lost that
+// way). The compositor is asked for the frame of the moment; when it has none
+// to give (a new document has the page and has drawn nothing yet), the last
+// frame the screen was given stands, as it is still what a visitor sees. A
+// screen that is still blank gives a blank picture, and that is the right one
+// (said on the picture: blank). The phone's visit also takes the main-content moment: Chrome's
 // Largest Contentful Paint entries for the visit's document, reported over
 // CDP (PerformanceTimeline, so nothing is added to the page), each pictured
 // as it comes, until the visit ends (MOBILE_LIMIT_MS less MAIN_MARGIN_MS): the
@@ -48,9 +57,10 @@
 // at 1x, the desktop scaled to 720 wide), stored beside the full-page images
 // as <shot_key>/<v>/five-*.avif (FIRST_FIVE_PICTURES, attachPictures,
 // pipeline/shot-store.mjs storeFiles), and named with their times in the
-// readings: at5.picture and main.picture = { file, atMs, bytes }. A picture
-// that could not be taken or stored says why ({ error } or notStored), and the
-// reading stands without it.
+// readings: at5.picture and main.picture = { file, atMs, bytes, blank? }
+// (atMs: the frame's own time), or { blank: true, atMs } with no file when the
+// screen had been given no frame at all. A picture that could not be taken or
+// stored says why ({ error } or notStored), and the reading stands without it.
 //
 // Every failure is a reading stored as not measured with its reason; nothing
 // here throws into the capture.
@@ -82,8 +92,18 @@ export const FIRST_FIVE_PICTURES = Object.freeze({ phoneAt5: "five-phone.avif", 
 export const PICTURE_WIDTH = Object.freeze({ phone: 412, desktop: 720 });
 /** AVIF settings of the pictures (as pipeline/fullpage.mjs AVIF_THUMB: small text stays legible). */
 export const AVIF_PICTURE = Object.freeze({ quality: 50, effort: 3, chromaSubsampling: "4:2:0" });
-/** A picture that came back further than this from its reading is not of the same moment, and is not kept. */
+/** A picture from more than this after its reading is not of the same moment, and is not kept. */
 export const PICTURE_GAP_MS = 1000;
+/** How long a picture waits for the compositor's frame of its moment (it comes in a few milliseconds) before the last frame given stands. */
+export const FRESH_FRAME_MS = 300;
+/** How long a picture waits before asking the compositor once more, when the page was changing hands as it asked. */
+export const RESTART_PAUSE_MS = 100;
+/** The longest one message to the browser about the frames may take, and how far a frame's own time may be from when it came. */
+export const FRAME_LIMIT_MS = 1000;
+/** The frames the screen is watched in: JPEG, light enough to come at every change of the screen (they are stored as AVIF, AVIF_PICTURE). */
+export const FRAME_FORMAT = Object.freeze({ format: "jpeg", quality: 90 });
+/** A picture whose every channel stays within this many levels (of 255) is one flat colour: a blank screen. */
+export const BLANK_SPREAD = 2;
 /** The main content had settled (main.settled) when the last Largest Contentful Paint had held this long at the visit's end. */
 export const MAIN_QUIET_MS = 2000;
 /** The part of the mobile visit's limit kept for the last picture, its encoding and the closing. */
@@ -334,16 +354,28 @@ export function firstFiveOf({ desktopAt5, desktopLater = null, phoneLater = null
   return { v: FIRST_FIVE_VERSION, mobile: m, desktop };
 }
 
-/** One screenshot (PNG) as a picture: AVIF, `width` pixels wide (FIRST_FIVE_PICTURES). */
-export const encodePicture = (png, width) => sharp(png).resize({ width }).avif(AVIF_PICTURE).toBuffer();
+/** One frame of the screen (any image sharp reads) as a picture: AVIF, `width` pixels wide (FIRST_FIVE_PICTURES). */
+export const encodePicture = (image, width) => sharp(image).resize({ width }).avif(AVIF_PICTURE).toBuffer();
+
+/**
+ * Whether a picture (any image sharp reads) is a blank screen: one flat colour
+ * from edge to edge (BLANK_SPREAD), as a page that has painted nothing yet is.
+ */
+export async function isBlankPicture(image) {
+  const { channels } = await sharp(image).removeAlpha().stats();
+  return channels.every((c) => c.max - c.min <= BLANK_SPREAD);
+}
 
 /**
  * Adds the pictures to a capture's first_five (firstFiveOf's answer) and
  * encodes them: returns { firstFive, files }, `files` mapping each picture's
  * path in the version folder (`<v>/<name>`, FIRST_FIVE_PICTURES) to its AVIF
  * bytes, to be stored under the capture's shot key. Only a measured view gets
- * pictures; each reading's picture is { file, atMs, bytes }, or { error } when
- * it could not be taken. The phone's main-content picture is the five-second
+ * pictures; each reading's picture is { file, atMs, bytes }, with blank: true
+ * when the screen was still blank (isBlankPicture: the picture is kept, it is
+ * what a visitor saw), { blank: true, atMs } with no file when the screen had
+ * been given no frame at all, or { error } when it could not be taken. The phone's
+ * main-content picture is the five-second
  * one when the main content had already settled by then (main.sameAsAt5).
  * Never throws.
  */
@@ -351,12 +383,13 @@ export async function attachPictures(firstFive, { desktopAt5 = null, mobile = nu
   const files = {};
   const put = async (shot, name, width) => {
     if (!shot) return undefined;
-    if (shot.error || !shot.png) return { error: String(shot.error ?? "no picture").slice(0, 160) };
+    if (shot.error) return { error: String(shot.error).slice(0, 160) };
+    if (!shot.image) return shot.blank ? { blank: true, atMs: Math.round(shot.atMs) } : { error: "no picture" };
     try {
-      const avif = await encodePicture(shot.png, width);
+      const [avif, blank] = await Promise.all([encodePicture(shot.image, width), isBlankPicture(shot.image)]);
       const file = `${v}/${name}`;
       files[file] = avif;
-      return { file, atMs: Math.round(shot.atMs), bytes: avif.length };
+      return { file, atMs: Math.round(shot.atMs), bytes: avif.length, ...(blank ? { blank: true } : {}) };
     } catch (e) {
       return { error: `the picture could not be encoded (${String(e?.message ?? e).slice(0, 80)})` };
     }
@@ -447,58 +480,146 @@ const within = (promise, ms, what) => {
 };
 
 /**
- * A screenshot of the viewport as it is now, over the page's CDP session:
- * { png, atMs } (atMs: when it came back, from `startedAt`) or { error }.
- * Straight from the compositor, with none of Playwright's waits (fonts,
- * stable layout), so it shows the moment it was asked for. Never throws.
+ * The picture of a moment (pure): `frame` is the last frame the screen had
+ * been given when the moment came ({ data: base64, atMs }), and it is what the
+ * screen was showing then, however long before it was drawn (a frame only
+ * comes when the screen changes). Returns { image, atMs } with the frame's own
+ * time. No frame at all: nothing had been drawn, a blank screen, said as
+ * { blank: true, atMs } with the moment's time and no image.
  */
-export async function grabPicture(cdp, startedAt) {
-  try {
-    const { data } = await within(cdp.send("Page.captureScreenshot", { format: "png", fromSurface: true, captureBeyondViewport: false }), READ_LIMIT_MS, "the picture");
-    return { png: Buffer.from(data, "base64"), atMs: Date.now() - startedAt };
-  } catch (e) {
-    return { error: `the picture could not be taken (${String(e?.message ?? e).slice(0, 80)})` };
-  }
+export function pictureOfFrame(frame, momentMs) {
+  if (!frame?.data) return { blank: true, atMs: Math.round(momentMs) };
+  return { image: Buffer.from(frame.data, "base64"), atMs: Math.round(frame.atMs) };
 }
 
 /**
- * Whether a picture is of its reading's moment: taken, and back within
- * PICTURE_GAP_MS of the reading. Returns the picture, or { error } saying why not.
+ * Watches the screen of a page over its CDP session, from now on: a
+ * screencast, whose frames come from the browser's compositor each time the
+ * screen changes. Nothing here waits for the page. (Page.captureScreenshot
+ * asks the page to draw a new frame first, and so waits for its main thread:
+ * on a page busy loading it came seconds late or timed out.) Only the last
+ * frame is kept. Returns:
+ *   ready      settles once the watching has begun (never rejects)
+ *   picture()  the picture of this moment: { image, atMs } (JPEG, the viewport
+ *              in CSS pixels, a phone's at 1x; atMs the frame's own time from
+ *              `startedAt`), { blank: true, atMs } when no frame ever came, or
+ *              { error } when the screen could not be watched. The compositor
+ *              is asked for the frame it is showing now (a screencast started
+ *              anew begins with it, in a few milliseconds). When none comes
+ *              within `freshMs`, as while a new document takes the page over
+ *              and has drawn nothing yet, the last frame given stands: it is
+ *              still on the screen. A frame that comes after that is never
+ *              used for this picture. One picture at a time; never throws.
+ *   stop()     ends the watching (never rejects)
+ */
+export function watchScreen(cdp, startedAt, { freshMs = FRESH_FRAME_MS } = {}) {
+  let last = null;
+  let frames = 0;
+  let failure = "it was not started";
+  let ended = false;
+  let onNext = null;
+  const send = (method, params) => within(Promise.resolve().then(() => cdp.send(method, params)), FRAME_LIMIT_MS, method);
+  const onFrame = (f) => {
+    send("Page.screencastFrameAck", { sessionId: f?.sessionId }).catch(() => {});
+    if (!f?.data) return;
+    const came = Date.now() - startedAt;
+    // The frame's own time (seconds since the epoch, the browser's clock), when it is a time near now.
+    const own = Number(f.metadata?.timestamp) * 1000 - startedAt;
+    last = { data: f.data, atMs: Number.isFinite(own) && Math.abs(own - came) <= FRAME_LIMIT_MS ? own : came };
+    frames++;
+    onNext?.();
+  };
+  const start = () =>
+    send("Page.startScreencast", FRAME_FORMAT).then(
+      () => (failure = null),
+      (e) => (failure = String(e?.message ?? e).slice(0, 80))
+    );
+  const take = async () => {
+    const moment = Date.now() - startedAt;
+    if (ended) return last ? pictureOfFrame(last, moment) : { error: "the picture could not be taken (the screen was no longer watched)" };
+    const before = frames;
+    let timer;
+    const fresh = new Promise((resolve) => {
+      onNext = resolve;
+      timer = setTimeout(resolve, freshMs);
+    });
+    if (!failure) await send("Page.stopScreencast").catch(() => {});
+    await start();
+    // The page was changing hands just then (a new document taking it over): asked once more, a moment later.
+    if (failure && frames === before) {
+      await new Promise((r) => setTimeout(r, Math.min(RESTART_PAUSE_MS, freshMs)));
+      await start();
+    }
+    if (frames === before) await fresh;
+    clearTimeout(timer);
+    onNext = null;
+    if (!last && failure) return { error: `the picture could not be taken (${failure})` };
+    return pictureOfFrame(last, moment);
+  };
+  cdp.on("Page.screencastFrame", onFrame);
+  const ready = start();
+  let queue = ready;
+  return {
+    ready,
+    picture: () => (queue = queue.then(take)),
+    stop: () =>
+      (queue = queue.then(async () => {
+        ended = true;
+        cdp.off?.("Page.screencastFrame", onFrame);
+        await send("Page.stopScreencast").catch(() => {});
+      })),
+  };
+}
+
+/**
+ * Whether a picture is of its reading's moment: taken, and not from more
+ * than PICTURE_GAP_MS after the reading. A frame from before the reading is
+ * what the screen was still showing (pictureOfFrame), however long before.
+ * Returns the picture, or { error } saying why not.
  */
 export function sameMoment(picture, readingAtMs, gapMs = PICTURE_GAP_MS) {
   if (!picture || picture.error) return picture ?? { error: "no picture" };
-  const gap = Math.abs(picture.atMs - readingAtMs);
-  return gap > gapMs ? { error: `the picture came ${gap} ms away from the reading` } : picture;
+  const late = Math.round(picture.atMs - readingAtMs);
+  return late > gapMs ? { error: `the picture came ${late} ms after the reading` } : picture;
 }
 
 /**
  * Reads the screen of `page` at `startedAt + AT_MS`. Never throws: returns
  * { raw, atMs } or { error }. A reading made while a new document replaced the
  * old one is tried once more at once. With `cdp` (the page's CDP session) the
- * reading also takes its picture in the same instant (grabPicture, asked for
- * together with the reading): { raw, atMs, picture: { png, atMs } | { error } }.
+ * screen is watched from this call on, so call it before the navigation
+ * starts, and the reading is pictured the moment it has answered
+ * (watchScreen: the frame on screen then, however long the page took to
+ * answer): { raw, atMs, picture: { image, atMs } | { blank, atMs } | { error } }.
+ * `screen`: a watchScreen already running, used instead and left running.
  * @param {import("playwright").Page} page
  */
-export async function readAtFive(page, startedAt, { atMs = AT_MS, lateMs = LATE_MS, cdp = null } = {}) {
+export async function readAtFive(page, startedAt, { atMs = AT_MS, lateMs = LATE_MS, cdp = null, screen = null } = {}) {
+  const own = !screen && cdp ? watchScreen(cdp, startedAt) : null;
+  try {
+    return await readAt(page, startedAt, { atMs, lateMs, screen: screen ?? own });
+  } finally {
+    await own?.stop();
+  }
+}
+
+async function readAt(page, startedAt, { atMs, lateMs, screen }) {
   const wait = startedAt + atMs - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   // No document yet at five seconds (the site has not answered, or its page has not begun to arrive):
   // the visitor sees a blank screen. Asked now, since a reading asked for would wait for the document.
   if (!page.isClosed() && /^about:blank$/.test(page.url())) {
     const at = Date.now() - startedAt;
-    return { raw: BLANK, atMs: at, ...(cdp ? { picture: sameMoment(await grabPicture(cdp, startedAt), at) } : {}) };
+    return { raw: BLANK, atMs: at, ...(screen ? { picture: sameMoment(await screen.picture(), at) } : {}) };
   }
   for (let attempt = 0; attempt < 2; attempt++) {
-    // Asked for together with the reading below; awaited whatever the reading does.
-    const shot = cdp && !page.isClosed() ? grabPicture(cdp, startedAt) : null;
     try {
       if (page.isClosed()) return { error: "the page closed before five seconds" };
       const raw = await within(page.evaluate(readFirstScreen), READ_LIMIT_MS, "reading the screen");
       const at = Date.now() - startedAt;
       if (at > lateMs) return { error: `the page was too busy to read until ${(at / 1000).toFixed(1)} s` };
-      return { raw, atMs: at, ...(shot ? { picture: sameMoment(await shot, at) } : {}) };
+      return { raw, atMs: at, ...(screen ? { picture: sameMoment(await screen.picture(), at) } : {}) };
     } catch (e) {
-      await shot;
       const msg = String(e?.message ?? e);
       if (attempt === 0 && /context was destroyed|navigat/i.test(msg)) continue;
       if (/took over/.test(msg)) return { error: "the page did not answer at five seconds" };
@@ -548,14 +669,15 @@ export async function watchLargestPaint(cdp, startedAt) {
  * The phone's main-content moment, after its five-second reading: the visit
  * goes on until `endAt` (wall clock), and each new Largest Contentful Paint
  * that comes is pictured as soon as it is seen (within `pollMs`), so the last
- * one before the visit ends has its picture. When none came after the
- * five-second picture, that picture stands for it (sameAsAt5). `settled`: the
- * last one had held for MAIN_QUIET_MS when the visit ended. Returns
- * { main, picture }: main { lcpMs, settled, sameAsAt5? } or { error };
- * picture { png, atMs } or { error } or null.
+ * one before the visit ends has its picture (`screen`: the visit's
+ * watchScreen). When none came after the five-second reading (`at5AtMs`, else
+ * its picture's time), the five-second picture stands for it (sameAsAt5).
+ * `settled`: the last one had held for MAIN_QUIET_MS when the visit ended.
+ * Returns { main, picture }: main { lcpMs, settled, sameAsAt5? } or { error };
+ * picture as watchScreen gives it, or null.
  */
-export async function mainMoment({ lcp, cdp, startedAt, endAt, at5Picture = null, quietMs = MAIN_QUIET_MS, pollMs = 100 }) {
-  const at5Seen = at5Picture && !at5Picture.error ? startedAt + at5Picture.atMs : -Infinity;
+export async function mainMoment({ lcp, screen, startedAt, endAt, at5Picture = null, at5AtMs = null, quietMs = MAIN_QUIET_MS, pollMs = 100 }) {
+  const at5Seen = at5Picture && !at5Picture.error ? startedAt + Math.max(at5Picture.atMs, at5AtMs ?? -Infinity) : -Infinity;
   let pictured = null;
   let picture = null;
   for (;;) {
@@ -563,7 +685,7 @@ export async function mainMoment({ lcp, cdp, startedAt, endAt, at5Picture = null
     // A paint after the five-second picture, not yet pictured: pictured now.
     if (l && l !== pictured && l.seenAt > at5Seen) {
       pictured = l;
-      picture = await grabPicture(cdp, startedAt);
+      picture = await screen.picture();
     }
     if (Date.now() >= endAt) break;
     await new Promise((r) => setTimeout(r, Math.min(pollMs, Math.max(0, endAt - Date.now()))));
@@ -572,10 +694,10 @@ export async function mainMoment({ lcp, cdp, startedAt, endAt, at5Picture = null
   if (!l) return { main: { error: `no main content was painted by ${((endAt - startedAt) / 1000).toFixed(1)} s` }, picture: null };
   const settled = Date.now() - l.seenAt >= quietMs;
   // A paint seen after the last picture (in the last poll): pictured now.
-  if (l !== pictured && l.seenAt > at5Seen) return { main: { lcpMs: l.lcpMs, settled }, picture: await grabPicture(cdp, startedAt) };
+  if (l !== pictured && l.seenAt > at5Seen) return { main: { lcpMs: l.lcpMs, settled }, picture: await screen.picture() };
   // Already painted when the five-second picture was taken: that picture shows it.
   if (!pictured && at5Picture && !at5Picture.error) return { main: { lcpMs: l.lcpMs, settled, sameAsAt5: true }, picture: at5Picture };
-  return { main: { lcpMs: l.lcpMs, settled }, picture: picture ?? (await grabPicture(cdp, startedAt)) };
+  return { main: { lcpMs: l.lcpMs, settled }, picture: picture ?? (await screen.picture()) };
 }
 
 /**
@@ -624,8 +746,11 @@ export async function readMobileFirstFive(browser, url, { name = "", userAgent, 
     });
     const startedAt = Date.now();
     const lcp = await watchLargestPaint(cdp, startedAt);
+    // The screen is watched from before the navigation, so every picture has the frames that came before it.
+    const screen = watchScreen(cdp, startedAt);
+    await screen.ready;
     page.goto(url, { waitUntil: "commit", timeout: limitMs }).catch(() => {});
-    const r = await readAtFive(page, startedAt, { cdp });
+    const r = await readAtFive(page, startedAt, { screen });
     // Nothing had answered by five seconds: a blank screen is what a visitor sees, unless the answer
     // that comes is a bot check or an error, which is about this visit, not the site. A few seconds tell.
     const until = Date.now() + ANSWER_WAIT_MS;
@@ -634,7 +759,7 @@ export async function readMobileFirstFive(browser, url, { name = "", userAgent, 
       return { error: doc.status >= 400 ? `the second visit was answered with HTTP ${doc.status}${doc.cfMitigated ? ` (${doc.cfMitigated})` : ""}` : "the second visit was answered with a bot check" };
     if (r.error) return { error: r.error };
     const at5 = screenReading(r.raw, { name, atMs: r.atMs });
-    const { main, picture } = await mainMoment({ lcp, cdp, startedAt, endAt: startedAt + limitMs - MAIN_MARGIN_MS, at5Picture: r.picture });
+    const { main, picture } = await mainMoment({ lcp, screen, startedAt, endAt: startedAt + limitMs - MAIN_MARGIN_MS, at5Picture: r.picture, at5AtMs: r.atMs });
     return { at5, main, pictures: { at5: r.picture ?? null, main: picture } };
   };
   try {

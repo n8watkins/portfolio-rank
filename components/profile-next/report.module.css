@@ -632,8 +632,20 @@
   border: 1px solid var(--color-edge-strong);
   background: #000;
 }
-.dev[data-device="mobile"] .frame img {
+.dev[data-device="mobile"] .frame img,
+.dev[data-device="mobile"] .frameBlank {
   max-width: 220px;
+}
+/* A screen with nothing on it at all (no picture was stored for it): an empty screen of the device's shape. */
+.frameBlank {
+  width: 100%;
+  aspect-ratio: 1440 / 900;
+  border-radius: 9px;
+  border: 1px solid var(--color-edge-strong);
+  background: #fff;
+}
+.dev[data-device="mobile"] .frameBlank {
+  aspect-ratio: 412 / 823;
 }
 .quote {
   margin: 0;
