@@ -4,6 +4,12 @@
 //   images bucket (R2_IMAGES_BUCKET, "portfolio-rank-images"), public on
 //   its own domain (IMAGES_BASE_URL, images.portfoliorank.dev):
 //     <shot_key>/<v>/desktop.avif ... (pipeline/fullpage.mjs IMAGE_FILES)
+//     <shot_key>/<v>/five-phone.avif ... (pipeline/first-five.mjs
+//       FIRST_FIVE_PICTURES): the first five seconds' pictures, named in
+//       facts.first_five, with a version of their own (a new one each
+//       capture that takes them, as every visit is a new moment), stored by
+//       storeFiles and deleted by deleteFiles once the row no longer names
+//       them; the same rules as below.
 //       versioned and immutable: uploaded with a year-long Cache-Control,
 //       served straight from R2 with no Worker in between. A new version
 //       is uploaded first, the row is pointed at it, and only then is the
@@ -77,6 +83,35 @@ export async function deleteVersion({ send, commands, bucket, shotKey, v }) {
   if (!v) return;
   const out = await send(new commands.DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: ALL_IMAGE_FILES.map((f) => ({ Key: imageKey(shotKey, v, f) })), Quiet: true } }));
   if (out?.Errors?.length) throw new Error(`R2 delete: ${out.Errors[0].Code} ${out.Errors[0].Message}`);
+}
+
+/** A file's path inside a shot key's folder: `<v>/<name>.avif`, nothing that could leave it. */
+const VERSION_FILE = /^[0-9a-z]+\/[a-z0-9-]+\.avif$/;
+
+/**
+ * Uploads files under a shot key: `files` maps each path inside it
+ * (`<v>/<name>.avif`, pipeline/first-five.mjs attachPictures) to its bytes,
+ * immutable like a version's images. Returns the number of writes.
+ */
+export async function storeFiles({ send, commands, bucket, shotKey, files }) {
+  if (!SHOT_KEY.test(shotKey)) throw new Error(`not a shot key: ${shotKey}`);
+  const entries = Object.entries(files ?? {});
+  for (const [file] of entries) if (!VERSION_FILE.test(file)) throw new Error(`not a version file: ${file}`);
+  for (const [file, body] of entries) {
+    await send(new commands.PutObjectCommand({ Bucket: bucket, Key: `${shotKey}/${file}`, Body: body, ContentType: "image/avif", CacheControl: IMMUTABLE }));
+  }
+  return entries.length;
+}
+
+/** Deletes files under a shot key (paths as storeFiles takes them), in one request. */
+export async function deleteFiles({ send, commands, bucket, shotKey, files }) {
+  if (!SHOT_KEY.test(shotKey)) throw new Error(`not a shot key: ${shotKey}`);
+  const list = [...new Set(files ?? [])];
+  for (const file of list) if (!VERSION_FILE.test(file)) throw new Error(`not a version file: ${file}`);
+  if (!list.length) return 0;
+  const out = await send(new commands.DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: list.map((f) => ({ Key: `${shotKey}/${f}` })), Quiet: true } }));
+  if (out?.Errors?.length) throw new Error(`R2 delete: ${out.Errors[0].Code} ${out.Errors[0].Message}`);
+  return list.length;
 }
 
 /**

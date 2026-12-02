@@ -15,6 +15,7 @@ import {
   hasCookieCheck,
   hasDesign,
   hasFirstFive,
+  hasFirstFivePictures,
   hasLinkItems,
   hasWriting,
   measuresDesign,
@@ -23,6 +24,7 @@ import {
   pickShard,
   shardOf,
   storesLinkItems,
+  takesFirstFivePictures,
 } from "../scripts/remeasure-shard.mjs";
 import { PRIVACY_VERSION as MEASURED_VERSION } from "../pipeline/cookie-check.mjs";
 import { FIRST_FIVE_VERSION as MEASURED_FIRST_FIVE } from "../pipeline/first-five.mjs";
@@ -187,6 +189,44 @@ test("a row without a done first five seconds reading is still to do, when the c
   assert.equal(hasFirstFive("not json", now), false);
   assert.equal(measuresFirstFive(path.join(import.meta.dirname, "..")), true, "this tree measures it");
   assert.equal(measuresFirstFive(path.join(import.meta.dirname, "no-such-tree")), false);
+});
+
+test("a row whose first five seconds readings lack their pictures is still to do, when the code takes them", () => {
+  const now = Date.parse("2026-12-01T12:00:00Z");
+  const old = new Date(now - 9e9).toISOString();
+  const pic = (file) => ({ file, atMs: 5010, bytes: 9000 });
+  const measured = (extra = {}, at = old) => ({ state: "measured", at, at5: { words: 9, ...extra } });
+  const failed = (msAgo) => ({ state: "not-measured", at: new Date(now - msAgo).toISOString() });
+  const ff = (mobile, desktop, tried) => ({ v: FIRST_FIVE_VERSION, ...(tried ? { tried } : {}), mobile, desktop });
+  const phone = (main) => ({ ...measured({ picture: pic("a/five-phone.avif") }), main });
+  const desk = measured({ picture: pic("a/five-desktop.avif") });
+  const row = (url, first_five) => ({ url, facts: JSON.stringify({ v: 4, privacy: CHECKED, first_five }) });
+  const some = [
+    // Both pictures, and the phone's main-content moment with its picture (here the five-second one).
+    row("https://done.example/", ff(phone({ lcpMs: 900, settled: true, sameAsAt5: true, picture: pic("a/five-phone.avif") }), desk)),
+    // The main content never painted: nothing more to take.
+    row("https://no-main.example/", ff(phone({ error: "no main content was painted by 12.0 s" }), desk)),
+    // Readings from before the pictures: still to do, although their version is current.
+    row("https://before.example/", ff(measured(), measured())),
+    // The phone without its main-content moment.
+    row("https://no-moment.example/", ff(measured({ picture: pic("a/five-phone.avif") }), desk)),
+    // A picture that could not be stored, tried an hour ago: done for this run; a day ago: to do.
+    row("https://fresh-fail.example/", ff(phone({ lcpMs: 900, settled: true, picture: { atMs: 9000, bytes: 1, notStored: true } }), desk, new Date(now - 3600e3).toISOString())),
+    row("https://old-fail.example/", ff(phone({ lcpMs: 900, settled: true, picture: { error: "the picture could not be taken (x)" } }), desk, new Date(now - UNKNOWN_RETRY_MS - 60000).toISOString())),
+    // A view kept from an older capture (the new one met a bot check) has no pictures; tried an hour ago, done.
+    row("https://kept.example/", ff(measured(), desk, new Date(now - 3600e3).toISOString())),
+    // A view that is not measured has no picture to take (hasFirstFive retries the reading).
+    row("https://not-measured.example/", ff(failed(60000), desk)),
+  ];
+  const got = pickShard({ feed: some, rows: some, shard: 1, shards: 1, skipVersion: 4, cookieCheck: true, firstFive: true, firstFivePictures: true, now });
+  assert.deepEqual(got.urls, ["https://before.example/", "https://no-moment.example/", "https://old-fail.example/"]);
+  // On a released code tree that does not take them, the rule is off.
+  assert.deepEqual(pickShard({ feed: some, rows: some, shard: 1, shards: 1, skipVersion: 4, cookieCheck: true, firstFive: true, now }).urls, []);
+  // No first five seconds reading at all is the reading's rule to fill in, not this one's.
+  assert.equal(hasFirstFivePictures(JSON.stringify({ v: 4 }), now), true);
+  assert.equal(hasFirstFivePictures("not json", now), false);
+  assert.equal(takesFirstFivePictures(path.join(import.meta.dirname, "..")), true, "this tree takes them");
+  assert.equal(takesFirstFivePictures(path.join(import.meta.dirname, "no-such-tree")), false);
 });
 
 test("a row without a done design reading is still to do, when the code makes it", () => {
