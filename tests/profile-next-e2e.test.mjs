@@ -1,4 +1,4 @@
-// The redesigned profile at /p/<address>/next (round six), end to end against
+// The redesigned profile at /p/<address>/next (round seven), end to end against
 // the running production build (scripts/test-e2e.sh, which turns PROFILE_NEXT
 // and the other switches on): it renders a listed site's real report from its
 // saved checks, stored exactly as production stores them (the cache value
@@ -9,9 +9,13 @@
 // The report: "Ways to improve" at the top, each recommendation said once,
 // with a tick box, copied as a prompt of the ticked ones; then First five
 // seconds, Basics, Projects, Speed and Design, failures first; then the two
-// share cards and Claim. A plain table of contents on a wide screen, the
-// section buttons on a phone, and no sideways scroll on either
-// (PN_SHOTS_DIR saves screenshots, of a site like juliacodes.com too).
+// share cards and Claim. The long explanations (what the cookie check saw,
+// what to do about a Lighthouse finding) are folded under one line each. The
+// code score sits under the ELO. A plain table of contents with each
+// section's icon on a wide screen, a third of the way down the window, the
+// section buttons on a phone, the maker's card beside the report on a very
+// wide screen and at the end of the page below that, and no sideways scroll
+// anywhere (PN_SHOTS_DIR saves screenshots, of a site like juliacodes.com too).
 // Three more servers on the same build: production's switches (TOOLS_ENABLED,
 // GAMES_V2 and RANKING_V2 off) with the page on, where it says only what is
 // true there; an images address set, where the first five seconds' pictures
@@ -271,6 +275,7 @@ test("a site added through the tools and not in the face-offs shows \"?\", as to
   assert.ok(!main.includes("votes so far") && !main.includes(">ELO<"), "no ELO for a site not in the face-offs");
   // Nothing measured: no report and no table of contents, but the share cards and Claim.
   assert.ok(main.includes("No measurements of this site are saved yet.") && !main.includes("ways to improve") && !main.includes('aria-label="On this page"'));
+  assert.ok(!main.includes("Code score"), "no code score for a site with nothing measured");
   assert.ok(main.includes("Share this profile") && main.includes("Is this your portfolio?"));
 });
 
@@ -288,6 +293,12 @@ test("with the switch on: ways to improve said once, the five sections from the 
   for (const text of ['aria-label="How ranking works"', 'aria-label="Visit portfolio"', `aria-label="Bookmark ${SITE.name} in a list"`, 'aria-label="Share"', "Report a problem"]) {
     assert.ok(main.includes(text), `keeps "${text}"`);
   }
+  // The code score under the ELO: the checks' points out of 100, as today's profile prints them (one decimal at most), and no tier letter by it.
+  const hero = main.slice(main.indexOf('id="pn-hero"'), main.indexOf('id="pn-top"'));
+  const score = hero.match(/data-code-score="(\d{1,3}(?:\.\d)?)"/)?.[1];
+  assert.ok(score && Number(score) > 0 && Number(score) <= 100, `the code score is a number of points: ${score}`);
+  assert.ok(hero.includes(`>Code score</p>`) && hero.includes(`>${score}<small> / 100</small></p>`) && hero.includes("Points from the automated checks, the same for every site."), "the code score, out of 100, with what it is");
+  assert.ok(hero.indexOf("votes so far") < hero.indexOf("Code score"), "under the ELO and its votes");
 
   // Ways to improve, at the top.
   for (const text of [
@@ -335,7 +346,8 @@ test("with the switch on: ways to improve said once, the five sections from the 
   const jump = main.slice(main.indexOf('aria-label="Sections"'), main.indexOf("</nav>", main.indexOf('aria-label="Sections"')));
   assert.deepEqual([...jump.matchAll(/<b>([^<]+)<\/b>/g)].map((m) => m[1]), ["First five seconds", "Basics", "Projects", "Speed", "Design"]);
   const toc = main.slice(main.indexOf('aria-label="On this page"'), main.indexOf("</nav>", main.indexOf('aria-label="On this page"')));
-  assert.deepEqual([...toc.matchAll(/<a href="#(pn-[a-z0-9]+)"[^>]*>([^<]*)<\/a>/g)].map((m) => [m[1], m[2]]), [
+  const tocLinks = [...toc.matchAll(/<a href="#(pn-[a-z0-9]+)"[^>]*>([\s\S]*?)<\/a>/g)];
+  assert.deepEqual(tocLinks.map((m) => [m[1], m[2].replace(/<span[\s\S]*<\/span>/, "")]), [
     ["pn-top", "Ways to improve"],
     ["pn-first5", "First five seconds"],
     ["pn-basics", "Basics"],
@@ -344,7 +356,12 @@ test("with the switch on: ways to improve said once, the five sections from the 
     ["pn-design", "Design"],
     ["pn-share", "Share"],
   ]);
-  assert.ok(!/\d|svg/.test(toc.replace(/pn-first5/g, "")), "the table of contents has no counts and no icons");
+  // No counts; one icon each, the one its section's heading has (the section buttons carry the same ones).
+  assert.ok(!/>[^<]*\d[^<]*</.test(toc), "the table of contents has no counts");
+  const iconOf = (html) => html.match(/<svg[^>]*class="([^"]*)"/)?.[1].match(/lucide-[a-z0-9-]+/g)?.at(-1);
+  const tocIcons = tocLinks.map((m) => (count(m[2], "<svg") === 1 ? iconOf(m[2]) : null));
+  assert.ok(tocIcons.every(Boolean) && new Set(tocIcons).size === 7, `an icon of its own for each entry: ${tocIcons}`);
+  assert.deepEqual(tocIcons.slice(1, 6), order.map((id) => iconOf(sectionOf(main, id))), "each section's entry has its heading's icon");
 
   // First five seconds: a Mobile card and a Desktop card, the connection as chips, four checks.
   const first5 = sectionOf(main, "first5");
@@ -393,6 +410,10 @@ test("with the switch on: ways to improve said once, the five sections from the 
     assert.ok(basics.includes(text), `basics shows "${text}"`);
   }
   assert.ok(!/language|lang=/i.test(basics), "the page's language is not checked");
+  // What the cookie check saw is folded under its one line: closed to begin with, the title as the summary.
+  const cookie = basics.slice(basics.indexOf('data-detail="tracking"') - 200, basics.indexOf("</details>", basics.indexOf('data-detail="tracking"')));
+  assert.match(cookie, /<details class="[^"]*" data-detail="tracking"><summary><b>Sets tracking cookies before asking permission<\/b>/, "a folded line with its title");
+  assert.ok(!/<details[^>]* open/.test(cookie) && cookie.indexOf("</summary>") < cookie.indexOf("<dt>Google Analytics</dt>"), "closed, with the rows inside");
 
   // Projects: the bar of how many load, a card per link with failures first, the notes.
   const projects = sectionOf(main, "projects");
@@ -444,6 +465,11 @@ test("with the switch on: ways to improve said once, the five sections from the 
   // In the order given: images, then the heavy page, then what holds up the first paint.
   const mobilePanel = speed.slice(speed.indexOf('data-device="mobile"'), speed.indexOf('data-device="desktop"'));
   assert.deepEqual([...mobilePanel.matchAll(/data-finding="([a-z-]+)"/g)].map((m) => m[1]), ["image-delivery-insight", "heavy", "render-blocking-insight", "image-alt"]);
+  // Each finding is one line (its title and what it would save), with what to do about it folded under it, closed.
+  const finding = mobilePanel.slice(mobilePanel.indexOf('data-finding="image-delivery-insight"'), mobilePanel.indexOf('data-finding="heavy"'));
+  assert.match(finding, /<details class="[^"]*"><summary>.*<b>Images bigger than needed<span>Est savings of 1,200 KiB<\/span><\/b>.*<\/summary><p class="[^"]*">What to do about image-delivery-insight\.<\/p><\/details>/s);
+  assert.equal(count(mobilePanel, "<details"), 4, "a folded line per finding");
+  assert.ok(!/<details[^>]* open/.test(speed), "all closed to begin with");
   // Stored, not shown.
   for (const hidden of ["legacy-javascript-insight", "heading-order", "html-has-lang", "Stored title of"]) assert.ok(!speed.includes(hidden), `does not show ${hidden}`);
 
@@ -489,7 +515,13 @@ test("with the switch on: ways to improve said once, the five sections from the 
   assert.ok(share.indexOf("Share this profile") < share.indexOf("Share the portfolio") && share.indexOf("Share the portfolio") < share.indexOf("Is this your portfolio?"), "Claim is under the share cards");
   assert.ok(share.includes(`src="${nextPath(SITE.url)}/card"`), "PortfolioRank's own card");
 
-  // No score, no points, no Gemini, no Writing, nothing from the old layout, and no promise about what a shared link shows.
+  // The maker's card, after the report: who builds PortfolioRank, with a link out; no newsletter sign-up until the newsletter is on.
+  const rail = main.slice(main.indexOf('aria-label="More from the maker"'));
+  assert.ok(main.indexOf('id="pn-share"') < main.indexOf('aria-label="More from the maker"'), "after everything else");
+  assert.ok(rail.includes("PortfolioRank is built by n8builds.") && rail.includes('href="https://n8builds.dev" target="_blank" rel="noopener"') && rail.includes("See what else I build"));
+  assert.ok(!rail.includes("data-newsletter") && !/newsletter/i.test(rail), "no newsletter card yet");
+
+  // No points breakdown, no Gemini, no Writing, nothing from the old layout, and no promise about what a shared link shows.
   for (const gone of ["of 100 points", "Code checks score", "Gemini", "Other portfolios in this tier", "What people see when the link is posted", "this card goes with the link", "Browse filter", "Writing", "Words on the home page", "Body text", "4,527", "blog.example.dev", "What we recommend changing", "things to fix", "Nothing to fix", "Explain", "Claim it or share it", ">The report<"]) {
     assert.ok(!main.includes(gone), `does not show "${gone}"`);
   }
@@ -554,7 +586,7 @@ async function settle(p) {
   });
 }
 
-test("the layout on a phone and a desktop: the table of contents on its own side from the top and the hero as wide as the report on wide screens, nothing on a phone, no sideways scroll", { skip }, async () => {
+test("the layout on a phone and a desktop: the table of contents on its own side a third of the way down and the hero as wide as the report on wide screens, nothing on a phone, the maker's card beside the report only on a very wide screen, no sideways scroll", { skip }, async () => {
   const browser = await chromium.launch({ args: ["--mute-audio"] });
   try {
     for (const width of [390, 1100, 1280, 1440]) {
@@ -573,15 +605,18 @@ test("the layout on a phone and a desktop: the table of contents on its own side
         assert.ok(await toc.isVisible(), "the table of contents shows on a wide screen");
         assert.ok(!(await jump.isVisible()), "the section buttons do not");
         assert.equal((await toc.innerText()).replace(/\s*\n\s*/g, " | "), "Ways to improve | First five seconds | Basics | Projects | Speed | Design | Share");
-        // Plain: no box or card around it, quiet text, sticky, to the left of the hero and the report, from the top of the page.
+        // Plain: no box or card around it, quiet text, sticky, to the left of the hero and the report, a third of the way down the window.
         const look = await toc.evaluate((el) => {
           const cs = getComputedStyle(el);
           const hero = document.getElementById("pn-hero").getBoundingClientRect();
           const top = document.getElementById("pn-top").getBoundingClientRect();
           const r = el.getBoundingClientRect();
-          return { bg: cs.backgroundColor, border: cs.borderTopWidth, shadow: cs.boxShadow, position: cs.position, left: r.right <= hero.left && r.right <= top.left, fromTop: r.top <= hero.top + 12, sameWidth: Math.abs(hero.left - top.left) < 1 && Math.abs(hero.right - top.right) < 1 };
+          return { bg: cs.backgroundColor, border: cs.borderTopWidth, shadow: cs.boxShadow, position: cs.position, left: r.right <= hero.left && r.right <= top.left, third: Math.abs(r.top - window.innerHeight * 0.33) < 2, sameWidth: Math.abs(hero.left - top.left) < 1 && Math.abs(hero.right - top.right) < 1 };
         });
-        assert.deepEqual(look, { bg: "rgba(0, 0, 0, 0)", border: "0px", shadow: "none", position: "sticky", left: true, fromTop: true, sameWidth: true });
+        assert.deepEqual(look, { bg: "rgba(0, 0, 0, 0)", border: "0px", shadow: "none", position: "sticky", left: true, third: true, sameWidth: true });
+        // An icon before each name, and every name on one line.
+        const rows = await toc.locator("a").evaluateAll((els) => els.map((el) => ({ icon: el.querySelector("svg")?.getBoundingClientRect().width ?? 0, h: el.getBoundingClientRect().height })));
+        assert.ok(rows.length === 7 && rows.every((x) => x.icon >= 14 && x.h < 36), `an icon and one line each at ${width}: ${JSON.stringify(rows)}`);
         assert.equal(await toc.locator("a[aria-current]").innerText(), "Ways to improve");
         // Quiet: every name in the muted colour but the one in view.
         // (Waited for: the colours ease from one to the other.)
@@ -599,6 +634,7 @@ test("the layout on a phone and a desktop: the table of contents on its own side
           assert.equal(await toc.locator("a[aria-current]").count(), 1);
           const box = await toc.boundingBox();
           assert.ok(box.y >= 64 && box.y + box.height <= 900, `the table of contents stays in view at ${label}: ${JSON.stringify(box)}`);
+          assert.ok(Math.abs(box.y - 297) < 2, `and rests a third of the way down at ${label}: ${box.y}`);
         }
         await shot(p, "rich-1280-toc.png");
         // A name in it goes to its section.
@@ -612,6 +648,18 @@ test("the layout on a phone and a desktop: the table of contents on its own side
         await jump.getByText("Speed").click();
         await p.waitForFunction(() => Math.abs(document.getElementById("pn-speed").getBoundingClientRect().top) < 200);
       }
+      // The maker's card: a column of its own to the right of the report on a very wide screen, where the report is as
+      // wide as without it (954 px); below that, the last thing on the page, as wide as the report.
+      await p.evaluate(() => window.scrollTo(0, 0));
+      const rail = await p.locator('aside[aria-label="More from the maker"]').evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hero = document.getElementById("pn-hero").getBoundingClientRect();
+        const share = document.getElementById("pn-share").getBoundingClientRect();
+        return { beside: r.left >= hero.right && Math.abs(r.top - hero.top) < 4, after: r.top >= share.bottom, sameWidth: Math.abs(r.left - share.left) < 1 && Math.abs(r.right - share.right) < 1, report: Math.round(hero.width), link: el.querySelector("a")?.href };
+      });
+      assert.equal(rail.link, "https://n8builds.dev/");
+      if (width >= 1440) assert.deepEqual([rail.beside, rail.after, rail.report], [true, false, 954], `beside the report at ${width}: ${JSON.stringify(rail)}`);
+      else assert.deepEqual([rail.beside, rail.after, rail.sameWidth], [false, true, true], `at the end of the page at ${width}: ${JSON.stringify(rail)}`);
       // The bar the hero folds into: Like, Bookmark, Share and Visit, and nothing cut off.
       await p.evaluate(() => window.scrollTo(0, 1500));
       await p.waitForFunction(() => document.querySelector("[data-bar='on']"));
@@ -678,6 +726,54 @@ test("ticking and copying: the button counts the ticked ones and its prompt hold
       await top.locator("li[data-way]").nth(4).getByRole("link").click();
       await p.waitForFunction(() => Math.abs(document.getElementById("pn-projects").getBoundingClientRect().top) < 200);
       assert.equal(await sideways(p), 0);
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test("the folded lines: what the cookie check saw and what to do about a finding open on a click or a key, one at a time, and close again", { skip }, async () => {
+  const browser = await chromium.launch({ args: ["--mute-audio"] });
+  try {
+    for (const width of [390, 1280]) {
+      const ctx = await windowOf(browser, width);
+      const p = await ctx.newPage();
+      await p.goto(BASE + nextPath(SITE.url), { waitUntil: "load" });
+      // Basics: the cookie check's line, closed; its rows show once it is opened.
+      const cookie = p.locator('#pn-basics details[data-detail="tracking"]');
+      await cookie.scrollIntoViewIfNeeded();
+      const summary = cookie.locator("summary");
+      assert.equal((await summary.innerText()).replace(/\s+/g, " ").trim(), "Sets tracking cookies before asking permission Details");
+      const row = cookie.getByText("As the page loaded, before any click.");
+      assert.ok(!(await row.isVisible()), "closed to begin with");
+      const closed = (await cookie.boundingBox()).height;
+      assert.ok(closed < (width < 760 ? 80 : 60), `one line when closed at ${width}: ${closed}`);
+      await summary.click();
+      assert.ok((await row.isVisible()) && (await cookie.getByText("Google Analytics", { exact: true }).isVisible()), "opened on a click");
+      assert.equal(await sideways(p), 0, `no sideways scroll with it open at ${width}`);
+      assert.deepEqual(await stickingOut(p), [], `nothing sticks out with it open at ${width}`);
+      await shot(cookie, `rich-${width}-cookie-open.png`);
+      // The keyboard: the summary takes focus and Enter closes it again.
+      await summary.focus();
+      await p.keyboard.press("Enter");
+      assert.ok(!(await row.isVisible()), "closed again with Enter");
+
+      // Speed: a finding is its title and what it would save; what to do shows once it is opened, and only for that one.
+      const finds = p.locator('#pn-speed [data-device="mobile"] [data-finding]');
+      const first = finds.nth(0);
+      await first.scrollIntoViewIfNeeded();
+      assert.equal((await first.locator("summary").innerText()).replace(/\s+/g, " ").trim(), "Images bigger than needed Est savings of 1,200 KiB Details");
+      // (A closed <details> keeps its contents' boxes and hides them: checkVisibility says what a visitor sees.)
+      const tips = () => finds.locator("p").evaluateAll((els) => els.map((el) => el.checkVisibility()));
+      assert.deepEqual(await tips(), [false, false, false, false], "every finding closed to begin with");
+      const before = (await finds.nth(1).boundingBox()).height;
+      await first.locator("summary").click();
+      assert.deepEqual(await tips(), [true, false, false, false], "the one clicked opens");
+      assert.ok(await first.getByText("What to do about image-delivery-insight.").isVisible());
+      assert.equal((await finds.nth(1).boundingBox()).height, before, "the one beside it keeps its height");
+      assert.equal(await sideways(p), 0);
+      await shot(p.locator("#pn-speed"), `rich-${width}-finding-open.png`);
       await ctx.close();
     }
   } finally {
@@ -788,6 +884,14 @@ test("a site like juliacodes.com on a phone and a desktop: no project links is a
       if (width >= 760) assert.ok(a.top === b.top && b.left > a.left, `side by side at ${width}`);
       else assert.ok(b.top > a.bottom && a.left === b.left, `stacked at ${width}`);
       assert.ok(claim.top > Math.max(a.bottom, b.bottom), "Claim under them");
+      // Basics' share image is big enough to read: 400 px wide beside its line on a wide screen, the card's width on a phone, in a share card's shape.
+      const og = await p.locator('#pn-basics [data-tile="share"]').evaluate((el) => {
+        const img = el.querySelector("img").getBoundingClientRect();
+        const card = el.getBoundingClientRect();
+        return { w: Math.round(img.width), shape: Math.round((img.width / img.height) * 100) / 100, fills: card.width - img.width };
+      });
+      if (width >= 760) assert.deepEqual([og.w, og.shape], [400, 1.9], `the share image at ${width}: ${JSON.stringify(og)}`);
+      else assert.ok(og.w >= 290 && og.fills < 32 && og.shape === 1.9, `the share image at ${width}: ${JSON.stringify(og)}`);
       // The colour strip is as wide as its section's body, and the light and dark samples show both looks.
       assert.deepEqual(await p.locator('#pn-design [data-fact="theme"] div span').allInnerTexts(), ["Light", "Dark"]);
       await shot(p, `julia-${width}-top.png`);
@@ -867,6 +971,9 @@ test("production's switches with the page on: the older claim flow, the ELO in t
     ">1200<",
     "<b>0</b><span>votes so far</span>",
     "Every site starts at an ELO of 1200; it moves as people vote in face-offs.",
+    // The code score shows with tiers off too.
+    ">Code score</p>",
+    "<small> / 100</small>",
     "One Lighthouse run on 23 Nov 2026.",
     ">Check again</a>",
   ]) {

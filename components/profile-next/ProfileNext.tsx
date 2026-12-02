@@ -2,6 +2,7 @@ import {
   Bookmark,
   Calendar,
   Check,
+  ChevronDown,
   ClipboardCheck,
   Cookie,
   Cpu,
@@ -11,6 +12,7 @@ import {
   Heart,
   Image as ImageIcon,
   Info,
+  ListChecks,
   Lock,
   Mail,
   Monitor,
@@ -39,25 +41,33 @@ import { SITE_HOST, SITE_URL } from "@/lib/site";
 import { BASE_ELO } from "@/lib/elo";
 import { CheckAgain } from "./CheckAgain";
 import { FloatingBar } from "./FloatingBar";
+import { Rail } from "./Rail";
 import { Shots } from "./Shots";
 import { SpeedTabs } from "./SpeedTabs";
 import { TileLink } from "./TileLink";
-import { Toc } from "./Toc";
+import { Toc, type TocItem } from "./Toc";
 import { Ways, type WayCard } from "./Ways";
 import s from "./profile-next.module.css";
 import r from "./report.module.css";
 
-// The redesigned profile (app/p/[slug]/next), round six of the owner's
+// The redesigned profile (app/p/[slug]/next), round seven of the owner's
 // preview, built from what the product measures today. The hero (name, role,
-// address, tier and votes, the actions, the screenshots) at the full width,
+// address, the ELO and votes, the code score, the actions, the screenshots),
 // and the bar it folds into. Under it the report: "Ways to improve" (each
 // recommendation said once, with a tick box, copied as a prompt), then a
 // section each for the first five seconds, the basics, the projects, the
 // speed and the design, which show what was measured without repeating the
-// sentence; then the two share cards and Claim. On wide screens a plain table
-// of contents sits to the left; phones have the section buttons instead.
-// Nothing here depends on who is looking: Like, lists and the owner's
-// "Check again" load in the browser.
+// sentence; then the two share cards and Claim. The long explanations (what
+// the cookie check saw, what to do about each Lighthouse finding) are folded
+// under a one-line summary (<details>, so they open without script). On wide
+// screens a plain table of contents sits to the left, a third of the way
+// down the window; phones have the section buttons instead. On very wide
+// screens the maker's card sits to the right (./Rail.tsx); below that it is
+// the last thing on the page. Nothing here depends on who is looking: Like,
+// lists and the owner's "Check again" load in the browser.
+
+// TODO(#345): read the newsletter's switch here once PR #345 turns the newsletter on.
+const NEWSLETTER_ON = false;
 
 const ROOT_ID = "pn-root";
 const HERO_ID = "pn-hero";
@@ -328,9 +338,11 @@ function Tier({ d }: { d: NextProfile }) {
           <Info aria-hidden />
         </a>
         <p className={s.tierP}>It joins the face-offs once it&apos;s graded.</p>
+        <CodeScore code={d.code} />
       </div>
     );
   }
+  const code = <CodeScore code={d.code} />;
   const votes = t.votes.toLocaleString("en-US");
   // With tiers shown (RANKING_V2) the letter, as designed; otherwise what today's profile shows: the ELO, printed
   // as it prints it, and its votes.
@@ -361,6 +373,28 @@ function Tier({ d }: { d: NextProfile }) {
         <Info aria-hidden />
       </a>
       <p className={s.tierP}>{text}</p>
+      {code}
+    </div>
+  );
+}
+
+/**
+ * The code score under the ELO: the points the saved checks add up to, out of 100 (lib/check-points.mjs), the
+ * number a site's rank starts from. No tier letter beside it: a letter by code checks needs every site's points
+ * as they are today, and the list's stored points are only as new as the last full rebuild.
+ */
+function CodeScore({ code }: { code: NextProfile["code"] }) {
+  if (!code) return null;
+  return (
+    <div className={s.code} data-code-score={code.points}>
+      <div>
+        <p className={s.tierK}>Code score</p>
+        <p className={s.tierV}>
+          {code.points}
+          <small> / {code.max}</small>
+        </p>
+      </div>
+      <p className={s.tierP}>Points from the automated checks, the same for every site.</p>
     </div>
   );
 }
@@ -473,6 +507,16 @@ function ShareImageCard({
   );
 }
 
+/** The end of a folded line's summary: "Details" and an arrow that turns when it is open. */
+function More() {
+  return (
+    <span className={r.discMore}>
+      Details
+      <ChevronDown aria-hidden />
+    </span>
+  );
+}
+
 function BasicsBody({ data }: { data: BasicsData }) {
   const tiles = (
     <ul className={r.tiles}>
@@ -511,25 +555,31 @@ function BasicsBody({ data }: { data: BasicsData }) {
           {share}
         </>
       )}
+      {/* Exactly what a check saw, folded under its one line: closed to begin with, opened without script. */}
       {data.details.map((d) => (
-        <div
+        <details
           key={d.id}
-          className={`${r.detail}${d.st === "no" ? ` ${r.bad}` : ""}`}
+          className={`${r.disc} ${r.detail}${d.st === "no" ? ` ${r.bad}` : ""}`}
           data-detail={d.id}
         >
-          <b>{d.title}</b>
-          {d.rows.length > 0 && (
-            <dl>
-              {d.rows.map((row) => (
-                <div key={`${row.k}${row.v}`}>
-                  <dt>{row.k}</dt>
-                  <dd>{row.v}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          {d.text && <p>{d.text}</p>}
-        </div>
+          <summary>
+            <b>{d.title}</b>
+            <More />
+          </summary>
+          <div className={r.discBody}>
+            {d.rows.length > 0 && (
+              <dl>
+                {d.rows.map((row) => (
+                  <div key={`${row.k}${row.v}`}>
+                    <dt>{row.k}</dt>
+                    <dd>{row.v}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {d.text && <p>{d.text}</p>}
+          </div>
+        </details>
       ))}
     </>
   );
@@ -677,18 +727,33 @@ function Findings({ title, items }: { title: string; items: Finding[] }) {
     <div className={r.finds}>
       <h3>{title}</h3>
       <ul>
-        {items.map((f) => (
-          <li key={f.id} data-finding={f.id}>
-            <Status st="warn" />
-            <div>
+        {items.map((f) => {
+          const line = (
+            <>
+              <Status st="warn" />
               <b>
                 {f.title}
                 {f.savings && <span>{f.savings}</span>}
               </b>
-              {f.tip && <p>{f.tip}</p>}
-            </div>
-          </li>
-        ))}
+            </>
+          );
+          // One line each: the finding and what it would save; what to do about it is folded under it.
+          return (
+            <li key={f.id} data-finding={f.id}>
+              {f.tip ? (
+                <details className={r.disc}>
+                  <summary>
+                    {line}
+                    <More />
+                  </summary>
+                  <p className={r.discBody}>{f.tip}</p>
+                </details>
+              ) : (
+                <div className={r.findLine}>{line}</div>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -1090,14 +1155,24 @@ export function ProfileNext({
   const { p, tier, shots, report } = d;
   const role = p.tagline;
   const shown = report && report.sections.length > 0 ? report : null;
-  const toc = shown
+  // Each entry with the icon its section's heading has, in the section's own colour.
+  const toc: TocItem[] = shown
     ? [
-        { id: anchor("top"), label: "Ways to improve" },
-        ...shown.sections.map((sec) => ({
-          id: anchor(sec.id),
-          label: sec.name,
-        })),
-        { id: anchor("share"), label: "Share" },
+        {
+          id: anchor("top"),
+          label: "Ways to improve",
+          icon: <ListChecks aria-hidden />,
+        },
+        ...shown.sections.map((sec) => {
+          const Icon = SECTION_ICON[sec.id] ?? ClipboardCheck;
+          return {
+            id: anchor(sec.id),
+            label: sec.name,
+            icon: <Icon aria-hidden />,
+            ink: r[`ink-${sec.id}`],
+          };
+        }),
+        { id: anchor("share"), label: "Share", icon: <Share2 aria-hidden /> },
       ]
     : [];
   return (
@@ -1173,6 +1248,7 @@ export function ProfileNext({
             )}
             <ShareAndClaim d={d} cardImage={cardImage} />
           </div>
+          <Rail newsletter={NEWSLETTER_ON} />
         </div>
       </div>
     </div>
