@@ -19,7 +19,7 @@ type(scope): subject
 - The scope is optional: `fix(popup): ...`.
 - Write the subject as a change, lowercase, no trailing period: `feat: add dark mode`, not `Added dark mode.`.
 
-The `commit-msg` hook checks this locally, and the Commit messages workflow checks every pushed commit.
+The `commit-msg` hook checks this locally, and the Commit messages workflow checks every pushed commit and every pull request title. In a repo that allows only squash merges, set `squash-only: true` on the workflow (see `.github/workflows/commits.yml`) and a pull request is checked by its title alone, because a squash merge discards its own commit messages.
 
 ### Pull requests
 

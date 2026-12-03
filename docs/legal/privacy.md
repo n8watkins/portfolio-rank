@@ -2,7 +2,7 @@
 
 > Live at `/privacy` (`app/privacy/page.tsx`); keep the two in step. Not legal advice. See [README.md](README.md).
 
-Last updated: November 12, 2026.
+Last updated: December 1, 2026.
 
 PortfolioRank is a side project run by n8builds.
 This page says what the site stores about you, why, who else sees it, and how long it's kept.
@@ -115,6 +115,22 @@ Any other site waits, privately, to be graded: it's shown on PortfolioRank only 
   Report links in those emails stop working after 7 days.
 - A grade request, its hashes, its report and its screenshots are deleted 180 days after the request.
 
+## If you subscribe to the newsletter
+
+The newsletter is one email for each new blog post, at most two a week.
+You join only by typing your address into a sign-up box yourself: voting, signing in or checking a site never adds you.
+
+- Your address goes to Kit (kit.com), the service that keeps the list and sends the emails.
+  This site keeps no copy of it.
+- Kit sends one confirm email, and nothing else comes until you confirm.
+- The address is used for the newsletter alone, never shared or sold.
+- Every email has an Unsubscribe link that works in one click.
+  Kit counts opens and clicks of the emails.
+- To stop abuse, I count sign-ups per network and per address.
+  Both are stored only as keyed hashes, for at most a day.
+- Unsubscribing stops the emails at once.
+  To have your address erased from Kit as well, email nate@n8builds.dev.
+
 ## Google Gemini and the free tier
 
 PortfolioRank only works with portfolios their owners published for the public to see.
@@ -137,6 +153,7 @@ If you grade with your own Gemini key, the request goes to Google under your key
 | GitHub | Sign-in, and the scheduled jobs that update the site |
 | Google | Gemini (grades, writing) and PageSpeed Insights (speed scores) |
 | Sentry | Error reports |
+| Kit | The newsletter: keeps the list of addresses and sends the emails |
 
 None of them get your data to sell, and neither do I.
 
@@ -153,6 +170,7 @@ None of them get your data to sell, and neither do I.
 | Hashed network counters (rate limits) | At most a day |
 | Grade requests, reports and their screenshots | 180 days after the request |
 | An email address for a report | Until the email is sent, or 30 days if it never is |
+| A newsletter address (kept by Kit, not here) | Until you ask me to erase it; unsubscribing stops the emails at once |
 | Gemini request log (which job asked, when, tokens used; no visitor data) | 90 days, then only daily totals |
 | Nightly database backups | 35 days |
 
@@ -189,5 +207,4 @@ Governing law: California, United States.
 
 Add these sections when the features launch in production:
 
-- **Newsletter** (`NEWSLETTER_ENABLED`): what's stored (address, signed-up and confirmed times), confirmation, one-click unsubscribe, unconfirmed addresses deleted after 7 days, the do-not-email list after unsubscribing; terms in [newsletter.md](newsletter.md).
 - **Email sign-in**: what the one-time link stores and for how long.

@@ -235,6 +235,25 @@ export default function PrivacyPage() {
         />
       </LegalSection>
 
+      <LegalSection id="newsletter" title="If you subscribe to the newsletter">
+        <p>
+          The newsletter is one email for each new blog post, at most two a week. You join only by typing your address into a sign-up box yourself: voting,
+          signing in or checking a site never adds you.
+        </p>
+        <Bullets
+          items={[
+            "Your address goes to Kit (kit.com), the service that keeps the list and sends the emails. This site keeps no copy of it.",
+            "Kit sends one confirm email, and nothing else comes until you confirm.",
+            "The address is used for the newsletter alone, never shared or sold.",
+            "Every email has an Unsubscribe link that works in one click. Kit counts opens and clicks of the emails.",
+            "To stop abuse, I count sign-ups per network and per address. Both are stored only as keyed hashes, for at most a day.",
+            <>
+              Unsubscribing stops the emails at once. To have your address erased from Kit as well, email <Mail />.
+            </>,
+          ]}
+        />
+      </LegalSection>
+
       <LegalSection id="gemini" title="Google Gemini and the free tier">
         <p>
           PortfolioRank only works with portfolios their owners published for the public to see. It uses Google&apos;s Gemini API to grade them and to help
@@ -262,6 +281,7 @@ export default function PrivacyPage() {
             ["GitHub", "Sign-in, and the scheduled jobs that update the site"],
             ["Google", "Gemini (grades, writing) and PageSpeed Insights (speed scores)"],
             ["Sentry", "Error reports"],
+            ["Kit", "The newsletter: keeps the list of addresses and sends the emails"],
           ]}
         />
         <p>None of them get your data to sell, and neither do I.</p>
@@ -281,6 +301,7 @@ export default function PrivacyPage() {
             ["Problem reports about a profile", "Until handled, then 180 days"],
             ["Grade requests, reports and their screenshots", "180 days after the request"],
             ["An email address for a report", "Until the email is sent, or 30 days if it never is"],
+            ["A newsletter address (kept by Kit, not here)", "Until you ask me to erase it; unsubscribing stops the emails at once"],
             ["Gemini request log (which job asked, when, tokens used; no visitor data)", "90 days, then only daily totals"],
             ["Nightly database backups", "35 days"],
           ]}

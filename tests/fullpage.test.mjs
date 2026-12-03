@@ -459,5 +459,7 @@ test("preview URLs: versioned files, thumbnails and the top's height; the deskto
   assert.equal(fullPagePreviewEnabled({ FULLPAGE_PREVIEW_ENABLED: "true" }), true);
   const wrangler = fs.readFileSync(path.join(import.meta.dirname, "..", "wrangler.jsonc"), "utf8");
   const values = [...wrangler.matchAll(/"FULLPAGE_PREVIEW_ENABLED":\s*"(\w+)"/g)].map((m) => m[1]);
-  assert.deepEqual(values, ["false"], "off in production");
+  assert.deepEqual(values, ["true"], "on in production (owner, 2026-12-01)");
+  const base = [...wrangler.matchAll(/"IMAGES_BASE_URL":\s*"([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(base, ["https://images.portfoliorank.dev"], "the images bucket's own domain");
 });

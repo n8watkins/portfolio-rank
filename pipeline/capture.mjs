@@ -94,12 +94,22 @@ import {
 import { ensureFreshnessSchema, screenshotsDue } from "../lib/freshness.mjs";
 import { ensureCaptureProblemSchema, recordCaptureChange } from "../lib/capture-problems.mjs";
 import { blockedRefreshReview, closeBlockedRefreshReviews } from "../lib/reviews/door.mjs";
-import { FRAMES, captureViewAsSeen, fullPageStorable, nextFullPage, settleFirstScreen, versionFiles } from "./fullpage.mjs";
-import { deleteVersion, imagesBucket, legacyFramesOn, notStored, storeVersion } from "./shot-store.mjs";
+import { FRAMES, captureViewAsSeen, fullPageStorable, nextFullPage, settleFirstScreen, versionFiles, versionOf } from "./fullpage.mjs";
+import { deleteFiles, deleteVersion, imagesBucket, legacyFramesOn, notStored, storeFiles, storeVersion } from "./shot-store.mjs";
 import { SERVE_FILES, contentTypeOf } from "./shot-files.mjs";
 import { rankFromCode } from "../lib/tiers-store.mjs";
 import { readCookieCheck, watchRequests, withReading } from "./cookie-check.mjs";
-import { MOBILE_MIN_LEFT_MS, firstFiveOf, readAtFive, readMobileFirstFive, readNow, withFirstFive } from "./first-five.mjs";
+import {
+  MOBILE_MIN_LEFT_MS,
+  attachPictures,
+  firstFiveOf,
+  picturesNotStored,
+  readAtFive,
+  readMobileFirstFive,
+  readNow,
+  stalePictures,
+  withFirstFive,
+} from "./first-five.mjs";
 import { designOf, pageBgNow, readDesign, watchReveals, withDesign } from "./design.mjs";
 import { paletteOf } from "./design-palette.mjs";
 import { readWriting, withWriting, writingOf } from "./writing.mjs";
@@ -764,10 +774,14 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
 
   // The image version this capture uploaded, if any (removed again when the capture is not stored).
   let uploadedV = null;
+  // The first five seconds' pictures this capture uploaded (paths under the shot key), removed again when it is not stored.
+  let uploadedPictures = [];
   // The desktop's first five seconds (./first-five.mjs): the screen read five seconds after the
-  // navigation starts, on this visit; nothing is pressed or closed before it (arrive waits for it).
+  // navigation starts, on this visit, with its picture taken in the same instant over the page's
+  // CDP session; nothing is pressed or closed before it (arrive waits for it).
+  const fiveCdp = await ctx.newCDPSession(page).catch(() => null);
   const startedAt = Date.now();
-  const desktopAt5 = readAtFive(page, startedAt).then((r) => ({ ...r, status: doc.status, cfMitigated: doc.cfMitigated }));
+  const desktopAt5 = readAtFive(page, startedAt, { cdp: fiveCdp }).then((r) => ({ ...r, status: doc.status, cfMitigated: doc.cfMitigated }));
   try {
     await page.goto(url, { waitUntil: "load", timeout: 30000 });
     /** The settle, the passes and the wait for content, on the page as it now is. */
@@ -996,18 +1010,51 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
     // The first five seconds (./first-five.mjs): the desktop's from this visit, the phone's from a
     // throttled visit of its own, made now that this one is over, so a site that challenges a repeat
     // visit loses only this reading. Bounded, and skipped near the time limit; it never throws.
+    // Each reading comes with its picture from the same moment, and the phone's visit with its
+    // main-content moment; the pictures are stored below, before the row names them.
+    let firstFivePictures = {};
     if (facts) {
       const mobile =
         run.deadline - Date.now() < MOBILE_MIN_LEFT_MS
           ? { error: "too little of the capture's time was left" }
           : await readMobileFirstFive(browser, url, { name, userAgent: UA });
-      facts.first_five = withFirstFive(
-        storedFirstFive(stored.facts),
-        firstFiveOf({ desktopAt5: await desktopAt5, desktopLater, phoneLater: narrow.firstScreen, mobile, name, viewport: DESKTOP_VIEWPORT })
-      );
+      const d5 = await desktopAt5;
+      const read = firstFiveOf({ desktopAt5: d5, desktopLater, phoneLater: narrow.firstScreen, mobile, name, viewport: DESKTOP_VIEWPORT });
+      const { firstFive, files } = await attachPictures(read, { desktopAt5: d5, mobile, v: versionOf(new Date()) });
+      firstFivePictures = files;
+      facts.first_five = firstFive;
     }
     if (run.aborted) return "aborted";
     fs.mkdirSync(dir, { recursive: true });
+    // The first five seconds' pictures: kept in the capture's folder (captures/<key>/<v>/five-*.avif),
+    // and stored beside the full-page images (pipeline/shot-store.mjs storeFiles). Pictures that
+    // cannot be stored are marked so (no file named), and the readings stand without them.
+    if (facts?.first_five) {
+      for (const [file, body] of Object.entries(firstFivePictures)) {
+        fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+        fs.writeFileSync(path.join(dir, file), body);
+      }
+      let next = facts.first_five;
+      if (Object.keys(firstFivePictures).length) {
+        if (!(s3 && IMAGES_BUCKET)) next = picturesNotStored(next, "no images bucket");
+        else {
+          const commands = await import("@aws-sdk/client-s3");
+          if (run.aborted) return "aborted";
+          // Set before the upload: pictures partly up when a PUT fails are removed too.
+          uploadedPictures = Object.keys(firstFivePictures);
+          try {
+            await within(storeFiles({ send: (c) => s3.send(c), commands, bucket: IMAGES_BUCKET, shotKey: key, files: firstFivePictures }), stepLimitMs, "storing the first five seconds' pictures");
+          } catch (e) {
+            if (isRunFault(e)) throw e;
+            console.warn(`  ${url}: first five seconds' pictures not stored (${String(e?.message ?? e).slice(0, 80)})`);
+            await within(deleteFiles({ send: (c) => s3.send(c), commands, bucket: IMAGES_BUCKET, shotKey: key, files: uploadedPictures }), stepLimitMs, "removing the pictures").catch(() => {});
+            uploadedPictures = [];
+            next = picturesNotStored(next, "the upload failed");
+          }
+        }
+      }
+      facts.first_five = withFirstFive(storedFirstFive(stored.facts), next);
+    }
     fs.writeFileSync(path.join(dir, "hero.jpg"), heroJpg);
     // An older capture's mobile.jpg left in this folder is not this capture's phone view: it is not uploaded again.
     if (mobileJpg) fs.writeFileSync(path.join(dir, "mobile.jpg"), mobileJpg);
@@ -1027,7 +1074,8 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
     // are gone.
     if (s3 && IMAGES_BUCKET && uploadImages && fullPageStorable(fullPage)) {
       const commands = await import("@aws-sdk/client-s3");
-      if (run.aborted) return "aborted";
+      // Thrown, not returned: the first five seconds' pictures already up are removed (below).
+      if (run.aborted) throw new Error("aborted");
       // Set before the upload: a version partly up when a PUT fails is removed too (below).
       uploadedV = fullPage.v;
       await storeVersion({
@@ -1126,6 +1174,14 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
         warn(`old images ${key}/${prevFullPage.v} not deleted`)
       );
     }
+    // The first five seconds' pictures the stored row named and this one no longer does.
+    const stale = s3 && IMAGES_BUCKET && facts?.first_five ? stalePictures(storedFirstFive(stored.facts), facts.first_five) : [];
+    if (stale.length) {
+      const commands = await import("@aws-sdk/client-s3");
+      await within(deleteFiles({ send: (c) => s3.send(c), commands, bucket: IMAGES_BUCKET, shotKey: key, files: stale }), stepLimitMs, "deleting the old pictures").catch(
+        warn(`old first five seconds' pictures of ${key} not deleted`)
+      );
+    }
     // Measured: its Starting rank from the code checks now, before Gemini (lib/tiers-store.mjs rankFromCode).
     if (facts) await within(rankFromCode(db, url), stepLimitMs, "setting the Starting rank").catch(warn("Starting rank not set"));
     return `live → ${key} (motion=${meta.motion} dark=${meta.darkMode} overflow=${meta.overflow390})`;
@@ -1137,6 +1193,11 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
     if (uploadedV && uploadedV !== prevFullPage?.v) {
       const commands = await import("@aws-sdk/client-s3").catch(() => null);
       if (commands) await within(deleteVersion({ send: (c) => s3.send(c), commands, bucket: IMAGES_BUCKET, shotKey: key, v: uploadedV }), stepLimitMs, "removing the new images").catch(() => {});
+    }
+    // Likewise the first five seconds' pictures it uploaded.
+    if (uploadedPictures.length) {
+      const commands = await import("@aws-sdk/client-s3").catch(() => null);
+      if (commands) await within(deleteFiles({ send: (c) => s3.send(c), commands, bucket: IMAGES_BUCKET, shotKey: key, files: uploadedPictures }), stepLimitMs, "removing the new pictures").catch(() => {});
     }
     if (run.aborted) return "aborted";
     if (gone || run.watch.now()) return BROWSER_GONE;

@@ -98,7 +98,7 @@
     // The report card's "see the whole page" preview (lib/fullpage-flag.ts):
     // the capture makes the tall page images either way (stored once the
     // images bucket exists), but no page links to them until this is "true".
-    "FULLPAGE_PREVIEW_ENABLED": "false",
+    "FULLPAGE_PREVIEW_ENABLED": "true",
     // The redesigned profile (the owner's "Banner" pick, lib/profile-next): served
     // at /p/<address>/next only while this is "true", noindex and linked from
     // nowhere; the current profile at /p/<address> is unchanged either way.
@@ -106,7 +106,7 @@
     // The public images bucket's own domain (pipeline/shot-store.mjs), where
     // the tall images and thumbnails are served straight from R2. Empty
     // until the owner connects it (docs/audits/fullpage-images.md "Delivery").
-    "IMAGES_BASE_URL": "",
+    "IMAGES_BASE_URL": "https://images.portfoliorank.dev",
     // The review queue's automatic apply (lib/reviews/flag.ts, AUTOMATION.md):
     // with "true" the hourly cron applies rows that pass the owner's rule (both
     // models say portfolio, no code rule objects); off, every row waits for the
@@ -115,15 +115,20 @@
     "REVIEW_AUTO_APPLY": "true",
     // The blog newsletter on Kit (AUTOMATION.md "Newsletter"): the deploy-level
     // switch for the sign-up forms, their API and the newsletter's tick (on the
-    // five-minute cron, no trigger of its own). Off in production: no form, no
-    // status request from pages and no database read. Launching takes this set
-    // to "true", the KIT_API_KEY secret and the owner's switch on
-    // /admin/blog/newsletter (stored, off until turned on). KIT_BROADCAST_MODE:
+    // five-minute cron, no trigger of its own). "true" since the launch pull
+    // request; "false" means no form, no status request from pages and no
+    // database read. It is live only with the KIT_API_KEY secret and the
+    // owner's switch on /admin/blog/newsletter too (stored, off until turned
+    // on), so this value alone shows nothing. KIT_BROADCAST_MODE:
     // a new post becomes a broadcast "send" (scheduled 10 minutes ahead) or a "draft".
-    // "draft" for now, so the first issues are reviewed in Kit before they go
-    // out; it moves to "send" after the owner has checked a few drafts.
-    "NEWSLETTER_ENABLED": "false",
-    "KIT_BROADCAST_MODE": "draft",
+    // "send" since 2026-12-02 by the owner's decision: "automatic, my draft
+    // process is in Sanity" (the post is reviewed there, so no second draft
+    // in Kit). A 403 when scheduling still falls back to a draft.
+    "NEWSLETTER_ENABLED": "true",
+    "KIT_BROADCAST_MODE": "send",
+    // The Kit form sign-ups join: "Newsletter site". Set because the account has
+    // more than one active form, so "the only active form" cannot pick it.
+    "KIT_FORM_ID": "10184153",
     // Games, badges, claims, live stats and report downloads (lib/games):
     // every one of their routes answers 404 until this is "true", which
     // happens with the redesign.
