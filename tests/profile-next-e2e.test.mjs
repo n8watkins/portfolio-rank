@@ -539,11 +539,12 @@ test("with the switch on: ways to improve said once, the five sections from the 
   assert.ok(share.indexOf("Share this profile") < share.indexOf("Share the portfolio") && share.indexOf("Share the portfolio") < share.indexOf("Is this your portfolio?"), "Claim is under the share cards");
   assert.ok(share.includes(`src="${nextPath(SITE.url)}/card"`), "PortfolioRank's own card");
 
-  // The maker's card, after the report: who builds PortfolioRank, with a link out; no newsletter sign-up until the newsletter is on.
+  // The maker's card, after the report: who builds PortfolioRank, with a link out. The newsletter's sign-up is never in
+  // the HTML (the page is cached at the edge for a day): it asks for the switch in the browser, tested below.
   const rail = main.slice(main.indexOf('aria-label="More from the maker"'));
   assert.ok(main.indexOf('id="pn-share"') < main.indexOf('aria-label="More from the maker"'), "after everything else");
   assert.ok(rail.includes("PortfolioRank is built by n8builds.") && rail.includes('href="https://n8builds.dev" target="_blank" rel="noopener"') && rail.includes("See what else I build"));
-  assert.ok(!rail.includes("data-newsletter") && !/newsletter/i.test(rail), "no newsletter card yet");
+  assert.ok(!rail.includes("data-newsletter") && !rail.includes("New posts by email"), "no newsletter card in the cached HTML");
 
   // No points breakdown, no Gemini, no Writing, nothing from the old layout, and no promise about what a shared link shows.
   for (const gone of ["of 100 points", "Code checks score", "Gemini", "Other portfolios in this tier", "What people see when the link is posted", "this card goes with the link", "Browse filter", "Writing", "Words on the home page", "Body text", "4,527", "blog.example.dev", "What we recommend changing", "things to fix", "Nothing to fix", "Explain", "Claim it or share it", ">The report<"]) {
@@ -714,6 +715,54 @@ test("the layout on a phone and a desktop: the table of contents on its own side
       await ctx.close();
     }
   } finally {
+    await browser.close();
+  }
+});
+
+test("the newsletter's card: in the rail beside the report on a very wide screen and above the maker's card at the end of the page below that, exactly while the blog's sign-up shows", { skip }, async () => {
+  const { setSwitch } = await import("../lib/newsletter/switch.mjs");
+  const db = createClient({ url: DB_URL, timeout: 10000 });
+  const browser = await chromium.launch({ args: ["--mute-audio"] });
+  const card = async (width) => {
+    const ctx = await windowOf(browser, width);
+    const p = await ctx.newPage();
+    const status = p.waitForResponse((r) => r.url().endsWith("/api/newsletter/status"));
+    await p.goto(BASE + nextPath(SITE.url), { waitUntil: "load" });
+    const on = (await (await status).json()).on;
+    await p.waitForTimeout(300);
+    const news = p.locator('aside[aria-label="More from the maker"] [data-newsletter="sidebar"]');
+    const n = await news.count();
+    const box = n
+      ? await news.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const aside = el.closest("aside").getBoundingClientRect();
+          const maker = document.querySelector('[data-rail="n8builds"]').getBoundingClientRect();
+          const hero = document.getElementById("pn-hero").getBoundingClientRect();
+          const out = [...el.querySelectorAll("*")].filter((x) => {
+            const b = x.getBoundingClientRect();
+            return b.width > 0 && b.height > 0 && (b.right > r.right + 0.5 || b.left < r.left - 0.5);
+          }).length;
+          return { width: Math.round(r.width), inRail: Math.abs(r.left - aside.left) < 1 && Math.abs(r.right - aside.right) < 1, aboveMaker: r.bottom <= maker.top, besideHero: r.left >= hero.right, out };
+        })
+      : null;
+    const scroll = await sideways(p);
+    if (n) await shot(p, `newsletter-rail-${width}.png`, { fullPage: width < 1440 });
+    await ctx.close();
+    return { on, n, box, scroll };
+  };
+  try {
+    await setSwitch(db, false, { by: "e2e" });
+    for (const width of [390, 1440]) assert.deepEqual(await card(width), { on: false, n: 0, box: null, scroll: 0 }, `off: no card at ${width}`);
+
+    await setSwitch(db, true, { by: "e2e" });
+    const wide = await card(1440);
+    assert.deepEqual(wide, { on: true, n: 1, box: { width: 210, inRail: true, aboveMaker: true, besideHero: true, out: 0 }, scroll: 0 }, `beside the report at 1440: ${JSON.stringify(wide)}`);
+    const phone = await card(390);
+    assert.equal(phone.on, true);
+    assert.equal(phone.n, 1);
+    assert.deepEqual([phone.box.inRail, phone.box.aboveMaker, phone.box.besideHero, phone.box.out, phone.scroll], [true, true, false, 0, 0], `at the end of the page at 390: ${JSON.stringify(phone)}`);
+  } finally {
+    await setSwitch(db, false, { by: "e2e" });
     await browser.close();
   }
 });

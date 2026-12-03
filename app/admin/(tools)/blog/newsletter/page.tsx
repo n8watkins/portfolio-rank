@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { btnSecondary } from "@/components/ui/styles";
 import { requireAdmin } from "@/lib/admin";
 import { db, ensureSchema } from "@/lib/db";
+import { PUBLIC_COUNT_MIN, publicReaders, readersLine } from "@/lib/newsletter/count.mjs";
 import { broadcastMode } from "@/lib/newsletter/send.mjs";
 import { kit, kitFormId, newsletterEnabled, subscriberCount } from "@/lib/newsletter/server";
 import { recentIssues } from "@/lib/newsletter/store.mjs";
@@ -117,12 +118,25 @@ export default async function AdminNewsletterPage() {
               <div className="rounded-lg border border-edge bg-raised px-4 py-3">
                 <dt className="text-xs font-semibold text-mute">Confirmed subscribers</dt>
                 <dd className="mt-0.5 text-2xl font-bold tabular-nums">{count.count == null ? "-" : count.count.toLocaleString("en-US")}</dd>
-                <dd className="text-xs text-mute">{count.count == null ? (count.error === "no_kit_key" ? "Kit isn't connected (KIT_API_KEY)" : "Kit didn't answer; try again in a moment") : "from Kit, just now"}</dd>
+                <dd className="text-xs text-mute">
+                  {count.count == null
+                    ? count.error === "no_kit_key"
+                      ? "Kit isn't connected (KIT_API_KEY)"
+                      : "Kit didn't answer; try again in a moment"
+                    : `Read from Kit ${count.measuredAt ? `on ${pacificTime(count.measuredAt)}` : "just now"}`}
+                </dd>
+                <dd className="text-xs text-mute" data-newsletter-public={publicReaders(count.count) == null ? "hidden" : "shown"}>
+                  {publicReaders(count.count) == null
+                    ? `The sign-up box shows the count from ${PUBLIC_COUNT_MIN}.`
+                    : `The sign-up box says "${readersLine(count.count as number)}"`}
+                </dd>
               </div>
               <div className="rounded-lg border border-edge bg-raised px-4 py-3">
                 <dt className="text-xs font-semibold text-mute">New posts</dt>
                 <dd className="mt-0.5 text-2xl font-bold">{mode === "send" ? "Sent" : "Drafts"}</dd>
-                <dd className="text-xs text-mute">KIT_BROADCAST_MODE</dd>
+                <dd className="text-xs text-mute">
+                  {mode === "send" ? "Kit sends each new post 10 minutes after it goes live" : "Each new post waits in Kit for you to send"} (KIT_BROADCAST_MODE)
+                </dd>
               </div>
             </dl>
           </section>
