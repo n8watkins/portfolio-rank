@@ -765,9 +765,18 @@ The owner's overall rule (2026-11-10): keep it simple, don't overbuild.
 
 ## Newsletter and email
 
-- **A weekly newsletter** (owner, 2026-11-10). Status: planned.
+- **A weekly newsletter** (owner, 2026-11-10). Status: replaced by the next entry.
   Sign-up on every post and on the site, confirm by email (double opt-in), one-click unsubscribe, a weekly digest of new posts, the top 5 and the biggest climber.
   Why: a way to bring readers back that doesn't depend on search or social.
+- **The newsletter is one email per post, through Kit** (owner, 2026-11-12 and 2026-11-13). Status: built; the deploy switch `NEWSLETTER_ENABLED` is on since the launch pull request of 2026-12-01, and it goes live with the owner's switch on `/admin/blog/newsletter`.
+  Kit (kit.com) keeps the list, sends its own confirm email and the posts, and handles unsubscribes, bounces and complaints; this site stores no address ([AUTOMATION.md](../AUTOMATION.md#newsletter)).
+  The entries below about the shared gate and Cloudflare Email Service still hold for every other email, and for the owner's "draft ready in Kit" note; the newsletter itself is not sent through them.
+  Double opt-in kept (owner, 2026-12-01: first "I don't want to double opt in, we'll just send a confirmation", then "I changed my mind, I wanna do double confirmation"): sign-ups are created `inactive`, Kit sends its confirm email, and nothing else comes until the address is confirmed.
+  Kit puts its mailing address in every email (`{{ address }}`), so the "no postal address" entry below applies to the site's other emails only.
+  New posts go out automatically (owner, 2026-12-02: "automatic; my draft process is in Sanity"): `KIT_BROADCAST_MODE` "send" schedules each post's broadcast 10 minutes after it is live, with no second draft to review in Kit.
+  This replaces the earlier plan of drafts in Kit until the owner had checked a few.
+  The subscriber count shows close to live (owner, 2026-12-02: "if I could display the number of subscribers I have to the newsletter live that would be dope"): on the admin page always, and in the sign-up box ("Join 37 readers.") from 10 confirmed subscribers, so it never says 0; Kit is asked at most once per 5 minutes.
+  Why: Kit owns consent, deliverability and unsubscribes, which a side project should not rebuild, and two switches let the owner stop it without a deploy.
 - **All email goes through one shared gate with hard caps** (owner, 2026-11-10). Status: building (#81, `lib/email/gate.mjs`; the games' report links use it too).
   Newsletter, queued grade reports, the games' report links and owner updates all pass one module that counts every send and stops at a daily cap.
   The caps (agent): 100 emails a day in all, 80 grade reports, 40 report links, 20 owner alerts and 3 to any one address; a refused or failed send counts too, and the log keeps a keyed hash, never the address (`EMAIL_CAPS` changes them).

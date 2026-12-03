@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.20.0 - 2026-12-02
+
+### New
+
+- New blog posts now arrive by email automatically, and the sign-up box shows how many readers have joined.
+
+## 0.19.0 - 2026-12-02
+
+### New
+
+- Sign up on the blog to get each new post by email ([#345](https://github.com/n8watkins/portfolio-rank/pull/345))
+
+## 0.18.0 - 2026-12-02
+
+### New
+
+- The new profile preview now shows each listed portfolio's tier letter and its top percentage next to its code score.
+
+### Fixed
+
+- The picture of a site's first five seconds no longer goes missing on slow sites, and a screen that was still blank says so.
+
+## 0.17.0 - 2026-12-02
+
+### New
+
+- The new profile preview shows each site's code score, folds long explanations under one line and adds icons to its contents.
+
 ## 0.16.0 - 2026-12-01
 
 ### New

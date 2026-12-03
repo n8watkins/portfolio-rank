@@ -1,6 +1,7 @@
 "use client";
 
-import { useNewsletterOn } from "./useNewsletterOn";
+import { useNewsletterStatus } from "./useNewsletterOn";
+import { readersLine } from "@/lib/newsletter/count.mjs";
 import { useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Mail } from "lucide-react";
@@ -26,7 +27,9 @@ const ERRORS: Record<string, string> = {
  * focus and stays invisible for most people. Two layouts: "stack" (a card
  * for the post's sidebar or the end of a post) and "wide" (text beside the
  * form, for /blog and the footer). Renders nothing until the newsletter is
- * known to be live (useNewsletterOn: the build flag and the owner's switch).
+ * known to be live (useNewsletterStatus: the build flag and the owner's
+ * switch). From PUBLIC_COUNT_MIN confirmed subscribers it says how many
+ * ("Join 37 readers."); below that, nothing about the count.
  */
 export function NewsletterSignup({ form, layout = "stack", className = "" }: { form: SignupForm; layout?: "stack" | "wide"; className?: string }) {
   const token = useRef<string | null>(null);
@@ -34,11 +37,12 @@ export function NewsletterSignup({ form, layout = "stack", className = "" }: { f
   const widget = useRef<TurnstileHandle>(null);
   const [armed, setArmed] = useState(false);
   const path = usePathname() ?? "";
-  const on = useNewsletterOn();
+  const { on, readers } = useNewsletterStatus();
   if (!on) return null;
   // The blog's pages have their own sign-up, which the footer's would repeat
-  // just below; the admin and the newsletter's own pages need none.
-  if (form === "footer" && /^\/(blog|admin|newsletter)(\/|$)/.test(path)) return null;
+  // just below; so does the new profile, whose rail has one (components/profile-next/Rail.tsx);
+  // the admin and the newsletter's own pages need none.
+  if (form === "footer" && (/^\/(blog|admin|newsletter)(\/|$)/.test(path) || /^\/p\/[^/]+\/next\/?$/.test(path))) return null;
   const arm = () => {
     if (armed) return;
     prefetchTurnstile();
@@ -96,6 +100,14 @@ export function NewsletterSignup({ form, layout = "stack", className = "" }: { f
       </h2>
       <p className="mt-1.5 text-sm leading-relaxed text-mute text-pretty">
         What the best developer portfolios do, from PortfolioRank&apos;s own data. One email a post, at most two a week.
+        {readers != null && (
+          <>
+            {" "}
+            <span className="font-semibold text-ink" data-newsletter-readers={readers}>
+              {readersLine(readers)}
+            </span>
+          </>
+        )}
       </p>
     </>
   );

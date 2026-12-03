@@ -15,7 +15,10 @@ import {
   MOBILE_APPLIED,
   PICTURE_GAP_MS,
   attachPictures,
+  isBlankPicture,
   mainMoment,
+  pictureOfFrame,
+  watchScreen,
   pictureFiles,
   picturesNotStored,
   sameMoment,
@@ -65,6 +68,10 @@ const pages = {
   // A small line at once; the main content (a big block of text) only at 6.5 seconds.
   "/late-main": `<!doctype html><title>Jane Doe</title><body style="font:16px system-ui;margin:0;padding:16px"><p style="font-size:12px">Jane Doe</p><div id=main></div><script>
     setTimeout(() => { main.innerHTML = ${JSON.stringify(SITE)}; }, 6500);</script></body>`,
+  // A page still busy loading: red, green at 0.3 s, then its main thread is taken for 3 seconds from 0.6 s, and it ends blue.
+  "/busy": `<!doctype html><title>Jane Doe</title><body style="margin:0;background:#f00"><h1 id=h></h1><script>
+    setTimeout(() => { document.body.style.background = "#0f0"; }, 300);
+    setTimeout(() => { const t = Date.now(); while (Date.now() - t < 3000) {} document.body.style.background = "#00f"; h.textContent = "Jane Doe"; }, 600);</script></body>`,
   // A site that loads slowly: the document answers after 6 seconds.
   "/slow": "slow",
   // A site whose protection answers every visit but the first with a bot check.
@@ -168,6 +175,11 @@ test("a site that has not answered by five seconds is a blank screen, not a fail
   const m = await readMobileFirstFive(browser, `${base}/slow`, { name: "Jane Doe" });
   assert.equal(m.error, undefined, m.error);
   assert.deepEqual([m.at5.biggest, m.at5.words], [null, 0]);
+  // Its picture is the blank screen a visitor was looking at: taken, stored, and said to be blank.
+  assert.ok(m.pictures.at5.image, JSON.stringify(m.pictures.at5));
+  assert.equal(await isBlankPicture(m.pictures.at5.image), true);
+  const { firstFive, files } = await attachPictures(firstFiveOf({ desktopAt5: { error: "x" }, mobile: m, viewport: { width: 1440, height: 900 } }), { mobile: m, v: "abc0" });
+  assert.deepEqual(firstFive.mobile.at5.picture, { file: "abc0/five-phone.avif", atMs: m.pictures.at5.atMs, bytes: files["abc0/five-phone.avif"].length, blank: true });
 });
 
 test("a second visit answered with a bot check is not measured, with the reason", { timeout: 30000 }, async () => {
@@ -256,19 +268,168 @@ const brightness = async (img) => {
   return (channels[0].mean + channels[1].mean + channels[2].mean) / 3;
 };
 
+/** The mean of each colour channel of a picture, rounded: [r, g, b]. */
+const colour = async (img) => (await sharp(img).removeAlpha().stats()).channels.map((c) => Math.round(c.mean));
+
+const b64 = (s) => Buffer.from(s).toString("base64");
+
+/**
+ * A CDP session whose screen can be watched. Each screencast started hands over the frame `frame()` gives,
+ * `delayMs` after it is asked for, as Chrome's compositor does (`delayMs` null: it has none to give);
+ * `push(frame)` is a change of the screen. `calls` are the methods sent (the frames' acknowledgements left out),
+ * `listeners` who is listening.
+ */
+function fakeCdp({ frame = () => ({ data: b64("frame") }), delayMs = 0 } = {}) {
+  const listeners = new Set();
+  const calls = [];
+  const push = (f) => [...listeners].forEach((fn) => fn(f));
+  return {
+    calls,
+    listeners,
+    push,
+    on: (_name, fn) => listeners.add(fn),
+    off: (_name, fn) => listeners.delete(fn),
+    send: async (method) => {
+      if (method !== "Page.screencastFrameAck") calls.push(method);
+      if (method === "Page.startScreencast" && delayMs != null) setTimeout(() => push(frame()), delayMs);
+      return {};
+    },
+  };
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test("a picture does not wait for a page that is busy loading: it is the frame on screen, in milliseconds", { timeout: 30000 }, async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const cdp = await ctx.newCDPSession(page);
+  const startedAt = Date.now();
+  const screen = watchScreen(cdp, startedAt);
+  await screen.ready;
+  await page.goto(`${base}/busy`, { waitUntil: "commit" });
+  // 1.5 s in, the page's main thread is taken until about 3.6 s. The screen shows green.
+  await sleep(Math.max(0, startedAt + 1500 - Date.now()));
+  const asked = Date.now();
+  const answered = page.evaluate(() => 1).then(() => Date.now() - asked);
+  const picture = await screen.picture();
+  const took = Date.now() - asked;
+  assert.ok(picture.image, JSON.stringify(picture));
+  assert.ok(took < 600, `the picture took ${took} ms`);
+  const [red, green, blue] = await colour(picture.image);
+  assert.ok(red < 20 && green > 235 && blue < 20, `what the screen showed while the page was busy: ${[red, green, blue]}`);
+  assert.ok(Math.abs(picture.atMs - (asked - startedAt)) < 600, `the frame's own time, ${picture.atMs}, is when it was asked for`);
+  // The page itself answered only when its main thread was free again, as a CDP screenshot would have.
+  assert.ok((await answered) > 1000, "the page was busy");
+  await screen.stop();
+  // A reading the busy page answers late is pictured when it answers: both are of the screen after the busy stretch.
+  await page.goto("about:blank");
+  const again = Date.now();
+  const five = readAtFive(page, again, { atMs: 2000, lateMs: 6000, cdp });
+  await page.goto(`${base}/busy`, { waitUntil: "commit" });
+  const r = await five;
+  assert.ok(r.atMs > 2500, `answered at ${r.atMs} ${r.error ?? ""}`);
+  assert.equal(r.raw.text, "Jane Doe");
+  assert.ok(Math.abs(r.picture.atMs - r.atMs) < 500, `${r.picture.atMs} against ${r.atMs}`);
+  assert.ok((await colour(r.picture.image))[2] > 200, "the picture shows what the reading read");
+  await ctx.close();
+});
+
+test("the picture of a moment is the last frame the screen had been given: one from before stands, a later one is never used, none is a blank screen", async () => {
+  // The choice itself: the frame's own time; no frame is a blank screen at the moment's time.
+  assert.deepEqual(pictureOfFrame({ data: b64("at 3 s"), atMs: 3012.4 }, 5019), { image: Buffer.from("at 3 s"), atMs: 3012 });
+  assert.deepEqual(pictureOfFrame(null, 5019.3), { blank: true, atMs: 5019 });
+  const startedAt = Date.now() - 5000;
+  const frameAt = (name, agoMs = 0) => ({ data: b64(name), metadata: { timestamp: (Date.now() - agoMs) / 1000 }, sessionId: 1 });
+
+  // The compositor has no frame of the moment to give (a new document has the page and has drawn nothing):
+  // the frame the screen was given before stands, with its own time, which is before the moment.
+  const held = fakeCdp({ delayMs: null });
+  const screen = watchScreen(held, startedAt, { freshMs: 40 });
+  await screen.ready;
+  held.push(frameAt("before", 400));
+  const moment = Date.now() - startedAt;
+  const waiting = screen.picture();
+  // A frame that comes after the wait for this moment's frame is over is never used for this picture.
+  setTimeout(() => held.push(frameAt("late")), 90);
+  const before = await waiting;
+  assert.equal(String(before.image), "before");
+  assert.ok(before.atMs < moment && before.atMs > moment - 600, `${before.atMs} against ${moment}`);
+  await sleep(100);
+  assert.equal(String(before.image), "before");
+  // By the next moment it is the last frame the screen was given.
+  assert.equal(String((await screen.picture()).image), "late");
+  // Ended: the screencast is stopped and nobody is left listening.
+  await screen.stop();
+  assert.deepEqual([held.calls.at(-1), held.listeners.size], ["Page.stopScreencast", 0]);
+  // Asked again after that, it starts nothing: the last frame it was given is all it has.
+  const sent = held.calls.length;
+  assert.equal(String((await screen.picture()).image), "late");
+  assert.equal(held.calls.length, sent);
+
+  // No frame at all, ever: nothing was drawn, a blank screen, said so and not an error.
+  const nothing = watchScreen(fakeCdp({ delayMs: null }), startedAt, { freshMs: 20 });
+  const blank = await nothing.picture();
+  assert.deepEqual([blank.blank, blank.image, blank.error], [true, undefined, undefined]);
+  assert.ok(blank.atMs >= 5000 && blank.atMs < 5600, `at ${blank.atMs}`);
+
+  // The usual case: asked for the frame it is showing, the compositor hands it over at once, with its own time.
+  let n = 0;
+  const cdp = fakeCdp({ frame: () => ({ data: b64(`frame ${++n}`), metadata: { timestamp: (startedAt + 5012) / 1000 } }) });
+  const live = watchScreen(cdp, startedAt);
+  await live.ready;
+  await sleep(10);
+  // Two pictures asked for at once are taken one after the other, each with a frame of its own moment.
+  const [a, b] = await Promise.all([live.picture(), live.picture()]);
+  assert.deepEqual([String(a.image), a.atMs, String(b.image)], ["frame 2", 5012, "frame 3"]);
+  assert.deepEqual(cdp.calls, ["Page.startScreencast", "Page.stopScreencast", "Page.startScreencast", "Page.stopScreencast", "Page.startScreencast"]);
+  // A frame with no time of its own, or one that is no time near now: when it came.
+  for (const metadata of [undefined, { timestamp: 12 }]) {
+    const untimed = await watchScreen(fakeCdp({ frame: () => ({ data: b64("x"), metadata }) }), startedAt).picture();
+    assert.ok(untimed.atMs >= 5000 && untimed.atMs < 5600, `at ${untimed.atMs}`);
+  }
+
+  // A screen that cannot be watched says so, and throws nothing; once it can be, the pictures come.
+  let refusals = Infinity;
+  const flaky = fakeCdp();
+  const send = flaky.send;
+  flaky.send = async (method) => (method === "Page.startScreencast" && refusals-- > 0 ? Promise.reject(new Error("Not attached to an active page")) : send(method));
+  const shaky = watchScreen(flaky, startedAt, { freshMs: 20 });
+  assert.match((await shaky.picture()).error, /^the picture could not be taken \(Not attached to an active page\)$/);
+  refusals = 0;
+  assert.equal(String((await shaky.picture()).image), "frame");
+  // Refused once, as the page changes hands: asked once more a moment later, and the frame comes.
+  refusals = 1;
+  n = 0;
+  const handover = fakeCdp({ frame: () => ({ data: b64(`frame ${++n}`) }) });
+  const sendOver = handover.send;
+  const steady = watchScreen(handover, startedAt);
+  await steady.ready;
+  await sleep(10);
+  handover.send = async (method) => (method === "Page.startScreencast" && refusals-- > 0 ? Promise.reject(new Error("Not attached to an active page")) : sendOver(method));
+  assert.equal(String((await steady.picture()).image), "frame 2");
+});
+
+test("a blank screen is one flat colour; a screen with anything drawn on it is not", async () => {
+  const flat = (background) => sharp({ create: { width: 412, height: 823, channels: 3, background } }).png().toBuffer();
+  assert.equal(await isBlankPicture(await flat("#fff")), true);
+  assert.equal(await isBlankPicture(await flat("#0b1020")), true);
+  const dot = await sharp(await flat("#fff")).composite([{ input: await sharp({ create: { width: 6, height: 6, channels: 3, background: "#888" } }).png().toBuffer(), left: 200, top: 400 }]).png().toBuffer();
+  assert.equal(await isBlankPicture(dot), false, "a spinner's dot is something on the screen");
+});
+
 test("the desktop picture is taken in the same instant as its five-second reading, and shows what it read", { timeout: 30000 }, async () => {
   // Still on a dark intro at five seconds: the reading says so, and so does the picture.
   const intro = await desktopReading("/dark-intro8", { picture: true });
   assert.equal(screenReading(intro.five.raw, { name: "Jane Doe" }).biggest, "Loading");
-  assert.ok(intro.five.picture.png, JSON.stringify(intro.five.picture));
+  assert.ok(intro.five.picture.image, JSON.stringify(intro.five.picture));
   assert.ok(intro.five.picture.atMs >= 5000, `pictured at ${intro.five.picture.atMs}`);
   assert.ok(Math.abs(intro.five.picture.atMs - intro.five.atMs) <= PICTURE_GAP_MS, `${intro.five.picture.atMs} against ${intro.five.atMs}`);
-  assert.ok((await brightness(intro.five.picture.png)) < 60, "a dark picture");
+  assert.ok((await brightness(intro.five.picture.image)) < 60, "a dark picture");
   // The site appeared at three seconds: read and pictured at five, both show it.
   const site = await desktopReading("/white-at3", { picture: true });
   assert.equal(screenReading(site.five.raw, { name: "Jane Doe" }).biggest, "Jane Doe");
-  assert.ok((await brightness(site.five.picture.png)) > 200, "a white picture");
-  const meta = await sharp(site.five.picture.png).metadata();
+  assert.ok((await brightness(site.five.picture.image)) > 200, "a white picture");
+  const meta = await sharp(site.five.picture.image).metadata();
   assert.deepEqual([meta.width, meta.height], [1440, 900], "the viewport only");
 });
 
@@ -279,7 +440,7 @@ test("the phone's visit pictures its five-second reading and the moment its main
   assert.equal(m.at5.biggest, "Jane Doe");
   assert.ok(m.at5.words < 5, `words ${m.at5.words}`);
   assert.ok(Math.abs(m.pictures.at5.atMs - m.at5.atMs) <= PICTURE_GAP_MS);
-  const shot = await sharp(m.pictures.at5.png).metadata();
+  const shot = await sharp(m.pictures.at5.image).metadata();
   // The viewport only (Chrome may give it in CSS or in device pixels).
   assert.ok([412, 721].includes(shot.width) && Math.abs(shot.height / shot.width - 823 / 412) < 0.01, `${shot.width} x ${shot.height}`);
   // The main content came at 6.5 s, after a quiet first paint: the visit went on to its end, and the
@@ -313,32 +474,42 @@ test("a page whose main content was already painted at five seconds keeps one pi
 
 test("mainMoment: each new paint is pictured as it comes, the last one is kept; none by the end is said", async () => {
   const startedAt = Date.now() - 5000;
-  const none = await mainMoment({ lcp: { latest: () => null }, cdp: null, startedAt, endAt: Date.now() + 50, pollMs: 10 });
+  const none = await mainMoment({ lcp: { latest: () => null }, screen: null, startedAt, endAt: Date.now() + 50, pollMs: 10 });
   assert.match(none.main.error, /^no main content was painted by/);
   assert.equal(none.picture, null);
   // Two paints after the five-second picture: each pictured when seen; the last is the main content.
   let shots = 0;
-  const cdp = { send: async () => ({ data: Buffer.from(`png${++shots}`).toString("base64") }) };
+  const screen = { picture: async () => ({ image: Buffer.from(`shot ${++shots}`), atMs: Date.now() - startedAt }) };
   const entries = [{ lcpMs: 5600, seenAt: Date.now() + 20 }, { lcpMs: 6400, seenAt: Date.now() + 60 }];
   const lcp = { latest: () => entries.filter((e) => e.seenAt <= Date.now()).at(-1) ?? null };
-  const at5Picture = { png: Buffer.from("at5"), atMs: 5000 };
-  const two = await mainMoment({ lcp, cdp, startedAt, endAt: Date.now() + 150, at5Picture, pollMs: 5, quietMs: 50 });
+  const at5Picture = { image: Buffer.from("at5"), atMs: 5000 };
+  const two = await mainMoment({ lcp, screen, startedAt, endAt: Date.now() + 150, at5Picture, pollMs: 5, quietMs: 50 });
   assert.deepEqual([two.main.lcpMs, two.main.settled, two.main.sameAsAt5], [6400, true, undefined]);
   assert.equal(shots, 2, "one picture for each paint");
-  assert.equal(String(two.picture.png), "png2");
+  assert.equal(String(two.picture.image), "shot 2");
   // A paint still fresh when the visit ends is not settled.
-  const fresh = await mainMoment({ lcp: { latest: () => ({ lcpMs: 9000, seenAt: Date.now() }) }, cdp, startedAt, endAt: Date.now() + 30, pollMs: 5 });
+  const fresh = await mainMoment({ lcp: { latest: () => ({ lcpMs: 9000, seenAt: Date.now() }) }, screen, startedAt, endAt: Date.now() + 30, pollMs: 5 });
   assert.deepEqual([fresh.main.lcpMs, fresh.main.settled], [9000, false]);
-  assert.ok(fresh.picture.png);
+  assert.ok(fresh.picture.image);
   // Nothing after the five-second picture: it stands for the main content.
   const early = { lcpMs: 1200, seenAt: startedAt + 1300 };
-  const same = await mainMoment({ lcp: { latest: () => early }, cdp, startedAt, endAt: Date.now() + 30, at5Picture, pollMs: 5 });
+  const same = await mainMoment({ lcp: { latest: () => early }, screen, startedAt, endAt: Date.now() + 30, at5Picture, pollMs: 5 });
   assert.deepEqual([same.main.sameAsAt5, same.picture], [true, at5Picture]);
+  // The five-second picture is a frame from 3 s that was still on screen, and the paint was seen at 4 s, before the
+  // reading at 5 s: nothing came after the reading, so that picture stands for both moments, never a second one of the same screen.
+  const heldFrame = { image: Buffer.from("at 3 s"), atMs: 3000 };
+  const seenBefore = { lcpMs: 3000, seenAt: startedAt + 4000 };
+  shots = 0;
+  const held = await mainMoment({ lcp: { latest: () => seenBefore }, screen, startedAt, endAt: Date.now() + 30, at5Picture: heldFrame, at5AtMs: 5000, pollMs: 5 });
+  assert.deepEqual([held.main.sameAsAt5, held.picture, shots], [true, heldFrame, 0]);
 });
 
-test("a picture further than PICTURE_GAP_MS from its reading is not of the same moment, and is not kept", () => {
-  assert.deepEqual(sameMoment({ png: Buffer.alloc(1), atMs: 5300 }, 5000), { png: Buffer.alloc(1), atMs: 5300 });
-  assert.match(sameMoment({ png: Buffer.alloc(1), atMs: 6200 }, 5000).error, /1200 ms away/);
+test("a picture from more than PICTURE_GAP_MS after its reading is not of the same moment, and is not kept; a frame from before it is", () => {
+  assert.deepEqual(sameMoment({ image: Buffer.alloc(1), atMs: 5300 }, 5000), { image: Buffer.alloc(1), atMs: 5300 });
+  assert.match(sameMoment({ image: Buffer.alloc(1), atMs: 6200 }, 5000).error, /^the picture came 1200 ms after the reading$/);
+  // A frame from two seconds before the reading is what the screen was still showing; a blank screen is no failure.
+  assert.deepEqual(sameMoment({ image: Buffer.alloc(1), atMs: 3000 }, 5000), { image: Buffer.alloc(1), atMs: 3000 });
+  assert.deepEqual(sameMoment({ blank: true, atMs: 5001 }, 5000), { blank: true, atMs: 5001 });
   assert.deepEqual(sameMoment({ error: "gone" }, 5000), { error: "gone" });
   assert.deepEqual(sameMoment(null, 5000), { error: "no picture" });
 });
@@ -346,8 +517,8 @@ test("a picture further than PICTURE_GAP_MS from its reading is not of the same 
 test("pictures: only a measured view gets them; a failed one says why; not stored, the files go and the times stay", async () => {
   const png = await sharp({ create: { width: 1440, height: 900, channels: 3, background: "#fff" } }).png().toBuffer();
   const raw = { words: 3, biggest: "Jane Doe", text: "Jane Doe here", controls: [] };
-  const desktopAt5 = { raw, atMs: 5004, status: 200, cfMitigated: "", picture: { png, atMs: 5012 } };
-  const mobile = { at5: { atMs: 5010, biggest: "Jane", nameHit: "jane", way: null, wayKind: null, words: 1 }, main: { lcpMs: 7000, settled: true }, pictures: { at5: { error: "the picture could not be taken (x)" }, main: { png, atMs: 9100 } } };
+  const desktopAt5 = { raw, atMs: 5004, status: 200, cfMitigated: "", picture: { image: png, atMs: 5012 } };
+  const mobile = { at5: { atMs: 5010, biggest: "Jane", nameHit: "jane", way: null, wayKind: null, words: 1 }, main: { lcpMs: 7000, settled: true }, pictures: { at5: { error: "the picture could not be taken (x)" }, main: { image: png, atMs: 9100 } } };
   const ff = firstFiveOf({ desktopAt5, mobile, name: "Jane Doe", viewport: { width: 1440, height: 900 } });
   const { firstFive, files } = await attachPictures(ff, { desktopAt5, mobile, v: "v1" });
   assert.deepEqual(Object.keys(files).sort(), [`v1/${FIRST_FIVE_PICTURES.desktopAt5}`, `v1/${FIRST_FIVE_PICTURES.phoneMain}`]);
@@ -359,10 +530,15 @@ test("pictures: only a measured view gets them; a failed one says why; not store
   const blocked = firstFiveOf({ desktopAt5: { ...desktopAt5, status: 403, cfMitigated: "challenge" }, mobile: { error: "x" }, viewport: { width: 1440, height: 900 } });
   const none = await attachPictures(blocked, { desktopAt5, mobile: null, v: "v2" });
   assert.deepEqual([Object.keys(none.files), none.firstFive.desktop.at5], [[], undefined]);
+  // A screen that had been given no frame at all: a blank screen, said so, with no file to store.
+  const unpainted = await attachPictures(ff, { desktopAt5: { ...desktopAt5, picture: { blank: true, atMs: 5004.2 } }, mobile, v: "v3" });
+  assert.deepEqual(unpainted.firstFive.desktop.at5.picture, { blank: true, atMs: 5004 });
+  assert.deepEqual(Object.keys(unpainted.files), ["v3/five-phone-main.avif"]);
+  assert.deepEqual(picturesNotStored(unpainted.firstFive).desktop.at5.picture, { blank: true, atMs: 5004 });
   // Not stored: no file is named, the time and size stay.
   const unstored = picturesNotStored(firstFive, "no images bucket");
   assert.deepEqual(pictureFiles(unstored), []);
-  assert.deepEqual(unstored.desktop.at5.picture, { atMs: 5012, bytes: files["v1/five-desktop.avif"].length, notStored: true, reason: "no images bucket" });
+  assert.deepEqual(unstored.desktop.at5.picture, { atMs: 5012, bytes: files["v1/five-desktop.avif"].length, blank: true, notStored: true, reason: "no images bucket" });
   assert.deepEqual(unstored.mobile.at5.picture, { error: "the picture could not be taken (x)" });
 });
 

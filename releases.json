@@ -4,6 +4,117 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.20.0",
+      "tag": "v0.20.0",
+      "date": "2026-12-02",
+      "time": "2026-12-03T06:48:56Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.20.0",
+      "previous": "v0.19.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "blog",
+          "text": "New blog posts now arrive by email automatically, and the sign-up box shows how many readers have joined.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "1278cd5b2c3bf3582c41f6e14511bbb8991b2046",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/1278cd5b2c3bf3582c41f6e14511bbb8991b2046"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
+      "version": "0.19.0",
+      "tag": "v0.19.0",
+      "date": "2026-12-02",
+      "time": "2026-12-02T23:38:53Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.19.0",
+      "previous": "v0.18.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "blog",
+          "text": "Sign up on the blog to get each new post by email",
+          "breaking": false,
+          "pr": 345,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/345",
+          "commit": "1cb7b6969b26e1c42cd8a05c6cf9b1ca818d68d2",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/1cb7b6969b26e1c42cd8a05c6cf9b1ca818d68d2"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
+      "version": "0.18.0",
+      "tag": "v0.18.0",
+      "date": "2026-12-02",
+      "time": "2026-12-02T17:39:28Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.18.0",
+      "previous": "v0.17.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "profile",
+          "text": "The new profile preview now shows each listed portfolio's tier letter and its top percentage next to its code score.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "0c421bafb37a5c70b4f001314f2c297c6237dd64",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/0c421bafb37a5c70b4f001314f2c297c6237dd64"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "capture",
+          "text": "The picture of a site's first five seconds no longer goes missing on slow sites, and a screen that was still blank says so.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "bb060890559c9ef7662029bf4084912a10895ea4",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/bb060890559c9ef7662029bf4084912a10895ea4"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
+      "version": "0.17.0",
+      "tag": "v0.17.0",
+      "date": "2026-12-02",
+      "time": "2026-12-02T09:32:23Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.17.0",
+      "previous": "v0.16.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "profile",
+          "text": "The new profile preview shows each site's code score, folds long explanations under one line and adds icons to its contents.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "87eb4f93867e401cb69e736ea0d38114fd1ad0ee",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/87eb4f93867e401cb69e736ea0d38114fd1ad0ee"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.16.0",
       "tag": "v0.16.0",
       "date": "2026-12-01",

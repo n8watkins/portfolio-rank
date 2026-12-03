@@ -296,12 +296,14 @@ test("the admin's test draft: marked [test], never scheduled, linked to the draf
   assert.equal((await recentIssues(db)).length, 0, "a test draft is not an issue");
 });
 
-test("production creates drafts, not scheduled sends, until the owner has checked a few (wrangler.jsonc)", async () => {
+test("production has the newsletter's deploy switch on and sends each new post on its own, no draft to check in Kit (wrangler.jsonc, owner 2026-12-02)", async () => {
   const { readFileSync } = await import("node:fs");
   const { parseJsonc } = await import("../scripts/check-worker-exports.mjs");
   const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"));
-  assert.equal(config.vars.KIT_BROADCAST_MODE, "draft");
-  assert.equal(config.vars.NEWSLETTER_ENABLED, "false");
+  assert.equal(config.vars.KIT_BROADCAST_MODE, "send");
+  assert.equal(broadcastMode(config.vars.KIT_BROADCAST_MODE), "send", "the tick reads it as scheduled sends");
+  assert.equal(broadcastMode(undefined), "draft", "unset (staging, tests) still makes drafts");
+  assert.equal(config.vars.NEWSLETTER_ENABLED, "true");
 });
 
 test("the email carries the post's AI line, in the live email and the admin preview", async () => {
@@ -347,4 +349,38 @@ test("a stopped issue tells the owner once a day, naming the post and the reason
   assert.equal((await newsletterTick({ db, kit: kit.kit, mode: "send", base: BASE, now: later })).stopped, 1);
   assert.equal((await run(later)).active.length, 0);
   assert.equal(kit.calls.filter((c) => c.path === "/broadcasts").length, 1, "no retry");
+});
+
+test("the public count: shown from PUBLIC_COUNT_MIN only, so the sign-up box never says 0", async () => {
+  const { PUBLIC_COUNT_MIN, publicReaders, readersLine } = await import("../lib/newsletter/count.mjs");
+  assert.equal(PUBLIC_COUNT_MIN, 10);
+  for (const n of [0, 1, 9, null, undefined, NaN, -3, 9.5]) assert.equal(publicReaders(n), null, String(n));
+  assert.equal(publicReaders(10), 10);
+  assert.equal(publicReaders(37), 37);
+  assert.equal(readersLine(37), "Join 37 readers.");
+  assert.equal(readersLine(1234), "Join 1,234 readers.");
+  assert.ok(!/—/.test(readersLine(10)), "no em dash");
+});
+
+test("the status answer: no count at all while the newsletter is off, the public count (or null) while it is on", async () => {
+  const { statusBody } = await import("../lib/newsletter/count.mjs");
+  assert.deepEqual(statusBody({ on: false, count: 5000 }), { on: false }, "off: nothing about the count, however many");
+  assert.deepEqual(statusBody({ on: false }), { on: false });
+  assert.deepEqual(statusBody({ on: true, count: 0 }), { on: true, readers: null });
+  assert.deepEqual(statusBody({ on: true, count: 9 }), { on: true, readers: null });
+  assert.deepEqual(statusBody({ on: true, count: null }), { on: true, readers: null }, "Kit didn't answer");
+  assert.deepEqual(statusBody({ on: true, count: 37 }), { on: true, readers: 37 });
+});
+
+test("Kit's count is kept five minutes, far inside Kit's rate limit, and only read while the newsletter is live", async () => {
+  const { COUNT_TTL_MS } = await import("../lib/newsletter/count.mjs");
+  assert.equal(COUNT_TTL_MS, 5 * 60 * 1000);
+  const server = fs.readFileSync(path.join(import.meta.dirname, "..", "lib", "newsletter", "server.ts"), "utf8");
+  assert.match(server, /cached<[^>]*>\("kit", "confirmed", \{ ttlMs: COUNT_TTL_MS/, "subscriberCount uses the five-minute TTL");
+  const status = server.slice(server.indexOf("export async function newsletterStatus"));
+  assert.ok(status.indexOf("if (!on) return statusBody({ on })") < status.indexOf("subscriberCount()"), "off answers before Kit's count is read");
+  const kit = { calls: 0 };
+  const client = kitClient({ apiKey: "k", base: "https://kit.test/v4", fetch: async () => (kit.calls++, new Response(JSON.stringify({ subscribers: [], pagination: { total_count: 12 } }), { status: 200 })) });
+  assert.equal(await client.confirmedCount(), 12);
+  assert.equal(kit.calls, 1, "one Kit call per count");
 });

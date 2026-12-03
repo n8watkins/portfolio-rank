@@ -78,6 +78,19 @@
     margin-inline: auto;
   }
 }
+/* Wide: the table of contents' column (report.module.css .toc, 172 px, so an icon and "First five seconds" fit on
+   one line) beside a report 954 px wide. */
+@media (min-width: 1100px) {
+  .prof {
+    max-width: 1202px;
+  }
+}
+/* Very wide: room for the maker's card to the right (report.module.css .rail) with the report as wide as before. */
+@media (min-width: 1440px) {
+  .prof {
+    max-width: 1440px;
+  }
+}
 
 /* ---------------------------------------------------------------- the hero */
 .hero {
@@ -267,6 +280,36 @@
   margin: 4px 0 0;
   font-size: 12.5px;
   color: var(--color-mute);
+}
+/* The code score, under the ELO and its line: the number, then what it is. */
+.code {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-edge);
+}
+.code .tierV {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.code .tierV small {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-mute);
+}
+.code .tierP {
+  flex: 1 1 180px;
+  margin: 0;
+}
+/* The stored tier beside the code score: its badge, then its place. */
+.codeTier {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 /* ---------------------------------------------------------------- the actions */

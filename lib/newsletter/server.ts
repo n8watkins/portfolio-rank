@@ -4,6 +4,7 @@ import { cached } from "@/lib/cache";
 import { db, ensureSchema } from "@/lib/db";
 import { rateLimit } from "@/lib/polls/store.mjs";
 import { SITE_URL } from "@/lib/site";
+import { COUNT_TTL_MS, statusBody } from "./count.mjs";
 import { kitClient } from "./kit.mjs";
 import { readSwitch } from "./switch.mjs";
 import { testStandInsAllowed } from "@/lib/test-mode.mjs";
@@ -76,10 +77,14 @@ export async function limited(hits: { key: string; limit: number; windowMs: numb
 const DAY = 24 * 60 * 60 * 1000;
 
 /**
- * Kit's confirmed subscribers, cached for a day (one Kit call a day however
- * often the admin pages and the owner goals look): { count } or, when Kit
- * isn't set up or didn't answer, { count: null, error } (kept an hour).
- * `fresh` skips the cache (the admin's Newsletter page).
+ * Kit's confirmed subscribers, kept COUNT_TTL_MS (five minutes,
+ * lib/newsletter/count.mjs) so the public sign-up box is close to live while
+ * page views never wait on Kit: a due count is served as it is and refreshed
+ * in the background, at most one Kit call per five minutes across isolates
+ * (lib/cache.ts cached). { count, measuredAt } or, when Kit isn't set up or
+ * didn't answer, { count: null, error }. `fresh` asks Kit now (the admin's
+ * Newsletter page) and stores the answer for everyone else, so the owner
+ * opening that page refreshes the public count too.
  */
 export async function subscriberCount({ fresh = false } = {}): Promise<{ count: number | null; error?: string; measuredAt?: string }> {
   const client = kit();
@@ -97,5 +102,17 @@ export async function subscriberCount({ fresh = false } = {}): Promise<{ count: 
     if (r.count != null) await db().execute({ sql: "INSERT OR REPLACE INTO cache (k, v, at) VALUES ('kit:confirmed', ?, ?)", args: [JSON.stringify(r), Date.now()] });
     return { ...r, measuredAt: new Date().toISOString() };
   }
-  return cached<{ count: number | null; error?: string }>("kit", "confirmed", { ttlMs: DAY, isFailure: (d) => d.count == null, failureTtlMs: DAY / 24 }, compute);
+  return cached<{ count: number | null; error?: string }>("kit", "confirmed", { ttlMs: COUNT_TTL_MS, isFailure: (d) => d.count == null }, compute);
+}
+
+/**
+ * GET /api/newsletter/status's answer (lib/newsletter/count.mjs statusBody):
+ * whether the newsletter is live and, only then, the count the sign-up box
+ * may show. Kit's count is not read while the newsletter is off.
+ */
+export async function newsletterStatus(): Promise<{ on: boolean; readers?: number | null }> {
+  const on = await newsletterLive().catch(() => false);
+  if (!on) return statusBody({ on });
+  const { count } = await subscriberCount().catch(() => ({ count: null }));
+  return statusBody({ on, count });
 }

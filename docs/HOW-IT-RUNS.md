@@ -214,10 +214,13 @@ Each chain is a list of steps in the order they happen.
    The desktop is read on the capture's own visit (1440 x 900, no throttling): a timer reads the screen at five seconds, and the capture presses and closes nothing until it has.
    The phone needs a load of its own, throttled as Lighthouse's mobile run (412 x 823 at 1.75x, 562.5 ms latency, 1474.56 Kbps down, 675 Kbps up, the CPU 4x slower), so it is a separate visit in a fresh browser, made only after the capture's visit is over and its page closed: a site that answers repeat visits with a bot check loses only this reading, stored as not measured with the reason, never its capture.
    It takes about 12 seconds, at most 15, and is skipped when less than 90 seconds of the capture's time limit is left.
-   Each five-second reading takes a picture of the screen in the same instant, on the same visit (the screenshot and the reading are asked for together; a picture more than a second away from its reading is not kept), because a site's first seconds differ from one load to the next and a picture from another visit can disagree with the reading.
+   Each five-second reading is pictured the moment it has answered, on the same visit (a picture more than a second away from its reading is not kept), because a site's first seconds differ from one load to the next and a picture from another visit can disagree with the reading.
+   A picture is the frame the screen is showing, handed over by the browser's compositor in a few milliseconds (one frame of a CDP screencast, `grabPicture`), so it never waits for the page.
+   A CDP screenshot does wait, for the page's main thread, and on a page still busy loading it came seconds late or not at all: 55 phone and 39 desktop pictures of the first 1,192 sites were lost that way, on the sites whose first five seconds most need showing.
+   A screen that is still blank at five seconds gives a blank picture, which is the right one; it is stored and marked `blank`, and the profile says "blank screen" over it.
    The phone's visit then runs on to 12 seconds and pictures each new Largest Contentful Paint as Chrome reports it (over CDP, nothing added to the page); the last one is the main content's moment, stored with its time and picture (`main`), or the five-second picture when nothing larger painted after it (`sameAsAt5`).
    That time is our own and agrees with the pictures; Lighthouse's LCP, from Google's own visit, stays on the Speed card.
-   The pictures are small AVIF files (the phone 412 wide at 1x, the desktop 720 wide), stored in the images bucket beside the full-page images as `<shot_key>/<v>/five-phone.avif`, `five-phone-main.avif` and `five-desktop.avif`, with a new version each capture, and named with their times in the readings (`at5.picture`, `main.picture`: `{ file, atMs, bytes }`); the stored ones are deleted once the row names the new ones.
+   The pictures are small AVIF files (the phone 412 wide at 1x, the desktop 720 wide), stored in the images bucket beside the full-page images as `<shot_key>/<v>/five-phone.avif`, `five-phone-main.avif` and `five-desktop.avif`, with a new version each capture, and named with their times in the readings (`at5.picture`, `main.picture`: `{ file, atMs, bytes }`, `atMs` the frame's own time); the stored ones are deleted once the row names the new ones.
    A picture that could not be taken or stored says why, and its reading stands without it.
    Each reading stores the biggest text on the screen, the part of the listed name it shows, a visible link or button to reach the person or see the work (an email, contact or LinkedIn link, a projects or work link, GitHub; a logo back to the page itself is neither), and its word count; "still on an intro or loading" means that at five seconds the screen showed nothing readable, or under 20 words and under half of what the capture's settled view of the same screen shows (the desktop page after the capture's waits and passes, the phone view at 390 wide).
    A view the new capture could not read keeps a stored reading that was measured.
@@ -556,8 +559,9 @@ To do before it is turned on: the capture (`pipeline/grade-capture.mjs`) still o
    The blog's cached page is cleared in the hour a post's time comes.
 7. **Newsletter** (five-minute tick, `worker/newsletter.ts`).
    Sends a published post through Kit.
-   Off: `NEWSLETTER_ENABLED` is false (per `wrangler.jsonc`).
-   It also needs a Kit key, which is not confirmed.
+   `NEWSLETTER_ENABLED` is true (per `wrangler.jsonc`), with `KIT_BROADCAST_MODE` `send`: each post goes out on its own 10 minutes after it is live, to every confirmed subscriber (your review happens in Sanity, so there is no draft to check in Kit).
+   If Kit refuses to schedule it, it is saved as a draft in Kit and you get a one-line email.
+   It does nothing until the Worker has the `KIT_API_KEY` secret and you turn on the switch on `/admin/blog/newsletter`.
 
 ### Discovery
 
@@ -631,7 +635,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `30 3 * * *` and `30 4 * * *` | nightly | `night start` (only the one that is 20:30 Pacific acts) | Running |
 | `15 * * * *` | hourly | the ten tasks in section 3 | Running, with the states in section 3 |
 | `0 16 * * MON` | weekly | `goals`, then `model watch` | Running |
-| `*/5 * * * *` | five-minute | `grader`, then `newsletter` | Off |
+| `*/5 * * * *` | five-minute | `grader`, then `newsletter` | Running; `grader` is Off, `newsletter` waits for your switch |
 
 ### Worker tasks
 
@@ -652,9 +656,9 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `goals` | weekly goals email | Running |
 | `model watch` | weekly model list check | Running |
 | `grader` | report emails, stuck captures | Off (`GRADER_ENABLED`) |
-| `newsletter` | sends posts through Kit | Off (`NEWSLETTER_ENABLED`) |
+| `newsletter` | sends each new post through Kit, 10 minutes after it is live | Waits for the `KIT_API_KEY` secret and your switch on `/admin/blog/newsletter` (`NEWSLETTER_ENABLED` true) |
 
-Other settings, per `wrangler.jsonc`: `RANKING_V2` false, `GAMES_V2` false, `TOOLS_ENABLED` false, `EMAIL_SIGNIN_ENABLED` false, `CONTENT_MODE` `dry-run`, `KIT_BROADCAST_MODE` `draft`, `POLL_GENERATION_ENABLED` false.
+Other settings, per `wrangler.jsonc`: `RANKING_V2` false, `GAMES_V2` false, `TOOLS_ENABLED` false, `EMAIL_SIGNIN_ENABLED` false, `CONTENT_MODE` `dry-run`, `KIT_BROADCAST_MODE` `send`, `POLL_GENERATION_ENABLED` false.
 
 ### Decided, not yet done
 

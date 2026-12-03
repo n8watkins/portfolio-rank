@@ -115,15 +115,20 @@
     "REVIEW_AUTO_APPLY": "true",
     // The blog newsletter on Kit (AUTOMATION.md "Newsletter"): the deploy-level
     // switch for the sign-up forms, their API and the newsletter's tick (on the
-    // five-minute cron, no trigger of its own). Off in production: no form, no
-    // status request from pages and no database read. Launching takes this set
-    // to "true", the KIT_API_KEY secret and the owner's switch on
-    // /admin/blog/newsletter (stored, off until turned on). KIT_BROADCAST_MODE:
+    // five-minute cron, no trigger of its own). "true" since the launch pull
+    // request; "false" means no form, no status request from pages and no
+    // database read. It is live only with the KIT_API_KEY secret and the
+    // owner's switch on /admin/blog/newsletter too (stored, off until turned
+    // on), so this value alone shows nothing. KIT_BROADCAST_MODE:
     // a new post becomes a broadcast "send" (scheduled 10 minutes ahead) or a "draft".
-    // "draft" for now, so the first issues are reviewed in Kit before they go
-    // out; it moves to "send" after the owner has checked a few drafts.
-    "NEWSLETTER_ENABLED": "false",
-    "KIT_BROADCAST_MODE": "draft",
+    // "send" since 2026-12-02 by the owner's decision: "automatic, my draft
+    // process is in Sanity" (the post is reviewed there, so no second draft
+    // in Kit). A 403 when scheduling still falls back to a draft.
+    "NEWSLETTER_ENABLED": "true",
+    "KIT_BROADCAST_MODE": "send",
+    // The Kit form sign-ups join: "Newsletter site". Set because the account has
+    // more than one active form, so "the only active form" cannot pick it.
+    "KIT_FORM_ID": "10184153",
     // Games, badges, claims, live stats and report downloads (lib/games):
     // every one of their routes answers 404 until this is "true", which
     // happens with the redesign.
