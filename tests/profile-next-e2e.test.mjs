@@ -742,7 +742,11 @@ test("the newsletter's card: in the rail beside the report on a very wide screen
             const b = x.getBoundingClientRect();
             return b.width > 0 && b.height > 0 && (b.right > r.right + 0.5 || b.left < r.left - 0.5);
           }).length;
-          return { width: Math.round(r.width), inRail: Math.abs(r.left - aside.left) < 1 && Math.abs(r.right - aside.right) < 1, aboveMaker: r.bottom <= maker.top, besideHero: r.left >= hero.right, out };
+          // Text lined up with the maker's card's, and no second sign-up in the site's footer.
+          const inner = (x) => x.getBoundingClientRect().left;
+          const aligned = Math.abs(inner(el.querySelector("p")) - inner(document.querySelector('[data-rail="n8builds"] p'))) < 1;
+          const footer = document.querySelectorAll('[data-newsletter="footer"]').length;
+          return { width: Math.round(r.width), inRail: Math.abs(r.left - aside.left) < 1 && Math.abs(r.right - aside.right) < 1, aboveMaker: r.bottom <= maker.top, besideHero: r.left >= hero.right, out, aligned, footer };
         })
       : null;
     const scroll = await sideways(p);
@@ -756,11 +760,11 @@ test("the newsletter's card: in the rail beside the report on a very wide screen
 
     await setSwitch(db, true, { by: "e2e" });
     const wide = await card(1440);
-    assert.deepEqual(wide, { on: true, n: 1, box: { width: 210, inRail: true, aboveMaker: true, besideHero: true, out: 0 }, scroll: 0 }, `beside the report at 1440: ${JSON.stringify(wide)}`);
+    assert.deepEqual(wide, { on: true, n: 1, box: { width: 210, inRail: true, aboveMaker: true, besideHero: true, out: 0, aligned: true, footer: 0 }, scroll: 0 }, `beside the report at 1440: ${JSON.stringify(wide)}`);
     const phone = await card(390);
     assert.equal(phone.on, true);
     assert.equal(phone.n, 1);
-    assert.deepEqual([phone.box.inRail, phone.box.aboveMaker, phone.box.besideHero, phone.box.out, phone.scroll], [true, true, false, 0, 0], `at the end of the page at 390: ${JSON.stringify(phone)}`);
+    assert.deepEqual([phone.box.inRail, phone.box.aboveMaker, phone.box.besideHero, phone.box.out, phone.box.aligned, phone.box.footer, phone.scroll], [true, true, false, 0, true, 0, 0],`at the end of the page at 390: ${JSON.stringify(phone)}`);
   } finally {
     await setSwitch(db, false, { by: "e2e" });
     await browser.close();

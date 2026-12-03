@@ -147,8 +147,10 @@
   width: 14px;
   height: 14px;
 }
+/* The newsletter's card above it: the same inner edge as the maker's card, so their text lines up. */
 .railNews {
   min-width: 0;
+  padding: 18px 16px;
 }
 @media (min-width: 1440px) {
   .layout {
