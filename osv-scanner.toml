@@ -1,0 +1,7 @@
+# Findings the osv check accepts on purpose (release-kit osv-gate.mjs).
+# Each entry names who blocks the fix and lapses on its own, so it gets looked at again.
+
+[[IgnoredVulns]]
+id = "GHSA-37g9-w4hg-h9qr"
+ignoreUntil = 2027-01-03
+reason = "ws 8.21.0 is pinned exactly by miniflare (through wrangler, dev only, also in miniflare 5.20261129.0-beta). The app's own copy (libsql) is on 8.23.1. Fixed when miniflare moves to ws 8.23 or later."
