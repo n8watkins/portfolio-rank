@@ -16,4 +16,8 @@ permissions:
 
 jobs:
   check:
-    uses: n8watkins/release-kit/.github/workflows/commits.yml@v2.12.0
+    uses: n8watkins/release-kit/.github/workflows/commits.yml@v2.12.1
+    # Uncomment when the repo allows only squash merges: a pull request is then
+    # checked by its title, not by the commits inside it (a squash merge drops them).
+    # with:
+    #   squash-only: true
