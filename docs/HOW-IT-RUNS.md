@@ -559,7 +559,8 @@ To do before it is turned on: the capture (`pipeline/grade-capture.mjs`) still o
    The blog's cached page is cleared in the hour a post's time comes.
 7. **Newsletter** (five-minute tick, `worker/newsletter.ts`).
    Sends a published post through Kit.
-   `NEWSLETTER_ENABLED` is true (per `wrangler.jsonc`), with `KIT_BROADCAST_MODE` `draft`: each post becomes a draft in Kit that you send by hand.
+   `NEWSLETTER_ENABLED` is true (per `wrangler.jsonc`), with `KIT_BROADCAST_MODE` `send`: each post goes out on its own 10 minutes after it is live, to every confirmed subscriber (your review happens in Sanity, so there is no draft to check in Kit).
+   If Kit refuses to schedule it, it is saved as a draft in Kit and you get a one-line email.
    It does nothing until the Worker has the `KIT_API_KEY` secret and you turn on the switch on `/admin/blog/newsletter`.
 
 ### Discovery
@@ -655,9 +656,9 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `goals` | weekly goals email | Running |
 | `model watch` | weekly model list check | Running |
 | `grader` | report emails, stuck captures | Off (`GRADER_ENABLED`) |
-| `newsletter` | sends posts through Kit, as drafts | Waits for the `KIT_API_KEY` secret and your switch on `/admin/blog/newsletter` (`NEWSLETTER_ENABLED` true) |
+| `newsletter` | sends each new post through Kit, 10 minutes after it is live | Waits for the `KIT_API_KEY` secret and your switch on `/admin/blog/newsletter` (`NEWSLETTER_ENABLED` true) |
 
-Other settings, per `wrangler.jsonc`: `RANKING_V2` false, `GAMES_V2` false, `TOOLS_ENABLED` false, `EMAIL_SIGNIN_ENABLED` false, `CONTENT_MODE` `dry-run`, `KIT_BROADCAST_MODE` `draft`, `POLL_GENERATION_ENABLED` false.
+Other settings, per `wrangler.jsonc`: `RANKING_V2` false, `GAMES_V2` false, `TOOLS_ENABLED` false, `EMAIL_SIGNIN_ENABLED` false, `CONTENT_MODE` `dry-run`, `KIT_BROADCAST_MODE` `send`, `POLL_GENERATION_ENABLED` false.
 
 ### Decided, not yet done
 

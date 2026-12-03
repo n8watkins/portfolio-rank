@@ -34,7 +34,7 @@ New values go into pass-env with `pass-env set <entry>` in your own terminal; ag
   3. Merge and release the launch pull request (`NEWSLETTER_ENABLED` "true").
   4. On `/admin/blog/newsletter`: "Create a test draft in Kit", open it in Kit, "Send test email" to yourself, then delete the draft.
   5. Same page: "Turn newsletter on". The sign-up forms appear within a minute; sign up with a second address of yours and confirm it.
-  6. Each new post then lands in Kit as a draft and you get a one-line email; send it from Kit. After a few look right, ask for `KIT_BROADCAST_MODE` "send".
+  6. Nothing more: each new post then goes out on its own, 10 minutes after it is live (`KIT_BROADCAST_MODE` "send", your decision of 2026-12-02), and the sign-up box shows "Join N readers." from 10 confirmed subscribers.
 - [ ] Before the public grader launches: a paid Gemini key (billing on this project, with a budget alert).
 - [ ] Content engine keys (all optional; the engine runs without them, cutting outside claims and skipping stock photos), each from a free tier, set with `pass-env set <entry>`; the agent sends them to the Worker as secrets of the same name without the prefix:
   - `portfolio-rank/TAVILY_API_KEY`: a new PortfolioRank key (not Wren's) from https://app.tavily.com (free plan: 1,000 credits a month; the engine uses about 100).
