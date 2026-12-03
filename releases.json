@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.20.0",
+      "tag": "v0.20.0",
+      "date": "2026-12-02",
+      "time": "2026-12-03T06:48:56Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.20.0",
+      "previous": "v0.19.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "blog",
+          "text": "New blog posts now arrive by email automatically, and the sign-up box shows how many readers have joined.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "1278cd5b2c3bf3582c41f6e14511bbb8991b2046",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/1278cd5b2c3bf3582c41f6e14511bbb8991b2046"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.19.0",
       "tag": "v0.19.0",
       "date": "2026-12-02",

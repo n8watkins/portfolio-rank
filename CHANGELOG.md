@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.0 - 2026-12-02
+
+### New
+
+- New blog posts now arrive by email automatically, and the sign-up box shows how many readers have joined.
+
 ## 0.19.0 - 2026-12-02
 
 ### New
