@@ -18,33 +18,35 @@ import { BACKOFF_DAYS, FAILED_RETRY_MS, PREWARM_CONCURRENCY, backoffMs, pacing }
 
 export const KINDS = ["inspect", "psi"];
 
-// Sites a daily run measures at most. A full measure is four runs (two phone,
-// two desktop, lib/psi-runs.mjs), so 400 sites are at most 1,600 runs, 6.4% of
+// Sites a daily run measures at most. A full measure is six runs (three phone,
+// three desktop, lib/psi-runs.mjs), so 300 sites are at most 1,800 runs, 7.2% of
 // PageSpeed's 25,000 a day (lib/psi-pacing.mjs pacing()); a site with only one
-// device due costs two. A full measure takes about 110 s if a run takes 25 s (real
+// device due costs three. A full measure takes about 195 s if a run takes 25 s (real
 // calls took 10 to 24 s) with a 60 s gap between a device's runs, the two devices
-// side by side, so the sites go PREWARM_CONCURRENCY at a time: 400 sites take
-// about 4 hours, inside the job's 330 minutes (one at a time they would take
-// 12 hours and the job would be cut off).
+// side by side, so the sites go PREWARM_CONCURRENCY (8) at a time: 300 sites take
+// about 2 hours, and about 3.6 hours on the worst day in the logs (75 s a run),
+// inside the job's 330 minutes. The old 400 sites at three at a time would take
+// 7 hours with three runs a device and the job would be cut off.
+// The first full pass over the list takes about 8 days at 300 a day.
 //
 // A try of a device that ends without a new stored result (a failed measure,
 // or one run against a stored average) is noted (psi_attempts: when, and how
 // many in a row), and that device waits 1 day, then 3, then 7, then 30 before
 // it is tried again (BACKOFF_DAYS), so a site whose device keeps failing never
-// holds the front of the queue: it costs two runs a device on days 0, 1, 4, 11,
+// holds the front of the queue: it costs three runs a device on days 0, 1, 4, 11,
 // 41, then every 30 days, and untried sites sort before retried ones. A
 // forced re-measure (the admin's Re-measure, an owner's Re-check) is tried
 // once at once, then follows the same backoff; a new stored result clears the
-// count. 100 sites failing on both devices cost 400 runs on their
-// first day, 400 more on days 1, 4, 11 and 41, then about 13 runs a day on average.
-export const PREWARM_LIMIT = 400;
+// count. 100 sites failing on both devices cost 600 runs on their
+// first day, 600 more on days 1, 4, 11 and 41, then about 13 runs a day on average.
+export const PREWARM_LIMIT = 300;
 /** What the schedule above costs, for the job summary and the tests. */
 export const PREWARM_PLAN = pacing({ sites: PREWARM_LIMIT, concurrency: PREWARM_CONCURRENCY });
 /** After this many sites in a row refused for a per-minute limit (after their own retries) the job stops: something is wrong, and going on would only spend calls. */
 export const RATE_LIMITED_STREAK_STOP = 10;
 
 // A stored Lighthouse result is a good one (ok) that reads as one run: stored before two runs a device, by a
-// visitor's speed check, or by the job when only one of its runs was good. Written for a cache row aliased `x`.
+// visitor's speed check, or by the job when only one of its runs was good. A row of two runs is an average and stands. Written for a cache row aliased `x`.
 const SINGLE_RUN = (x) => `(json_valid(${x}.v) AND json_extract(${x}.v, '$.ok') = 1 AND COALESCE(json_extract(${x}.v, '$.runs'), 1) < 2)`;
 const GOOD = (x) => `COALESCE(json_valid(${x}.v) AND json_extract(${x}.v, '$.ok') = 1, 0)`;
 

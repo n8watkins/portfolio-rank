@@ -17,7 +17,7 @@ import { profilePath } from "@/lib/profile";
 // per portfolio, within the tools' daily caps (lib/tools/caps.mjs). The
 // results replace the saved ones, so the profile's fix list updates. The
 // owner's own Lighthouse run is a single run: it is shown at once and never
-// replaces a stored average of two runs (lib/psi-store.mjs). So the re-check
+// replaces a stored average of two or three runs (lib/psi-store.mjs). So the re-check
 // also asks for a re-measure (lib/freshness.mjs markForced, as the admin's
 // Re-measure does): the next daily prewarm measures the site first, with two
 // runs a device, and the speed numbers update within a day.

@@ -1,4 +1,4 @@
-// Two Lighthouse runs a device, averaged (lib/psi-runs.mjs), the method
+// Three Lighthouse runs a device, averaged (lib/psi-runs.mjs), the method
 // sentence a profile may show, and the pacing arithmetic (lib/psi-pacing.mjs).
 // No network: runs are stand-in results.
 import { test } from "node:test";
@@ -113,6 +113,14 @@ test("an old stored row reads as one phone run", () => {
   assert.equal(runCount(null), 0);
 });
 
+test("method sentence: the wording follows the runs that went in, three only when there were three", () => {
+  assert.equal(methodSentence({ ok: true, runs: 3, runsAttempted: 3, ranAt: "2026-12-02T10:00:00Z" }), "Three Lighthouse runs on 2 Dec 2026, averaged");
+  // Three tried, two good: it says two.
+  assert.equal(methodSentence({ ok: true, runs: 2, runsAttempted: 3, ranAt: "2026-12-02T10:00:00Z" }), "Two Lighthouse runs on 2 Dec 2026, averaged");
+  assert.doesNotMatch(methodSentence({ ok: true, runs: 1, runsAttempted: 3 }), /Three|averag/);
+  assert.doesNotMatch(methodSentence({ ok: true }), /Three|Two/);
+});
+
 test("method sentence: two runs say averaged, one run never does", () => {
   assert.equal(methodSentence({ ok: true, runs: 2, runsAttempted: 2, ranAt: "2026-11-25T23:59:00Z" }), "Two Lighthouse runs on 25 Nov 2026, averaged");
   assert.equal(methodSentence({ ok: true, runs: 1, runsAttempted: 2, ranAt: "2026-11-25T01:00:00Z" }), "One Lighthouse run on 25 Nov 2026");
@@ -135,15 +143,16 @@ test("method sentence per device", () => {
   assert.deepEqual(methodSentences({ mobile: { ok: true } }), { mobile: "One Lighthouse run", desktop: null });
 });
 
-test("a row needs more runs until two were attempted", () => {
+test("a row needs more runs until two were attempted (a stored two-run average stands)", () => {
   assert.equal(needsMoreRuns({ ok: true }), true);
   assert.equal(needsMoreRuns({ ok: true, runsAttempted: 1 }), true);
   assert.equal(needsMoreRuns({ ok: true, runs: 1, runsAttempted: 2 }), false);
   assert.equal(needsMoreRuns({ ok: true, runs: 2, runsAttempted: 2 }), false);
+  assert.equal(needsMoreRuns({ ok: true, runs: 3, runsAttempted: 3 }), false);
   assert.equal(needsMoreRuns({ ok: false, error: "quota" }), false);
 });
 
-test("a site's measure is two runs a device, a pause between a device's runs, the devices side by side", async () => {
+test("a site's measure is three runs a device, a pause between a device's runs, the devices side by side", async () => {
   const calls = [];
   const sleeps = [];
   let t = 0;
@@ -152,13 +161,13 @@ test("a site's measure is two runs a device, a pause between a device's runs, th
     return run(strategy === "mobile" ? 60 + t++ : 90, { strategy, fetchedAt: `${strategy}${t}` });
   };
   const { mobile, desktop } = await measureSite("https://a.example/", { run: fake, gapMs: 30_000, sleep: async (ms) => void sleeps.push(ms) });
-  assert.equal(calls.length, 4);
-  assert.equal(calls.filter((c) => c.startsWith("mobile")).length, 2);
-  assert.equal(calls.filter((c) => c.startsWith("desktop")).length, 2);
-  assert.deepEqual(sleeps, [30_000, 30_000], "one pause per device, between its two runs");
-  assert.equal(mobile.runs, 2);
-  assert.equal(desktop.runs, 2);
-  assert.equal(RUNS_PER_DEVICE, 2);
+  assert.equal(calls.length, 6);
+  assert.equal(calls.filter((c) => c.startsWith("mobile")).length, 3);
+  assert.equal(calls.filter((c) => c.startsWith("desktop")).length, 3);
+  assert.deepEqual(sleeps, [30_000, 30_000, 30_000, 30_000], "two pauses per device, between its three runs");
+  assert.equal(mobile.runs, 3);
+  assert.equal(desktop.runs, 3);
+  assert.equal(RUNS_PER_DEVICE, 3);
 });
 
 test("a refused quota stops a device after one call", async () => {
@@ -170,48 +179,53 @@ test("a refused quota stops a device after one call", async () => {
   assert.equal(r.runsAttempted, 1);
 });
 
-test("pacing: four runs a site against the daily and the per-minute limits", () => {
-  assert.equal(RUNS_PER_SITE, 4);
-  const p = pacing({ sites: 400, concurrency: 3, runGapMs: 60_000, secondsPerRun: 25 });
-  assert.equal(p.runsPerDay, 1600);
-  assert.equal(p.shareOfDailyCap, 0.064);
-  assert.equal(p.secondsPerSite, 110);
-  assert.equal(Math.round(p.hours * 100) / 100, 4.07);
-  assert.equal(p.peakCallsPerMinute, 15);
+test("pacing: six runs a site against the daily and the per-minute limits", () => {
+  assert.equal(RUNS_PER_SITE, 6);
+  const p = pacing({ sites: 300, concurrency: 8, runGapMs: 60_000, secondsPerRun: 25 });
+  assert.equal(p.runsPerDay, 1800);
+  assert.equal(p.shareOfDailyCap, 0.072);
+  assert.equal(p.secondsPerSite, 195);
+  assert.equal(Math.round(p.hours * 100) / 100, 2.03);
+  assert.equal(Math.round(p.worstHours * 100) / 100, 3.59);
+  assert.equal(p.peakCallsPerMinute, 39);
   assert.equal(p.withinPerMinute, true);
   assert.equal(p.withinDay, true);
   // One site at a time would not fit the job's 330 minutes (5.5 hours).
-  assert.ok(pacing({ sites: 400, concurrency: 1 }).hours > 5.5);
+  assert.ok(pacing({ sites: 300, concurrency: 1 }).hours > 5.5);
+  // The old plan (400 sites, three at a time) would not fit with three runs a device.
+  assert.ok(pacing({ sites: 400, concurrency: 3 }).hours > 5.5);
+  // The plan fits the 330 minutes, on the worst logged day too, with at least an hour to spare.
   assert.ok(PREWARM_PLAN.hours * 60 < 330);
-  // The most sites the day's cap allows is 6,250.
-  assert.equal(pacing({ sites: 6250 }).withinDay, true);
-  assert.equal(pacing({ sites: 6251 }).withinDay, false);
+  assert.ok(PREWARM_PLAN.worstHours * 60 < 330 - 60);
+  // The most sites the day's cap allows is 4,166.
+  assert.equal(pacing({ sites: 4166 }).withinDay, true);
+  assert.equal(pacing({ sites: 4167 }).withinDay, false);
   assert.equal(pacing({ sites: 10, concurrency: 200 }).withinPerMinute, false);
 });
 
 test("the prewarm's own schedule is inside Google's limits", () => {
-  assert.equal(PREWARM_PLAN.runsPerDay, PREWARM_LIMIT * 4);
+  assert.equal(PREWARM_PLAN.runsPerDay, PREWARM_LIMIT * 6);
   assert.ok(PREWARM_PLAN.runsPerDay < PSI_DAILY_CAP);
   assert.ok(PREWARM_PLAN.peakCallsPerMinute < PSI_PER_MINUTE_CAP);
-  assert.equal(PREWARM_PLAN.peakCallsPerMinute, 15);
+  assert.equal(PREWARM_PLAN.peakCallsPerMinute, 39);
   // 60 s: at 30 s PageSpeed handed the same run back on one of two real tries (lib/psi-pacing.mjs).
   assert.equal(DEFAULT_RUN_GAP_MS, 60_000);
-  assert.equal(PREWARM_CONCURRENCY, 3);
+  assert.equal(PREWARM_CONCURRENCY, 8);
 });
 
 test("steady state and backfill arithmetic", () => {
-  assert.equal(steadyRunsPerDay(2159), 96); // 24 sites a day, four runs each
-  assert.equal(steadyRunsPerDay(5000), 224);
-  assert.equal(steadyRunsPerDay(20000), 892);
-  assert.equal(steadyRunsPerDay(50000), 2224);
-  assert.equal(backfillDays(2159, 400), 6);
-  assert.equal(backfillDays(400, 400), 1);
+  assert.equal(steadyRunsPerDay(2159), 144); // 24 sites a day, six runs each
+  assert.equal(steadyRunsPerDay(5000), 336);
+  assert.equal(steadyRunsPerDay(20000), 1338);
+  assert.equal(steadyRunsPerDay(50000), 3336);
+  assert.equal(backfillDays(2159, 300), 8);
+  assert.equal(backfillDays(300, 300), 1);
 });
 
-test("the admin limits page states the new use and projects four runs a measure", () => {
+test("the admin limits page states the new use and projects six runs a measure", () => {
   const psi = LIMITS.find((l) => l.key === "psi");
   assert.equal(psi.cap, PSI_DAILY_CAP);
-  assert.match(psi.label, /four a site/);
+  assert.match(psi.label, /six a site/);
   assert.match(psi.over, /240 assumed/);
   for (const size of [5000, 20000, 50000]) assert.ok(PROJECTIONS.psi[size] >= steadyRunsPerDay(size), `${size}`);
   assert.ok(PROJECTIONS.psi[50000] < PSI_DAILY_CAP);

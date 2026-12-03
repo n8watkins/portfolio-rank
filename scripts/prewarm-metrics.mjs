@@ -2,7 +2,7 @@
 // portfolio the library takes (not only Gemini's S/A/B: check points, the seed
 // of every ELO, include Lighthouse, and Gemini's letter no longer decides
 // tiers). Lighthouse is measured here, directly: this job calls Google
-// PageSpeed from its own runner (four runs a site, two phone and two desktop,
+// PageSpeed from its own runner (six runs a site, three phone and three desktop,
 // averaged per device; lib/psi-job.mjs) and writes the results to Turso with
 // the credentials it already has. It is the only thing that measures the
 // stored two-run results: the app only reads them (app/api/psi), and the app's
@@ -61,7 +61,7 @@ const { exitCode, summary, verdict } = await runPrewarm({
   base: PROD,
   measure: ({ url, devices }) => measureAndStore(db, url, { devices, run: (target, strategy) => runPsiCall(target, strategy), gapMs, waits }),
   pauseMs: Number(process.env.PREWARM_PAUSE_MS ?? 1200), // gentle pacing
-  // Four PageSpeed runs a full measure (two phone, two desktop): sites go a few at a time (lib/psi-pacing.mjs).
+  // Six PageSpeed runs a full measure (three phone, three desktop): sites go a few at a time (lib/psi-pacing.mjs).
   concurrency: Number(process.env.PREWARM_CONCURRENCY ?? PREWARM_CONCURRENCY),
 });
 console.log(`\n${summary}`);

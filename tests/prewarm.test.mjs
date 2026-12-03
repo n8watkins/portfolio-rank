@@ -386,10 +386,10 @@ test("the script measures what is due, only the devices that are due, asked-for 
   // then by age. Not: measured with two runs a device, a phone failure 10 hours
   // old, confirmed down, "not a portfolio", a failed grade, delisted, or not on the roster.
   assert.deepEqual(sitesCalled(r.calls), [forced, ...[...urls, tierC].sort(), old, failedDesktop, noDesktop, singleDesktop, oneRun, failedLong]);
-  const both = ["desktop", "desktop", "mobile", "mobile"];
-  for (const u of [forced, ...urls, tierC, old]) assert.deepEqual(strategiesOf(r.calls, u), both, `${u}: two runs on each device`);
-  for (const u of [noDesktop, singleDesktop, failedDesktop]) assert.deepEqual(strategiesOf(r.calls, u), ["desktop", "desktop"], `${u}: desktop only, two calls`);
-  for (const u of [oneRun, failedLong]) assert.deepEqual(strategiesOf(r.calls, u), ["mobile", "mobile"], `${u}: phone only, two calls`);
+  const both = ["desktop", "desktop", "desktop", "mobile", "mobile", "mobile"];
+  for (const u of [forced, ...urls, tierC, old]) assert.deepEqual(strategiesOf(r.calls, u), both, `${u}: three runs on each device`);
+  for (const u of [noDesktop, singleDesktop, failedDesktop]) assert.deepEqual(strategiesOf(r.calls, u), ["desktop", "desktop", "desktop"], `${u}: desktop only, three calls`);
+  for (const u of [oneRun, failedLong]) assert.deepEqual(strategiesOf(r.calls, u), ["mobile", "mobile", "mobile"], `${u}: phone only, three calls`);
   assert.equal(r.counted, r.calls.length, "the admin counter equals the calls made");
   // The averages are stored under the keys the profile reads, with the run details.
   const phone = r.rows[`psi:${old}`].v;
@@ -397,19 +397,19 @@ test("the script measures what is due, only the devices that are due, asked-for 
   for (const [row, strategy] of [[phone, "mobile"], [desktop, "desktop"]]) {
     assert.equal(row.ok, true);
     assert.equal(row.strategy, strategy);
-    assert.equal(row.runs, 2);
-    assert.equal(row.runsAttempted, 2);
-    assert.deepEqual(row.runScores, [80, 80]);
+    assert.equal(row.runs, 3);
+    assert.equal(row.runsAttempted, 3);
+    assert.deepEqual(row.runScores, [80, 80, 80]);
     assert.equal(row.scores.performance, 80);
   }
   // A device not due is left alone; a due one is written.
   assert.equal(r.rows[`psi:${noDesktop}`].v.runs, 2);
   assert.equal(r.rows[`psi:${noDesktop}`].v.scores, undefined, "the phone row was not touched");
-  assert.equal(r.rows[`psi-desktop:${noDesktop}`].v.runs, 2);
+  assert.equal(r.rows[`psi-desktop:${noDesktop}`].v.runs, 3);
   assert.equal(r.rows[`psi-desktop:${noDesktop}`].v.scores.performance, 80);
   assert.equal(r.rows[`psi-desktop:${failedDesktop}`].v.ok, true, "a desktop failure older than 20 hours is retried");
   assert.equal(r.rows[`psi:${failedLong}`].v.ok, true);
-  assert.equal(r.rows[`psi:${oneRun}`].v.runs, 2, "a phone result of one run is replaced by the average");
+  assert.equal(r.rows[`psi:${oneRun}`].v.runs, 3, "a phone result of one run is replaced by the average");
   // Every lease was given back.
   assert.deepEqual(Object.keys(r.rows).filter((k) => k.startsWith("lease:")), []);
 });
