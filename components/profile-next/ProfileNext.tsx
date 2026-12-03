@@ -63,11 +63,9 @@ import r from "./report.module.css";
 // screens a plain table of contents sits to the left, a third of the way
 // down the window; phones have the section buttons instead. On very wide
 // screens the maker's card sits to the right (./Rail.tsx); below that it is
-// the last thing on the page. Nothing here depends on who is looking: Like,
-// lists and the owner's "Check again" load in the browser.
-
-// TODO(#345): read the newsletter's switch here once PR #345 turns the newsletter on.
-const NEWSLETTER_ON = false;
+// the last thing on the page, with the newsletter's sign-up on top while the
+// newsletter is live. Nothing here depends on who is looking: Like, lists, the
+// owner's "Check again" and the newsletter's switch load in the browser.
 
 const ROOT_ID = "pn-root";
 const HERO_ID = "pn-hero";
@@ -1276,7 +1274,7 @@ export function ProfileNext({
             )}
             <ShareAndClaim d={d} cardImage={cardImage} />
           </div>
-          <Rail newsletter={NEWSLETTER_ON} />
+          <Rail />
         </div>
       </div>
     </div>

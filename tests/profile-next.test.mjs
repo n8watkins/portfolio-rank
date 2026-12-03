@@ -781,3 +781,14 @@ test("the launch switch: off unless PROFILE_NEXT is exactly true (any case), and
   const wrangler = fs.readFileSync(path.join(import.meta.dirname, "..", "wrangler.jsonc"), "utf8");
   assert.deepEqual([...wrangler.matchAll(/"PROFILE_NEXT":\s*"(\w+)"/g)].map((m) => m[1]), ["true"]);
 });
+
+test("the right rail's newsletter card follows the blog's sign-up switch, never a constant of its own", () => {
+  const dir = path.join(import.meta.dirname, "..", "components", "profile-next");
+  const page = fs.readFileSync(path.join(dir, "ProfileNext.tsx"), "utf8");
+  const rail = fs.readFileSync(path.join(dir, "Rail.tsx"), "utf8");
+  assert.ok(!/NEWSLETTER_ON|TODO\(#345\)/.test(page), "no hard-coded switch left");
+  assert.match(page, /<Rail \/>/);
+  // NewsletterSignup itself asks GET /api/newsletter/status in the browser and renders nothing while it is off.
+  assert.match(rail, /<NewsletterSignup form="sidebar" layout="stack"/);
+  assert.ok(!/\bon\s*[:}]|if \(!on\)/.test(rail), "the card takes no on/off prop of its own");
+});

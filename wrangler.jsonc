@@ -121,10 +121,11 @@
     // owner's switch on /admin/blog/newsletter too (stored, off until turned
     // on), so this value alone shows nothing. KIT_BROADCAST_MODE:
     // a new post becomes a broadcast "send" (scheduled 10 minutes ahead) or a "draft".
-    // "draft" for now, so the first issues are reviewed in Kit before they go
-    // out; it moves to "send" after the owner has checked a few drafts.
+    // "send" since 2026-12-02 by the owner's decision: "automatic, my draft
+    // process is in Sanity" (the post is reviewed there, so no second draft
+    // in Kit). A 403 when scheduling still falls back to a draft.
     "NEWSLETTER_ENABLED": "true",
-    "KIT_BROADCAST_MODE": "draft",
+    "KIT_BROADCAST_MODE": "send",
     // The Kit form sign-ups join: "Newsletter site". Set because the account has
     // more than one active form, so "the only active form" cannot pick it.
     "KIT_FORM_ID": "10184153",
