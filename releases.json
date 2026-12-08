@@ -4,6 +4,42 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.21.0",
+      "tag": "v0.21.0",
+      "date": "2026-12-08",
+      "time": "2026-12-08T23:27:40Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.21.0",
+      "previous": "v0.20.1",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "speed",
+          "text": "Lighthouse speed numbers are now the average of three runs",
+          "breaking": false,
+          "pr": 340,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/340",
+          "commit": "84cb88a2ed72a8292a1a7c7a1a7997d3652244ea",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/84cb88a2ed72a8292a1a7c7a1a7997d3652244ea"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "newsletter",
+          "text": "The email's picture is the post's own cover, never a site screenshot",
+          "breaking": false,
+          "pr": 365,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/365",
+          "commit": "eb255ffe094e670c5ffd3b7bd529ef7b7e1a6d4b",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/eb255ffe094e670c5ffd3b7bd529ef7b7e1a6d4b"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.20.1",
       "tag": "v0.20.1",
       "date": "2026-12-08",

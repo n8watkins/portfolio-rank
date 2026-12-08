@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.21.0 - 2026-12-08
+
+### New
+
+- Lighthouse speed numbers are now the average of three runs ([#340](https://github.com/n8watkins/portfolio-rank/pull/340))
+
+### Fixed
+
+- The email's picture is the post's own cover, never a site screenshot ([#365](https://github.com/n8watkins/portfolio-rank/pull/365))
+
 ## 0.20.1 - 2026-12-08
 
 ### Fixed

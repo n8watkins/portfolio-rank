@@ -253,11 +253,13 @@ test("the email: everything is escaped, no page background, no footer of Kit's t
   assert.equal(postEmail({ title: "T", summary: null, url: "u", site: BASE }).previewText, "T");
 });
 
-test("the cover: a picture an inbox can show, never an SVG chart", () => {
+test("the cover: the post's own hero when an inbox can show it, else none; never an SVG chart or an inline screenshot", () => {
   const post = (images) => ({ id: "p1", images });
   assert.equal(coverImage(post([{ slot: "hero", kind: "chart" }]), BASE), null);
   assert.equal(coverImage(post([{ slot: "hero", key: "content/x/hero.svg" }]), BASE), null);
-  assert.deepEqual(coverImage(post([{ slot: "hero", key: "content/x/hero.svg" }, { slot: "inline-1", key: "a/hero.jpg", alt: "A desk" }]), BASE), { src: `${BASE}/blog/media/p1/inline-1`, alt: "A desk" });
+  // 2026-12-08: an inline image (a site's screenshot, showing its bot wall) became the cover. Never again.
+  assert.equal(coverImage(post([{ slot: "hero", key: "content/x/hero.svg" }, { slot: "inline-1", key: "a/hero.jpg", alt: "A desk" }]), BASE), null);
+  assert.equal(coverImage(post([{ slot: "inline-1", key: "a/b.png" }]), BASE), null);
   assert.deepEqual(coverImage(post([{ slot: "inline-1", key: "a/b.png" }, { slot: "hero", key: "a/hero.webp", alt: "H" }]), BASE), { src: `${BASE}/blog/media/p1/hero`, alt: "H" });
   assert.equal(coverImage(post([{ slot: "hero", url: "https://images.example/p.jpg" }]), BASE).src, "https://images.example/p.jpg");
 });
