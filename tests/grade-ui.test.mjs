@@ -375,7 +375,7 @@ test("how grading works: the Code checks score, the bands, what's checked, how v
     const { page: p, context, errors } = await freshPage(width);
     await p.goto(`${BASE}/grading`);
     await p.getByRole("heading", { level: 1, name: "How grading works" }).waitFor();
-    for (const name of ["The Code checks score, out of 100", "Measured by code, no AI", "How people's votes combine"]) await p.getByRole("heading", { name }).waitFor();
+    for (const name of ["The Code checks score, out of 100", "Measured by code, no AI", "How face-off votes combine"]) await p.getByRole("heading", { name }).waitFor();
     assert.equal(await p.getByRole("region", { name: "The Code checks score, out of 100" }).getByRole("listitem").count(), 13, "the 13 items of lib/check-points.mjs");
     const checked = p.getByRole("region", { name: "Measured by code, no AI" });
     assert.equal(await checked.getByRole("listitem").count(), 6, "6 code checks (no template); no AI model decides");

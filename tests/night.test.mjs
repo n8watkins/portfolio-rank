@@ -84,7 +84,7 @@ function mockGemini(steps, { onCall } = {}) {
   return { fetchImpl, calls };
 }
 
-function context(db, { start = T0, budget = {}, quota = 500, rpm = 8, gemini, rankingV2 = false, rankingBudget } = {}) {
+function context(db, { start = T0, budget = {}, quota = 500, rpm = 8, gemini, aiCompare = false, rankingBudget } = {}) {
   const clock = { t: start };
   const lines = [];
   const plan = budgetPlan(JSON.stringify(budget));
@@ -104,7 +104,8 @@ function context(db, { start = T0, budget = {}, quota = 500, rpm = 8, gemini, ra
       log: (l) => lines.push(l),
       fetchImpl: gemini.fetchImpl,
       image: async () => ({ inline_data: { mime_type: "image/jpeg", data: "AAAA" } }),
-      flags: { rankingV2, pollGeneration: "true", ranking: { ...rankingConfig({ RANKING_V2: rankingV2 ? "true" : "" }), ...(rankingBudget ? { budget: rankingBudget } : {}) } },
+      // RANKING_V2 (tiers shown) is on throughout: it must not start the comparisons; only RANKING_AI_COMPARE does.
+      flags: { pollGeneration: "true", ranking: { ...rankingConfig({ RANKING_V2: "true", RANKING_AI_COMPARE: aiCompare ? "true" : "" }), ...(rankingBudget ? { budget: rankingBudget } : {}) } },
       runId: "test",
     },
   };
@@ -151,7 +152,7 @@ test("stages run in priority order; graded sites are never graded again; off sta
 
   const byKey = Object.fromEntries(r.summary.stages.map((s) => [s.key, s]));
   assert.equal(byKey.compare.label, "AI ranking comparisons");
-  assert.match(byKey.compare.result, /off: RANKING_V2 is not "true"/);
+  assert.match(byKey.compare.result, /off: ranking is code only \(RANKING_AI_COMPARE is not "true"\)/);
   assert.equal(byKey.content.label, "Content");
   assert.equal(byKey.content.requests, 1);
   assert.equal(byKey.grade_new.done, 3);
@@ -353,7 +354,7 @@ test("a rejected key fails the run", async () => {
   assert.match(r.summary.stopped, /key was rejected/);
 });
 
-test("AI ranking comparisons (RANKING_V2 on): within the budget, stored once, then the boards are rebuilt", async () => {
+test("AI ranking comparisons (RANKING_AI_COMPARE on): within the budget, stored once, then the boards are rebuilt", async () => {
   const { db } = await setup({ fresh: 0, old31: 0 });
   // Six graded sites to compare.
   for (const [k, tier] of ["S", "A", "B", "C", "D", "B"].entries()) {
@@ -363,7 +364,7 @@ test("AI ranking comparisons (RANKING_V2 on): within the budget, stored once, th
     });
   }
   const gemini = mockGemini((n) => (n % 2 ? ok({ winner: "B", reason: "b" }) : ok({ winner: "A", reason: "a" })));
-  const { ctx, clock } = context(db, { gemini, rankingV2: true, rankingBudget: { one_on_one: 3, batched: 0 } });
+  const { ctx, clock } = context(db, { gemini, aiCompare: true, rankingBudget: { one_on_one: 3, batched: 0 } });
   const r = await drive(ctx, clock);
   assert.deepEqual(await jobsInOrder(db), ["compare", "compare", "compare", "content"]);
   const rows = (await db.execute("SELECT source, model, method FROM comparisons WHERE rater_type = 'ai' ORDER BY id")).rows;

@@ -107,7 +107,8 @@ What a "no" does is unchanged: the Removal rule (`lib/reviews/door.mjs`) removes
 
 **Older grades:** grades made before v3 keep everything they stored (the letter, the four dropped scores and `quality_score`) in `portfolios.ai_rubric` and `rubric_history`; nothing is deleted.
 No profile, list, stat, rank or tier reads those fields any more (`pipeline/rubric.mjs` `keptOutputs`), and no Gemini answer is shown for an old grade or a new one.
-Three readers still use an older grade's letter, none shown while `GAMES_V2`, `GRADER_ENABLED` and `RANKING_V2` are off: the openskill views' seed (`lib/ranking/engine.mjs` `seedFromGrade`), the games' percentiles (`lib/games/pool.mjs`) and a person's grade report's comparison pool (`lib/grader/report.mjs` `gradedPool`).
+Two readers still use an older grade's letter, neither shown while `GAMES_V2` and `GRADER_ENABLED` are off: the games' percentiles (`lib/games/pool.mjs`) and a person's grade report's comparison pool (`lib/grader/report.mjs` `gradedPool`).
+The openskill views that also seeded from it are retired: no page or API reads them ([RANKING.md](RANKING.md)).
 A site is never re-graded because of v3: old rows wait for their next grade like any other (graded once, below).
 A person's own "Grade my portfolio" request still uses the frozen v2 prompt (`pipeline/rubric-v2.mjs`) until the owner decides what that report shows.
 
@@ -164,14 +165,16 @@ A grade made again (a person's re-grade request, its one fresh grade after the o
 
 **Pairwise pass:** removed on 2026-11-22.
 It was one call for two sites, "which is better overall?", cast as a vote in the same ELO system as humans (`rater_type='ai'`); the votes it cast stay.
-AI comparisons are now ranking v2's ([RANKING.md](RANKING.md)), off until `RANKING_V2` is on.
+No AI comparison runs: ranking is code only ([RANKING.md](RANKING.md)).
 
 ## 7. Human ELO (the master design ranking)
 
 - Pairwise votes from the site; one vote per user per pair; GitHub sign-in for official votes.
 - Human and AI votes share the ELO pool with the same weight (K = 32); a human "Superstar" vote counts double (K = 64).
   Votes are tagged by rater type, so either ranking can be recomputed from the raw vote log, and human votes could be weighted higher later; that weighting is not built.
-- The leaderboard (`/top`) lists sites with at least 1 vote while AI votes bootstrap the ranking.
+- The leaderboard (`/top`) lists sites with at least 1 vote.
+  No AI vote is cast any more (the pairwise pass was removed on 2026-11-22); the 75 it cast still count here.
+- The tier ranking is separate and code only: a site's place and letter come from its Code checks score ([RANKING.md](RANKING.md)), and `/top` shows that ranking instead once `RANKING_V2` is on.
 
 ## 8. Bonus badges (GitHub API, only when a GitHub link exists)
 

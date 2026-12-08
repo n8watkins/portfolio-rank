@@ -28,6 +28,7 @@ export default defineConfig([
   ...nextTs,
   globalIgnores([
     ".next/**",
+    ".next-tiers/**",
     ".open-next/**",
     ".wrangler/**",
     "node_modules/**",

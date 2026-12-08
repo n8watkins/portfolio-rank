@@ -1,17 +1,18 @@
 name: AI comparisons (manual fallback)
 
-# Manual only since 2026-11-10: AI ranking comparisons run in Cloudflare's
-# end-of-day run (pipeline/night.mjs, when the Worker var RANKING_V2 is
-# "true"), on what is left of the day's quota after people. This is the hand
-# run of the same ranking v2 comparisons on gemini-3.5-flash-lite (budgets
-# from RANKING_BUDGET), then the People, AI and Merged boards rebuilt. Its
-# steps run only when the repository variable RANKING_V2 is "true"; without
-# it a run does nothing. The comparisons ask the budget accountant
-# (pipeline/budget.mjs) how much they may spend, so a manual run never takes
-# the reserve kept for people.
+# Off: ranking is code only (RANKING.md), so no AI comparison runs, here or in
+# Cloudflare's end-of-day run (pipeline/night.mjs). Both have one switch,
+# RANKING_AI_COMPARE, which is set nowhere: the Worker variable for the
+# end-of-day run, the repository variable of the same name for this hand run
+# of the same comparisons on gemini-3.5-flash-lite (budgets from
+# RANKING_BUDGET), followed by a rebuild of the People, AI and Merged boards.
+# Without the repository variable a run does nothing. The switch that shows
+# tier letters (RANKING_V2) starts neither. The comparisons ask the budget
+# accountant (pipeline/budget.mjs) how much they may spend, so a manual run
+# never takes the reserve kept for people.
 #
-# The ELO-era AI votes (pipeline/judge.mjs pairwise) that ran here without
-# RANKING_V2 were removed by the owner on 2026-11-21.
+# The ELO-era AI votes (pipeline/judge.mjs pairwise) that also ran here were
+# removed by the owner on 2026-11-21.
 on:
   workflow_dispatch:
     inputs:
@@ -64,15 +65,15 @@ jobs:
             exit 1
           fi
 
-      # Ranking v2, off until the owner sets RANKING_V2 to "true": the day's
+      # Off unless the owner sets RANKING_AI_COMPARE to "true": the day's
       # one-on-one and batched comparisons on gemini-3.5-flash-lite only
       # (budgets from RANKING_BUDGET, default 100 + 100), then the People, AI
       # and Merged boards rebuilt from every stored comparison.
-      - name: Daily AI comparisons (ranking v2)
-        if: vars.RANKING_V2 == 'true'
+      - name: Daily AI comparisons
+        if: vars.RANKING_AI_COMPARE == 'true'
         env:
           GEMINI_BUDGET: ${{ vars.GEMINI_BUDGET }}
-          RANKING_V2: ${{ vars.RANKING_V2 }}
+          RANKING_AI_COMPARE: ${{ vars.RANKING_AI_COMPARE }}
           RANKING_BUDGET: ${{ vars.RANKING_BUDGET }}
           RANKING_BATCHED_COUNTS: ${{ vars.RANKING_BATCHED_COUNTS }}
           GEMINI_RPM: ${{ vars.GEMINI_RPM || '8' }}
@@ -80,8 +81,8 @@ jobs:
           GEMINI_PRICES: ${{ vars.GEMINI_PRICES }}
         run: node pipeline/compare.mjs
 
-      - name: Rebuild the boards (ranking v2)
-        if: vars.RANKING_V2 == 'true' && !cancelled()
+      - name: Rebuild the comparison boards
+        if: vars.RANKING_AI_COMPARE == 'true' && !cancelled()
         env:
           RANKING_BATCHED_COUNTS: ${{ vars.RANKING_BATCHED_COUNTS }}
           RANKING_AI_WEIGHT: ${{ vars.RANKING_AI_WEIGHT }}

@@ -1,221 +1,191 @@
-# Ranking v2: OpenSkill leaderboards
+# Ranking: code only
 
-How PortfolioRank's new leaderboards are computed, approved by the owner on 2026-11-10.
-The method, its settings and every comparison are open, so anyone can recompute the boards and get the same result.
+How PortfolioRank ranks portfolios and gives them a tier letter.
+The owner's decision (2026-12-08): ranking is code only.
+A portfolio's grade, its place and its letter come from code checks of the page, its speed and its share card.
+No AI model grades a page, and no AI comparison runs.
 
-Status: built and tested, not switched on.
-The live `/top` page still shows the ELO board from the `ratings` table, and the daily vote job still casts ELO votes.
-The switch happens with the redesign (see "Switching it on" below).
+This file replaces the earlier "Ranking v2: OpenSkill leaderboards" description.
+That system (People, AI and Merged boards from AI comparisons) was built and never shown; what is left of it is in "AI comparisons (off)" at the end.
 
-## The idea in one paragraph
+## Status
 
-Every site has a rating with two numbers: a mean (how good it seems) and an uncertainty (how sure we are).
-A site starts from its AI grade, so it is roughly in the right place on day one.
-Every comparison, by a person or by the AI, moves the sites in it: a lot when they are unsure, a little when they are settled.
-The AI compares about 100 pairs a day, mostly between sites with similar ratings, favouring the ones it is least sure about.
-When a site's page changes, its uncertainty resets so it can move fast again.
+- The tier data is live in production: every library member has a place and a stored letter in `tier_ratings`, set from its Code checks points.
+- Visitors see the letters only in the places that already read the stored letter (the profile at `/p/<address>/next`).
+- The leaderboard at `/top` still shows the older ELO board while the Worker variable `RANKING_V2` is `"false"`.
+- Turning `RANKING_V2` on shows the tier ranking everywhere (see "What the switch changes").
+  It starts no AI request.
 
-## Engine
+## Where a grade and a letter come from
 
-- OpenSkill (Weng-Lin ratings), Plackett-Luce model, through the [`openskill`](https://github.com/philihp/openskill.js) package (MIT).
-- It rates one-on-one results and whole ranked groups (one request ranking several sites) with the same model, which Glicko-2 cannot.
-- Scale: OpenSkill's defaults, mean 25, uncertainty (sigma) 25/3, beta 25/6, tau 25/300.
-- The code is in `lib/ranking/` (`engine.mjs`, `views.mjs`), the numbers in `lib/ranking/config.mjs`.
+1. **The Code checks score**, out of 100 ([lib/check-points.mjs](lib/check-points.mjs)).
+   Code measures it from data already saved: Lighthouse on a phone and on desktop, the share card, the links, and the capture.
+   No AI request is involved.
+2. **Library membership** ([lib/tiers-store.mjs](lib/tiers-store.mjs) `libraryMember`).
+   A listed site that is not hidden joins once its capture is good, its facts are measured and it shows at least 4 of the 6 signs of a portfolio (name, projects, about, contact, resume, GitHub).
+   A site the AI check confirmed as a portfolio before that check was switched off is a member too, and so is one the owner decided to keep.
+   A site graded "not a portfolio" is never a member.
+3. **The place.**
+   Members are put in order by points; equal points break by who was measured first, then by the address.
+   Each member's starting rating comes from its place in that order, evenly from 33 for the first to 17 for the last (`seedRating`, `SEED_SPREAD` 8 around 25), with the uncertainty of a fresh rating.
+   No vote is made up.
+4. **The letter** ([lib/tiers.mjs](lib/tiers.mjs)).
+   The order sets the letter by share: A is the top 30%, B the next 40%, C the rest, each split in thirds (A+, A, A-).
+   The boundaries are shares of the library, not point lines.
+   Letters SSS to B- are public; a C is shown only to the site's owner.
 
-## Seeding from the AI grade
+| Item | Points |
+| --- | ---: |
+| Speed on phones (Lighthouse) | 15 |
+| Speed on desktop (Lighthouse) | 10 |
+| Accessibility (Lighthouse) | 10 |
+| SEO and best practices (Lighthouse) | 10 |
+| Share card title and description | 5 |
+| Share card image | 5 |
+| Working project links | 15 |
+| Resume | 5 |
+| GitHub | 5 |
+| Contact or LinkedIn | 5 |
+| Own domain and HTTPS | 5 |
+| Fits a phone, no console errors | 7 |
+| Current footer year | 3 |
 
-| Tier | Starting mean |
-| :-: | ---: |
-| S | 33 |
-| A | 29 |
-| B | 25 |
-| C | 21 |
-| D | 17 |
+The table is a copy for reading; the numbers that count are `CHECK_POINTS` in [lib/check-points.mjs](lib/check-points.mjs).
+Something not measured yet gets the library's median for that item and is marked, never a zero.
 
-- Tiers are 4 points apart, about one beta: once settled, a site one tier up wins a one-on-one about 62% of the time, and an S beats a D about 88% of the time at the starting uncertainty.
-- The quality score (1 to 5, `quality_score` in rubric v2, the weighted mean of the AI axes for older grades) nudges the mean within the tier: 2 points per quality point away from what that tier usually scores (S 4.8, A 4.45, B 3.6, C 2.7, D 1.55, measured on the June grade export), at most 1.5 either way, so tiers never overlap.
-- Starting uncertainty: 4 for a rubric v2 grade by gemini-3.5-flash-lite, 4.5 for an older grade or one by 3.1, and 8.33 ("unsure") for a site with no grade.
-- Rubric v3 grades (from 2026-11-23) have no letter and no quality score, so in these views (`lib/ranking/engine.mjs` `seedFromGrade`) they seed like a site with no grade; older grades still seed from their letter here. These views are not shown while `RANKING_V2` is false, and the tiers (`lib/tiers.mjs`) never read a Gemini output.
-- Sites graded "not a portfolio", delisted or confirmed down are rated but not shown.
+## What a vote does
 
-## Three views
+This is what the code does today, said plainly.
 
-| View | Evidence | Seed |
-| --- | --- | --- |
-| Merged (default) | human votes at full weight, AI one-on-one comparisons at half weight | AI grade |
-| People | human votes only | none: everyone starts at 25, unsure |
-| AI | AI one-on-one comparisons only | AI grade |
+- **A signed-in person's face-off vote** (`POST /api/rank`) moves the two portfolios it compares, at once, in two places.
+  In the tier rating ([lib/tiers-db.mjs](lib/tiers-db.mjs) `applyFaceoff`): the winner's rating goes up, the loser's goes down, and both become a little more certain.
+  In the older ELO board (the `ratings` table): the winner gains and the loser loses ELO, from 1200.
+  A starred ("Superstar") vote counts twice.
+- **A practice vote** (not signed in) moves nothing.
+  It is stored, and it becomes a real vote if that visitor signs in and claims it.
+- **Undo** takes a person's vote back in both places.
+- **No AI vote is cast any more.**
+  The AI judge that voted in face-offs last voted on 2026-11-10 and was removed on 2026-11-21.
+  The AI comparison job is off and has its own switch, which is set nowhere (see "AI comparisons (off)").
+- **The AI judge's old votes still count.**
+  They are in the vote log, so a full rebuild replays them: each counts a quarter of a person's vote in the tier rating (`AI_VOTE_WEIGHT` 0.25 in [lib/tiers.mjs](lib/tiers.mjs)) and fully in the older ELO board.
+- **S is earned with votes**: 3 face-off wins while in the top 1% of the order (an old AI win counts a quarter).
+  Nobody has it today.
+- **D is reserved** for portfolios failing the must-haves; the hook (`failsMustHaves`) is switched off, so nobody is D.
 
-How Merged works: one rating that takes both evidence sets, replayed in time order, with every AI comparison applied at weight 0.5 (its move and its shrink of the uncertainty are halved; `RANKING_AI_WEIGHT` changes it).
-A starred ("Superstar") human vote counts twice, as it does in the ELO board.
+How much a vote moves a place: a lot, because the order goes by a cautious rating (the rating minus twice its uncertainty) and a member with no votes is very uncertain.
+In a library of 2,081, one person's vote between the members at places 1000 and 1001 puts the winner near place 590 and the loser near 1270.
+One old AI judge vote between the same two puts the winner near 900 and the loser near 1070.
 
-Why one combined rating rather than a blend of the People and AI ratings:
+Production on 2026-12-08 (read-only count):
 
-- A blend would count the AI seed twice and has no honest uncertainty; one rating has one mean and one uncertainty that reflect all the evidence.
-- It needs no blend weight that changes as votes come in: a site with many human votes is moved mostly by them, a site with none still has a sensible rating from the AI.
+| | Count |
+| --- | ---: |
+| Library members with a place | 2,081 |
+| Letters | A 625, B 831, C 625, S 0, D 0 |
+| People's votes, ever | 10 (the last on 2026-10-24) |
+| AI judge votes, ever | 75 (the last on 2026-11-10) |
+| Practice votes | 20 |
+| Members whose place a vote has moved | 170 |
 
-Why the AI counts less:
+So 1,911 of 2,081 members sit exactly where their Code checks points put them, and 170 were moved, mostly by the old AI judge's votes.
+Making the tier ranking strictly code only would take one more owner decision: set `AI_VOTE_WEIGHT` to 0 and run the full rebuild, which stops counting the AI judge's old votes.
+That changes places, so it is not part of the change that wrote this file.
 
-- All AI comparisons come from one judge, so their mistakes are correlated (the same blind spots, a measurable preference for the site shown first), while human votes come from many people.
-- The AI compares about 100 pairs a day against a few dozen human votes; at full weight it would drown out people, which is what the audit flagged in the ELO board.
-- People see what the product is about; the AI keeps the board moving where nobody voted.
+## When it updates
 
-The AI view is the AI's own opinion, for the side-by-side comparison and for finding big gaps between people and the AI.
-People starts without the AI seed, so it is purely what people think, and it needs many votes before it says much.
+- A signed-in vote counts at once.
+- Once a day the Worker's hourly cron runs the daily step ([worker/tiers.ts](worker/tiers.ts), [lib/tiers-store.mjs](lib/tiers-store.mjs) `dailyRun`): newly measured members get their place, the cutoffs are found again and only the letters that changed are rewritten.
+- A new site gets its place as soon as it is measured ([lib/tiers-store.mjs](lib/tiers-store.mjs) `rankFromCode`).
+- A member's Code checks score follows each new measurement of its page, but its place takes the new points only at a full rebuild, which the owner runs by hand.
+  The profile says so when the two differ.
 
-Ranking: each board is sorted by the mean.
-The uncertainty is shown as a 95% range (mean plus or minus two sigma) and a label: settled (sigma at most 2.5), confident (at most 3.5), provisional (at most 5), unsure.
-"Enough evidence" means confident or settled.
-Two neighbours are marked tied when the higher one's chance to beat the lower is under 55%.
-Sorting by the mean, rather than a cautious mean minus three sigma, keeps a redesigned site in its place while its uncertainty is reset.
+## What the switch changes
 
-## Every comparison is recorded
+`RANKING_V2` in `wrangler.jsonc` is the switch that shows tiers ([lib/tiers-view.ts](lib/tiers-view.ts) `tiersShown`).
+It is a build-time value for the prerendered pages too, so a change ships with a deploy.
+With it `"true"`, visitors see:
 
-Table `comparisons`, one row per judgement:
+- `/top`: the ranked board of the library in the code checks order (the first 100), each row with its public letter, instead of the ELO board of the sites that got a vote.
+- The home page's Top 10 and featured site from the same order, with letters.
+- `/grading`: the page that explains tiers, the points and what a vote does ([components/tiers/EloGrading.tsx](components/tiers/EloGrading.tsx)).
+- The tier letter on profiles, grade reports, their share images and the report email, where Gemini's letter or no letter showed before.
+- The members' average tier in the live stats.
+- `GET /api/leaderboard` answers with the ranked board (`board: "ranked"`) instead of the ELO board (`board: "elo"`).
+- Face-off pairs are drawn mostly from portfolios with few face-offs ([lib/play/draw.mjs](lib/play/draw.mjs)).
 
-| Column | What |
-| --- | --- |
-| `created_at` | when (ISO, UTC) |
-| `rater_type` | `human` or `ai` |
-| `rater_id`, `model` | who: the account, or the AI judge and the model that answered |
-| `prompt_version`, `rubric_version` | which prompt (`compare-v1.1`, `batch-v1.1`, earlier `compare-v1`, `batch-v1`, `legacy-pairwise` for ELO-era AI votes) |
-| `method` | `one_on_one` or `batched` |
-| `shown` | the sites in the order shown (JSON); null for votes from before this table, which did not record it |
-| `ranking` | the result, best first (JSON groups; sites in one group tied); null for a skip |
-| `outcome` | `ranked` or `skip` |
-| `starred` | a human Superstar vote |
-| `experiment` | null for the main lane; an experiment's name keeps it out of every public view |
-| `match_seed`, `match_kind` | the matchmaking seed and slot (`close`, `random`, `repeat`) that chose it |
-| `source` | `vote:<id>` for rows mirrored from the vote log |
-
-Until the app writes comparisons itself, the recompute mirrors the vote log into this table first: human and AI votes with their models, never practice votes; a practice vote claimed at sign-in is picked up, an undone vote is removed.
-
-### Batched comparisons
-
-One request shows several sites (5 by default) and the model ranks them; OpenSkill rates the whole ranked group at once.
-They are stored like any other comparison but are experiment only: they count in the AI and Merged views only when `RANKING_BATCHED_COUNTS` is `true`.
-Until then the recompute adds an `ai_experiment` view (the AI view with batched results counted) so the two can be compared.
-The owner's rule: batched results join the ranking once they agree well enough with one-on-one (about two weeks of data).
-
-## Matchmaking
-
-`lib/ranking/matchmaking.mjs`, used by the daily job:
-
-- Mostly close matches: an anchor site is drawn with weight sigma to the fourth (an unsure site about 18 times as often as a freshly seeded one, which is drawn about 6 times as often as a settled one), and its opponent from the 12 sites on either side of it by mean, weighted towards close, unsure matchups.
-- 1 in 5 pairs is random from anywhere, so a site that got much better can be noticed and jump far.
-- 1 in 20 pairs repeats an earlier pair in the other order, which measures how consistent the judge is and how much the order matters.
-- The order shown is random every time and recorded.
-- Deterministic: the plan comes from the ratings and a seed (the date plus what was already done today), recorded on every comparison.
-- No pair twice within 30 days (except deliberate repeats), and no site in more than 3 comparisons a day.
-- Batches: an unsure anchor plus neighbours by rating, every 5th batch with one random site, order shuffled.
-
-## Stability analytics
-
-`lib/ranking/analytics.mjs`, in every recompute's summary:
-
-- Rank movement: per view, per week, the mean, median and 90th percentile of how many places sites moved, and the biggest climbers and fallers (from the weekly snapshots in `rank_history`).
-- Contradictions: of the triangles of sites the same judge compared pairwise, the share that go round in a circle (A beat B, B beat C, C beat A).
-- Repeat disagreement: how often a judge gives a different answer on a pair it judged before.
-- Position bias: how often the site shown first wins, with a 95% interval, per judge.
-
-## Change detection
-
-Removed by the owner on 2026-11-21: nothing records page changes any more, and nothing writes `rating_resets` or `site_fingerprints`.
-The resets already stored stay, and the recompute still reads them (a reset puts a site's uncertainty back to unsure from that moment; its mean stays), so the boards rebuild the same from the same input.
+It does not start AI comparisons, and it does not rebuild or read the old comparison boards.
+[tests/tiers-on-e2e.test.mjs](tests/tiers-on-e2e.test.mjs) builds the site with the switch on and checks this end to end.
 
 ## Running it
 
 | Command | What |
 | --- | --- |
-| `node scripts/recompute-ratings.mjs` | mirror votes, rebuild every view into `site_ratings` and `rank_history`, record the run in `ranking_runs` |
-| `node scripts/recompute-ratings.mjs --read-only` | the same summary without writing anything (works with a read-only token) |
-| `node scripts/recompute-ratings.mjs --export FILE` | also write the input (sites, grades used for seeding, comparisons, resets) as an export |
-| `node scripts/recompute-ratings.mjs --from FILE` | recompute from an export, no database: anyone can check the board |
-| `node pipeline/compare.mjs` | the AI comparisons by hand (the end-of-day run on Cloudflare does them every night); does nothing unless `RANKING_V2` is `true` |
-| `node scripts/simulate-ranking.mjs [--grades CSV] [--votes-log LOG] [--out DIR]` | offline evaluation on the real roster with simulated judges |
-| `GET /api/leaderboard?view=merged\|people\|ai` | the recomputed board, read-only (empty until the first recompute) |
+| `node scripts/refresh-tiers.mjs --read-only` | the library size and tier counts from the last run; nothing written |
+| `node scripts/refresh-tiers.mjs --daily` | the daily step by hand |
+| `node scripts/refresh-tiers.mjs` | the full rebuild: points, places, every vote replayed, cutoffs, letters |
+| `node scripts/settling.mjs` | read-only: how many face-offs the library is short of "settled" |
+| `GET /api/leaderboard?limit=100` | the board `/top` shows, as JSON |
 
-Against the production database, run through `pass-env run -- node scripts/recompute-ratings.mjs --read-only` first.
-Each run records the input digest and the settings, so the same digest and settings always give the same boards.
+Against the production database, run through `pass-env run -- <command>`, and start with `--read-only`.
 
 ## Settings
 
-| Variable | Default | What |
+The tier settings are constants in [lib/tiers.mjs](lib/tiers.mjs), and the points are in [lib/check-points.mjs](lib/check-points.mjs).
+A change takes effect at the next daily run or rebuild.
+
+| Setting | Value | What |
 | --- | --- | --- |
-| `RANKING_V2` | off | `true` runs the AI ranking comparisons and the recompute in the end-of-day run (a Worker variable in `wrangler.jsonc`; the repository variable of the same name only steers a manual `judge-vote.yml` run) |
-| `RANKING_BUDGET` | `{"one_on_one": 100, "batched": 100}` | daily comparisons on gemini-3.5-flash-lite |
-| `RANKING_BATCHED_COUNTS` | off | `true` counts batched results in the AI and Merged views |
-| `RANKING_AI_WEIGHT` | `0.5` | the AI's weight in Merged |
-
-AI comparisons use gemini-3.5-flash-lite only (owner decision 2026-11-10): when 3.5 is busy after its retries or its daily quota is spent, the rest waits for the next run.
-The job respects the `GEMINI_FALLBACK` switch (`pipeline/gemini.mjs`, off): if an owner turns it on, an answer from the backup model is stored with `experiment = 'backup-model'`, so it never counts in any board.
-The comparisons run in the end-of-day run on what is left of the day's quota after people, new and changed sites, within their own cap ("AI ranking comparisons", 200 requests a day by default; `GEMINI_BUDGET`, [pipeline/budget.mjs](pipeline/budget.mjs)).
-`RANKING_BUDGET` still splits them between one-on-one and batched.
-
-## Offline evaluation (2026-11-10)
-
-`scripts/simulate-ranking.mjs` on the real roster (2,103 sites), 661 real grades from the June export, the 40 real AI votes of the June pairwise log, and simulated grades, judges and votes for the rest (the production vote log was not available offline).
-56 simulated days at the default budgets plus 30 human votes a day:
-
-- Seeding alone already orders sites well (Spearman 0.86 against the hidden truth); AI comparisons raise it to 0.89, Merged 0.90, batched counted 0.92; People, from random human votes, 0.39.
-- Every S site starts above every D site (worst S rank 104, best D rank 1,882).
-- A D site whose page changes and is now S quality reaches the top 10% after 8 AI comparisons (11 days) and the top 5% after 9; without the uncertainty reset it is compared once in 6 weeks and never climbs.
-- Enough evidence after 8 weeks: 15 sites in AI, 1 in Merged, 0 in People, but 977 with batched results counted: at 100 one-on-one a day each site gets about 5 comparisons in 8 weeks, which narrows the range but rarely below sigma 3.5.
-- Neighbours in the top 20 are all within the tie threshold: the board should show ranges and ties, not imply that #7 beats #8.
-
-These numbers come from a simulation and only say the machinery works as intended; real ones come from the first weeks of live data.
-
-## Switching it on
-
-1. Run `node scripts/recompute-ratings.mjs --read-only` against production and check the boards.
-2. Run it once without `--read-only` to create the tables and the first boards.
-3. Set `RANKING_V2` to `"true"` in `wrangler.jsonc` (and `RANKING_BUDGET` if the split should change) through a pull request: from the next night, the end-of-day run makes the comparisons and rebuilds the boards.
-4. With the redesign, read the boards from `lib/ranking/board.ts` (or `/api/leaderboard`) on `/top`, and have `/api/rank` write human votes straight to `comparisons` with the order shown.
-5. After about two weeks, compare `ai_experiment` with `ai`; if batched agrees well enough with one-on-one, set `RANKING_BATCHED_COUNTS` to `true`.
-
-## Tier letters (owner rule, 2026-11-13)
-
-Behind `RANKING_V2`, like the rest; the code is [lib/tiers.mjs](lib/tiers.mjs) and [lib/tiers-db.mjs](lib/tiers-db.mjs).
-
-- Every graded portfolio has a letter from day one.
-  The face-off count only says how settled it is: 10 face-offs (an AI one counts a quarter) is settled.
-- The starting order is points from automated checks ([lib/check-points.mjs](lib/check-points.mjs)); face-offs move it from there.
-- A is the top 30% of that order, B the next 40%, C the rest, each split in thirds (A+, A, A-).
-  The boundaries are shares of the library, not point lines, so they hold as votes move ratings.
-- S is earned, never given at the start: 3 face-off wins (an AI win counts a quarter) while in the top 1%.
-  SSS is the first 3 of those, S+, S and S- split the rest in thirds.
-  A site that drops out of the top 1% loses S at the next daily run.
-- D is reserved for portfolios failing the must-haves (a name, a role, a way forward) from the five-second checks.
-  The hook is `failsMustHaves` in lib/tiers.mjs, switched off, so no one is D.
-- Equal ratings break by the date added (first graded), then the address.
+| `RANKING_V2` (Worker variable) | `"false"` | `"true"` shows tiers and the ranked board |
+| `SEED_SPREAD` | 8 | how far the first and last starting ratings are from 25 |
+| `RATING_CAUTION` | 2 | the order goes by the rating minus this many times its uncertainty |
+| `AI_VOTE_WEIGHT` | 0.25 | what an old AI judge vote counts, as a share of a person's vote |
+| `SETTLED_FACEOFFS` | 10 | face-offs after which a place is called settled; an indicator, not a gate |
+| `S_MIN_WINS`, `S_TOP_PCT` | 3, 1 | S needs this many wins inside this top share (percent) |
+| `D_FOR_MUST_HAVES` | off | D for portfolios failing the must-haves |
 
 ## Settling
 
-How far the library is from every member having 10 face-offs, and how long that takes at a given pace.
-A projection only: nothing is spent.
-Rerun it with `node scripts/settling.mjs` (read-only; `--json`, `--people 100,500`, `--gemini 400`), with `TURSO_DATABASE_URL` set for a remote database.
+A place is called settled after 10 face-offs.
+With 10 people's votes ever, no member is settled, and the page does not gate anything on it.
+`node scripts/settling.mjs` projects how many votes it would take (read-only; `--json`, `--people 100,500`).
 
-Staging, 2026-11-13 (1,369 graded portfolios, 66 weighted face-offs so far):
+## Old tables
 
-| | Count |
-| --- | --- |
-| Letters now | A 411, B 547, C 411, S 0, D 0 |
-| Settled (10+ face-offs) | 0 |
-| Face-offs short, summed over every member | 13,624 |
-| Distinct pairs in the library | 936,396 |
-| People's votes needed (each vote pairs two unsettled sites) | 6,812 |
-| Gemini one-on-one comparisons needed (each counts a quarter) | 27,248 |
-| Gemini batches of 5 needed (10 pairs each) | 2,725 |
+The comparison boards' tables are in the schema ([lib/ranking/schema.mjs](lib/ranking/schema.mjs)) and in production.
+No page and no API reads them, and nothing was deleted.
+Production on 2026-12-08:
 
-| Pace | Days to settle everyone |
-| --- | --- |
-| People, 100 votes a day | 69 |
-| People, 500 a day | 14 |
-| People, 1,000 a day | 7 |
-| People, 5,000 a day | 2 |
-| Gemini one-on-one, 400 a day | 69 |
-| Gemini batches of 5, 400 a day | 7 |
+| Table | Rows | What it held |
+| --- | ---: | --- |
+| `site_ratings` | 0 | the People, AI and Merged boards |
+| `rank_history` | 0 | weekly rank snapshots of those boards |
+| `ranking_runs` | 0 | one row per rebuild of those boards |
+| `comparisons` | 0 | AI comparisons and a mirror of the vote log |
+| `rating_resets` | 865 | uncertainty resets from the removed change detection |
+| `site_fingerprints` | 2,371 | page fingerprints from the removed change detection |
 
-The counts are a best case: they assume every face-off pairs two sites that both still need one, which Play's draw favours ([lib/play/draw.mjs](lib/play/draw.mjs)) but does not guarantee.
-The AI one-on-one budget today is 100 a day (`RANKING_BUDGET`), so 400 a day is a raise.
-Batched results do not count toward tiers today (only one-on-one face-offs are replayed); the batch line is what it would take if they did.
+Still in use and not part of this list: `votes` (the vote log), `ratings` (the ELO board), `tier_ratings`, `tier_hist`, `tier_meta` and `tier_undo` (the tier ranking).
+Dropping the old tables is the owner's call.
+Code that still names them, and would need to go first: the AI comparison machinery below, `pipeline/health.mjs` (renumbers `site_ratings` after a site is hidden), `pipeline/archive-return.mjs` (counts `comparisons`), the quiz pool ([lib/games/pool.mjs](lib/games/pool.mjs), behind `GAMES_V2`, off) and the "leaderboard movement" blog facts ([pipeline/content/facts.mjs](pipeline/content/facts.mjs), off).
+
+## AI comparisons (off)
+
+The machinery of the earlier design is kept in the code, off, in case the owner wants an AI judge again.
+It is not part of how anything is ranked or shown.
+
+- What it is: Gemini compares pairs (and batches of 5) of portfolios, each answer is stored in `comparisons`, and three boards (People, AI, Merged) are rebuilt into `site_ratings` with OpenSkill ([lib/ranking/](lib/ranking/), [pipeline/compare.mjs](pipeline/compare.mjs), [scripts/recompute-ratings.mjs](scripts/recompute-ratings.mjs)).
+- Its switch is `RANKING_AI_COMPARE`, `"true"` to run: a Worker variable for the end-of-day run ([pipeline/night.mjs](pipeline/night.mjs) stage "AI ranking comparisons"), a repository variable for the manual `judge-vote.yml`.
+  It is set nowhere, so the stage reports "off: ranking is code only".
+  `RANKING_V2` does not start it.
+- Its budget would be `RANKING_BUDGET` (100 one-on-one and 100 batched a day) inside the night's cap for the stage (`GEMINI_BUDGET`, 200 requests by default in [pipeline/budget.mjs](pipeline/budget.mjs)).
+- Do not run `scripts/recompute-ratings.mjs` as a step towards showing tiers.
+  It rebuilds the old boards, seeding every site from the letter of an old Gemini grade, and nothing shows them.
+- The boards' own description (the seeding table, the three views, matchmaking, the stability analytics and the simulation of 2026-11-10) is in this file's history before 2026-12-08.
+
+## Tests
+
+- [tests/tiers-on-e2e.test.mjs](tests/tiers-on-e2e.test.mjs): the site built with tiers on, ranked from code checks alone.
+- [tests/tiers-flag-off.test.mjs](tests/tiers-flag-off.test.mjs): nothing of tiers shows with the switch off.
+- [tests/rank-from-code.test.mjs](tests/rank-from-code.test.mjs), [tests/tiers.test.mjs](tests/tiers.test.mjs), [tests/tiers-incremental.test.mjs](tests/tiers-incremental.test.mjs): the points, the places, the letters and what a vote does.
+- [tests/night.test.mjs](tests/night.test.mjs): the AI comparison stage stays off with `RANKING_V2` on.

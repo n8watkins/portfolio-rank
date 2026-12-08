@@ -319,7 +319,7 @@ export default async function GradeReportPage({ params, searchParams }: Params &
               </h2>
               <p className="mt-1 text-sm text-mute">Every check passes and every score is high. To climb further:</p>
               <ul className="mt-2 grid gap-1 text-sm">
-                <li>Get it into more face-offs: people&apos;s votes are what move the rank now.</li>
+                <li>Get it into face-offs: a signed-in person&apos;s vote can move its place.</li>
                 <li>Re-grade after each big change, so the report keeps up.</li>
               </ul>
             </div>

@@ -30,7 +30,8 @@ const TIER_MARKERS = [
   "Quickest points",
   "Your tier comes from your place",
   "Points from automated checks",
-  "By tier and ELO",
+  "By code checks",
+  "From code checks to a tier",
   "Tier S plus",
   "Tier SSS",
 ];
