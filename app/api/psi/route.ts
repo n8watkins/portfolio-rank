@@ -5,7 +5,7 @@ import { isHidden, isKnownPortfolio } from "@/lib/roster";
 
 // Lighthouse for a listed portfolio's profile: a pure read. GET
 // /api/psi?url=<listed site> returns what is stored under "psi:<url>" (the
-// phone result: the average of two runs, or one run for a row stored before
+// phone result: the average of three runs, two for a row stored before three, or one run for a row stored before
 // two runs a device or by a visitor's speed check; the run details are in the
 // result, lib/psi-runs.mjs), or { ok: false, error: "not_measured" } when
 // nothing is. It never starts PageSpeed, never takes a lease and never makes

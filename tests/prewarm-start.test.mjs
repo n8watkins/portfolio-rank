@@ -76,8 +76,8 @@ test("in the hourly group, wired in the handler", () => {
 
 test("prewarm.yml: manual inputs keep sane defaults for a dispatch with none", () => {
   const y = readFileSync(".github/workflows/prewarm.yml", "utf8");
-  assert.match(y, /limit:\n(?:.*\n)*?\s+default: "400"/);
-  assert.match(y, /LIMIT: \$\{\{ github\.event\.inputs\.limit \|\| '400' \}\}/);
+  assert.match(y, /limit:\n(?:.*\n)*?\s+default: "300"/);
+  assert.match(y, /LIMIT: \$\{\{ github\.event\.inputs\.limit \|\| '300' \}\}/);
   assert.match(y, /code: \$\{\{ inputs\.code \}\}/);
 });
 

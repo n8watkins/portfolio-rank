@@ -5,9 +5,10 @@ name: Prewarm metrics
 # metrics. Lighthouse is measured here, directly: the job calls Google PageSpeed
 # from the runner (needs the PSI_API_KEY secret) and writes the results to Turso;
 # a page view never measures. The polish check goes through the prod API.
-# PSI quota is 25k/day. A full measure is four runs (two phone, two desktop,
-# averaged per device), so 400 sites are at most 1,600 runs, about 3 hours with
-# three sites at a time (lib/psi-pacing.mjs). The job runs the last release's
+# PSI quota is 25k/day. A full measure is six runs (three phone, three desktop,
+# averaged per device), so 300 sites are at most 1,800 runs, about 2 hours (3.6
+# on the worst day in the logs) with eight sites at a time, inside the job's
+# 330 minutes (lib/psi-pacing.mjs). The job runs the last release's
 # code (below), so a change here starts only with the next release.
 on:
   workflow_dispatch:
@@ -18,7 +19,7 @@ on:
       limit:
         description: "Max sites to prewarm this run"
         required: false
-        default: "400"
+        default: "300"
   schedule:
     # The fallback (see fallback-guard). The Worker starts the job at about
     # 09:15 UTC; GitHub then starts this whenever it gets to it, and it skips.
@@ -37,7 +38,7 @@ jobs:
   # so the Worker's hourly cron starts this workflow with a workflow_dispatch at
   # about 09:15 UTC (worker/prewarm-start.ts, no inputs: the defaults below apply).
   # A scheduled run skips when a dispatched run already started this UTC day
-  # (one that succeeded or is still going), so a full run's 1,600 PageSpeed calls
+  # (one that succeeded or is still going), so a full run's 1,800 PageSpeed calls
   # are never spent twice; it only does the work when Cloudflare could not (no
   # GITHUB_DISPATCH_TOKEN, a refused dispatch, or the Worker is down).
   fallback-guard:
@@ -98,7 +99,7 @@ jobs:
       - name: Prewarm PSI + inspect caches
         # Inputs reach the shell as variables, never pasted into the script.
         env:
-          LIMIT: ${{ github.event.inputs.limit || '400' }}
+          LIMIT: ${{ github.event.inputs.limit || '300' }}
           # The Google PageSpeed key: only this step has it (not the job, not `npm ci`). The job calls PageSpeed
           # itself and writes the results to Turso; the app's own secrets (AUTH_SECRET) are never given to it.
           PSI_API_KEY: ${{ secrets.PSI_API_KEY }}
