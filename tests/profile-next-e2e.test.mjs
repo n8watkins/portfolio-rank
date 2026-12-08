@@ -707,7 +707,9 @@ test("the layout on a phone and a desktop: the table of contents on its own side
       assert.deepEqual(acts.slice(1).map((a) => a.label), [`Bookmark ${SITE.name} in a list`, "Share", "Visit portfolio"]);
       assert.ok(acts.every((a) => a.inside && a.shown), `every action is on screen at ${width}: ${JSON.stringify(acts)}`);
       const second = await p.locator("[data-bar='on'] small").first().evaluate((el) => el.innerText.replace(/\s+/g, " ").trim());
-      assert.equal(second, width < 760 ? SITE.tagline : `${SITE.tagline} · ${hostOf(SITE.url)}`, `the bar's second line at ${width}`);
+      // SITE is whichever site the list has at its place, so it may have no tagline: then the line is the address alone.
+      const line = !SITE.tagline ? hostOf(SITE.url) : width < 760 ? SITE.tagline : `${SITE.tagline} · ${hostOf(SITE.url)}`;
+      assert.equal(second, line, `the bar's second line at ${width}`);
       assert.equal(await sideways(p), 0, `no sideways scroll at ${width} with the bar out`);
       await shot(p, `rich-${width}-bar.png`, { clip: { x: 0, y: 0, width, height: 240 } });
       await p.evaluate(() => window.scrollTo(0, 0));
