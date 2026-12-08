@@ -4,6 +4,239 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.20.1",
+      "tag": "v0.20.1",
+      "date": "2026-12-08",
+      "time": "2026-12-08T22:36:42Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.20.1",
+      "previous": "v0.20.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "newsletter",
+          "text": "The email shows one footer and no broken picture",
+          "breaking": false,
+          "pr": 364,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/364",
+          "commit": "4701dd12922f2da58418433aeff609e6ef879767",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/4701dd12922f2da58418433aeff609e6ef879767"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
+      "version": "0.20.0",
+      "tag": "v0.20.0",
+      "date": "2026-12-02",
+      "time": "2026-12-03T06:48:56Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.20.0",
+      "previous": "v0.19.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "blog",
+          "text": "New blog posts now arrive by email automatically, and the sign-up box shows how many readers have joined.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "1278cd5b2c3bf3582c41f6e14511bbb8991b2046",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/1278cd5b2c3bf3582c41f6e14511bbb8991b2046"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
+      "version": "0.19.0",
+      "tag": "v0.19.0",
+      "date": "2026-12-02",
+      "time": "2026-12-02T23:38:53Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.19.0",
+      "previous": "v0.18.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "blog",
+          "text": "Sign up on the blog to get each new post by email",
+          "breaking": false,
+          "pr": 345,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/345",
+          "commit": "1cb7b6969b26e1c42cd8a05c6cf9b1ca818d68d2",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/1cb7b6969b26e1c42cd8a05c6cf9b1ca818d68d2"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
+      "version": "0.18.0",
+      "tag": "v0.18.0",
+      "date": "2026-12-02",
+      "time": "2026-12-02T17:39:28Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.18.0",
+      "previous": "v0.17.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "profile",
+          "text": "The new profile preview now shows each listed portfolio's tier letter and its top percentage next to its code score.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "0c421bafb37a5c70b4f001314f2c297c6237dd64",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/0c421bafb37a5c70b4f001314f2c297c6237dd64"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "capture",
+          "text": "The picture of a site's first five seconds no longer goes missing on slow sites, and a screen that was still blank says so.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "bb060890559c9ef7662029bf4084912a10895ea4",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/bb060890559c9ef7662029bf4084912a10895ea4"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
+      "version": "0.17.0",
+      "tag": "v0.17.0",
+      "date": "2026-12-02",
+      "time": "2026-12-02T09:32:23Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.17.0",
+      "previous": "v0.16.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "profile",
+          "text": "The new profile preview shows each site's code score, folds long explanations under one line and adds icons to its contents.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "87eb4f93867e401cb69e736ea0d38114fd1ad0ee",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/87eb4f93867e401cb69e736ea0d38114fd1ad0ee"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
+      "version": "0.16.0",
+      "tag": "v0.16.0",
+      "date": "2026-12-01",
+      "time": "2026-12-02T07:59:25Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.16.0",
+      "previous": "v0.15.1",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "profile",
+          "text": "The new profile's hero scrolls through the whole page",
+          "breaking": false,
+          "pr": 344,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/344",
+          "commit": "684e27f19c8661623d1284521be0e4fc397ebb29",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/684e27f19c8661623d1284521be0e4fc397ebb29"
+        },
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "capture",
+          "text": "The first five seconds now come with pictures of the screen, taken in the same moment as the reading.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "7576c31c4ae1e13a5872e4dd67555ae61a3f6724",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/7576c31c4ae1e13a5872e4dd67555ae61a3f6724"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "profile",
+          "text": "Contents on their own side, and one first-five card per device",
+          "breaking": false,
+          "pr": 346,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/346",
+          "commit": "cee7e2c844181ef2833a0250d99c51b7ae2d35c9",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/cee7e2c844181ef2833a0250d99c51b7ae2d35c9"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
+      "version": "0.15.1",
+      "tag": "v0.15.1",
+      "date": "2026-12-01",
+      "time": "2026-12-01T22:50:11Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.15.1",
+      "previous": "v0.15.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "profile",
+          "text": "A site's share image shows when it gives a relative address",
+          "breaking": false,
+          "pr": 342,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/342",
+          "commit": "045803fac81d2f01ffda95743387a58917a6d949",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/045803fac81d2f01ffda95743387a58917a6d949"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
+      "version": "0.15.0",
+      "tag": "v0.15.0",
+      "date": "2026-12-01",
+      "time": "2026-12-01T18:34:54Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.15.0",
+      "previous": "v0.14.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "profile",
+          "text": "The new profile leads with fixes you tick and copy as a prompt",
+          "breaking": false,
+          "pr": 341,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/341",
+          "commit": "7e03a3836a00bbd47451bab7dbe47f1e89fec88e",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/7e03a3836a00bbd47451bab7dbe47f1e89fec88e"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.14.0",
       "tag": "v0.14.0",
       "date": "2026-11-30",

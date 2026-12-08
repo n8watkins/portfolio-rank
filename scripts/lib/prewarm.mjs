@@ -44,6 +44,8 @@ export const PREWARM_LIMIT = 300;
 export const PREWARM_PLAN = pacing({ sites: PREWARM_LIMIT, concurrency: PREWARM_CONCURRENCY });
 /** After this many sites in a row refused for a per-minute limit (after their own retries) the job stops: something is wrong, and going on would only spend calls. */
 export const RATE_LIMITED_STREAK_STOP = 10;
+/** "Every measure failed" turns the job red only from this many sites: fewer all failing is those sites, not the job. */
+export const ALL_FAILED_MIN = 3;
 
 // A stored Lighthouse result is a good one (ok) that reads as one run: stored before two runs a device, by a
 // visitor's speed check, or by the job when only one of its runs was good. A row of two runs is an average and stands. Written for a cache row aliased `x`.
@@ -215,10 +217,12 @@ export async function runPrewarm({
   // Red when the job could not do its work, not because many sites fail: a key Google refuses, a streak of per-minute
   // refusals, the day's quota spent before anything was measured, every measure failing, every polish check failing.
   // The share of failing sites does not matter (the counts are in the summary): once the backlog is done, some sites always fail.
+  // "Every one failed" counts only from ALL_FAILED_MIN sites: once the list is measured the queue is often one or two
+  // sites, and one hung page is that site's problem, not the job's (2026-12-08: 1 site, PAGE_HUNG, a red job).
   const quotaFirst = stopped?.kind === "quota" && stats.psi.ok === 0;
   const stopRed = stopped && (stopped.kind !== "quota" || quotaFirst);
-  const allPsiFailed = stats.psi.attempted > 0 && stats.psi.ok === 0;
-  const allInspectFailed = stats.inspect.attempted > 0 && stats.inspect.ok === 0;
+  const allPsiFailed = stats.psi.attempted >= ALL_FAILED_MIN && stats.psi.ok === 0;
+  const allInspectFailed = stats.inspect.attempted >= ALL_FAILED_MIN && stats.inspect.ok === 0;
   const red = Boolean(stopRed || allPsiFailed || allInspectFailed);
   const verdict = attempted === 0
     ? "Nothing to prewarm."

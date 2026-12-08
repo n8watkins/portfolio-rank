@@ -5,12 +5,12 @@ import { Copy, X } from "lucide-react";
 import { copyToClipboard } from "@/components/ShareButton";
 import s from "./profile-next.module.css";
 
-// "Copy a prompt to fix this" and "Copy as a prompt": the recommendations as
-// one prompt for an AI coding tool (lib/profile-next/report.mjs fixPrompt),
-// shown in a dialog to read and copy. Written by code from the measurements
-// on the page, never by a model.
+// "Copy N as a prompt": the ticked recommendations as one prompt for an AI
+// coding tool (lib/profile-next/prompt.mjs fixPrompt), shown in a dialog to
+// read and copy. Written by code from the measurements on the page, never by
+// a model. Disabled while nothing is ticked.
 
-export function PromptButton({ prompt, className, children }: { prompt: string; className: string; children: React.ReactNode }) {
+export function PromptButton({ prompt, className, disabled = false, children }: { prompt: string; className: string; disabled?: boolean; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState("");
   const ref = useRef<HTMLDialogElement>(null);
@@ -33,6 +33,7 @@ export function PromptButton({ prompt, className, children }: { prompt: string; 
         type="button"
         className={className}
         aria-haspopup="dialog"
+        disabled={disabled}
         onClick={() => {
           setStatus("");
           setOpen(true);

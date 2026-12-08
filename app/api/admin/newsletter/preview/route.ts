@@ -6,8 +6,8 @@ import { emailForPost } from "@/lib/newsletter/send.mjs";
 import { siteBase } from "@/lib/newsletter/server";
 
 // GET /api/admin/newsletter/preview: the newsletter email of the newest live
-// post (else the newest post of any kind) as the HTML page Kit gets, with
-// stand-ins for Kit's unsubscribe link and mailing address. Admin only; it
+// post (else the newest post of any kind) as the HTML Kit gets (Kit's
+// template then adds the unsubscribe link and the address). Admin only; it
 // changes nothing and sends nothing.
 export const dynamic = "force-dynamic";
 
@@ -19,7 +19,7 @@ export async function GET() {
   const live = (await db().execute({ sql: "SELECT * FROM posts WHERE status = 'published' AND publish_at <= ? ORDER BY publish_at DESC LIMIT 1", args: [now] })).rows[0];
   const row = live ?? (await db().execute({ sql: "SELECT * FROM posts ORDER BY created_at DESC LIMIT 1", args: [] })).rows[0];
   if (!row) return NextResponse.json({ error: "no_post" }, { status: 409 });
-  const mail = emailForPost(postFromRow(row), { base: siteBase(), preview: true });
+  const mail = emailForPost(postFromRow(row), { base: siteBase() });
   return new Response(mail.html, {
     headers: {
       "content-type": "text/html; charset=utf-8",

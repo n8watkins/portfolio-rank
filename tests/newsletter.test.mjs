@@ -12,7 +12,8 @@ import { migrate } from "../lib/schema.mjs";
 import { KitError, kitClient } from "../lib/newsletter/kit.mjs";
 import { CREATING_STUCK_MS, cleanSource, recentIssues } from "../lib/newsletter/store.mjs";
 import { SEND_DELAY_MS, broadcastMode, createTestDraft, newsletterTick } from "../lib/newsletter/send.mjs";
-import { KIT_ADDRESS, KIT_UNSUBSCRIBE, postEmail } from "../lib/newsletter/emails.mjs";
+import { postEmail } from "../lib/newsletter/emails.mjs";
+import { coverImage } from "../lib/newsletter/post.mjs";
 import { readSwitch, setSwitch, switchLog } from "../lib/newsletter/switch.mjs";
 
 const BASE = "https://portfoliorank.example";
@@ -106,8 +107,9 @@ test("a published post becomes one scheduled broadcast in send mode, once", asyn
   assert.equal(b.body.public, false);
   assert.equal(b.body.subscriber_filter, undefined, "no filter: every subscriber");
   assert.ok(b.body.content.includes(`${BASE}/blog/post-p1`));
-  assert.ok(b.body.content.includes(KIT_UNSUBSCRIBE) && b.body.content.includes(KIT_ADDRESS), "Kit's unsubscribe link and address");
-  assert.equal(b.body.thumbnail_url, `${BASE}/blog/media/p1/hero`);
+  assert.ok(!b.body.content.includes("{{") && !/unsubscribe/i.test(b.body.content), "Kit's template adds the unsubscribe link and address, not the content");
+  assert.equal(b.body.thumbnail_url, undefined, "the post's only image is a chart (SVG): no picture an inbox would show broken");
+  assert.ok(!b.body.content.includes("<img"));
   assert.deepEqual(notes, [], "a scheduled send needs no note");
 
   const t2 = await newsletterTick({ db, kit, mode: "send", base: BASE, now: T0 + 2 * HOUR });
@@ -240,15 +242,24 @@ test("sources are same-site paths and a known form, never a full URL", () => {
   assert.equal(cleanSource("//evil.example", "nope"), null);
 });
 
-test("the email: everything is escaped, Kit's tags go in as they are, no em dashes", () => {
+test("the email: everything is escaped, no page background, no footer of Kit's twice, no em dashes", () => {
   const p = postEmail({ title: "A <b> & c", summary: "x", url: `${BASE}/blog/a`, site: BASE });
   assert.ok(p.html.includes("A &lt;b&gt; &amp; c") && !p.html.includes("<b>"));
   assert.equal(p.subject, "A <b> & c");
   assert.equal(p.previewText, "x");
-  assert.ok(p.html.includes(`href="${KIT_UNSUBSCRIBE}"`));
+  assert.ok(!p.html.includes("{{") && !/unsubscribe/i.test(p.html), "Kit's template brings the unsubscribe link and the address");
+  assert.ok(!/<body[^>]*background/.test(p.html) && !p.html.includes("#f4f4f5"), "no grey box inside Kit's template");
   assert.ok(!p.html.includes("—"));
-  const preview = postEmail({ title: "T", summary: null, url: "u", site: BASE, unsubscribeUrl: "#", address: "addr" });
-  assert.ok(!preview.html.includes("{{") && preview.previewText === "T");
+  assert.equal(postEmail({ title: "T", summary: null, url: "u", site: BASE }).previewText, "T");
+});
+
+test("the cover: a picture an inbox can show, never an SVG chart", () => {
+  const post = (images) => ({ id: "p1", images });
+  assert.equal(coverImage(post([{ slot: "hero", kind: "chart" }]), BASE), null);
+  assert.equal(coverImage(post([{ slot: "hero", key: "content/x/hero.svg" }]), BASE), null);
+  assert.deepEqual(coverImage(post([{ slot: "hero", key: "content/x/hero.svg" }, { slot: "inline-1", key: "a/hero.jpg", alt: "A desk" }]), BASE), { src: `${BASE}/blog/media/p1/inline-1`, alt: "A desk" });
+  assert.deepEqual(coverImage(post([{ slot: "inline-1", key: "a/b.png" }, { slot: "hero", key: "a/hero.webp", alt: "H" }]), BASE), { src: `${BASE}/blog/media/p1/hero`, alt: "H" });
+  assert.equal(coverImage(post([{ slot: "hero", url: "https://images.example/p.jpg" }]), BASE).src, "https://images.example/p.jpg");
 });
 
 test("the owner's switch: off by default, every change logged, and off stops broadcasts", async () => {
@@ -296,12 +307,14 @@ test("the admin's test draft: marked [test], never scheduled, linked to the draf
   assert.equal((await recentIssues(db)).length, 0, "a test draft is not an issue");
 });
 
-test("production creates drafts, not scheduled sends, until the owner has checked a few (wrangler.jsonc)", async () => {
+test("production has the newsletter's deploy switch on and sends each new post on its own, no draft to check in Kit (wrangler.jsonc, owner 2026-12-02)", async () => {
   const { readFileSync } = await import("node:fs");
   const { parseJsonc } = await import("../scripts/check-worker-exports.mjs");
   const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"));
-  assert.equal(config.vars.KIT_BROADCAST_MODE, "draft");
-  assert.equal(config.vars.NEWSLETTER_ENABLED, "false");
+  assert.equal(config.vars.KIT_BROADCAST_MODE, "send");
+  assert.equal(broadcastMode(config.vars.KIT_BROADCAST_MODE), "send", "the tick reads it as scheduled sends");
+  assert.equal(broadcastMode(undefined), "draft", "unset (staging, tests) still makes drafts");
+  assert.equal(config.vars.NEWSLETTER_ENABLED, "true");
 });
 
 test("the email carries the post's AI line, in the live email and the admin preview", async () => {
@@ -347,4 +360,38 @@ test("a stopped issue tells the owner once a day, naming the post and the reason
   assert.equal((await newsletterTick({ db, kit: kit.kit, mode: "send", base: BASE, now: later })).stopped, 1);
   assert.equal((await run(later)).active.length, 0);
   assert.equal(kit.calls.filter((c) => c.path === "/broadcasts").length, 1, "no retry");
+});
+
+test("the public count: shown from PUBLIC_COUNT_MIN only, so the sign-up box never says 0", async () => {
+  const { PUBLIC_COUNT_MIN, publicReaders, readersLine } = await import("../lib/newsletter/count.mjs");
+  assert.equal(PUBLIC_COUNT_MIN, 10);
+  for (const n of [0, 1, 9, null, undefined, NaN, -3, 9.5]) assert.equal(publicReaders(n), null, String(n));
+  assert.equal(publicReaders(10), 10);
+  assert.equal(publicReaders(37), 37);
+  assert.equal(readersLine(37), "Join 37 readers.");
+  assert.equal(readersLine(1234), "Join 1,234 readers.");
+  assert.ok(!/—/.test(readersLine(10)), "no em dash");
+});
+
+test("the status answer: no count at all while the newsletter is off, the public count (or null) while it is on", async () => {
+  const { statusBody } = await import("../lib/newsletter/count.mjs");
+  assert.deepEqual(statusBody({ on: false, count: 5000 }), { on: false }, "off: nothing about the count, however many");
+  assert.deepEqual(statusBody({ on: false }), { on: false });
+  assert.deepEqual(statusBody({ on: true, count: 0 }), { on: true, readers: null });
+  assert.deepEqual(statusBody({ on: true, count: 9 }), { on: true, readers: null });
+  assert.deepEqual(statusBody({ on: true, count: null }), { on: true, readers: null }, "Kit didn't answer");
+  assert.deepEqual(statusBody({ on: true, count: 37 }), { on: true, readers: 37 });
+});
+
+test("Kit's count is kept five minutes, far inside Kit's rate limit, and only read while the newsletter is live", async () => {
+  const { COUNT_TTL_MS } = await import("../lib/newsletter/count.mjs");
+  assert.equal(COUNT_TTL_MS, 5 * 60 * 1000);
+  const server = fs.readFileSync(path.join(import.meta.dirname, "..", "lib", "newsletter", "server.ts"), "utf8");
+  assert.match(server, /cached<[^>]*>\("kit", "confirmed", \{ ttlMs: COUNT_TTL_MS/, "subscriberCount uses the five-minute TTL");
+  const status = server.slice(server.indexOf("export async function newsletterStatus"));
+  assert.ok(status.indexOf("if (!on) return statusBody({ on })") < status.indexOf("subscriberCount()"), "off answers before Kit's count is read");
+  const kit = { calls: 0 };
+  const client = kitClient({ apiKey: "k", base: "https://kit.test/v4", fetch: async () => (kit.calls++, new Response(JSON.stringify({ subscribers: [], pagination: { total_count: 12 } }), { status: 200 })) });
+  assert.equal(await client.confirmedCount(), 12);
+  assert.equal(kit.calls, 1, "one Kit call per count");
 });

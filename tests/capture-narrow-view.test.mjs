@@ -164,6 +164,14 @@ test("the narrow view is the loaded page resized: one document load, a 390 x 844
   assert.ok(ff.desktop.at5.atMs >= 5000 && ff.mobile.at5.atMs >= 5000);
   assert.match(ff.mobile.applied, /^412x823 at 1\.75x; 562\.5 ms latency/);
   assert.equal(ff.desktop.applied, "1440x900 at 1x; no throttling");
+  // Each reading's picture, from the same visit and moment: with no images bucket they are not stored (no file
+  // named), but kept in the capture's folder (captures/<key>/<v>/five-*.avif).
+  for (const p of [ff.desktop.at5.picture, ff.mobile.at5.picture]) {
+    assert.deepEqual([p.notStored, p.file, p.reason], [true, undefined, "no images bucket"], JSON.stringify(p));
+    assert.ok(p.bytes > 0 && p.atMs >= 5000);
+  }
+  const local = fs.readdirSync(path.join(root, "captures", keyOf(url("/once")))).filter((d) => /^[0-9a-z]+$/.test(d));
+  assert.ok(local.some((d) => fs.existsSync(path.join(root, "captures", keyOf(url("/once")), d, "five-desktop.avif"))), JSON.stringify(local));
   // The design reading (pipeline/design.mjs), from the same one visit: stored with the facts, timed.
   const design = JSON.parse(String((await rowOf("/once")).facts)).design;
   assert.deepEqual([design.v, design.state], [1, "measured"], JSON.stringify(design));

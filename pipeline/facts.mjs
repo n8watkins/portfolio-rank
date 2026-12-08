@@ -42,14 +42,18 @@ import { parkingPhrase, visibleText } from "./gate.mjs";
 export const FACTS_VERSION = 4;
 export const LINK_CHECK_MAX = 8;
 export const LINK_TIMEOUT_MS = 8000;
-/** The fewest project links that load for "project links load" to pass (and for full project points, lib/check-points.mjs). */
-export const MIN_PROJECT_LINKS = 3;
+/**
+ * The fewest project links that load for "project links load" to pass (and for full project points, lib/check-points.mjs).
+ * Two since 2026-12-01 (the owner's decision; three before). It is read from the stored counts, so every row of
+ * version 3 and up reads by it at once, with no new capture.
+ */
+export const MIN_PROJECT_LINKS = 2;
 
 /** The candidates' lowest tier (projectCandidates): outbound links outside any projects section. */
 export const LOW_TIER = 3;
 /**
  * The owner's choice for links of the lowest tier (checkLinks):
- *   "beside"  they count toward the three only when at least one higher-tier project link loads (variant A);
+ *   "beside"  they count toward the minimum only when at least one higher-tier project link loads (variant A);
  *   "never"   they never count and are not requested: only links in a section the page labels as projects,
  *             the projects page's main content, the site's own project pages and repositories count (variant B).
  * Either way, when they are left out the result names how many (`not_counted`). ("all", every link counts as
@@ -81,13 +85,13 @@ export const newProjectRule = (version) => n(version) >= PROJECT_RULE_VERSION;
  * cannot be told. One rule per facts version, so what a visitor sees never
  * changes for a site until it is measured again:
  *
- *   version 3 and newer: a third for each project link that loads, full at
- *   MIN_PROJECT_LINKS. The site's own pages count fully, because they load
+ *   version 3 and newer: an equal part for each project link that loads
+ *   (half each), full at MIN_PROJECT_LINKS. The site's own pages count fully, because they load
  *   only when they are real pages (checkProjectLinks: on a host that answers
  *   every address, by their own text).
  *   A link behind a bot check is neither loading nor broken: it is left out,
  *   and when the ones behind a bot check could have made the difference
- *   (2 load and 1 is behind one) the result is unknown, not a fail. None
+ *   (1 loads and 1 is behind one) the result is unknown, not a fail. None
  *   found is 0;
  *   versions 1 and 2 (the rule they were measured under): the loading share
  *   of the links checked, times checked / MIN_PROJECT_LINKS up to 1; none

@@ -28,9 +28,18 @@ let ipSeq = 10;
 let browser;
 let post;
 
-// The Kit stand-in: records each call; `kitDown` makes every call a 503.
+// The Kit stand-in: records each call; `kitDown` makes every call a 503;
+// `kitCount` is its confirmed subscribers.
 const kitCalls = [];
 let kitDown = false;
+let kitCount = 37;
+// NL_SHOTS_DIR saves screenshots of the sign-up box and the admin's count, for a person to look at.
+const SHOTS = process.env.NL_SHOTS_DIR;
+const shot = async (target, name) => {
+  if (!SHOTS) return;
+  fs.mkdirSync(SHOTS, { recursive: true });
+  await target.screenshot({ path: `${SHOTS}/${name}` });
+};
 const kitServer = http.createServer((req, res) => {
   let raw = "";
   req.on("data", (c) => (raw += c));
@@ -47,7 +56,7 @@ const kitServer = http.createServer((req, res) => {
     if (req.method === "POST" && path === "/subscribers") return send(201, { subscriber: { id: 1, email_address: body.email_address, state: body.state } });
     if (req.method === "POST" && /^\/forms\/\d+\/subscribers$/.test(path)) return send(201, { subscriber: { id: 1, state: "inactive" } });
     if (req.method === "GET" && path === "/forms") return send(200, { forms: [{ id: 4242, name: "Blog" }], pagination: {} });
-    if (req.method === "GET" && path === "/subscribers") return send(200, { subscribers: [], pagination: { has_next_page: false, total_count: 37 } });
+    if (req.method === "GET" && path === "/subscribers") return send(200, { subscribers: [], pagination: { has_next_page: false, total_count: kitCount } });
     if (req.method === "GET" && path === "/account") return send(200, { user: { email: "owner@example.com" }, account: { name: "PortfolioRank", plan_type: "creator_free", primary_email_address: "hello@portfoliorank.dev" } });
     if (req.method === "GET" && path === "/email_templates") return send(200, { email_templates: [{ id: 1, name: "Text only", is_default: true }] });
     if (req.method === "GET" && path === "/broadcasts") return send(200, { broadcasts: [] });
@@ -133,7 +142,8 @@ test("off by default: no forms, the sign-up answers 404; only the admin can turn
   assert.equal(body.on, true);
   assert.equal(body.live, true);
   assert.deepEqual(body.log.map((c) => [c.on, c.by]), [[true, "admin"]]);
-  assert.deepEqual(await (await fetch(`${BASE}/api/newsletter/status`)).json(), { on: true });
+  // On: the count the sign-up box may show comes with it (37 confirmed, from the admin page's fresh read above).
+  assert.deepEqual(await (await fetch(`${BASE}/api/newsletter/status`)).json(), { on: true, readers: 37 });
   assert.match(await (await fetch(`${BASE}/admin/blog/newsletter`, { headers: { cookie } })).text(), /Turn newsletter off/);
 });
 
@@ -205,7 +215,9 @@ test("admin: the Newsletter page shows Kit's count and setup, and previews the e
   const html = await res.text();
   assert.match(html, /Confirmed subscribers/);
   assert.match(html, />37</, "Kit's confirmed count");
-  assert.match(html, /from Kit, just now/);
+  assert.match(html, /Read from Kit on \w{3}, \w{3} \d+, \d+:\d\d (AM|PM) PT/, "with when it was read");
+  assert.match(html, /data-newsletter-public="shown"/);
+  assert.match(html, /The sign-up box says .{0,12}Join 37 readers\./);
   assert.match(html, /Open Kit broadcasts/);
   assert.ok(!html.includes(`ada-${RUN}`), "no addresses on the page");
 
@@ -254,7 +266,7 @@ test("admin: Test the newsletter (Kit) shows the setup check, says which system 
   assert.equal(b.send_at, null, "a draft: never scheduled, sent to nobody");
   assert.match(b.subject, /^\[test\] /);
   assert.match(b.description, /test draft .*sent to nobody/);
-  assert.ok(b.content.includes("{{ unsubscribe_url }}"));
+  assert.ok(b.content.includes("Read the post") && !b.content.includes("{{"), "the post's content; Kit's template adds the unsubscribe link and address");
 });
 
 test("the forms: beside a post (after it on phones), on /blog and in the footer elsewhere", async () => {
@@ -291,6 +303,64 @@ test("the forms: beside a post (after it on phones), on /blog and in the footer 
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390, "no sideways scroll");
   await phone.close();
   assert.deepEqual(errors, []);
+});
+
+test("the count in the sign-up box: \"Join 37 readers.\" from 10 confirmed, nothing about it below; the admin's page always shows it", async () => {
+  const cookie = await sessionCookie({ id: ADMIN_ID, login: "admin" });
+  /** The admin's Newsletter page reads Kit fresh and stores the count the status answer serves. */
+  const adminRead = async () => (await fetch(`${BASE}/admin/blog/newsletter`, { headers: { cookie } })).text();
+  const box = async (width, name) => {
+    const p = await browser.newPage({ viewport: { width, height: 900 } });
+    await p.goto(`${BASE}/blog/${post.slug}`);
+    const form = p.locator(width >= 1024 ? '[data-newsletter="sidebar"]' : '[data-newsletter="after-post"]');
+    await form.waitFor();
+    const readers = await form.locator("[data-newsletter-readers]").count();
+    const text = await form.innerText();
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, `no sideways scroll at ${width}`);
+    await shot(form, name);
+    await p.close();
+    return { readers, text };
+  };
+  try {
+    kitCount = 37;
+    await adminRead();
+    assert.deepEqual(await (await fetch(`${BASE}/api/newsletter/status`)).json(), { on: true, readers: 37 });
+    for (const width of [1440, 390]) {
+      const above = await box(width, `signup-count-37-${width}.png`);
+      assert.equal(above.readers, 1, `the count shows at ${width}`);
+      assert.match(above.text, /at most two a week\. Join 37 readers\./);
+    }
+
+    kitCount = 4;
+    const html = await adminRead();
+    assert.match(html, />4</, "the admin's page shows any count");
+    assert.match(html, /data-newsletter-public="hidden"/);
+    assert.match(html, /The sign-up box shows the count from 10\./);
+    assert.deepEqual(await (await fetch(`${BASE}/api/newsletter/status`)).json(), { on: true, readers: null }, "below 10: no count");
+    for (const width of [1440, 390]) {
+      const below = await box(width, `signup-count-4-${width}.png`);
+      assert.equal(below.readers, 0, `no count at ${width}`);
+      assert.ok(!/readers|\b4\b/.test(below.text), `nothing about the count at ${width}: ${below.text}`);
+    }
+
+    kitCount = 0;
+    assert.match(await adminRead(), />0</, "the admin's page says 0");
+    assert.deepEqual(await (await fetch(`${BASE}/api/newsletter/status`)).json(), { on: true, readers: null }, "the box never says 0");
+    if (SHOTS) {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      const [name, value] = cookie.split(/=(.*)/s);
+      await ctx.addCookies([{ name, value, url: BASE }]);
+      const p = await ctx.newPage();
+      await p.goto(`${BASE}/admin/blog/newsletter`);
+      await shot(p.locator("[data-newsletter-count]"), "admin-count-0.png");
+      await p.setViewportSize({ width: 390, height: 844 });
+      await shot(p.locator("[data-newsletter-count]"), "admin-count-0-390.png");
+      await ctx.close();
+    }
+  } finally {
+    kitCount = 37;
+    await adminRead();
+  }
 });
 
 test("turned off again: the forms disappear, the sign-up answers 404, and nothing reaches Kit", async () => {

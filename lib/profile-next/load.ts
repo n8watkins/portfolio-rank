@@ -2,13 +2,16 @@ import { cache } from "react";
 import { db } from "@/lib/db";
 import { loadProfile, type Profile } from "@/lib/profile";
 import { freshFactsFor } from "@/lib/fresh-facts.mjs";
-import { loadProfileTier } from "@/lib/tiers-view";
+import { loadCodeChecks, loadProfileTier } from "@/lib/tiers-view";
+import { formatPoints } from "@/lib/check-points.mjs";
+import { peekTierMeta } from "@/lib/tiers-db.mjs";
+import { codeTier } from "./code-tier.mjs";
 import { TIER_LADDER, tierLabel } from "@/lib/tiers.mjs";
 import { fullPagePreview, heroOf, mobileOf, mshotsUrl, shotBases } from "@/lib/shots";
 import { hasPhoneFrame } from "@/lib/shot-url";
 import { toolsEnabled } from "@/lib/tools/server";
 import { psiKey } from "@/lib/tools/keys";
-import { profileReport } from "./report.mjs";
+import { profileReport, shareImageUrl } from "./report.mjs";
 import { claimCopy } from "./claim-copy.mjs";
 
 // Everything the redesigned profile (app/p/[slug]/next) shows, read once per
@@ -38,14 +41,35 @@ export type NextTier = {
   inFaceoffs: boolean;
 };
 
+/**
+ * The code score: the points the saved checks add up to, as shown everywhere (lib/check-points.mjs formatPoints:
+ * one decimal when not whole, never rounded up to the maximum), out of `max`. The same number today's profile shows.
+ */
+export type CodeScore = {
+  points: string;
+  max: number;
+  /**
+   * The tier the ranking system stored for the site (./code-tier.mjs: tier_ratings.tier), shown with tiers on or off,
+   * and its "top N%" of `of` sites from the daily meta; null for a site outside the library.
+   */
+  tier: { tier: string; letter: string; top: number | null; of: number | null } | null;
+};
+
 export type NextProfile = {
   p: Profile;
   tier: NextTier;
+  /** Null when nothing was measured or the owner hid the grade. */
+  code: CodeScore | null;
   shots: { desktop: ShotView; phone: ShotView | null; thumb: string };
   socials: { github: string | null; linkedin: string | null; x: string | null };
+  own: { image: string | null; title: string };
   report: ReturnType<typeof profileReport> | null;
   claim: ReturnType<typeof claimCopy>;
+  recheck: boolean;
 };
+
+/** What the code score is out of (lib/check-points.mjs CHECK_POINTS add up to it). */
+const CODE_MAX = 100;
 
 const parse = (v: unknown): Record<string, unknown> | null => {
   if (v == null || v === "") return null;
@@ -69,7 +93,7 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
   if (!p || p.gone) return null;
   const client = db();
   const [row, rows, bases, full] = await Promise.all([
-    client.execute({ sql: "SELECT ai_rubric, facts FROM portfolios WHERE url = ?", args: [url] }).then((r) => r.rows[0]),
+    client.execute({ sql: "SELECT ai_rubric, facts, shot_key FROM portfolios WHERE url = ?", args: [url] }).then((r) => r.rows[0]),
     client
       .execute({ sql: "SELECT k, v, at FROM cache WHERE k IN (?, ?, ?)", args: [`inspect:${url}`, psiKey("mobile", url), psiKey("desktop", url)] })
       .then((r) => r.rows),
@@ -81,7 +105,22 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
     return r ? { v: parse(r.v), at: Number.isFinite(Number(r.at)) ? Number(r.at) : null } : { v: null, at: null };
   };
   const grade = p.hideGrade ? null : parse(row?.ai_rubric);
-  const t = await loadProfileTier(url, row?.ai_rubric ?? null, p.hideGrade);
+  // The daily tier meta (one row), shared by the code score's medians and the stored tier's place.
+  const [t, meta] = await Promise.all([loadProfileTier(url, row?.ai_rubric ?? null, p.hideGrade), peekTierMeta(client)]);
+  // The code score is shown with tiers on or off: the tier's own copy when tiers are shown, else made now (two reads by key).
+  // Beside it, the tier the ranking system stored for the site (one read by key), with tiers on or off.
+  const [check, stored] = await Promise.all([
+    t ? t.check : loadCodeChecks(url, row?.ai_rubric ?? null, p.hideGrade, meta).then((c) => c?.check ?? null),
+    p.hideGrade ? null : codeTier(client, url, meta),
+  ]);
+  const code: CodeScore | null =
+    check && Number.isFinite(check.total)
+      ? {
+          points: formatPoints(check.total, CODE_MAX),
+          max: CODE_MAX,
+          tier: stored ? { tier: stored.tier, letter: tierLabel(stored.tier), top: stored.top, of: stored.of } : null,
+        }
+      : null;
 
   // The newest measured facts when they are at least as new a measuring version as the grade's copy (lib/fresh-facts.mjs);
   // an added site's from its free checks.
@@ -89,14 +128,16 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
   const inspect = saved(`inspect:${url}`);
   const psi = saved(psiKey("mobile", url));
   const psiDesktop = saved(psiKey("desktop", url));
-  // The first five seconds, the design and the writing readings come from the newest capture's own facts (a grade's copy of the facts may predate them).
+  // The first five seconds and the design readings come from the newest capture's own facts (a grade's copy of the facts may predate them).
   const captured = parse(row?.facts);
   const firstFive = captured?.first_five ?? null;
   const design = captured?.design ?? null;
-  const writing = captured?.writing ?? null;
+  // Where the capture's own pictures are served from (the first five seconds' pictures): the images bucket, under the site's key.
+  const imagesBase = String(process.env.IMAGES_BASE_URL ?? "").replace(/\/+$/, "");
+  const picturesBase = imagesBase && row?.shot_key ? `${imagesBase}/${String(row.shot_key)}` : null;
   const report = p.hideGrade
     ? null
-    : profileReport({ url, inspect: inspect.v, facts, psi: psi.v, psiDesktop: psiDesktop.v, firstFive, design, writing, inspectAt: inspect.at, psiAt: psi.at });
+    : profileReport({ url, inspect: inspect.v, facts, psi: psi.v, psiDesktop: psiDesktop.v, firstFive, design, inspectAt: inspect.at, psiAt: psi.at, psiDesktopAt: psiDesktop.at, picturesBase });
 
   const base = bases.get(url);
   const desktop: ShotView = full
@@ -127,9 +168,17 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
       // A site added through "Add your portfolio" is not in the face-offs until it is graded and listed.
       inFaceoffs: Boolean(p.listed),
     },
+    code,
     shots: { desktop, phone, thumb: full ? full.desktop.thumb : desktop.src },
     socials: ins ? { github: httpsLink(ins.githubUrl), linkedin: httpsLink(ins.linkedinUrl), x: httpsLink(ins.xUrl) } : { github: null, linkedin: null, x: null },
+    // The site's own share card, as a posted link to it shows: its share image (only one that loads, over https) and its title.
+    own: {
+      image: ins?.ogImageLoads === true ? shareImageUrl(ins.ogImage, ins.finalUrl ?? url) : null,
+      title: [ins?.ogTitle, ins?.title].map((v) => (typeof v === "string" ? v.trim() : "")).find(Boolean) ?? p.name,
+    },
     report,
     claim: claimCopy({ tools: toolsEnabled() }),
+    // "Check again" is the verified owner's re-check (app/api/recheck), which exists only with the tools on.
+    recheck: toolsEnabled(),
   };
 });

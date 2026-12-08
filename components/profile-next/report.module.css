@@ -1,0 +1,1451 @@
+/* The redesigned profile's report (components/profile-next/ProfileNext.tsx),
+   round seven of the owner's preview: "Ways to improve", a section per area,
+   the share cards and Claim, on wide screens a plain table of contents to
+   the left, and on very wide ones the maker's card to the right. It uses the
+   site's tokens (app/globals.css) and the page's own colours, which
+   profile-next.module.css sets on the page's root (--warn, --up-soft,
+   --tint-*, --ink-*, --header-h). 1100 px and up is the layout with the table
+   of contents; 1440 px and up adds the right rail; 760 px and up is two
+   columns inside a section. */
+
+/* ---------------------------------------------------------------- layout */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+.main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+/* The table of contents: wide screens only. Names alone, no box around it. */
+.toc {
+  display: none;
+}
+@media (min-width: 1100px) {
+  .layout {
+    grid-template-columns: 172px minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+  }
+  .layoutBare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .main {
+    gap: 20px;
+  }
+  .toc {
+    display: block;
+    position: sticky;
+    /* A third of the way down the window, from the top of the page on (the owner, round 7); never under the
+       site header and the profile's bar on a short window. */
+    top: max(33vh, calc(var(--header-h) + 72px));
+  }
+  .toc ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-left: 1px solid var(--color-edge);
+  }
+  .toc a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: -1px;
+    padding: 6px 0 6px 12px;
+    border-left: 2px solid transparent;
+    font-size: 13.5px;
+    line-height: 1.3;
+    color: var(--color-mute) !important;
+    text-decoration: none;
+    transition: color 0.15s ease, border-color 0.15s ease;
+  }
+  /* Each entry's icon, the one its section's heading has, in the section's colour; quieter until it is the one in view. */
+  .tocIc {
+    flex: none;
+    display: grid;
+    opacity: 0.7;
+    transition: opacity 0.15s ease;
+  }
+  .tocIc svg {
+    width: 15px;
+    height: 15px;
+  }
+  .toc a:hover {
+    color: var(--color-ink) !important;
+  }
+  .toc a:hover .tocIc,
+  .toc a[aria-current] .tocIc {
+    opacity: 1;
+  }
+  .toc a[aria-current] {
+    color: var(--color-ink) !important;
+    font-weight: 600;
+    border-left-color: var(--color-accent);
+  }
+  /* The maker's card keeps to the last column: under the report here, beside it from 1440 px. */
+  .rail {
+    grid-column: -2 / -1;
+  }
+}
+
+/* The maker's card (./Rail.tsx): the last thing on the page, one quiet row; on a very wide screen a column of its
+   own to the right of the report, which keeps its width (profile-next.module.css widens the page by as much). */
+.rail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.railCard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--color-edge);
+  background: var(--color-card);
+  min-width: 0;
+}
+.railK {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--color-accent);
+}
+.railP {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--color-mute);
+}
+.railA {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--color-ink) !important;
+  text-decoration: underline;
+  text-decoration-color: var(--color-edge-strong);
+  text-underline-offset: 3px;
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+.railA:hover {
+  color: var(--color-accent) !important;
+  text-decoration-color: var(--color-accent);
+}
+.railA svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+/* The newsletter's card above it: the same inner edge as the maker's card, so their text lines up. */
+.railNews {
+  min-width: 0;
+  padding: 18px 16px;
+}
+@media (min-width: 1440px) {
+  .layout {
+    grid-template-columns: 172px minmax(0, 1fr) 210px;
+  }
+  .layoutBare {
+    grid-template-columns: minmax(0, 1fr) 210px;
+  }
+  .rail {
+    position: sticky;
+    /* Level with the hero at the top of the page; 48 px lower once the bar is out (--p, 0 to 1, set by FloatingBar). */
+    top: calc(var(--header-h) + 24px + var(--p, 0) * 48px);
+  }
+  .railCard {
+    display: grid;
+    justify-content: stretch;
+    box-shadow: var(--card-hi), var(--card-drop);
+  }
+}
+
+.panel {
+  border-radius: 16px;
+  border: 1px solid var(--color-edge);
+  background: var(--color-card);
+  box-shadow: var(--card-hi), var(--card-drop);
+  min-width: 0;
+}
+/* A section lands just under the site header and the profile's bar (the page's own scroll-padding-top adds 5rem). */
+.sec,
+.ways {
+  scroll-margin-top: calc(var(--header-h) + 8px);
+}
+.nowrap {
+  white-space: nowrap;
+}
+.note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--color-mute);
+}
+/* Anything that fails: a red edge and a faint red wash. */
+.bad {
+  border-color: color-mix(in srgb, var(--color-down) 45%, transparent) !important;
+  background: linear-gradient(0deg, var(--down-soft), var(--down-soft)), var(--color-raised) !important;
+}
+
+/* Each section's own colour, on its icon and on the links that go to it. */
+.ink-first5 {
+  color: var(--ink-first5) !important;
+}
+.ink-basics {
+  color: var(--ink-basics) !important;
+}
+.ink-projects {
+  color: var(--ink-projects) !important;
+}
+.ink-speed {
+  color: var(--ink-mobile) !important;
+}
+.ink-design {
+  color: var(--ink-design) !important;
+}
+
+/* The verdict in a section's header: "2 to fix" or "All good". */
+.pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.5;
+  padding: 2px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.pill svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+.pillOk {
+  background: var(--up-soft);
+  color: var(--color-up);
+}
+.pillBad {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+/* ---------------------------------------------------------------- ways to improve */
+.ways {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 16px;
+}
+.waysHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+.waysT {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+.waysH {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-accent);
+}
+.waysNone {
+  color: var(--color-up);
+}
+.method {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--color-mute);
+}
+.methodA {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--color-accent) !important;
+  text-decoration: none;
+  cursor: pointer;
+}
+.methodA:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.methodA:disabled {
+  color: var(--color-mute) !important;
+  cursor: default;
+}
+.copyBtn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.sel {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-mute);
+}
+.recs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.rec {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 0 12px 0 0;
+  border-radius: 12px;
+  border: 1px solid var(--color-edge);
+  background: var(--color-raised);
+  transition: opacity 0.15s ease;
+}
+.recOff {
+  opacity: 0.55;
+}
+.recL {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 11px 0 11px 12px;
+  cursor: pointer;
+}
+.recL input {
+  appearance: none;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  border-radius: 6px;
+  border: 1.5px solid var(--color-edge-strong);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.recL input:checked {
+  background: var(--color-fill);
+  border-color: var(--color-fill);
+}
+.recL input:checked::after {
+  content: "";
+  width: 10px;
+  height: 5px;
+  border: 2.5px solid var(--color-on-fill);
+  border-top: 0;
+  border-right: 0;
+  transform: rotate(-45deg) translate(1px, -1px);
+}
+.recT {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.recT > b {
+  font-size: 14.5px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.recT > small {
+  font-size: 13px;
+  color: var(--color-mute);
+}
+.recScores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 2px 0 1px;
+}
+.sc {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-card);
+  border: 1px solid var(--color-edge-strong);
+  color: var(--color-mute);
+  white-space: nowrap;
+}
+.sc b {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.scYes b {
+  color: var(--color-up);
+}
+.scWarn b {
+  color: var(--warn);
+}
+.scNo b {
+  color: var(--color-down);
+}
+.recArea {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.recArea svg {
+  width: 12px;
+  height: 12px;
+}
+.recArea:hover {
+  text-decoration: underline;
+}
+@media (max-width: 560px) {
+  .rec {
+    flex-direction: column;
+    gap: 0;
+    padding-right: 0;
+  }
+  .recL {
+    padding: 11px 12px 4px;
+    align-self: stretch;
+  }
+  .recArea {
+    margin: 0 0 10px 43px;
+  }
+}
+
+/* Phones: a button per section, under the recommendations. */
+.jump {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 2px;
+}
+.jumpA {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--color-edge);
+  background: var(--color-raised);
+  color: var(--color-ink) !important;
+  text-decoration: none;
+  min-width: 0;
+}
+.jumpA:active {
+  transform: scale(0.98);
+}
+.jumpA b {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+.jumpIc {
+  display: flex;
+  flex: none;
+}
+.jumpIc svg {
+  width: 17px;
+  height: 17px;
+}
+.jumpA .pill {
+  padding: 2px 7px;
+}
+.jump > .jumpA:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+@media (min-width: 760px) {
+  .jump {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .jump > .jumpA:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+@media (min-width: 1100px) {
+  .jump {
+    display: none;
+  }
+  .ways {
+    padding: 18px 20px;
+  }
+}
+
+/* ---------------------------------------------------------------- a section */
+.sh {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--color-edge);
+  min-width: 0;
+}
+.shIc {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--color-raised);
+  border: 1px solid var(--color-edge);
+}
+.shIc svg {
+  width: 18px;
+  height: 18px;
+}
+.shH {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 9px;
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.shH small {
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--color-mute);
+}
+.sb {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px;
+  min-width: 0;
+}
+
+/* ---------------------------------------------------------------- first five seconds */
+.two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+@media (min-width: 760px) {
+  .two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .twoOne {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.dev {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 13px;
+  border: 1px solid var(--color-edge);
+  background: var(--color-raised);
+  min-width: 0;
+}
+.devH {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-mute);
+}
+.devH svg {
+  width: 15px;
+  height: 15px;
+}
+.cchips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-mute);
+  background: var(--color-card);
+  border: 1px solid var(--color-edge-strong);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+.cchip svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+.frames {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: start;
+}
+.framesOne {
+  grid-template-columns: minmax(0, 1fr);
+}
+.frame {
+  margin: 0;
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+}
+.frame figcaption {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--color-mute);
+}
+.frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 9px;
+  border: 1px solid var(--color-edge-strong);
+  background: #000;
+}
+.dev[data-device="mobile"] .frame img,
+.dev[data-device="mobile"] .frameBlank {
+  max-width: 220px;
+}
+/* A screen with nothing on it at all (no picture was stored for it): an empty screen of the device's shape. */
+.frameBlank {
+  width: 100%;
+  aspect-ratio: 1440 / 900;
+  border-radius: 9px;
+  border: 1px solid var(--color-edge-strong);
+  background: #fff;
+}
+.dev[data-device="mobile"] .frameBlank {
+  aspect-ratio: 412 / 823;
+}
+.quote {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.quoteNone {
+  font-weight: 400;
+  font-style: italic;
+  color: var(--color-mute);
+}
+.checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+}
+.checks li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  font-size: 13.5px;
+}
+.checks li b {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- basics */
+.tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 620px) {
+  .tiles {
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  }
+}
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--color-edge);
+  background: var(--color-raised);
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.tile > svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--color-mute);
+}
+.tile > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.sharecard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border-radius: 13px;
+  border: 1px solid var(--color-edge);
+  background: var(--color-raised);
+  min-width: 0;
+}
+.sharecardBare {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Big enough to read: the card's full width on a phone, 400 px beside its line on a wide screen. The whole
+   picture in its own shape, never cropped (a share card's shape holds its place until it loads); a very tall
+   one is fitted into 420 px. */
+.sharecard img {
+  display: block;
+  width: 400px;
+  max-width: 100%;
+  height: auto;
+  max-height: 420px;
+  aspect-ratio: auto 1200 / 630;
+  object-fit: contain;
+  border-radius: 9px;
+  border: 1px solid var(--color-edge-strong);
+  background: var(--color-card);
+}
+.sharecard b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.sharecard p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--color-mute);
+}
+@media (max-width: 759px) {
+  .sharecard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sharecard img {
+    width: 100%;
+    max-width: 420px;
+  }
+}
+/* A folded line (<details>): its one-line summary, "Details" and an arrow at the end, and what it opens. The
+   whole summary is the button; closed to begin with, and it opens without script. */
+.disc {
+  min-width: 0;
+}
+.disc > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  list-style: none;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.disc > summary::-webkit-details-marker {
+  display: none;
+}
+.disc > summary > b {
+  flex: 1;
+  min-width: 0;
+}
+.discMore {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-mute);
+  transition: color 0.15s ease;
+}
+.disc > summary:hover .discMore {
+  color: var(--color-ink);
+}
+.discMore svg {
+  width: 15px;
+  height: 15px;
+  transition: transform 0.15s ease;
+}
+.disc[open] > summary .discMore svg {
+  transform: rotate(180deg);
+}
+/* Exactly what a check saw: its title, and folded under it a row per fact. */
+.detail {
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--color-edge);
+  background: var(--color-raised);
+  min-width: 0;
+}
+.detail > summary > b {
+  font-size: 14px;
+}
+.detail .discBody {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.detail dl {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.detail dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  font-size: 13px;
+}
+.detail dt {
+  font-weight: 650;
+  color: var(--color-mute);
+}
+.detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.detail p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-mute);
+}
+@media (min-width: 620px) {
+  .detail dl > div {
+    grid-template-columns: 150px minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
+/* ---------------------------------------------------------------- projects */
+.meter {
+  display: grid;
+  gap: 8px;
+}
+.meter p {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.meter p b {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.meter p span {
+  font-size: 12.5px;
+  color: var(--color-mute);
+}
+.bar {
+  display: flex;
+  gap: 3px;
+  height: 8px;
+}
+.bar i {
+  flex: 1;
+  border-radius: 999px;
+  background: var(--color-edge-strong);
+}
+.bar .barOk {
+  background: var(--color-up);
+}
+.bar .barBad {
+  background: var(--color-down);
+}
+.pgrid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+@media (min-width: 620px) {
+  .pgrid {
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  }
+}
+.pgrid li {
+  display: flex;
+  min-width: 0;
+}
+.proj {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 3px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--color-edge);
+  background: var(--color-raised);
+  color: var(--color-ink) !important;
+  text-decoration: none;
+  min-width: 0;
+  transition: border-color 0.15s ease, transform 0.1s ease;
+}
+.proj:hover {
+  border-color: var(--color-edge-strong);
+}
+.proj:active {
+  transform: scale(0.99);
+}
+.proj > b {
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.proj > small {
+  font-size: 12px;
+  color: var(--color-mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.projSt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 5px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--color-mute);
+}
+.projSt > span {
+  width: 18px;
+  height: 18px;
+}
+.projSt > span svg {
+  width: 11px;
+  height: 11px;
+}
+.projOk .projSt {
+  color: var(--color-up);
+}
+.proj.bad .projSt {
+  color: var(--color-down);
+}
+.noproj {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--color-down) 45%, transparent);
+  background: linear-gradient(0deg, var(--down-soft), var(--down-soft)), var(--color-raised);
+}
+.noproj > span {
+  width: 30px;
+  height: 30px;
+}
+.noproj b {
+  display: block;
+  font-size: 14.5px;
+}
+.noproj p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--color-ink);
+  opacity: 0.85;
+}
+.built {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-edge);
+  font-size: 13.5px;
+}
+.built span {
+  color: var(--color-mute);
+}
+
+/* ---------------------------------------------------------------- speed */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--color-edge-strong);
+  background: var(--color-raised);
+  color: var(--color-mute);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.tabs button svg {
+  width: 15px;
+  height: 15px;
+}
+.tabs button:hover {
+  color: var(--color-ink);
+}
+.tabs button[aria-selected="true"] {
+  color: var(--color-ink);
+  border-color: var(--color-ink);
+}
+.tabPanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.tabPanel[hidden] {
+  display: none;
+}
+.onlyDev {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-mute);
+}
+.rings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 620px) {
+  .rings {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.ring {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 10px 6px 12px;
+  border-radius: 13px;
+  border: 1px solid var(--color-edge);
+  background: var(--color-raised);
+  min-width: 0;
+}
+.gauge {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.gauge svg {
+  display: block;
+  width: 76px;
+  height: 76px;
+}
+.gaugeN {
+  position: absolute;
+  font-size: 21px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arc {
+    animation: arc 0.9s cubic-bezier(0.33, 1, 0.68, 1) both;
+  }
+  @keyframes arc {
+    from {
+      stroke-dasharray: 0 999;
+    }
+  }
+}
+.ringL {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-mute);
+  text-align: center;
+}
+.metrics {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 620px) {
+  .metrics {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+.metrics > div {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 8px 10px 9px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--color-edge);
+  border-left: 3px solid var(--color-edge-strong);
+  background: var(--color-raised);
+  min-width: 0;
+}
+.metrics > div:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+@media (min-width: 620px) {
+  .metrics > div:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+.metrics dt {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--color-mute);
+}
+.metrics dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.metrics .mYes {
+  border-left-color: var(--color-up);
+}
+.metrics .mWarn {
+  border-left-color: var(--warn);
+}
+.metrics .mNo {
+  border-left-color: var(--color-down);
+}
+.run {
+  color: var(--color-accent) !important;
+  text-decoration: none;
+}
+.run:hover {
+  text-decoration: underline;
+}
+.run svg {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-left: 4px;
+  vertical-align: -1px;
+}
+.finds {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-edge);
+}
+.finds h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.finds ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+@media (min-width: 760px) {
+  .finds ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* One opened does not stretch the one beside it. */
+    align-items: start;
+  }
+}
+/* One line each: the finding and what it would save; what to do about it is folded under it (.disc). */
+.finds li {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--color-edge);
+  background: var(--color-raised);
+  min-width: 0;
+}
+.findLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.finds li b {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.finds li b span {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--warn);
+}
+.finds li p {
+  margin: 8px 0 0 32px;
+  font-size: 12.5px;
+  color: var(--color-mute);
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- design */
+.swatches {
+  display: flex;
+  height: 44px;
+  border-radius: 11px;
+  overflow: hidden;
+  border: 1px solid var(--color-edge-strong);
+}
+.swatches i {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  padding: 0 0 4px 7px;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+.facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+@media (min-width: 760px) {
+  .facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.fact {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--color-edge);
+  background: var(--color-raised);
+  min-width: 0;
+}
+.fact > small {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-mute);
+}
+.fact b {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.fact p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-mute);
+  overflow-wrap: anywhere;
+}
+.aaRow {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.aaRow p {
+  margin-top: 1px;
+}
+/* The worst block's own colours, as a sample. */
+.aa {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 36px;
+  border-radius: 9px;
+  font-weight: 700;
+  font-size: 16px;
+  box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.35);
+}
+.mode {
+  display: flex;
+  gap: 6px;
+}
+.mode span {
+  flex: 1;
+  max-width: 130px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-edge-strong);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+}
+.modeLight {
+  background: #f5f5f5;
+  color: #111;
+}
+.modeDark {
+  background: #0f0f12;
+  color: #eee;
+}
+
+/* ---------------------------------------------------------------- share and claim */
+.shares {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  padding: 16px;
+}
+@media (min-width: 760px) {
+  .shares {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    padding: 20px;
+  }
+}
+.shareCol {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+.og {
+  margin: 0 0 12px;
+  width: 100%;
+  border-radius: 13px;
+  border: 1px solid var(--color-edge-strong);
+  background: var(--color-raised);
+  overflow: hidden;
+}
+.og img,
+.ogNone {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1200 / 630;
+  object-fit: cover;
+  background: var(--color-bg);
+}
+.ogNone {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--color-mute);
+}
+.ogNone svg {
+  width: 22px;
+  height: 22px;
+}
+.og figcaption {
+  display: grid;
+  gap: 1px;
+  padding: 9px 12px 10px;
+  border-top: 1px solid var(--color-edge);
+  min-width: 0;
+}
+.og figcaption small {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-mute);
+}
+.og figcaption b {
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shareH {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.shareP {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  color: var(--color-mute);
+  max-width: 62ch;
+}
+.shareCol > div:last-child,
+.shareCol > button:last-child {
+  margin-top: 12px;
+}
+/* The main share button: filled, as the claim button is. */
+.shareMain {
+  background: var(--color-fill) !important;
+  border-color: var(--color-fill) !important;
+  color: var(--color-on-fill) !important;
+}
+.claimrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 16px;
+  border-top: 1px solid var(--color-edge);
+}
+.claimrow > div {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.claimSteps {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--color-mute);
+  max-width: 62ch;
+}
+@media (min-width: 760px) {
+  .claimrow {
+    padding: 16px 20px;
+  }
+}

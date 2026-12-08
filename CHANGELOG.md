@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.20.1 - 2026-12-08
+
+### Fixed
+
+- The email shows one footer and no broken picture ([#364](https://github.com/n8watkins/portfolio-rank/pull/364))
+
+## 0.20.0 - 2026-12-02
+
+### New
+
+- New blog posts now arrive by email automatically, and the sign-up box shows how many readers have joined.
+
+## 0.19.0 - 2026-12-02
+
+### New
+
+- Sign up on the blog to get each new post by email ([#345](https://github.com/n8watkins/portfolio-rank/pull/345))
+
+## 0.18.0 - 2026-12-02
+
+### New
+
+- The new profile preview now shows each listed portfolio's tier letter and its top percentage next to its code score.
+
+### Fixed
+
+- The picture of a site's first five seconds no longer goes missing on slow sites, and a screen that was still blank says so.
+
+## 0.17.0 - 2026-12-02
+
+### New
+
+- The new profile preview shows each site's code score, folds long explanations under one line and adds icons to its contents.
+
+## 0.16.0 - 2026-12-01
+
+### New
+
+- The new profile's hero scrolls through the whole page ([#344](https://github.com/n8watkins/portfolio-rank/pull/344))
+- The first five seconds now come with pictures of the screen, taken in the same moment as the reading.
+
+### Fixed
+
+- Contents on their own side, and one first-five card per device ([#346](https://github.com/n8watkins/portfolio-rank/pull/346))
+
+## 0.15.1 - 2026-12-01
+
+### Fixed
+
+- A site's share image shows when it gives a relative address ([#342](https://github.com/n8watkins/portfolio-rank/pull/342))
+
+## 0.15.0 - 2026-12-01
+
+### New
+
+- The new profile leads with fixes you tick and copy as a prompt ([#341](https://github.com/n8watkins/portfolio-rank/pull/341))
+
 ## 0.14.0 - 2026-11-30
 
 ### New
