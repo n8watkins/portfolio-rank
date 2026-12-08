@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.20.1",
+      "tag": "v0.20.1",
+      "date": "2026-12-08",
+      "time": "2026-12-08T22:36:42Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.20.1",
+      "previous": "v0.20.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "newsletter",
+          "text": "The email shows one footer and no broken picture",
+          "breaking": false,
+          "pr": 364,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/364",
+          "commit": "4701dd12922f2da58418433aeff609e6ef879767",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/4701dd12922f2da58418433aeff609e6ef879767"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.20.0",
       "tag": "v0.20.0",
       "date": "2026-12-02",

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.1 - 2026-12-08
+
+### Fixed
+
+- The email shows one footer and no broken picture ([#364](https://github.com/n8watkins/portfolio-rank/pull/364))
+
 ## 0.20.0 - 2026-12-02
 
 ### New
