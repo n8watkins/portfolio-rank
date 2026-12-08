@@ -1,6 +1,6 @@
 name: AI comparisons (manual fallback)
 
-# Off: ranking is code only (RANKING.md), so no AI comparison runs, here or in
+# Off: no AI comparison ranks a site (RANKING.md), so none runs, here or in
 # Cloudflare's end-of-day run (pipeline/night.mjs). Both have one switch,
 # RANKING_AI_COMPARE, which is set nowhere: the Worker variable for the
 # end-of-day run, the repository variable of the same name for this hand run

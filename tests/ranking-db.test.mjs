@@ -190,7 +190,7 @@ test("compare job: off by default and with tiers shown (RANKING_V2), it touches 
   const { dir, dbFile, db } = await setup();
   const r = await run("pipeline/compare.mjs", dir, dbFile, [], { RANKING_V2: "true" });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /RANKING_AI_COMPARE is not "true": ranking is code only/);
+  assert.match(r.out, /RANKING_AI_COMPARE is not "true": no AI comparison ranks a site/);
   assert.equal(r.requests.length, 0);
   const t = (await db.execute("SELECT name FROM sqlite_master WHERE name = 'comparisons'")).rows;
   assert.equal(t.length, 0);

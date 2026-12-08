@@ -147,12 +147,12 @@ test("C: regrade-changes can no longer be picked or written", async () => {
   assert.ok(!("regrade-changes" in KIND_TOPIC));
 });
 
-test("C: leaderboard-movement is not ready while ranking is code only (the comparison boards are off), and is with them on", async () => {
+test("C: leaderboard-movement is not ready while no AI comparison runs (the comparison boards are off), and is with them on", async () => {
   const db = await fixture();
   await seedHistory(db);
   const off = await leaderboardMovement(db, { now: MONDAY });
   assert.equal(off.ready, false);
-  assert.match(off.reason, /ranking is code only \(RANKING_AI_COMPARE/);
+  assert.match(off.reason, /no AI comparison ranks a site \(RANKING_AI_COMPARE/);
   const on = await leaderboardMovement(db, { now: MONDAY, aiBoards: true });
   assert.equal(on.ready, true, on.reason);
   // The idea finder, the manual picker and the writer all go through the flag.

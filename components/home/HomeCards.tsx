@@ -77,7 +77,7 @@ export function TopTen({ top, className = "" }: { top: TopTenData; className?: s
             <Users className="h-3.5 w-3.5" aria-hidden /> By face-off votes
           </p>
         )}
-        {top.kind === "ranked" && <p className="text-xs text-mute">By code checks</p>}
+        {top.kind === "ranked" && <p className="text-xs text-mute">By code checks and votes</p>}
       </div>
       {top.kind === "ranked" ? (
         <Board rows={top.rows} scoreLabel="Tier" elo />

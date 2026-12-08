@@ -346,9 +346,9 @@ export async function votePatterns(db, { now }) {
 export async function leaderboardMovement(db, { now, view = "merged", aiBoards = false }) {
   const kind = "leaderboard-movement";
   // The snapshots are written only by the AI comparison stage (or a hand-run
-  // script), which is off while ranking is code only (RANKING.md): no page
+  // script), which is off: no AI comparison ranks a site (RANKING.md): no page
   // shows those boards, so a post about them would describe nothing public.
-  if (!aiBoards) return notReady(kind, 'ranking is code only (RANKING_AI_COMPARE is not "true"): the comparison boards are not built, so there is nothing public to write about');
+  if (!aiBoards) return notReady(kind, 'no AI comparison ranks a site (RANKING_AI_COMPARE is not "true"): the comparison boards are not built, so there is nothing public to write about');
   let weeks;
   try {
     weeks = (await db.execute({ sql: "SELECT DISTINCT week FROM rank_history WHERE view = ? ORDER BY week DESC LIMIT 2", args: [view] })).rows.map((r) => String(r.week));

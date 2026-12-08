@@ -11,7 +11,7 @@ import type { RankedBoard as Board, RankedRow } from "@/lib/tiers-board";
 import type { Why } from "@/lib/leaderboard";
 
 // The leaderboard as one ranked board (RANKING_V2 only): the order code
-// checks set and signed-in votes move (lib/tiers-board.ts), each row with its
+// checks start and people's votes refine (lib/tiers-board.ts), each row with its
 // letter (public tiers only), its votes and its ELO. With the flag off /top
 // is the ELO board (components/top/Leaderboard.tsx).
 
@@ -24,7 +24,8 @@ export function RankedBoard({ board }: { board: Board }) {
       <div className="rise min-w-0">
         <h1 className="text-3xl font-bold tracking-tight">Leaderboard</h1>
         <p className="mt-1.5 text-sm text-mute">
-          Ranked from code checks of each page, its speed and its share card. Your tier comes from your place.{" "}
+          Every portfolio starts from code checks of its page, its speed and its share card; people&apos;s face-off votes refine the order.
+          Your tier comes from your place.{" "}
           <a href="/grading#tiers" className="font-medium text-accent underline-offset-4 hover:underline">
             How it&apos;s scored
           </a>
@@ -50,10 +51,10 @@ export function RankedBoard({ board }: { board: Board }) {
         <>
           <ul className="rise mt-5 flex flex-wrap gap-x-6 gap-y-1.5 text-xs text-mute" style={{ "--d": "60ms" } as React.CSSProperties} aria-label="How to read this">
             <li>
-              <strong className="font-semibold text-ink">Place</strong> set by the Code checks score, out of 100
+              <strong className="font-semibold text-ink">Start</strong> a place from the Code checks score, out of 100
             </li>
             <li>
-              <strong className="font-semibold text-ink">Votes</strong> a signed-in face-off vote moves the two portfolios it compares
+              <strong className="font-semibold text-ink">Votes</strong> people&apos;s face-off votes move it from there; sign in for yours to count
             </li>
             <li>{AI_VOTES_NOTE}</li>
           </ul>
@@ -67,7 +68,7 @@ export function RankedBoard({ board }: { board: Board }) {
             ))}
             restCount={Math.max(0, rows.length - FIRST_PAGE)}
           />
-          <p className="mt-4 text-xs text-mute">This ranks what code can measure on a page, moved by face-off votes on look and first impression. It is not a verdict on the developer.</p>
+          <p className="mt-4 text-xs text-mute">This ranks what code can measure on a page, refined by people&apos;s votes on look and first impression. It is not a verdict on the developer.</p>
         </>
       )}
     </div>

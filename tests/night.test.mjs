@@ -152,7 +152,7 @@ test("stages run in priority order; graded sites are never graded again; off sta
 
   const byKey = Object.fromEntries(r.summary.stages.map((s) => [s.key, s]));
   assert.equal(byKey.compare.label, "AI ranking comparisons");
-  assert.match(byKey.compare.result, /off: ranking is code only \(RANKING_AI_COMPARE is not "true"\)/);
+  assert.match(byKey.compare.result, /off: no AI comparison ranks a site \(RANKING_AI_COMPARE is not "true"\)/);
   assert.equal(byKey.content.label, "Content");
   assert.equal(byKey.content.requests, 1);
   assert.equal(byKey.grade_new.done, 3);

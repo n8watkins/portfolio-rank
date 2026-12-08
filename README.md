@@ -30,7 +30,8 @@ the dataset a real frontend and a ranking system:
   the leaderboard
 - **Code checks score** - code measures every site out of 100 (speed, accessibility,
   a share card, project links that load, resume, GitHub, contact, own domain) and that
-  score sets its tier; no AI model grades a page ([RANKING.md](RANKING.md))
+  score sets where it starts; people's votes refine it, and no AI model grades a page
+  ([RANKING.md](RANKING.md))
 - **Objective scorecards** - real Lighthouse scores (via PageSpeed Insights) and polish
   checks for every site
 - **Its own cleanup** - every site on the list is checked weekly; sites confirmed down

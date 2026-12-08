@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The AI comparison job (RANKING.md "AI comparisons"). Off unless the
-// RANKING_AI_COMPARE variable is "true": ranking is code only, so this
+// RANKING_AI_COMPARE variable is "true": no AI comparison ranks a site, so this
 // script exits at once without touching Gemini or the database (the
 // ELO-era AI votes it was to replace were removed on 2026-11-21). The
 // switch that shows tiers (RANKING_V2) does not start it.
@@ -62,7 +62,7 @@ const flag = (name, fallback) => {
 
 const config = rankingConfig();
 if (!config.aiCompare) {
-  console.log("RANKING_AI_COMPARE is not \"true\": ranking is code only, the comparison job is off, nothing to do.");
+  console.log("RANKING_AI_COMPARE is not \"true\": no AI comparison ranks a site, the comparison job is off, nothing to do.");
   process.exit(0);
 }
 for (const name of ["GEMINI_API_KEY", "SHOTS_BASE_URL"]) {

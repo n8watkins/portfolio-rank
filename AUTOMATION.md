@@ -21,7 +21,7 @@ emmabostian/developer-portfolios (upstream, community-curated)
   evidence.mjs  ──►  old rows' text and facts, project link checks
         ▼   (all of the above: the free checks on Actions, started by Cloudflare at 20:30 Pacific)
   end-of-day Workflow (Cloudflare)  ──►  new sites graded once (rubric v3) ──► Turso (portfolios.ai_rubric)
-                                    ──►  AI ranking comparisons (off: ranking is code only)
+                                    ──►  AI ranking comparisons (off: no AI comparison ranks a site)
         ▼
   Next.js app (Cloudflare Workers)  ──►  grid · /rank face-off · /top leaderboard · /p/[slug] · /removed
 
@@ -273,14 +273,14 @@ The Workflow instance is `night-<Pacific date>` and the night is claimed in the 
 | Order | Stage (job name in `gemini_requests`) | Works on | Cap a day | Time cap |
 | ---: | --- | --- | ---: | ---: |
 | 1 | Grade new sites (`grade-new`) | listed, captured, ungraded, with page text and facts, plus the re-grades people asked for (first, once the site is captured again; "Games, badges, claims" below); a site whose screenshot was missing comes back once it is captured again; every answer goes through the door (the owner review queue, above) | 300 | 60 min |
-| 2 | AI ranking comparisons (`compare`) | off: ranking is code only ([RANKING.md](RANKING.md)); it would run one-on-one and batched comparisons only with the Worker variable `RANKING_AI_COMPARE` set to `"true"`, which is set nowhere, and `RANKING_V2` does not start it | 200 | 45 min |
+| 2 | AI ranking comparisons (`compare`) | off: no AI comparison ranks a site ([RANKING.md](RANKING.md)); it would run one-on-one and batched comparisons only with the Worker variable `RANKING_AI_COMPARE` set to `"true"`, which is set nowhere, and `RANKING_V2` does not start it | 200 | 45 min |
 | 3 | Content (`content`) | the weekly polls (below): at most one request a night and two a week; then, while `CONTENT_MODE` is not "off", the content engine (below): the week's pick on Sunday, one post on Monday and Wednesday nights | 100 | 30 min |
 | 4 | Image library (`library`) | no work in the night: the cap for the library's Gemini checks, which run once a day on the hourly cron, only in the UTC hour `LIBRARY_RUN_HOUR_UTC` (23, so 23:15 UTC, 3:15 pm Pacific in winter), using whatever the owner's Make now left of the 40 AI images a UTC day and stopping before 23:55 UTC; [docs/CONTENT-ENGINE.md](docs/CONTENT-ENGINE.md#the-image-library)) | 40 | 25 min |
 | 5 | Experiments (`experiment`) | none scheduled | 50 | 15 min |
 
 A site is graded once, when it is added, and never re-graded automatically (owner, 2026-11-16 and 2026-11-21): the "grade changed sites" and "re-grades" stages were removed on 2026-11-22.
 Their old requests keep their job names (`grade-changed`, `regrade`) in `gemini_requests`, and a `GEMINI_BUDGET` key for a stage that no longer exists is ignored.
-"AI ranking comparisons" would be Gemini comparing sites; the stage is off and reports "off: ranking is code only".
+"AI ranking comparisons" would be Gemini comparing sites; the stage is off and reports "off: no AI comparison ranks a site".
 Human face-off votes use no Gemini and are never scheduled.
 Rows without page text and facts (captured before rubric v2) are measured by the free checks (`pipeline/evidence.mjs`, which needs a browser) and graded the same night.
 
@@ -706,7 +706,7 @@ files (and de-dupes) a GitHub **issue on failure**, so nothing fails silently.
 | **`sync-upstream.yml`** | the end-of-day Workflow at 20:30 Pacific; fallback schedule 06:00 UTC + manual | The free checks: rebuild `feed.json` from upstream's merged README, open the sync PR if it changed, capture new sites and re-capture the oldest (`--refresh`), measure page evidence and the link checks that are due. No Gemini, except as the fallback: the manual `grade` input, or a scheduled run (Cloudflare didn't start it) grades new sites within the accountant's share | TURSO, R2, SHOTS_BASE_URL (GEMINI only for `grade`) |
 | **`health.yml`** | the end-of-day Workflow every night; fallback schedule daily 12:00 UTC + manual | Roster sync, health check of every listed site (except those the hourly re-check owns), the weekly exclusions bot PR, purge of rows delisted 30+ days. No Gemini | TURSO, R2, SYNC_BOT |
 | **`recheck.yml`** | started by the Worker's hourly cron at :15 when a site is due; fallback schedule hourly at :40 (skips when Cloudflare started a run in the last hour) + manual | The not-working pool's re-checks that are due (`pipeline/recheck-run.mjs`); an hour with none due is one query and no install. No Gemini, no email | TURSO |
-| **`judge-vote.yml`** | manual only | Off: the AI comparisons and the rebuild of their boards by hand, only when the repository variable `RANKING_AI_COMPARE` is `true` (it is not set, so a run does nothing; ranking is code only) | TURSO, GEMINI, SHOTS_BASE_URL |
+| **`judge-vote.yml`** | manual only | Off: the AI comparisons and the rebuild of their boards by hand, only when the repository variable `RANKING_AI_COMPARE` is `true` (it is not set, so a run does nothing; no AI comparison ranks a site) | TURSO, GEMINI, SHOTS_BASE_URL |
 | **`backup.yml`** | daily 05:00 UTC + manual | Gzip snapshot of every table but `cache` and `matchups`, with the schema, → private R2 bucket `portfolio-rank-backups`; restore with `scripts/restore-db.mjs` ([docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) section G) | TURSO, R2_ACCOUNT_ID, R2_BACKUP_* |
 | **`prewarm.yml`** | started by the Worker's hourly cron at about 09:15 UTC; fallback schedule 09:00 UTC (skips when a dispatched run started that UTC day) + manual | Warm the PSI (Lighthouse) + inspect (polish) caches for every listed portfolio graded or measured by the capture (not "not a portfolio"), so every tiers member has its own, without a fresh PSI result (never measured first, then oldest), up to 400 a day, by hitting the prod API | TURSO |
 | **`grade.yml`** | started by the Worker for each "grade my portfolio" request (no schedule, no inputs) | Captures every waiting grade request behind the filtering proxy, uploads the screenshots to the private prefix, grades free-tier requests through the people queue ("Grade my portfolio" above) | TURSO, R2, GEMINI |
@@ -714,7 +714,7 @@ files (and de-dupes) a GitHub **issue on failure**, so nothing fails silently.
 The fallback schedules of `sync-upstream.yml` and `health.yml` are kept on purpose: a `fallback-guard` job skips the scheduled run when Cloudflare started the workflow in the last 20 hours (30 for the health check, whose fallback runs daily at 12:00 UTC, 7.5 hours after Cloudflare's start), so they only run when Cloudflare could not start them (no token, or the Worker down); a scheduled `sync-upstream.yml` run then also grades, so grading never stops.
 Until the Worker has `GEMINI_API_KEY`, the Workflow skips the night without claiming it and this fallback does the night's work.
 `judge-vote.yml` lost its schedule on 2026-11-10.
-Its ELO-era AI votes were removed on 2026-11-22 (owner, 2026-11-21), and no AI comparison runs anywhere since ranking became code only (owner, 2026-12-08).
+Its ELO-era AI votes were removed on 2026-11-22 (owner, 2026-11-21), and no AI comparison runs anywhere since the owner ruled AI comparisons out of the ranking (2026-12-08).
 `backup` calls no Gemini and nothing depends on its exact time, so it keeps its GitHub schedule.
 The `prewarm.yml` fallback (09:00 UTC) skips when a dispatched run already started that UTC day, so the 1,600 PageSpeed calls of a full run are never spent twice.
 `sync-upstream` and `judge-vote` share the `gemini` concurrency group, so a manual fallback run and the nightly checks never overlap on the runner.
@@ -863,9 +863,9 @@ All of this starts with the next release: every production job runs released cod
 - **Gemini's letter** is no longer asked for (rubric v3) and an older grade's letter is never shown or counted: no profile shows a Gemini report card (owner, 2026-11-23), the home page and the old leaderboard show the Tier only while `RANKING_V2` is on and nothing otherwise, and polls, live stats and blog facts choose by the Tier (`lib/tiers-letters.mjs` `siteTiers`).
   The visitor grader ("Grade my portfolio", off) still asks the frozen v2 prompt and shows Gemini's letter on its own reports until the owner decides what that report shows.
 
-## Ranking: code only
+## Ranking: code checks first, then people's votes
 
-Ranking is code only (owner, 2026-12-08): a site's grade, place and tier letter come from the Code checks score, and no AI comparison runs.
+Every site starts from its Code checks score, which sets its first place and tier letter, and people's face-off votes refine it from there (owner, 2026-12-08); no AI comparison runs and no Gemini letter moves a rank.
 [RANKING.md](RANKING.md) describes it: where the letter comes from, what a face-off vote does today, what the `RANKING_V2` switch changes for visitors, and the commands.
 The switch `RANKING_V2` only shows the tiers that code already stored; it starts no AI request.
 The earlier OpenSkill leaderboards (People, AI and Merged) were never shown and are retired: no page and no API reads their tables (`comparisons`, `site_ratings`, `rank_history`, `ranking_runs`, all empty in production, and `site_fingerprints` and `rating_resets`, which nothing writes since change detection was removed on 2026-11-22).
@@ -894,7 +894,7 @@ serve images.
 - `node pipeline/owner-removals.mjs [--dry-run]` - add portfolios their verified owners removed to `data/excluded.json` (the nightly health workflow runs it)
 - `node pipeline/review-additions.mjs [--dry-run]` - add sites the owner confirmed (or the review rule applied) as portfolios on `/admin/review` that are off the list to `data/additions.json`, and take back undone ones (the daily upstream sync and the nightly health workflow run it)
 - `node scripts/recompute-ratings.mjs [--read-only] [--export f] [--from f]` - rebuild the retired comparison boards from the stored comparisons; no page shows them, and it is not a step towards showing tiers (RANKING.md "AI comparisons (off)")
-- `node pipeline/compare.mjs` - AI comparisons by hand (off unless `RANKING_AI_COMPARE=true`; ranking is code only)
+- `node pipeline/compare.mjs` - AI comparisons by hand (off unless `RANKING_AI_COMPARE=true`; no AI comparison ranks a site)
 - `node scripts/model-watch.mjs [--dry-run]` - the weekly model watch by hand (needs `GEMINI_API_KEY` for the model list; no generate calls)
 - `node pipeline/fullpage-backfill.mjs [--limit N] [--minutes M] [--concurrency C] [--only s] [--dry-run]` - tall desktop and phone images with thumbnails (AVIF, `<shot_key>/<v>/`) for up to N listed sites captured before the capture made them; changes no grade, hero.jpg or capture date (the nightly free checks run it with a cap)
 - `node pipeline/capture.mjs --refresh N` - also re-capture up to N sites whose screenshots are due: asked for, then 90 days old (finds redesigns)

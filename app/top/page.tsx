@@ -14,7 +14,7 @@ export const metadata = {
   title: "Leaderboard - PortfolioRank",
   // The switch is a build-time value here too (next.config.ts).
   description: tiersShown()
-    ? "Developer portfolios ranked by code checks of each page, its speed and its share card."
+    ? "Developer portfolios ranked from code checks of each page, refined by people's face-off votes."
     : "Developer portfolios ranked by ELO from head-to-head face-off votes.",
 };
 

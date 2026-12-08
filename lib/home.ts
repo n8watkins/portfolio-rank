@@ -266,7 +266,7 @@ export type PortfolioOfTheDay = {
   rank: number;
   total: number;
   /** What `rank` is a place in: /top's order in this flag state. */
-  order: "code checks" | "face-off votes";
+  order: "code checks and votes" | "face-off votes";
   best: { label: string; note: string }[];
   facts: { id: string; label: string; pass: boolean }[];
   href: string;
@@ -307,7 +307,7 @@ async function portfolioOfTheDay(pool: PoolSite[], total: number, skip: Set<stri
       tier: (await lettersFor([p.url])).get(p.url) ?? null,
       rank: p.rank,
       total,
-      order: rankingV2() ? "code checks" : "face-off votes",
+      order: rankingV2() ? "code checks and votes" : "face-off votes",
       // No Gemini answer is shown (owner, 2026-11-23).
       best: [],
       facts: facts.slice(0, 6),

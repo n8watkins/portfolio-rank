@@ -154,7 +154,7 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
   The prompt keeps the rest narrow: a portfolio that also offers freelance work or says hire me is still a portfolio, and so is a solo developer or designer under a studio name who shows projects they built; a company or agency site presenting a team's services is not.
   Older grades keep the dropped fields in the database and nothing is deleted; no profile, list, stat, rank or tier reads them, and no site is re-graded because of v3.
   Three readers still use an older grade's letter, none of them shown while `GAMES_V2`, `GRADER_ENABLED` and `RANKING_V2` are off: the openskill views' seed (`lib/ranking/engine.mjs` `seedFromGrade`, so v3 grades seed there as ungraded), the games' percentiles (`lib/games/pool.mjs`, which reads those views) and a person's grade report's comparison pool (`lib/grader/report.mjs` `gradedPool`).
-  Done on 2026-12-08: the openskill views (merged, AI, people) are retired, so turning `RANKING_V2` on shows only the tiers from the code checks ("Ranking is code only" below).
+  Done on 2026-12-08: the openskill views (merged, AI, people) are retired, so turning `RANKING_V2` on shows only the tiers from the code checks ("Ranking starts from code checks; people's votes refine it" below).
   A person's own "Grade my portfolio" stays on the frozen v2 prompt (`pipeline/rubric-v2.mjs`) until the owner decides what its report shows.
   Why: the rank must rest on clear, verifiable measurements; the dropped outputs were taste from one screenshot (Gemini over-awards top scores, 2026-11-16, and matched an expert least on judgment calls, PR #206), and fewer outputs make a smaller, cheaper answer.
 - **Rubric v2** (owner rule, agent design, 2026-11-10). Status: built (#57).
@@ -385,16 +385,18 @@ AI grading was paused in production until these rules were built ([lib/reviews/d
 
 ## Ranking
 
-- **Ranking is code only** (owner, 2026-12-08: "making ranking code only is the move"). Status: building.
-  A site's grade, its place and its tier letter come from code checks of the page, its speed and its share card ([RANKING.md](../RANKING.md)); no AI model grades a page and no AI comparison runs.
+- **Ranking starts from code checks; people's votes refine it** (owner, 2026-12-08: "It's code-only ranking at the start. And eventually people can vote... That's the whole point of the website."). Status: building.
+  A site's first place and tier letter come from code checks of the page, its speed and its share card, and people's face-off votes move it from there ([RANKING.md](../RANKING.md)).
+  What is out is AI: no AI model grades a page, no AI comparison runs, and no Gemini letter moves a rank.
   The entries below about OpenSkill boards, three views, AI comparisons, matchmaking and batched comparisons are superseded: those boards were built, never shown, and are retired, with their tables left in place (dropping them is a separate owner decision).
   `RANKING_V2` only shows the tiers that code stored; the AI comparison job keeps its own switch, `RANKING_AI_COMPARE`, set nowhere.
-  A signed-in person's face-off vote still moves the two sites it compares, and the 75 votes of the old AI judge still count a quarter each (`AI_VOTE_WEIGHT`); whether those should count nothing is open.
+  Vote handling is unchanged: a signed-in person's face-off vote moves the two sites it compares.
+  The 75 votes of the old AI judge still count a quarter each (`AI_VOTE_WEIGHT`); whether those should count nothing is open.
   Why: nothing moved the ratings (10 people's votes ever, AI comparisons capped at 0), while the site and the documents described a system of AI comparisons that did not run.
-- **OpenSkill ratings, seeded from the grade** (owner asked the agent to pick, 2026-11-10). Status: superseded by "Ranking is code only" (2026-12-08); it stays as the engine of the tier rating.
+- **OpenSkill ratings, seeded from the grade** (owner asked the agent to pick, 2026-11-10). Status: superseded by "Ranking starts from code checks; people's votes refine it" (2026-12-08); it stays as the engine of the tier rating.
   Each site starts at a rating from its tier, nudged by its scores, and comparisons move it from there; the system tracks how sure it is about each site.
   Why: OpenSkill, like Glicko-2, tracks certainty and is permissively licensed, and unlike Glicko-2 it rates a whole ordered group at once, which is what batched comparisons produce; plain ELO treats every site the same.
-- **Three leaderboard views, merged by default** (owner, 2026-11-10). Status: superseded by "Ranking is code only" (2026-12-08); never shown.
+- **Three leaderboard views, merged by default** (owner, 2026-11-10). Status: superseded by "Ranking starts from code checks; people's votes refine it" (2026-12-08); never shown.
   Merged (AI and people) is the default, with AI-only and People-only tabs; big gaps between AI and people are flagged and become reports.
   Why: about 85% of today's leaderboard votes are AI votes counted like people's; separate views let the AI compare all day without drowning people out.
 - **AI comparisons use 3.5 only** (owner, 2026-11-10). Status: building (#63) for today's daily votes; planned for the new ranking.

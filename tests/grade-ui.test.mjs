@@ -380,7 +380,7 @@ test("how grading works: the Code checks score, the bands, what's checked, how v
     const checked = p.getByRole("region", { name: "Measured by code, no AI" });
     assert.equal(await checked.getByRole("listitem").count(), 6, "6 code checks (no template); no AI model decides");
     await checked.getByText("The AI check is switched off").waitFor();
-    await checked.getByText(/code measurements, people.s votes and the owner.s own review/).waitFor();
+    await checked.getByText(/code measurements, people.s votes and the owner.s own review\. No AI model grades a page, and no AI comparison runs\./).waitFor();
     for (const gone of ["Visual design", "Five-second", "report card"]) assert.equal(await checked.getByText(gone).count(), 0, gone);
     // The AI never sets the rank: no letter scale, no "the AI makes the call".
     assert.equal(await p.getByText("The AI makes the call").count(), 0);

@@ -163,7 +163,7 @@ A `GEMINI_BUDGET` key for a stage that no longer exists (the production one stil
 | Order | Stage | Works on | Default cap a day | Time cap | State today |
 | ---: | --- | --- | ---: | ---: | --- |
 | 1 | Grade new sites (`grade_new`) | listed, captured, healthy, not yet graded; and re-grades people asked for | 300 | 60 min | Paused |
-| 2 | AI ranking comparisons (`compare`) | nothing: ranking is code only (your decision, 2026-12-08); it has its own switch, `RANKING_AI_COMPARE`, which is set nowhere | 200 | 45 min | Off (code only) and Paused |
+| 2 | AI ranking comparisons (`compare`) | nothing: no AI comparison ranks a site (your decision, 2026-12-08); it has its own switch, `RANKING_AI_COMPARE`, which is set nowhere | 200 | 45 min | Off (code only) and Paused |
 | 3 | Content (`content`) | poll writing, then blog picks and drafts | 100 | 30 min | Paused |
 | 4 | Image library (`library`) | nothing at night | 40 | 25 min | Off at night, see the hourly task 10 |
 | 5 | Experiments (`experiment`) | nothing scheduled | 50 | 15 min | Off |
@@ -509,13 +509,13 @@ Every place that shows the Code checks score shows each item and the total to on
    A starred vote counts twice.
    Running.
 2. **AI comparisons** (night stage 2).
-   Off: ranking is code only (your decision, 2026-12-08), and no AI comparison runs.
+   Off: no AI comparison ranks a site (your decision, 2026-12-08), and no AI comparison runs.
    The 75 votes the old AI judge cast until 2026-11-10 are still in the vote log and still count, each as a quarter of a person's vote (`lib/tiers.mjs` `AI_VOTE_WEIGHT`); setting that to 0 and running the full rebuild would stop counting them.
    The stage has its own switch (`RANKING_AI_COMPARE`, set nowhere); `RANKING_V2` does not start it.
 3. **Tiers** (hourly task 8).
    Once a day the cutoffs are found: sites are put in one order and cut into bands, SSS and S at the top (earned: 3 wins and the top 1%), then A, B and C.
    D is reserved and nobody is D yet.
-   With 10 people's votes ever, the order is the Code checks order for all but 170 sites.
+   The order starts as the Code checks order and people's votes refine it; with 10 people's votes so far, all but 170 sites are still where their points put them.
    The ranked board and its letters are hidden from visitors while `RANKING_V2` is false.
 4. **Whether a win should be needed to climb** (a decision called R1) is a decision record, not code.
    It is not confirmed here.
@@ -613,7 +613,7 @@ Each one watches the jobs above.
 | `health.yml` (Nightly health check + cleanup) | started by the night; fallback 12:00 UTC; manual | health check, owner removals, weekly exclusions, purge | Running |
 | `recheck.yml` (Hourly re-check of sites that stopped working) | started by the hourly task when due; fallback :40; manual | re-checks failing sites | Running |
 | `grade.yml` (Grade my portfolio) | started by the Worker per request | captures visitor requests | Off |
-| `judge-vote.yml` (AI comparisons, manual fallback) | manual only | the AI comparisons and their boards rebuilt, only when the repository variable `RANKING_AI_COMPARE` is `true` | Off (ranking is code only; that variable is not set, so a manual run does nothing) |
+| `judge-vote.yml` (AI comparisons, manual fallback) | manual only | the AI comparisons and their boards rebuilt, only when the repository variable `RANKING_AI_COMPARE` is `true` | Off (no AI comparison ranks a site; that variable is not set, so a manual run does nothing) |
 | `regrade-not-portfolio.yml` (Re-check not-a-portfolio grades) | manual only | a one-off re-check tool | Off |
 | `remeasure-all.yml` (Re-capture and re-measure the whole list) | manual only | re-captures every listed site in parallel shards after the measuring code changed, no AI | Off |
 | `discover.yml` (Discover portfolios) | daily 22:00 UTC, gated; manual | finds new sites | Off |

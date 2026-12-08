@@ -15,9 +15,9 @@ import { CHECK_ITEMS, CHECK_POINTS } from "@/lib/check-points.mjs";
 // How grading works while tiers are shown (RANKING_V2 only; app/grading/page.tsx
 // renders this instead of its own content while the flag is on): the ladder
 // with today's counts, the points from code checks, the fine print, how to
-// climb, what is checked and what a face-off vote does. Grades and letters
-// come from code checks (RANKING.md): no AI model grades a page and no AI
-// comparison runs; what the old AI judge's votes still count is said from
+// climb, what is checked and what a face-off vote does. A tier starts from
+// code checks and people's votes refine it (RANKING.md); no AI model grades a
+// page and no AI comparison runs; what the old AI judge's votes still count is said from
 // AI_VOTE_WEIGHT (lib/tiers-copy.ts). The criteria come from the rubric
 // (pipeline/rubric.mjs) and the tier settings from lib/tiers.mjs, so this
 // page follows them when they change.
@@ -68,8 +68,8 @@ export async function EloGrading() {
             How grading works
           </h1>
           <p className="rise mx-auto mt-4 max-w-xl text-[15px] text-mute text-pretty sm:text-lg" style={d(80)}>
-            Your grade and your tier come from code checks of your page, its speed and its share card. A signed-in face-off vote can move
-            your place. No AI model grades a page.
+            Your tier starts from code checks of your page, its speed and its share card. People&apos;s face-off votes refine it from
+            there. No AI model grades a page.
           </p>
         </div>
       </section>
@@ -86,8 +86,8 @@ export async function EloGrading() {
               project links and the basics a hiring manager looks for (below). The points set its place. No vote is made up.
             </li>
             <li>
-              A signed-in person&apos;s face-off vote moves the two portfolios it compares: the winner up, the loser down. A practice vote
-              moves nothing. {AI_VOTES_NOTE} A portfolio with no votes keeps the place its points gave it.
+              People&apos;s face-off votes refine it from there: a signed-in vote moves the two portfolios it compares, the winner up and
+              the loser down. The starting place is held loosely, so votes move it fast. A practice vote moves nothing. {AI_VOTES_NOTE}
             </li>
             <li>
               Your place among all ranked portfolios sets your tier from day one: A is the top 30%, B the next 40%, C the rest.
@@ -189,6 +189,7 @@ export async function EloGrading() {
           <SectionHeader id="improve" eyebrow="Climbing" title="How to improve your tier" className="mb-5" />
           <ol className="grid max-w-2xl list-decimal gap-2 pl-5 text-[15px] text-pretty marker:font-semibold marker:text-accent">
             <li>Read your portfolio&apos;s page: it lists the code checks you miss, worth the most points first.</li>
+            <li>Get into face-offs: share your page so people vote. Votes are what move a place after its start.</li>
             <li>Pass every code check: link a resume, your GitHub and a way to reach you; link at least two projects that load; use your own domain and a current footer year.</li>
             <li>Show each project with the problem, your part and the outcome, not just a list of tools.</li>
             <li>Make the first screen say who you are and what you do, in your own design.</li>
@@ -247,8 +248,8 @@ export async function EloGrading() {
           <SectionHeader id="votes" eyebrow="The ranking" title="From code checks to a tier" className="mb-5" />
           <ol className="grid grid-cols-1 items-stretch gap-2 md:grid-cols-[1fr_auto_1fr_auto_1fr]">
             {[
-              { Icon: Flag, title: "Code checks", body: "The points set your place" },
-              { Icon: Swords, title: "Face-off votes", body: "A signed-in vote moves the two it compares" },
+              { Icon: Flag, title: "Start from code checks", body: "The points set where you start" },
+              { Icon: Swords, title: "People's votes", body: "Face-offs move you up or down" },
               { Icon: Crown, title: "Your place", body: "Sets your tier, once a day" },
             ].map(({ Icon, title, body }, i) => (
               <li key={title} className="contents">
@@ -266,7 +267,7 @@ export async function EloGrading() {
             ))}
           </ol>
           <ul className="mt-4 grid gap-1.5 text-sm text-mute">
-            <li>{AI_VOTES_NOTE}</li>
+            <li>A practice vote moves nothing; sign in and it counts.</li>
             <li>In a face-off, beating a higher-rated portfolio moves you more.</li>
             <li>Your report&apos;s Top X% is about the grade only. Re-grade after {REGRADE_COOLDOWN_DAYS} days.</li>
           </ul>

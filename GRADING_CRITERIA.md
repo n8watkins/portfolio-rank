@@ -165,7 +165,7 @@ A grade made again (a person's re-grade request, its one fresh grade after the o
 
 **Pairwise pass:** removed on 2026-11-22.
 It was one call for two sites, "which is better overall?", cast as a vote in the same ELO system as humans (`rater_type='ai'`); the votes it cast stay.
-No AI comparison runs: ranking is code only ([RANKING.md](RANKING.md)).
+No AI comparison runs: no AI comparison ranks a site ([RANKING.md](RANKING.md)).
 
 ## 7. Human ELO (the master design ranking)
 
@@ -174,7 +174,7 @@ No AI comparison runs: ranking is code only ([RANKING.md](RANKING.md)).
   Votes are tagged by rater type, so either ranking can be recomputed from the raw vote log, and human votes could be weighted higher later; that weighting is not built.
 - The leaderboard (`/top`) lists sites with at least 1 vote.
   No AI vote is cast any more (the pairwise pass was removed on 2026-11-22); the 75 it cast still count here.
-- The tier ranking is separate and code only: a site's place and letter come from its Code checks score ([RANKING.md](RANKING.md)), and `/top` shows that ranking instead once `RANKING_V2` is on.
+- The tier ranking is separate: a site's place and letter start from its Code checks score and people's votes refine them, with no AI ([RANKING.md](RANKING.md)); `/top` shows that ranking instead once `RANKING_V2` is on.
 
 ## 8. Bonus badges (GitHub API, only when a GitHub link exists)
 

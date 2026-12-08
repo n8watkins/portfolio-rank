@@ -1,16 +1,17 @@
-# Ranking: code only
+# Ranking: code checks first, then people's votes
 
 How PortfolioRank ranks portfolios and gives them a tier letter.
-The owner's decision (2026-12-08): ranking is code only.
-A portfolio's grade, its place and its letter come from code checks of the page, its speed and its share card.
-No AI model grades a page, and no AI comparison runs.
+The owner's rule (2026-12-08): "It's code-only ranking at the start. And eventually people can vote... That's the whole point of the website."
+Every portfolio starts from its Code checks score: code checks of the page, its speed and its share card set its first place and its letter.
+People's face-off votes refine that place from there.
+What is out is AI: no AI model grades a page, no AI comparison runs, and no Gemini letter moves a rank.
 
 This file replaces the earlier "Ranking v2: OpenSkill leaderboards" description.
 That system (People, AI and Merged boards from AI comparisons) was built and never shown; what is left of it is in "AI comparisons (off)" at the end.
 
 ## Status
 
-- The tier data is live in production: every library member has a place and a stored letter in `tier_ratings`, set from its Code checks points.
+- The tier data is live in production: every library member has a place and a stored letter in `tier_ratings`, started from its Code checks points and moved by the votes cast so far.
 - Visitors see the letters only in the places that already read the stored letter (the profile at `/p/<address>/next`).
 - The leaderboard at `/top` still shows the older ELO board while the Worker variable `RANKING_V2` is `"false"`.
 - Turning `RANKING_V2` on shows the tier ranking everywhere (see "What the switch changes").
@@ -55,6 +56,7 @@ Something not measured yet gets the library's median for that item and is marked
 
 ## What a vote does
 
+People's votes are how a place is refined after its start from code checks.
 This is what the code does today, said plainly.
 
 - **A signed-in person's face-off vote** (`POST /api/rank`) moves the two portfolios it compares, at once, in two places.
@@ -88,8 +90,8 @@ Production on 2026-12-08 (read-only count):
 | Practice votes | 20 |
 | Members whose place a vote has moved | 170 |
 
-So 1,911 of 2,081 members sit exactly where their Code checks points put them, and 170 were moved, mostly by the old AI judge's votes.
-Making the tier ranking strictly code only would take one more owner decision: set `AI_VOTE_WEIGHT` to 0 and run the full rebuild, which stops counting the AI judge's old votes.
+So 1,911 of 2,081 members sit exactly where their Code checks points put them, waiting for people's votes, and 170 were moved, mostly by the old AI judge's votes.
+Taking AI out of the places completely would take one more owner decision: set `AI_VOTE_WEIGHT` to 0 and run the full rebuild, which stops counting the AI judge's old votes and keeps people's.
 That changes places, so it is not part of the change that wrote this file.
 
 ## When it updates
@@ -152,6 +154,8 @@ With 10 people's votes ever, no member is settled, and the page does not gate an
 
 ## Old tables
 
+The vote path does not use any of these tables: a vote writes `votes`, `ratings`, `tier_ratings` and `tier_undo`, and the full rebuild replays the vote log.
+The rebuild also reads `comparisons` for stored AI comparisons, finds none, and treats a missing table as none.
 The comparison boards' tables are in the schema ([lib/ranking/schema.mjs](lib/ranking/schema.mjs)) and in production.
 No page and no API reads them, and nothing was deleted.
 Production on 2026-12-08:
@@ -176,7 +180,7 @@ It is not part of how anything is ranked or shown.
 
 - What it is: Gemini compares pairs (and batches of 5) of portfolios, each answer is stored in `comparisons`, and three boards (People, AI, Merged) are rebuilt into `site_ratings` with OpenSkill ([lib/ranking/](lib/ranking/), [pipeline/compare.mjs](pipeline/compare.mjs), [scripts/recompute-ratings.mjs](scripts/recompute-ratings.mjs)).
 - Its switch is `RANKING_AI_COMPARE`, `"true"` to run: a Worker variable for the end-of-day run ([pipeline/night.mjs](pipeline/night.mjs) stage "AI ranking comparisons"), a repository variable for the manual `judge-vote.yml`.
-  It is set nowhere, so the stage reports "off: ranking is code only".
+  It is set nowhere, so the stage reports "off: no AI comparison ranks a site".
   `RANKING_V2` does not start it.
 - Its budget would be `RANKING_BUDGET` (100 one-on-one and 100 batched a day) inside the night's cap for the stage (`GEMINI_BUDGET`, 200 requests by default in [pipeline/budget.mjs](pipeline/budget.mjs)).
 - Do not run `scripts/recompute-ratings.mjs` as a step towards showing tiers.
@@ -185,7 +189,7 @@ It is not part of how anything is ranked or shown.
 
 ## Tests
 
-- [tests/tiers-on-e2e.test.mjs](tests/tiers-on-e2e.test.mjs): the site built with tiers on, ranked from code checks alone.
+- [tests/tiers-on-e2e.test.mjs](tests/tiers-on-e2e.test.mjs): the site built with tiers on: places from code checks, then a person's vote moving two of them.
 - [tests/tiers-flag-off.test.mjs](tests/tiers-flag-off.test.mjs): nothing of tiers shows with the switch off.
 - [tests/rank-from-code.test.mjs](tests/rank-from-code.test.mjs), [tests/tiers.test.mjs](tests/tiers.test.mjs), [tests/tiers-incremental.test.mjs](tests/tiers-incremental.test.mjs): the points, the places, the letters and what a vote does.
 - [tests/night.test.mjs](tests/night.test.mjs): the AI comparison stage stays off with `RANKING_V2` on.

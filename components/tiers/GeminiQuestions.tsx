@@ -14,8 +14,8 @@ export function GeminiQuestions() {
         <Bot className="h-4 w-4 text-mute" aria-hidden /> The AI check is switched off
       </h3>
       <p className="mt-2 text-sm text-mute">
-        Grades and tiers come from code measurements. Face-off votes move the ranking, and the owner reviews what is listed. No AI model
-        grades a page, and no AI comparison runs.
+        Rank, tier and listing come from code measurements, people&apos;s votes and the owner&apos;s own review. No AI model grades a
+        page, and no AI comparison runs.
       </p>
       <p className="mt-2 text-sm text-mute">
         An AI check that asks whether a page is a portfolio at all exists, but it is switched off. Even when on, it never sets a rank or a tier.

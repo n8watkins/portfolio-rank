@@ -35,9 +35,9 @@ Depends on: nothing; everything else depends on it.
 
 | Step | Status |
 | --- | --- |
-| OpenSkill ratings seeded from the grade; merged, AI and People views; confidence bands and ties shown as ties | retired: ranking is code only (owner, 2026-12-08; [RANKING.md](../RANKING.md)) |
+| OpenSkill ratings seeded from the grade; merged, AI and People views; confidence bands and ties shown as ties | retired: no AI comparison ranks a site (owner, 2026-12-08; [RANKING.md](../RANKING.md)) |
 | Matchmaking: close matches, 1 in 5 random, random order, recorded seed; settled sites compared less | to do |
-| Daily AI comparisons on 3.5: 100 one-on-one, 100 batched (batched experiment-only for two weeks), in the end-of-day run on what is left after people | built, off: ranking is code only; its own switch `RANKING_AI_COMPARE` is set nowhere (#65, #69) |
+| Daily AI comparisons on 3.5: 100 one-on-one, 100 batched (batched experiment-only for two weeks), in the end-of-day run on what is left after people | built, off: no AI comparison ranks a site; its own switch `RANKING_AI_COMPARE` is set nowhere (#65, #69) |
 | Experiments table: every comparison tagged with method, model and prompt version | to do |
 | Placement experiment (one request vs ten), ending in a report | to do |
 | Analytics: rank movement, contradictions, AI vs people gaps, position bias; change detection that re-grades a redesigned site | to do |

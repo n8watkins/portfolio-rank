@@ -23,7 +23,7 @@ import feed from "../data/feed.json" with { type: "json" };
 import { migrate } from "../lib/schema.mjs";
 import { ensureRosterSchema } from "../pipeline/roster.mjs";
 import { refreshTiers } from "../lib/tiers-store.mjs";
-import { readTierMeta, standingOf, topRows } from "../lib/tiers-db.mjs";
+import { applyFaceoff, readTierMeta, standingOf, topRows } from "../lib/tiers-db.mjs";
 import { isPublicTier } from "../lib/tiers.mjs";
 
 const skip = !process.env.E2E_BASE_URL;
@@ -155,13 +155,14 @@ test("/top is the ranked board in the code checks order, with letters, and says 
   const main = mainOf(top.html);
   assert.deepEqual(listed(top.html), expected.map((e) => e.url));
   for (const text of [
-    "Ranked from code checks of each page, its speed and its share card. Your tier comes from your place.",
-    "set by the Code checks score, out of 100",
-    "a signed-in face-off vote moves the two portfolios it compares",
+    "Every portfolio starts from code checks of its page, its speed and its share card; people's face-off votes refine the order.",
+    "Your tier comes from your place.",
+    "a place from the Code checks score, out of 100",
+    "people's face-off votes move it from there; sign in for yours to count",
     "No AI comparison runs.",
     "It is not a verdict on the developer.",
   ]) {
-    assert.ok(main.includes(text), `/top says "${text}"`);
+    assert.ok(main.replace(/\s+/g, " ").includes(text), `/top says "${text}"`);
   }
   for (const old of OLD_PROMISES) assert.doesNotMatch(main, old);
   // A public letter on the rows that have one (A and B); none on the C rows.
@@ -169,7 +170,7 @@ test("/top is the ranked board in the code checks order, with letters, and says 
   assert.ok(shown > 0 && shown < expected.length);
   assert.equal([...main.matchAll(/role="img" aria-label="Tier [AB]( plus| minus)?"/g)].length, shown);
   assert.equal([...main.matchAll(/aria-label="Tier [CD]/g)].length, 0);
-  assert.match(top.html, /<meta name="description" content="Developer portfolios ranked by code checks of each page, its speed and its share card\."/);
+  assert.match(top.html, /<meta name="description" content="Developer portfolios ranked from code checks of each page, refined by people(&#x27;|')s face-off votes\."/);
 });
 
 test("the leaderboard API serves the same ranked board; the old comparison views are gone", { skip }, async () => {
@@ -189,17 +190,18 @@ test("the leaderboard API serves the same ranked board; the old comparison views
   for (const view of ["ai", "people", "merged"]) assert.equal((await get(`/top/${view}`)).status, 404, `/top/${view}`);
 });
 
-test("How grading works and the home page say grades and letters come from code checks", { skip }, async () => {
+test("How grading works and the home page say a tier starts from code checks and people's votes refine it", { skip }, async () => {
   const grading = await get("/grading");
   assert.equal(grading.status, 200);
   const main = mainOf(grading.html);
   for (const text of [
-    "Your grade and your tier come from code checks of your page, its speed and its share card.",
+    "Your tier starts from code checks of your page, its speed and its share card. People's face-off votes refine it from there.",
     "No AI model grades a page.",
     "Your tier is your place in the ranking",
-    "A signed-in person's face-off vote moves the two portfolios it compares: the winner up, the loser down. A practice vote moves nothing.",
+    "People's face-off votes refine it from there: a signed-in vote moves the two portfolios it compares, the winner up and the loser down.",
+    "A practice vote moves nothing.",
     "No AI comparison runs.",
-    "A portfolio with no votes keeps the place its points gave it.",
+    "Votes are what move a place after its start.",
     "Points from automated checks",
     "From code checks to a tier",
     "Sets your tier, once a day",
@@ -211,7 +213,7 @@ test("How grading works and the home page say grades and letters come from code 
 
   const home = await get("/");
   assert.equal(home.status, 200);
-  assert.ok(home.html.includes("By code checks"), "the home page's Top 10 names its order");
+  assert.ok(home.html.includes("By code checks and votes"), "the home page's Top 10 names its order");
   for (const old of OLD_PROMISES) assert.doesNotMatch(mainOf(home.html), old);
 });
 
@@ -225,4 +227,19 @@ test("showing tiers fills no comparison table and asks no AI", { skip }, async (
   const t = (await db.execute("SELECT COUNT(*) AS n, SUM(seeded) AS seeded, SUM(faceoffs) AS faceoffs, SUM(votes) AS votes FROM tier_ratings WHERE member = 1")).rows[0];
   assert.deepEqual([Number(t.n), Number(t.seeded), Number(t.faceoffs), Number(t.votes)], [SITES.length, SITES.length, 0, 0]);
   assert.equal(Number((await db.execute("SELECT COUNT(*) AS n FROM portfolios WHERE ai_rubric IS NOT NULL AND json_extract(ai_rubric, '$.model') IS NOT NULL")).rows[0].n), 0, "no site has a Gemini grade");
+});
+
+// Last, because it changes the order: people's votes are what refine a place after its start.
+test("a person's face-off vote refines the order: the winner passes the site it beat", { skip }, async () => {
+  const [above, below] = [expected[9], expected[10]];
+  assert.ok(await applyFaceoff(db, { winner: below.url, loser: above.url, rater: "human", at: new Date(NOW).toISOString() }));
+  const rows = (await (await fetch(`${base}/api/leaderboard`)).json()).rows;
+  const place = (url) => rows.find((r) => r.url === url);
+  assert.ok(place(below.url).rank < place(above.url).rank, "the winner is now above the loser");
+  assert.ok(place(below.url).rank < 11, "the winner moved up");
+  assert.ok(place(above.url).rank > 10, "the loser moved down");
+  assert.deepEqual([place(below.url).votes, place(above.url).votes], [1, 1]);
+  // Nobody else's vote count changed, and the vote wrote nothing to the retired comparison tables.
+  assert.equal(rows.filter((r) => r.votes > 0).length, 2);
+  assert.equal(Number((await db.execute("SELECT COUNT(*) AS n FROM comparisons")).rows[0].n), 0);
 });

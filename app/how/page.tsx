@@ -67,12 +67,12 @@ export default function HowPage() {
               A real browser captures each of the {PORTFOLIO_COUNT_LABEL} sites, and{" "}
               <strong className="text-ink">code measures the facts that rank it</strong>. Code
               checks {CODE_CHECKS}, which add up to a checks score; it also records{" "}
-              {CODE_CONTEXT} as context, without scoring them. A site&apos;s grade
-              and tier come from those measurements; a signed-in face-off vote can move its place.
+              {CODE_CONTEXT} as context, without scoring them. A site&apos;s starting
+              rank comes from those measurements, and people&apos;s votes move it from there.
             </p>
             <p>
               <strong className="text-ink">No AI model grades a page</strong>, and no AI comparison
-              runs: rank, tier and listing come from code measurements, face-off votes and the
+              runs: rank, tier and listing come from code measurements, people&apos;s votes and the
               owner&apos;s own review. An AI check that asks whether a page is a portfolio at all exists, but it
               is switched off; even when on, it never sets a rank or a tier.
             </p>
