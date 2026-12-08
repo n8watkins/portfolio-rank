@@ -7,22 +7,23 @@ import { ROUTES } from "@/lib/nav";
 import { CODE_CRITERIA } from "@/pipeline/rubric.mjs";
 import { GeminiQuestions } from "@/components/tiers/GeminiQuestions";
 import { REGRADE_COOLDOWN_DAYS } from "@/pipeline/budget.mjs";
-import { rankingViewsEnabled } from "@/lib/leaderboard";
+import { tiersShown } from "@/lib/tiers-view";
 import { EloGrading } from "@/components/tiers/EloGrading";
 import { BASE_ELO } from "@/lib/elo";
+import { ELO_AI_VOTES_NOTE } from "@/lib/tiers-copy";
 
 // How grading works while RANKING_V2 is off, kept short and true for what a
 // visitor sees with the switch off: the Code checks score (lib/check-points.mjs)
-// each profile shows, what "top X%" means (the leaderboard: people's votes),
-// what is checked (the AI check is switched off,
-// components/tiers/GeminiQuestions.tsx), and the leaderboard of face-off
-// votes (lib/leaderboard.ts loadElo: everyone starts at BASE_ELO). The
-// Starting rank from the code checks and the tiers are explained on the
-// RANKING_V2 page (components/tiers/EloGrading.tsx), where they are shown.
+// each profile shows, what "top X%" means, what is checked (the AI check is
+// switched off, components/tiers/GeminiQuestions.tsx), and the leaderboard of
+// face-off votes (lib/leaderboard.ts loadLeaderboard: everyone starts at
+// BASE_ELO; the old AI judge's votes are still in it). The tiers from the
+// code checks are explained on the RANKING_V2 page
+// (components/tiers/EloGrading.tsx), where they are shown.
 
 export const metadata: Metadata = {
   title: "How grading works - PortfolioRank",
-  description: "What code measures for the Code checks score, what a top 10% place says, the one thing an AI model decides and how people's votes move the ranking.",
+  description: "What code measures for the Code checks score, what a top 10% place says, why no AI model grades a page and what a face-off vote does.",
 };
 
 const d = (ms: number) => ({ "--d": `${ms}ms` }) as React.CSSProperties;
@@ -47,8 +48,8 @@ const FACT_NAMES: Record<string, string> = {
 };
 
 export default function GradingPage() {
-  // Tiers by ELO (RANKING_V2): the explanation of letters from votes and starting ranks from checks.
-  if (rankingViewsEnabled()) return <EloGrading />;
+  // Tiers shown (RANKING_V2): the explanation of letters and places from code checks.
+  if (tiersShown()) return <EloGrading />;
   const facts = CODE_CRITERIA.filter((c) => c.weight > 0);
   return (
     <div className="pb-20">
@@ -59,7 +60,7 @@ export default function GradingPage() {
             How grading works
           </h1>
           <p className="rise mx-auto mt-4 max-w-xl text-[15px] text-mute text-pretty sm:text-lg" style={d(80)}>
-            Code measures each site for its Code checks score. People&apos;s votes decide the leaderboard, and the owner reviews what is listed. No AI model decides anything.
+            Code measures each site for its Code checks score. Face-off votes order the leaderboard, and the owner reviews what is listed. No AI model grades a page.
           </p>
         </div>
       </section>
@@ -86,7 +87,7 @@ export default function GradingPage() {
         <section aria-labelledby="place" className="mt-14">
           <SectionHeader id="place" eyebrow="Your place" title="What “Top 10%” means" className="mb-5" />
           <p className="text-[15px] text-mute">
-            Only 1 in 10 portfolios on the leaderboard placed higher by people&apos;s votes. No AI answer ever moves a place.
+            Only 1 in 10 ranked portfolios placed higher. Where a page shows it beside a Code checks score, the place comes from that score.
           </p>
           <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {BANDS.map((b) => (
@@ -129,7 +130,7 @@ export default function GradingPage() {
 
         {/* People's votes */}
         <section aria-labelledby="votes" className="mt-14">
-          <SectionHeader id="votes" eyebrow="The ranking" title="How people's votes combine" className="mb-5" />
+          <SectionHeader id="votes" eyebrow="The ranking" title="How face-off votes combine" className="mb-5" />
           <ol className="grid grid-cols-1 items-stretch gap-2 md:grid-cols-[1fr_auto_1fr_auto_1fr]">
             {[
               { Icon: CircleCheck, title: "Start", body: `Everyone at ${BASE_ELO} ELO` },
@@ -151,7 +152,8 @@ export default function GradingPage() {
             ))}
           </ol>
           <ul className="mt-4 grid gap-1.5 text-sm text-mute">
-            <li>Only signed-in people&apos;s votes count; a practice vote moves nothing.</li>
+            <li>Only a signed-in person&apos;s vote counts; a practice vote moves nothing.</li>
+            <li>{ELO_AI_VOTES_NOTE}</li>
             <li>Beating a higher-ranked portfolio moves you more.</li>
             <li>Your report&apos;s Top X% uses grades only. Re-grade after {REGRADE_COOLDOWN_DAYS} days.</li>
           </ul>

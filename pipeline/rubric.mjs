@@ -16,13 +16,12 @@
 // test is to be measured by code, so the model is not asked it. A site's rank
 // and tier come only from code measurements and votes. Older grades
 // keep the dropped outputs in the database; no profile, list, stat, rank or
-// tier reads them (DROPPED_OUTPUTS, keptOutputs). Three readers still use an
-// older grade's letter, none shown while GAMES_V2, GRADER_ENABLED and
-// RANKING_V2 are off: lib/ranking/engine.mjs seedFromGrade (the openskill
-// views' seed), lib/games/pool.mjs (percentiles from those views) and
-// lib/grader/report.mjs gradedPool (a person's report's comparisons). The
-// pull request that turns RANKING_V2 on must reseed or retire those views if
-// any page shows them.
+// tier reads them (DROPPED_OUTPUTS, keptOutputs). Two readers still use an
+// older grade's letter, neither shown while GAMES_V2 and GRADER_ENABLED are
+// off: lib/games/pool.mjs (the quiz percentiles) and lib/grader/report.mjs
+// gradedPool (a person's report's comparisons). The openskill views that
+// also seeded from it (lib/ranking/engine.mjs seedFromGrade) are retired: no
+// page or API reads them, and RANKING_V2 does not build them (RANKING.md).
 //
 // Bump RUBRIC_VERSION whenever the criteria, the prompt or the schema change
 // in a way that makes grades incomparable. Grades from an older version stay

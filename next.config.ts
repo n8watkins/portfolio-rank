@@ -74,6 +74,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // A second build beside the usual one, for a test that needs the site built with other launch switches
+  // (tests/tiers-on-e2e.test.mjs builds with RANKING_V2 on); unset everywhere else.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   // `next dev` would otherwise append its own block to AGENTS.md on every
   // start, leaving a change in the working tree; AGENTS.md is ours.
   agentRules: false,

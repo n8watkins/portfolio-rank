@@ -147,19 +147,19 @@ test("C: regrade-changes can no longer be picked or written", async () => {
   assert.ok(!("regrade-changes" in KIND_TOPIC));
 });
 
-test("C: leaderboard-movement is not ready while the ranking flag is off, and is when on", async () => {
+test("C: leaderboard-movement is not ready while no AI comparison runs (the comparison boards are off), and is with them on", async () => {
   const db = await fixture();
   await seedHistory(db);
   const off = await leaderboardMovement(db, { now: MONDAY });
   assert.equal(off.ready, false);
-  assert.match(off.reason, /RANKING_V2/);
-  const on = await leaderboardMovement(db, { now: MONDAY, rankingV2: true });
+  assert.match(off.reason, /no AI comparison ranks a site \(RANKING_AI_COMPARE/);
+  const on = await leaderboardMovement(db, { now: MONDAY, aiBoards: true });
   assert.equal(on.ready, true, on.reason);
   // The idea finder, the manual picker and the writer all go through the flag.
   assert.ok(!(await findIdeas(db, { now: MONDAY })).ideas.some((i) => i.kind === "leaderboard-movement"));
-  assert.ok((await findIdeas(db, { now: MONDAY, rankingV2: true })).ideas.some((i) => i.kind === "leaderboard-movement"));
-  assert.match((await chooseKind(db, { kind: "leaderboard-movement", now: MONDAY })).error, /RANKING_V2/);
-  assert.equal((await chooseKind(db, { kind: "leaderboard-movement", now: MONDAY, rankingV2: true })).kind, "leaderboard-movement");
+  assert.ok((await findIdeas(db, { now: MONDAY, aiBoards: true })).ideas.some((i) => i.kind === "leaderboard-movement"));
+  assert.match((await chooseKind(db, { kind: "leaderboard-movement", now: MONDAY })).error, /RANKING_AI_COMPARE/);
+  assert.equal((await chooseKind(db, { kind: "leaderboard-movement", now: MONDAY, aiBoards: true })).kind, "leaderboard-movement");
   const g = fakeGemini({ review: REVIEW_OK });
   const { ctx } = contentCtx(db);
   assert.equal((await runDraft(ctx, g, { ...NIGHT, kind: "leaderboard-movement" })).status, "skipped", "the writer refuses it with the flag off");

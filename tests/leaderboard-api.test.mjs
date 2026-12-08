@@ -1,9 +1,11 @@
-// End to end: GET /api/leaderboard (ranking v2, RANKING.md) on the running
-// production build (`npm run test:e2e`), reading what the recompute wrote.
+// End to end: GET /api/leaderboard on the running production build
+// (`npm run test:e2e`). The API serves the board /top shows. This build has
+// tiers not shown (RANKING_V2 off, scripts/test-e2e.sh), so it is the ELO
+// board from face-off votes; the ranked board with tiers on is
+// tests/tiers-on-e2e.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
-import { assignShownRanks, ensureRankingSchema } from "../lib/ranking/store.mjs";
 import { migrate } from "../lib/schema.mjs";
 import feed from "../data/feed.json" with { type: "json" };
 
@@ -11,37 +13,38 @@ const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 const DB_URL = process.env.E2E_DB_URL ?? `file:${process.cwd()}/data/portfoliorank.db`;
 const db = createClient({ url: DB_URL, timeout: 10000 });
 
-test("leaderboard API: rejects an unknown view, serves each view best first with ranks without gaps", async () => {
-  const bad = await fetch(`${BASE}/api/leaderboard?view=elo`);
-  assert.equal(bad.status, 400);
-
+test("leaderboard API: the ELO board best first, listed and shown sites with a counted vote only, no letters", async () => {
   await migrate(db);
-  await ensureRankingSchema(db);
-  const [a, b, c] = feed.slice(-3).map((p) => p.url);
-  await db.execute("DELETE FROM site_ratings WHERE view = 'people'");
+  const [a, b, c, d] = feed.slice(-4).map((p) => p.url);
+  const rate = (url, elo, votes) => ({ sql: "INSERT INTO ratings (url, elo, votes) VALUES (?, ?, ?) ON CONFLICT(url) DO UPDATE SET elo = excluded.elo, votes = excluded.votes", args: [url, elo, votes] });
   await db.batch([
-    // A URL that is not on the list is never shown, and the ranks close up.
-    { sql: "INSERT INTO site_ratings (view, url, rank, mu, sigma, confidence, tied_with_next, comparisons, wins, losses, tier) VALUES ('people', ?, 1, 31, 3, 'confident', 0, 9, 7, 2, 'A')", args: [b] },
-    { sql: "INSERT INTO site_ratings (view, url, rank, mu, sigma, confidence, tied_with_next, comparisons, wins, losses, tier) VALUES ('people', 'https://not-on-the-list.example', 2, 30, 3, 'confident', 0, 9, 5, 4, NULL)", args: [] },
-    { sql: "INSERT INTO site_ratings (view, url, rank, mu, sigma, confidence, tied_with_next, comparisons, wins, losses, tier) VALUES ('people', ?, 3, 29.5, 6, 'unsure', 1, 2, 1, 1, NULL)", args: [a] },
-    { sql: "INSERT INTO site_ratings (view, url, rank, mu, sigma, confidence, tied_with_next, comparisons, wins, losses, tier) VALUES ('people', ?, 4, 20, 4, 'provisional', 0, 4, 0, 4, 'D')", args: [c] },
+    rate(b, 2400, 9),
+    // Not on the list: never shown.
+    rate("https://not-on-the-list.example", 2390, 9),
+    rate(a, 2380, 2),
+    // No counted vote yet: not on the board.
+    rate(d, 2370, 0),
+    rate(c, 2360, 4),
   ]);
-  // The listed sites, as the roster sync writes them; the recompute numbers
-  // the shown sites after writing a board.
-  for (const url of [a, b, c]) {
+  for (const url of [a, b, c, d]) {
     await db.execute({ sql: "INSERT INTO portfolios (url, status) VALUES (?, 'live') ON CONFLICT(url) DO UPDATE SET status = 'live', health = NULL, delisted_at = NULL", args: [url] });
   }
-  await assignShownRanks(db);
-  const res = await fetch(`${BASE}/api/leaderboard?view=people&limit=2`);
-  assert.equal(res.status, 200);
-  const body = await res.json();
-  assert.equal(body.view, "people");
-  assert.equal(body.total, 3);
-  assert.deepEqual(body.rows.map((r) => [r.rank, r.url]), [[1, b], [2, a]]);
-  assert.deepEqual([body.rows[0].low, body.rows[0].high, body.rows[0].confidence], [25, 37, "confident"]);
-  assert.equal(body.rows[1].tiedWithNext, true);
-  const page2 = await (await fetch(`${BASE}/api/leaderboard?view=people&limit=2&offset=2`)).json();
-  assert.deepEqual(page2.rows.map((r) => [r.rank, r.url]), [[3, c]]);
-  // Merged is the default view.
-  assert.equal((await (await fetch(`${BASE}/api/leaderboard`)).json()).view, "merged");
+  try {
+    const res = await fetch(`${BASE}/api/leaderboard?limit=2`);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.board, "elo");
+    assert.deepEqual(body.rows.map((r) => [r.rank, r.url, r.elo, r.votes, r.tier]), [[1, b, 2400, 9, null], [2, a, 2380, 2, null]]);
+    assert.equal(body.rows[0].name, feed.find((p) => p.url === b).name);
+    const more = await (await fetch(`${BASE}/api/leaderboard?limit=3`)).json();
+    assert.deepEqual(more.rows.map((r) => r.url), [b, a, c]);
+    // The old comparison views are gone: a view is ignored, there is one board.
+    const old = await fetch(`${BASE}/api/leaderboard?view=people&limit=3`);
+    assert.equal(old.status, 200);
+    assert.deepEqual(await old.json(), more);
+    const all = (await (await fetch(`${BASE}/api/leaderboard`)).json()).rows.map((r) => r.url);
+    assert.ok(!all.includes(d) && !all.includes("https://not-on-the-list.example"));
+  } finally {
+    await db.execute({ sql: "DELETE FROM ratings WHERE url IN (?, ?, ?, ?, ?)", args: [a, b, c, d, "https://not-on-the-list.example"] });
+  }
 });

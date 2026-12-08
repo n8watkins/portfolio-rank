@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// The new daily AI comparison job (ranking v2, RANKING.md). Off unless the
-// RANKING_V2 variable is "true": until the owner switches the leaderboard
-// over, this script exits at once without touching Gemini or the database
-// (the ELO-era AI votes it was to replace were removed on 2026-11-21).
+// The AI comparison job (RANKING.md "AI comparisons"). Off unless the
+// RANKING_AI_COMPARE variable is "true": no AI comparison ranks a site, so this
+// script exits at once without touching Gemini or the database (the
+// ELO-era AI votes it was to replace were removed on 2026-11-21). The
+// switch that shows tiers (RANKING_V2) does not start it.
 //
 // When on, each run:
 //   1. rebuilds the AI view in memory from the stored comparisons
@@ -60,8 +61,8 @@ const flag = (name, fallback) => {
 };
 
 const config = rankingConfig();
-if (!config.enabled) {
-  console.log("RANKING_V2 is not \"true\": the new comparison job is off, nothing to do.");
+if (!config.aiCompare) {
+  console.log("RANKING_AI_COMPARE is not \"true\": no AI comparison ranks a site, the comparison job is off, nothing to do.");
   process.exit(0);
 }
 for (const name of ["GEMINI_API_KEY", "SHOTS_BASE_URL"]) {

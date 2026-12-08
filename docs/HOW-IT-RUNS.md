@@ -165,7 +165,7 @@ A `GEMINI_BUDGET` key for a stage that no longer exists (the production one stil
 | Order | Stage | Works on | Default cap a day | Time cap | State today |
 | ---: | --- | --- | ---: | ---: | --- |
 | 1 | Grade new sites (`grade_new`) | listed, captured, healthy, not yet graded; and re-grades people asked for | 300 | 60 min | Paused |
-| 2 | AI ranking comparisons (`compare`) | pairs of sites, then the boards are rebuilt | 200 | 45 min | Off (`RANKING_V2` is false) and Paused |
+| 2 | AI ranking comparisons (`compare`) | nothing: no AI comparison ranks a site (your decision, 2026-12-08); it has its own switch, `RANKING_AI_COMPARE`, which is set nowhere | 200 | 45 min | Off (code only) and Paused |
 | 3 | Content (`content`) | poll writing, then blog picks and drafts | 100 | 30 min | Paused |
 | 4 | Image library (`library`) | nothing at night | 40 | 25 min | Off at night, see the hourly task 10 |
 | 5 | Experiments (`experiment`) | nothing scheduled | 50 | 15 min | Off |
@@ -278,8 +278,8 @@ Each chain is a list of steps in the order they happen.
    Its starting place is its Code checks score (`lib/check-points.mjs`, 100 points) among the others' points; nobody else's rating or votes move.
    The code items (resume, GitHub, contact, own domain, project links, footer year) are read from the newest measured facts (`portfolios.facts`, `lib/fresh-facts.mjs`).
    Equal points go by the date first measured, then the address, never by anything Gemini said.
-   Its Tier (the letter) comes from its place, and votes move it from there.
-   Tier letters are hidden from visitors while `RANKING_V2` is false (per `wrangler.jsonc`), so the leaderboard visitors see today is the older votes board.
+   Its Tier (the letter) comes from its place; a signed-in person's face-off vote moves the two sites it compares (RANKING.md "What a vote does").
+   The leaderboard page shows the ranked board with letters only while `RANKING_V2` is true; it is false (per `wrangler.jsonc`), so the leaderboard visitors see today is the older votes board.
    Lighthouse for every member comes from the nightly prewarm (`scripts/lib/prewarm.mjs`), graded or not; until it has run, those items count the library median.
    The starting place itself is set again only by a full rebuild (`scripts/refresh-tiers.mjs`).
 9. **Grade** (night stage 1, `grade_new`).
@@ -290,8 +290,8 @@ Each chain is a list of steps in the order they happen.
    Your decision (2026-11-23): the five-second test will be measured by code, so the model is not asked it; older grades' five-second scores stay in the database, unread and unshown.
    Grades made before v3 keep their old fields in the database, and no site is graded again because of v3.
    No profile, list, stat, rank or tier reads those fields.
-   Three readers still use an older grade's letter, none shown while `GAMES_V2`, `GRADER_ENABLED` and `RANKING_V2` are off: the openskill views' seed (`lib/ranking/engine.mjs` `seedFromGrade`), the games' percentiles (`lib/games/pool.mjs`) and a person's grade report's comparison pool (`lib/grader/report.mjs` `gradedPool`).
-   Before `RANKING_V2` is turned on, those views must be reseeded from the code checks or retired if any page shows them.
+   Two readers still use an older grade's letter, neither shown while `GAMES_V2` and `GRADER_ENABLED` are off: the games' percentiles (`lib/games/pool.mjs`) and a person's grade report's comparison pool (`lib/grader/report.mjs` `gradedPool`).
+   The openskill views that also seeded from it (People, AI, Merged) are retired: no page and no API reads them, and turning `RANKING_V2` on does not build them (RANKING.md).
    A stored screenshot that does not show the site is checked first and set aside.
    Paused.
 10. **The removal rule** (the same moment, `lib/reviews/door.mjs` `doorDecision`, `atTheDoor`).
@@ -511,12 +511,14 @@ Every place that shows the Code checks score shows each item and the total to on
    A starred vote counts twice.
    Running.
 2. **AI comparisons** (night stage 2).
-   Gemini makes the same kind of pick, counted as a quarter of a person's vote (`lib/tiers.mjs` `AI_VOTE_WEIGHT`).
-   Off (`RANKING_V2` false) and Paused.
+   Off: no AI comparison ranks a site (your decision, 2026-12-08), and no AI comparison runs.
+   The 75 votes the old AI judge cast until 2026-11-10 are still in the vote log and still count, each as a quarter of a person's vote (`lib/tiers.mjs` `AI_VOTE_WEIGHT`); setting that to 0 and running the full rebuild would stop counting them.
+   The stage has its own switch (`RANKING_AI_COMPARE`, set nowhere); `RANKING_V2` does not start it.
 3. **Tiers** (hourly task 8).
    Once a day the cutoffs are found: sites are put in one order and cut into bands, SSS and S at the top (earned: 3 wins and the top 1%), then A, B and C.
    D is reserved and nobody is D yet.
-   Letters are hidden from visitors while `RANKING_V2` is false.
+   The order starts as the Code checks order and people's votes refine it; with 10 people's votes so far, all but 170 sites are still where their points put them.
+   The ranked board and its letters are hidden from visitors while `RANKING_V2` is false.
 4. **Whether a win should be needed to climb** (a decision called R1) is a decision record, not code.
    It is not confirmed here.
 
@@ -613,7 +615,7 @@ Each one watches the jobs above.
 | `health.yml` (Nightly health check + cleanup) | started by the night; fallback 12:00 UTC; manual | health check, owner removals, weekly exclusions, purge | Running |
 | `recheck.yml` (Hourly re-check of sites that stopped working) | started by the hourly task when due; fallback :40; manual | re-checks failing sites | Running |
 | `grade.yml` (Grade my portfolio) | started by the Worker per request | captures visitor requests | Off |
-| `judge-vote.yml` (AI comparisons, manual fallback) | manual only | the ranking v2 comparisons and the boards rebuilt, only when the repository variable `RANKING_V2` is `true` | Off (that variable is not set, so a manual run does nothing) |
+| `judge-vote.yml` (AI comparisons, manual fallback) | manual only | the AI comparisons and their boards rebuilt, only when the repository variable `RANKING_AI_COMPARE` is `true` | Off (no AI comparison ranks a site; that variable is not set, so a manual run does nothing) |
 | `regrade-not-portfolio.yml` (Re-check not-a-portfolio grades) | manual only | a one-off re-check tool | Off |
 | `remeasure-all.yml` (Re-capture and re-measure the whole list) | manual only | re-captures every listed site in parallel shards after the measuring code changed, no AI | Off |
 | `discover.yml` (Discover portfolios) | daily 22:00 UTC, gated; manual | finds new sites | Off |

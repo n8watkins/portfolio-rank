@@ -3,7 +3,7 @@
 **The best developer portfolios. Ranked.**
 
 1,700+ community-curated developer portfolios - browsable, searchable, and ranked
-by head-to-head human votes and AI scoring instead of alphabetical order.
+by code checks of each page and head-to-head votes instead of alphabetical order.
 
 🌐 **Live: [portfoliorank.dev](https://portfoliorank.dev)** · ☕ [Support on Ko-fi](https://ko-fi.com/n8watkins)
 
@@ -28,9 +28,10 @@ the dataset a real frontend and a ranking system:
   each linking to a detail page with its screenshot, scores, and AI review
 - **Face-off voting** - two portfolios side by side, pick the better one; ELO decides
   the leaderboard
-- **AI bootstrap** - Gemini judges design/content pairwise to seed rankings before
-  human votes accumulate, and grades each site on a rubric where code checks the
-  facts (resume, links that load, own domain) and Gemini judges only quality
+- **Code checks score** - code measures every site out of 100 (speed, accessibility,
+  a share card, project links that load, resume, GitHub, contact, own domain) and that
+  score sets where it starts; people's votes refine it, and no AI model grades a page
+  ([RANKING.md](RANKING.md))
 - **Objective scorecards** - real Lighthouse scores (via PageSpeed Insights) and polish
   checks for every site
 - **Its own cleanup** - every site on the list is checked weekly; sites confirmed down

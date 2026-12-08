@@ -6,17 +6,21 @@ import { btnPrimary, btnSecondary } from "@/components/ui/styles";
 import { ROUTES } from "@/lib/nav";
 import { CODE_CRITERIA } from "@/pipeline/rubric.mjs";
 import { REGRADE_COOLDOWN_DAYS } from "@/pipeline/budget.mjs";
-import { AI_VOTE_WEIGHT, BELOW_TOP_TIERS, FAMILIES, SETTLED_FACEOFFS, S_MIN_WINS, TIER_LADDER, familyOf, tierCounts } from "@/lib/tiers.mjs";
+import { BELOW_TOP_TIERS, FAMILIES, SETTLED_FACEOFFS, S_MIN_WINS, TIER_LADDER, familyOf, tierCounts } from "@/lib/tiers.mjs";
+import { AI_VOTES_NOTE } from "@/lib/tiers-copy";
 import { readTierMeta } from "@/lib/tiers-db.mjs";
 import { db, ensureSchema } from "@/lib/db";
 import { CHECK_ITEMS, CHECK_POINTS } from "@/lib/check-points.mjs";
 
-// How grading works with tiers by ELO (RANKING_V2 only; app/grading/page.tsx
+// How grading works while tiers are shown (RANKING_V2 only; app/grading/page.tsx
 // renders this instead of its own content while the flag is on): the ladder
-// with today's counts, the points from automated checks, the fine print, how
-// to climb, what is checked (no AI model decides; the AI check is off) and how votes
-// combine. The criteria come from the rubric (pipeline/rubric.mjs) and the
-// tier settings from lib/tiers.mjs, so this page follows them when they change.
+// with today's counts, the points from code checks, the fine print, how to
+// climb, what is checked and what a face-off vote does. A tier starts from
+// code checks and people's votes refine it (RANKING.md); no AI model grades a
+// page and no AI comparison runs; what the old AI judge's votes still count is said from
+// AI_VOTE_WEIGHT (lib/tiers-copy.ts). The criteria come from the rubric
+// (pipeline/rubric.mjs) and the tier settings from lib/tiers.mjs, so this
+// page follows them when they change.
 
 const d = (ms: number) => ({ "--d": `${ms}ms` }) as React.CSSProperties;
 
@@ -52,9 +56,6 @@ const FACT_NAMES: Record<string, string> = {
   original: "Not a template",
 };
 
-/** An AI comparison's weight in words: "a quarter" for 0.25. */
-const share = (w: number) => ({ 0.25: "a quarter", 0.5: "half", 1: "the same" })[w] ?? `${w} of one`;
-
 export async function EloGrading() {
   const live = await liveCounts();
   const facts = CODE_CRITERIA.filter((c) => c.weight > 0);
@@ -67,7 +68,8 @@ export async function EloGrading() {
             How grading works
           </h1>
           <p className="rise mx-auto mt-4 max-w-xl text-[15px] text-mute text-pretty sm:text-lg" style={d(80)}>
-            Code checks set where you start, face-offs set your tier. No AI model decides anything.
+            Your tier starts from code checks of your page, its speed and its share card. People&apos;s face-off votes refine it from
+            there. No AI model grades a page.
           </p>
         </div>
       </section>
@@ -75,19 +77,20 @@ export async function EloGrading() {
       <div className="mx-auto max-w-4xl px-4 sm:px-6">
         {/* The tiers, with today's counts */}
         <section aria-labelledby="tiers" className="mt-12">
-          <SectionHeader id="tiers" eyebrow="Your tier" title="Your tier is your place by ELO" className="mb-3" />
+          <SectionHeader id="tiers" eyebrow="Your tier" title="Your tier is your place in the ranking" className="mb-3" />
           <ol className="grid max-w-2xl list-decimal gap-1.5 pl-5 text-[15px] text-pretty marker:font-semibold marker:text-accent">
             <li>
-              A portfolio gets a starting rank from automated checks once its page is measured and shows at least 4 of 6 signs of a portfolio (your
-              name, projects, an about section, contact, a resume, GitHub), or once the AI confirms it is a portfolio: up to 100 points for speed, accessibility, a share card,
-              working project links and the basics a hiring manager looks for (below). No votes are made up: it is only where the ELO starts.
+              A portfolio is ranked from code checks once its page is measured and shows at least 4 of 6 signs of a portfolio (your name,
+              projects, an about section, contact, a resume, GitHub), or was confirmed as a portfolio by the AI check before that was
+              switched off: up to 100 points for speed, accessibility, a share card, working
+              project links and the basics a hiring manager looks for (below). The points set its place. No vote is made up.
             </li>
             <li>
-              Real face-offs move the ELO from there: win and it goes up, lose and it goes down. A person&apos;s vote counts fully, an AI
-              comparison counts {share(AI_VOTE_WEIGHT)} as much. The starting rank is held loosely, so votes move it fast.
+              People&apos;s face-off votes refine it from there: a signed-in vote moves the two portfolios it compares, the winner up and
+              the loser down. The starting place is held loosely, so votes move it fast. A practice vote moves nothing. {AI_VOTES_NOTE}
             </li>
             <li>
-              Your place by ELO among all ranked portfolios sets your tier from day one: A is the top 30%, B the next 40%, C the rest.
+              Your place among all ranked portfolios sets your tier from day one: A is the top 30%, B the next 40%, C the rest.
             </li>
             <li>
               S is earned: {S_MIN_WINS} face-off wins while in the top 1%. Drop out of the top 1% and it goes back to your place&apos;s
@@ -134,7 +137,7 @@ export async function EloGrading() {
 
         {/* The starting points, from the settings (lib/check-points.mjs) */}
         <section aria-labelledby="points" className="mt-14">
-          <SectionHeader id="points" eyebrow="The start" title="Points from automated checks" className="mb-3" />
+          <SectionHeader id="points" eyebrow="The score" title="Points from automated checks" className="mb-3" />
           <p className="max-w-2xl text-[15px] text-mute text-pretty">
             Measured by code from data we already saved: Lighthouse, the page&apos;s share card and links, and the capture. Something not
             measured yet (say, no Lighthouse run) gets the library&apos;s typical value and is marked, never a zero. Your portfolio&apos;s
@@ -150,31 +153,32 @@ export async function EloGrading() {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-sm text-mute">Equal points are split by who was measured first, never by the AI grade.</p>
+          <p className="mt-3 text-sm text-mute">Equal points are split by who was measured first, never by an AI answer.</p>
         </section>
 
         {/* Caution, updates, grade and tier */}
         <section aria-labelledby="rules" className="mt-14">
-          <SectionHeader id="rules" eyebrow="The fine print" title="A careful ELO, updates and the grade" className="mb-5" />
+          <SectionHeader id="rules" eyebrow="The fine print" title="A careful ELO, updates and AI" className="mb-5" />
           <dl className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div className="card p-5">
               <dt className="font-bold">A careful ELO</dt>
               <dd className="mt-2 text-sm text-mute text-pretty">
-                The ELO counts how sure we are, not just wins. With few face-offs it stays careful, so a new portfolio with three lucky
-                wins doesn&apos;t jump past one that has won steadily for weeks.
+                The ELO beside a tier is the same place as a number: it starts from the points and counts how sure we are, not just
+                wins. With few face-offs it stays careful, so three lucky wins don&apos;t jump a portfolio past one that has won steadily.
               </dd>
             </div>
             <div className="card p-5">
               <dt className="font-bold">When it updates</dt>
               <dd className="mt-2 text-sm text-mute text-pretty">
-                Every face-off counts at once. Tiers are placed again once a day, because other portfolios move too. With equal ELOs,
-                the portfolio added first ranks higher. After {SETTLED_FACEOFFS} face-offs a rank counts as settled.
+                A signed-in vote counts at once, and tiers are placed again once a day. Your Code checks score follows each new
+                measurement of your page; your place takes the new points when the whole ranking is rebuilt, which is run by hand for
+                now. With equal ELOs, the portfolio added first ranks higher. After {SETTLED_FACEOFFS} face-offs a rank counts as settled.
               </dd>
             </div>
             <div className="card p-5">
-              <dt className="font-bold">Grade or tier</dt>
+              <dt className="font-bold">No AI grading</dt>
               <dd className="mt-2 text-sm text-mute text-pretty">
-                No AI answer sets your tier or your place. The AI check that asks whether a page is a portfolio is switched off.
+                No AI answer sets your grade or your tier. The AI check that asks whether a page is a portfolio is switched off. {AI_VOTES_NOTE}
               </dd>
             </div>
           </dl>
@@ -184,8 +188,8 @@ export async function EloGrading() {
         <section aria-labelledby="improve" className="mt-14">
           <SectionHeader id="improve" eyebrow="Climbing" title="How to improve your tier" className="mb-5" />
           <ol className="grid max-w-2xl list-decimal gap-2 pl-5 text-[15px] text-pretty marker:font-semibold marker:text-accent">
-            <li>Collect the quick points from automated checks (your page lists them), then get into face-offs: share your page so people vote.</li>
             <li>Read your portfolio&apos;s page: it lists the code checks you miss, worth the most points first.</li>
+            <li>Get into face-offs: share your page so people vote. Votes are what move a place after its start.</li>
             <li>Pass every code check: link a resume, your GitHub and a way to reach you; link at least two projects that load; use your own domain and a current footer year.</li>
             <li>Show each project with the problem, your part and the outcome, not just a list of tools.</li>
             <li>Make the first screen say who you are and what you do, in your own design.</li>
@@ -241,12 +245,12 @@ export async function EloGrading() {
 
         {/* People's votes */}
         <section aria-labelledby="votes" className="mt-14">
-          <SectionHeader id="votes" eyebrow="The ranking" title="How face-offs make a tier" className="mb-5" />
+          <SectionHeader id="votes" eyebrow="The ranking" title="From code checks to a tier" className="mb-5" />
           <ol className="grid grid-cols-1 items-stretch gap-2 md:grid-cols-[1fr_auto_1fr_auto_1fr]">
             {[
-              { Icon: Flag, title: "Start from checks", body: "Points set where the ELO starts" },
-              { Icon: Swords, title: "Face-offs", body: "Move the ELO up or down" },
-              { Icon: Crown, title: "Your place", body: "Sets your tier, every hour" },
+              { Icon: Flag, title: "Start from code checks", body: "The points set where you start" },
+              { Icon: Swords, title: "People's votes", body: "Face-offs move you up or down" },
+              { Icon: Crown, title: "Your place", body: "Sets your tier, once a day" },
             ].map(({ Icon, title, body }, i) => (
               <li key={title} className="contents">
                 {i > 0 && <ChevronRight className="mx-auto h-5 w-5 self-center text-mute max-md:rotate-90" aria-hidden />}
@@ -263,8 +267,8 @@ export async function EloGrading() {
             ))}
           </ol>
           <ul className="mt-4 grid gap-1.5 text-sm text-mute">
-            <li>A person&apos;s vote counts fully; an AI comparison counts {share(AI_VOTE_WEIGHT)} as much, so tiers can move before many people vote.</li>
-            <li>Beating a higher-rated portfolio moves you more.</li>
+            <li>A practice vote moves nothing; sign in and it counts.</li>
+            <li>In a face-off, beating a higher-rated portfolio moves you more.</li>
             <li>Your report&apos;s Top X% is about the grade only. Re-grade after {REGRADE_COOLDOWN_DAYS} days.</li>
           </ul>
         </section>

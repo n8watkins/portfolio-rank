@@ -74,10 +74,10 @@ export function TopTen({ top, className = "" }: { top: TopTenData; className?: s
         </h3>
         {top.kind === "elo" && (
           <p className="flex items-center gap-1.5 text-xs text-mute">
-            <Users className="h-3.5 w-3.5" aria-hidden /> By people&apos;s votes
+            <Users className="h-3.5 w-3.5" aria-hidden /> By face-off votes
           </p>
         )}
-        {top.kind === "ranked" && <p className="text-xs text-mute">By tier and ELO</p>}
+        {top.kind === "ranked" && <p className="text-xs text-mute">By code checks and votes</p>}
       </div>
       {top.kind === "ranked" ? (
         <Board rows={top.rows} scoreLabel="Tier" elo />
@@ -95,7 +95,7 @@ export function TopTen({ top, className = "" }: { top: TopTenData; className?: s
           )}
         </div>
       ) : (
-        // The people's ELO board, as /top shows it while RANKING_V2 is off: no letter.
+        // The ELO board of face-off votes, as /top shows it while RANKING_V2 is off: no letter.
         <Board rows={top.rows} scoreLabel="ELO" />
       )}
     </section>

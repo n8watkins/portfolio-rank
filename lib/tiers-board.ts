@@ -6,8 +6,9 @@ import { domainOf, shotUrl, whyFor, type Why } from "@/lib/leaderboard";
 import { readTierMeta, standingOf, topRows } from "@/lib/tiers-db.mjs";
 import { ownerMarks } from "@/lib/ownership/same-site.mjs";
 
-// The ranked board (tiers by ELO, lib/tiers.mjs; RANKING_V2 only): the best
-// ELO first, each with its letter from the daily cutoffs, derived on read. An
+// The ranked board (lib/tiers.mjs; RANKING_V2 only): the order code checks
+// set and signed-in votes move (the tier rating, shown as an ELO), best
+// first, each with its letter from the daily cutoffs, derived on read. An
 // index range read of the rows shown (lib/tiers-db.mjs topRows), never the
 // whole library. /top and the home page's Top 10 show it while the flag is on.
 
@@ -22,15 +23,15 @@ export type RankedSite = {
   /** The tier by ELO (every letter; a page shows only the public ones, lib/tiers.mjs isPublicTier). */
   tier: string;
   elo: number;
-  /** Real face-offs (people's votes and AI comparisons), each counted once. */
+  /** Face-offs that counted (people's votes and the old AI judge's), each counted once. */
   votes: number;
   top: number | null;
   rank: number;
 };
 
 /** The first `limit` listed, graded portfolios in the ranked order, with the library size. */
-export async function rankedSites(limit = 100): Promise<{ sites: RankedSite[]; total: number }> {
-  const [rows, meta, hidden] = await Promise.all([topRows(db(), limit + 50), readTierMeta(db()), hiddenUrls()]);
+export async function rankedSites(limit = 100, { fresh = false } = {}): Promise<{ sites: RankedSite[]; total: number }> {
+  const [rows, meta, hidden] = await Promise.all([topRows(db(), limit + 50), readTierMeta(db()), hiddenUrls({ fresh })]);
   const sites = rows
     .filter((r) => byUrl.has(r.url) && !hidden.has(r.url))
     .slice(0, limit)
@@ -43,21 +44,14 @@ export async function rankedSites(limit = 100): Promise<{ sites: RankedSite[]; t
 }
 
 export type RankedRow = RankedSite & { shot: string; why: Why | null };
-export type RankedBoard = { rows: RankedRow[]; total: number; totalVotes: number };
+export type RankedBoard = { rows: RankedRow[]; total: number };
 
-/** The ranked board for /top: the rows with their screenshot and "why it's good", the library size and votes cast. */
+/** The ranked board for /top: the rows with their screenshot and the basics their code checks found, and the library size. */
 export async function loadRankedBoard(limit = 100): Promise<RankedBoard> {
-  const [{ sites, total }, votes] = await Promise.all([
-    rankedSites(limit),
-    db()
-      // Kept by triggers on votes (lib/schema.mjs COUNTERS): one row, not a count of the vote log.
-      .execute("SELECT n FROM vote_totals WHERE k = 'all'")
-      .then((r) => Number(r.rows[0]?.n ?? 0))
-      .catch(() => 0),
-  ]);
+  const { sites, total } = await rankedSites(limit);
   const urls = sites.map((s) => s.url);
   const [bases, why, marks] = await Promise.all([shotBases(urls), whyFor(urls), ownerMarks(db())]);
   // A grade its owner hid shows no letter; a site Gemini has not graded has its Tier all the same.
   const rows = sites.map((s) => ({ ...s, tier: marks.gradeHidden(s.url) ? "" : s.tier, shot: shotUrl(bases, s.url), why: why.get(s.url) ?? null }));
-  return { rows, total, totalVotes: votes };
+  return { rows, total };
 }

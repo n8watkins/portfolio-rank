@@ -59,6 +59,7 @@ function run(script, dir, dbFile, args = [], env = {}) {
       GITHUB_STEP_SUMMARY: summary,
       MOCK_LOG: log,
       RANKING_V2: "",
+      RANKING_AI_COMPARE: "",
       GEMINI_FALLBACK: "off",
       RANKING_BUDGET: "",
       RANKING_BATCHED_COUNTS: "",
@@ -185,11 +186,11 @@ test("recompute script: rebuilds the views into site_ratings and rank_history; r
   assert.equal(Number((await db.execute("SELECT COUNT(*) AS n FROM site_ratings")).rows[0].n), 18);
 });
 
-test("compare job: off by default, it touches neither Gemini nor the database", async () => {
+test("compare job: off by default and with tiers shown (RANKING_V2), it touches neither Gemini nor the database", async () => {
   const { dir, dbFile, db } = await setup();
-  const r = await run("pipeline/compare.mjs", dir, dbFile);
+  const r = await run("pipeline/compare.mjs", dir, dbFile, [], { RANKING_V2: "true" });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /RANKING_V2 is not "true"/);
+  assert.match(r.out, /RANKING_AI_COMPARE is not "true": no AI comparison ranks a site/);
   assert.equal(r.requests.length, 0);
   const t = (await db.execute("SELECT name FROM sqlite_master WHERE name = 'comparisons'")).rows;
   assert.equal(t.length, 0);
@@ -198,7 +199,7 @@ test("compare job: off by default, it touches neither Gemini nor the database", 
 test("compare job: stores one-on-one and batched comparisons with their full record, within today's budget, on 3.5 only", async () => {
   const { dir, dbFile, db } = await setup();
   const env = {
-    RANKING_V2: "true",
+    RANKING_AI_COMPARE: "true",
     RANKING_BUDGET: JSON.stringify({ one_on_one: 3, batched: 1 }),
     MOCK_GEMINI: JSON.stringify([{ json: { winner: "A", reason: "a" } }, { json: { winner: "B", reason: "b" } }, { json: { winner: "skip", reason: "c" } }, { json: { order: ["E", "D", "C", "B", "A"], reason: "d" } }]),
   };
@@ -240,7 +241,7 @@ test("compare job: a spent 3.5 quota is deferred, not failed, and never falls ba
   const { dir, dbFile, db } = await setup();
   const quota = { status: 429, raw: JSON.stringify({ error: { code: 429, status: "RESOURCE_EXHAUSTED", details: [{ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier" }] }] } }) };
   const r = await run("pipeline/compare.mjs", dir, dbFile, ["--rpm", "60000"], {
-    RANKING_V2: "true",
+    RANKING_AI_COMPARE: "true",
     RANKING_BUDGET: JSON.stringify({ one_on_one: 3, batched: 0 }),
     MOCK_GEMINI: JSON.stringify([quota]),
   });
@@ -259,7 +260,7 @@ test("compare job: with GEMINI_FALLBACK on, an answer from the backup model is s
   const { dir, dbFile, db } = await setup();
   const quota = { status: 429, raw: JSON.stringify({ error: { code: 429, status: "RESOURCE_EXHAUSTED", details: [{ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier" }] }] } }) };
   const r = await run("pipeline/compare.mjs", dir, dbFile, ["--rpm", "60000"], {
-    RANKING_V2: "true",
+    RANKING_AI_COMPARE: "true",
     GEMINI_FALLBACK: "on",
     RANKING_BUDGET: JSON.stringify({ one_on_one: 1, batched: 0 }),
     MOCK_GEMINI: JSON.stringify([quota, { json: { winner: "A", reason: "a" } }]),
