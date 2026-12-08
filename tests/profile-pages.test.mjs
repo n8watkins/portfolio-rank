@@ -72,6 +72,10 @@ test("a graded profile: a ProfilePage about the person with their socials, a bre
   const profile = ld["@graph"].find((n) => n["@type"] === "ProfilePage");
   const crumbs = ld["@graph"].find((n) => n["@type"] === "BreadcrumbList");
   assert.ok(profile.url.endsWith(pathOf(graded.url)));
+  // Its canonical address is /p/<address>, and its share image is its own card under it.
+  assert.ok(html.includes(`<link rel="canonical" href="${profile.url}"/>`), "canonical");
+  assert.ok(html.includes(`<meta property="og:url" content="${profile.url}"/>`) && html.includes(`<meta property="og:image" content="${profile.url}/card"/>`), "og:url and the card");
+  assert.ok(html.includes(`<title>${graded.name} - PortfolioRank</title>`), "the title");
   assert.equal(profile.mainEntity["@type"], "Person");
   assert.equal(profile.mainEntity.name, graded.name);
   assert.equal(profile.mainEntity.jobTitle, "Frontend Developer");

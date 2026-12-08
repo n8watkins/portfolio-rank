@@ -320,13 +320,12 @@ test("the profile: ways to improve said once, the five sections from the saved c
   assert.ok(html.includes(`<meta property="og:url" content="${canonical}"/>`) && html.includes('<meta property="og:type" content="profile"/>'));
   // Its share image is its own card, under /p/<address>.
   assert.ok(html.includes(`<meta property="og:image" content="${canonical}/card"/>`) && html.includes(`<meta name="twitter:image" content="${canonical}/card"/>`), "the card is its share image");
-  // A ranked library member the health check does not hide: indexed, with its description and structured data (lib/profile-seo.ts).
-  assert.ok(!html.includes('<meta name="robots"'), "indexable: no robots tag");
-  assert.ok(html.includes(` portfolio at ${hostOf(SITE.url)}.`), "the description search engines show");
-  const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] ?? "null");
-  assert.deepEqual(ld?.["@graph"].map((n) => n["@type"]), ["ProfilePage", "BreadcrumbList"]);
-  assert.equal(ld["@graph"][0].url, canonical);
-  assert.equal(ld["@graph"][0].mainEntity.url, SITE.url);
+  // This site has no capture or grade on record, so it is not a real profile by the search rule (lib/profile-seo.ts
+  // indexable): noindex, links still followed, the short description and no structured data. An indexable profile's
+  // description and its ProfilePage are tests/profile-pages.test.mjs.
+  assert.ok(html.includes('<meta name="robots" content="noindex, follow"/>'), "not indexable: noindex, follow");
+  assert.ok(html.includes(` · ${hostOf(SITE.url)}"/>`), "the short description");
+  assert.ok(!html.includes("application/ld+json"), "no structured data for a profile that is not indexed");
   assert.ok(!html.includes("/next"), "nothing links the address it was tried out at");
   assert.ok(html.includes(`>${SITE.name}</h1>`), "the name");
   const main = mainOf(html);
@@ -659,6 +658,7 @@ test("the layout on a phone and a desktop: the table of contents on its own side
       // "Top half" is the middle band: the page's own amber (--warn).
       assert.deepEqual(codeTier, { inside: true, oneLine: true, band: "Top half", colour: "rgb(251, 191, 36)" }, `the stored tier fits at ${width}`);
       if (SHOTS) await p.locator("#pn-hero").screenshot({ path: path.join(SHOTS, `hero-tier-${width}.png`) });
+      await shot(p, `rich-${width}-full.png`, { fullPage: true });
       // The parts in order, top to bottom.
       const tops = await p.evaluate(() => ["pn-hero", "pn-top", "pn-first5", "pn-basics", "pn-projects", "pn-speed", "pn-design", "pn-share"].map((id) => document.getElementById(id).getBoundingClientRect().top));
       assert.deepEqual([...tops].sort((a, b) => a - b), tops, `in order at ${width}`);
@@ -1056,6 +1056,7 @@ test("a weak site reads as weak: place 151 of 200 is \"Bottom 25%\" in red, on o
       // The weakest band is the page's own red (--color-down).
       assert.deepEqual(band, { text: "Bottom 25% of 200", colour: "rgb(248, 113, 113)", oneLine: true, inside: true }, `at ${width}`);
       if (SHOTS) await p.locator("#pn-hero").screenshot({ path: path.join(SHOTS, `hero-weak-${width}.png`) });
+      await shot(p, `weak-${width}-full.png`, { fullPage: true });
       await ctx.close();
     }
   } finally {
