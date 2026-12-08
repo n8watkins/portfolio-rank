@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.0 - 2026-12-08
+
+### New
+
+- Every portfolio's page is the new profile, and it says where a site stands in plain words, from "Top 10%" to "Bottom 25%"
+
 ## 0.21.0 - 2026-12-08
 
 ### New

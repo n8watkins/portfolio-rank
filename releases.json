@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.22.0",
+      "tag": "v0.22.0",
+      "date": "2026-12-08",
+      "time": "2026-12-08T23:54:39Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.22.0",
+      "previous": "v0.21.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "profile",
+          "text": "Every portfolio's page is the new profile, and it says where a site stands in plain words, from \"Top 10%\" to \"Bottom 25%\"",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "fd3ff491825ea2a34772590e538b632e16c90764",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/fd3ff491825ea2a34772590e538b632e16c90764"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.21.0",
       "tag": "v0.21.0",
       "date": "2026-12-08",
