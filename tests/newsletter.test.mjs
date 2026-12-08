@@ -12,7 +12,8 @@ import { migrate } from "../lib/schema.mjs";
 import { KitError, kitClient } from "../lib/newsletter/kit.mjs";
 import { CREATING_STUCK_MS, cleanSource, recentIssues } from "../lib/newsletter/store.mjs";
 import { SEND_DELAY_MS, broadcastMode, createTestDraft, newsletterTick } from "../lib/newsletter/send.mjs";
-import { KIT_ADDRESS, KIT_UNSUBSCRIBE, postEmail } from "../lib/newsletter/emails.mjs";
+import { postEmail } from "../lib/newsletter/emails.mjs";
+import { coverImage } from "../lib/newsletter/post.mjs";
 import { readSwitch, setSwitch, switchLog } from "../lib/newsletter/switch.mjs";
 
 const BASE = "https://portfoliorank.example";
@@ -106,8 +107,9 @@ test("a published post becomes one scheduled broadcast in send mode, once", asyn
   assert.equal(b.body.public, false);
   assert.equal(b.body.subscriber_filter, undefined, "no filter: every subscriber");
   assert.ok(b.body.content.includes(`${BASE}/blog/post-p1`));
-  assert.ok(b.body.content.includes(KIT_UNSUBSCRIBE) && b.body.content.includes(KIT_ADDRESS), "Kit's unsubscribe link and address");
-  assert.equal(b.body.thumbnail_url, `${BASE}/blog/media/p1/hero`);
+  assert.ok(!b.body.content.includes("{{") && !/unsubscribe/i.test(b.body.content), "Kit's template adds the unsubscribe link and address, not the content");
+  assert.equal(b.body.thumbnail_url, undefined, "the post's only image is a chart (SVG): no picture an inbox would show broken");
+  assert.ok(!b.body.content.includes("<img"));
   assert.deepEqual(notes, [], "a scheduled send needs no note");
 
   const t2 = await newsletterTick({ db, kit, mode: "send", base: BASE, now: T0 + 2 * HOUR });
@@ -240,15 +242,24 @@ test("sources are same-site paths and a known form, never a full URL", () => {
   assert.equal(cleanSource("//evil.example", "nope"), null);
 });
 
-test("the email: everything is escaped, Kit's tags go in as they are, no em dashes", () => {
+test("the email: everything is escaped, no page background, no footer of Kit's twice, no em dashes", () => {
   const p = postEmail({ title: "A <b> & c", summary: "x", url: `${BASE}/blog/a`, site: BASE });
   assert.ok(p.html.includes("A &lt;b&gt; &amp; c") && !p.html.includes("<b>"));
   assert.equal(p.subject, "A <b> & c");
   assert.equal(p.previewText, "x");
-  assert.ok(p.html.includes(`href="${KIT_UNSUBSCRIBE}"`));
+  assert.ok(!p.html.includes("{{") && !/unsubscribe/i.test(p.html), "Kit's template brings the unsubscribe link and the address");
+  assert.ok(!/<body[^>]*background/.test(p.html) && !p.html.includes("#f4f4f5"), "no grey box inside Kit's template");
   assert.ok(!p.html.includes("—"));
-  const preview = postEmail({ title: "T", summary: null, url: "u", site: BASE, unsubscribeUrl: "#", address: "addr" });
-  assert.ok(!preview.html.includes("{{") && preview.previewText === "T");
+  assert.equal(postEmail({ title: "T", summary: null, url: "u", site: BASE }).previewText, "T");
+});
+
+test("the cover: a picture an inbox can show, never an SVG chart", () => {
+  const post = (images) => ({ id: "p1", images });
+  assert.equal(coverImage(post([{ slot: "hero", kind: "chart" }]), BASE), null);
+  assert.equal(coverImage(post([{ slot: "hero", key: "content/x/hero.svg" }]), BASE), null);
+  assert.deepEqual(coverImage(post([{ slot: "hero", key: "content/x/hero.svg" }, { slot: "inline-1", key: "a/hero.jpg", alt: "A desk" }]), BASE), { src: `${BASE}/blog/media/p1/inline-1`, alt: "A desk" });
+  assert.deepEqual(coverImage(post([{ slot: "inline-1", key: "a/b.png" }, { slot: "hero", key: "a/hero.webp", alt: "H" }]), BASE), { src: `${BASE}/blog/media/p1/hero`, alt: "H" });
+  assert.equal(coverImage(post([{ slot: "hero", url: "https://images.example/p.jpg" }]), BASE).src, "https://images.example/p.jpg");
 });
 
 test("the owner's switch: off by default, every change logged, and off stops broadcasts", async () => {

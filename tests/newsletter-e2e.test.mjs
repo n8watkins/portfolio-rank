@@ -266,7 +266,7 @@ test("admin: Test the newsletter (Kit) shows the setup check, says which system 
   assert.equal(b.send_at, null, "a draft: never scheduled, sent to nobody");
   assert.match(b.subject, /^\[test\] /);
   assert.match(b.description, /test draft .*sent to nobody/);
-  assert.ok(b.content.includes("{{ unsubscribe_url }}"));
+  assert.ok(b.content.includes("Read the post") && !b.content.includes("{{"), "the post's content; Kit's template adds the unsubscribe link and address");
 });
 
 test("the forms: beside a post (after it on phones), on /blog and in the footer elsewhere", async () => {
