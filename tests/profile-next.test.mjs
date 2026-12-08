@@ -1,7 +1,8 @@
-// The redesigned profile (app/p/[slug]/next): its report and prompt
+// The profile (app/p/[slug], components/profile-next): its report and prompt
 // (lib/profile-next/report.mjs), what its claim card says
-// (lib/profile-next/claim-copy.mjs), the hourly check of its answer
-// (lib/profile-next/origin.mjs) and its launch switch.
+// (lib/profile-next/claim-copy.mjs), the bands its place is said in
+// (lib/profile-next/rank-band.mjs), and that it is the one profile, with no
+// launch switch and no second page.
 //
 // Only measured facts become sections, nothing unmeasured shows as a
 // placeholder, the product's own rules and counting are used (project links,
@@ -17,8 +18,7 @@ import path from "node:path";
 import { HEAVY_BYTES, HEAVY_REQUESTS, MAIN_BY_MS, conditionChips, dayOf, failuresFirst, fixPrompt, metricState, pageSpeedUrl, profileReport, scoreState, shareImageUrl } from "../lib/profile-next/report.mjs";
 import { fixPrompt as promptAlone } from "../lib/profile-next/prompt.mjs";
 import { claimCopy, claimIntro } from "../lib/profile-next/claim-copy.mjs";
-import { profileOrigin } from "../lib/profile-next/origin.mjs";
-import { profileNextEnabled } from "../lib/profile-next/flag.ts";
+import { RANK_BANDS, rankBand } from "../lib/profile-next/rank-band.mjs";
 import { MIN_PROJECT_LINKS, projectLinksPass } from "../pipeline/facts.mjs";
 import { STALE_FOOTER_YEARS } from "../pipeline/rubric.mjs";
 import { makeReading, withReading } from "../pipeline/cookie-check.mjs";
@@ -331,42 +331,40 @@ test("the claim card says only what /claim offers in the running configuration",
   assert.match(page, /if \(tools\) return <VerifyFlow/);
 });
 
-test("the hourly check of a site that stops working: the current profile decides, the redesigned page is asked and logged", async () => {
-  const asked = [];
-  const answers = { "/p/https%3A%2F%2Fa.dev": 404, "/p/https%3A%2F%2Fa.dev/next": 200 };
-  const statusOf = async (p) => {
-    asked.push(p);
-    return answers[p];
-  };
-  const logged = [];
-  const log = (line) => logged.push(line);
-  assert.equal(await profileOrigin(statusOf, { next: false, log })("https://a.dev"), 404);
-  assert.deepEqual(asked, ["/p/https%3A%2F%2Fa.dev"]);
-  assert.deepEqual(logged, []);
-  // The current profile decides: the redesigned page answering otherwise is logged, never held against the
-  // site, so one broken page cannot keep it purged and reloaded every hour.
-  assert.equal(await profileOrigin(statusOf, { next: true, log })("https://a.dev"), 404);
-  assert.deepEqual(logged, [{ event: "profile_next.origin_disagrees", url: "https://a.dev", profile: 404, next: 200 }]);
-  // An error on the redesigned page: the same.
-  logged.length = 0;
-  const failing = async (p) => {
-    if (p.endsWith("/next")) throw new Error("boom");
-    return 200;
-  };
-  assert.equal(await profileOrigin(failing, { next: true, log })("https://a.dev"), 200);
-  assert.deepEqual(logged, [{ event: "profile_next.origin_disagrees", url: "https://a.dev", profile: 200, next: 0, error: "boom" }]);
-  // They agree: nothing logged.
-  logged.length = 0;
-  answers["/p/https%3A%2F%2Fa.dev/next"] = 404;
-  assert.equal(await profileOrigin(statusOf, { next: true, log })("https://a.dev"), 404);
-  assert.deepEqual(logged, []);
-  // The Worker uses it, and the app drops the redesigned page's own cached copies with the profile's.
-  const worker = fs.readFileSync(path.join(import.meta.dirname, "..", "worker", "index.ts"), "utf8");
-  assert.match(worker, /const origin = profileOrigin\(/);
-  assert.match(worker, /next: profileNextEnabled\(/);
-  assert.match(worker, /log: \(line\) => console\.log\(JSON\.stringify\(line\)\)/);
-  const route = fs.readFileSync(path.join(import.meta.dirname, "..", "app", "api", "internal", "revalidate-profiles", "route.ts"), "utf8");
-  assert.match(route, /revalidatePath\("\/p\/\[slug\]\/next", "page"\)/);
+test("the hourly check of a site that stops working asks the one profile, and the app drops that page's cached copies", () => {
+  const root = path.join(import.meta.dirname, "..");
+  const worker = fs.readFileSync(path.join(root, "worker", "index.ts"), "utf8");
+  assert.match(worker, /const origin = async \(url: string\) => \(await app\.fetch\(new Request\(`\$\{env\.SITE_URL\}\/p\/\$\{encodeURIComponent\(url\)\}`\)/);
+  const route = fs.readFileSync(path.join(root, "app", "api", "internal", "revalidate-profiles", "route.ts"), "utf8");
+  assert.match(route, /revalidatePath\("\/p\/\[slug\]", "page"\)/);
+  assert.ok(!route.includes("/next"));
+});
+
+test("the place beside the code score: five bands by place in the ranked list, their edges exact", () => {
+  assert.deepEqual(RANK_BANDS.map((b) => b.label), ["Top 10%", "Top 25%", "Top half", "Bottom half", "Bottom 25%"]);
+  const label = (place, total) => rankBand(place, total)?.label ?? null;
+  // A list of 100: each edge and the place after it.
+  assert.deepEqual(
+    [1, 10, 11, 25, 26, 50, 51, 75, 76, 100].map((p) => label(p, 100)),
+    ["Top 10%", "Top 10%", "Top 25%", "Top 25%", "Top half", "Top half", "Bottom half", "Bottom half", "Bottom 25%", "Bottom 25%"]
+  );
+  // A list whose size the shares do not divide: 2,086 (10% is 208.6, a quarter 521.5, half 1,043, three quarters
+  // 1,564.5). A band's size is rounded up to a whole site: 209, 522, 1,043 and 1,565.
+  assert.deepEqual(
+    [209, 210, 522, 523, 1043, 1044, 1565, 1566, 2086].map((p) => label(p, 2086)),
+    ["Top 10%", "Top 25%", "Top 25%", "Top half", "Top half", "Bottom half", "Bottom half", "Bottom 25%", "Bottom 25%"]
+  );
+  // The owner's example (2026-12-08): place 1,878 of 2,086 read "Top 91%"; it is in the bottom quarter.
+  assert.deepEqual(rankBand(1878, 2086), { id: "bottom25", label: "Bottom 25%" });
+  // Short lists: the first place is in the top band however short the list, and the last of two or more never is.
+  assert.equal(label(1, 1), "Top 10%");
+  assert.deepEqual([1, 2, 3, 4, 5].map((p) => label(p, 5)), ["Top 10%", "Top 25%", "Top half", "Bottom half", "Bottom 25%"]);
+  assert.deepEqual([1, 2].map((p) => label(p, 2)), ["Top 10%", "Bottom half"]);
+  // No place, no list, or a place outside it: no band.
+  for (const [p, n] of [[null, 100], [5, null], [undefined, undefined], [0, 100], [101, 100], [1.5, 100], [1, 0]]) assert.equal(rankBand(p, n), null);
+  // Every band has a colour of its own on the page, in the page's own tokens.
+  const css = fs.readFileSync(path.join(import.meta.dirname, "..", "components", "profile-next", "profile-next.module.css"), "utf8");
+  for (const b of RANK_BANDS) assert.match(css, new RegExp(`\\.band\\[data-rank-band="${b.id}"\\] \\{\\s*color: [^;]*var\\(--(?:color-up|warn|color-down)\\)`));
 });
 
 test("helpers: days in UTC, Lighthouse states, the PageSpeed link of each device", () => {
@@ -773,13 +771,23 @@ test("whatever a section draws in red is one of its ways: a red mark never sits 
   assert.ok(reports[0].ways.length >= 12 && reports[1].ways.length === 0);
 });
 
-test("the launch switch: off unless PROFILE_NEXT is exactly true (any case), and on in production (owner, 2026-11-26)", () => {
-  assert.equal(profileNextEnabled({}), false);
-  assert.equal(profileNextEnabled({ PROFILE_NEXT: "false" }), false);
-  assert.equal(profileNextEnabled({ PROFILE_NEXT: "1" }), false);
-  assert.equal(profileNextEnabled({ PROFILE_NEXT: "TRUE" }), true);
-  const wrangler = fs.readFileSync(path.join(import.meta.dirname, "..", "wrangler.jsonc"), "utf8");
-  assert.deepEqual([...wrangler.matchAll(/"PROFILE_NEXT":\s*"(\w+)"/g)].map((m) => m[1]), ["true"]);
+test("it is the profile (owner, 2026-12-08): no launch switch, no second page, and the old address redirects for good", () => {
+  const root = path.join(import.meta.dirname, "..");
+  for (const f of ["wrangler.jsonc", "cloudflare-env.d.ts", "next.config.ts", "scripts/test-e2e.sh", "worker/index.ts"]) {
+    assert.ok(!fs.readFileSync(path.join(root, f), "utf8").includes("PROFILE_NEXT"), `${f} has no PROFILE_NEXT`);
+  }
+  for (const gone of ["lib/profile-next/flag.ts", "lib/profile-next/origin.mjs", "app/p/[slug]/next", "app/p/[slug]/profile-v2.tsx"]) {
+    assert.ok(!fs.existsSync(path.join(root, gone)), `${gone} is gone`);
+  }
+  const config = fs.readFileSync(path.join(root, "next.config.ts"), "utf8");
+  assert.match(config, /\{ source: "\/p\/:slug\/next", destination: "\/p\/:slug", permanent: true \}/);
+  assert.match(config, /\{ source: "\/p\/:slug\/next\/card", destination: "\/p\/:slug\/card", permanent: true \}/);
+  // No header marks any profile address noindex: the page's own metadata decides (lib/profile-seo.ts indexable).
+  assert.ok(!/source: "\/p\/[^"]*", headers: noindex/.test(config));
+  // The page is the new profile whatever TOOLS_ENABLED says.
+  const page = fs.readFileSync(path.join(root, "app", "p", "[slug]", "page.tsx"), "utf8");
+  assert.match(page, /<ProfileNext d=\{d\}/);
+  assert.ok(!page.includes("toolsEnabled"));
 });
 
 test("the right rail's newsletter card follows the blog's sign-up switch, never a constant of its own", () => {

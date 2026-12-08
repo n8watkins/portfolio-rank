@@ -1,11 +1,13 @@
 import { cache } from "react";
 import { db } from "@/lib/db";
-import { loadProfile, type Profile } from "@/lib/profile";
+import type { Profile } from "@/lib/profile";
+import { loadPublicProfile } from "./public";
 import { freshFactsFor } from "@/lib/fresh-facts.mjs";
 import { loadCodeChecks, loadProfileTier } from "@/lib/tiers-view";
 import { formatPoints } from "@/lib/check-points.mjs";
 import { peekTierMeta } from "@/lib/tiers-db.mjs";
 import { codeTier } from "./code-tier.mjs";
+import { rankBand, type RankBand } from "./rank-band.mjs";
 import { TIER_LADDER, tierLabel } from "@/lib/tiers.mjs";
 import { fullPagePreview, heroOf, mobileOf, mshotsUrl, shotBases } from "@/lib/shots";
 import { hasPhoneFrame } from "@/lib/shot-url";
@@ -14,7 +16,7 @@ import { psiKey } from "@/lib/tools/keys";
 import { profileReport, shareImageUrl } from "./report.mjs";
 import { claimCopy } from "./claim-copy.mjs";
 
-// Everything the redesigned profile (app/p/[slug]/next) shows, read once per
+// Everything the profile (app/p/[slug]) shows, read once per
 // render (React cache: the page and its metadata share one load): the profile
 // (lib/profile.ts), its tier and votes, the pictures of the site, the report
 // made from the saved checks (./report.mjs) and what claiming offers
@@ -50,9 +52,10 @@ export type CodeScore = {
   max: number;
   /**
    * The tier the ranking system stored for the site (./code-tier.mjs: tier_ratings.tier), shown with tiers on or off,
-   * and its "top N%" of `of` sites from the daily meta; null for a site outside the library.
+   * and the band its place falls in among the `of` ranked sites of the daily meta (./rank-band.mjs; null before the
+   * first daily run); null for a site outside the library.
    */
-  tier: { tier: string; letter: string; top: number | null; of: number | null } | null;
+  tier: { tier: string; letter: string; band: RankBand | null; of: number | null } | null;
 };
 
 export type NextProfile = {
@@ -89,8 +92,8 @@ const httpsLink = (v: unknown) => (typeof v === "string" && /^https:\/\//i.test(
 type Saved = { v: Record<string, unknown> | null; at: number | null };
 
 export const loadNextProfile = cache(async (url: string): Promise<NextProfile | null> => {
-  const p = await loadProfile(url);
-  if (!p || p.gone) return null;
+  const p = await loadPublicProfile(url);
+  if (!p) return null;
   const client = db();
   const [row, rows, bases, full] = await Promise.all([
     client.execute({ sql: "SELECT ai_rubric, facts, shot_key FROM portfolios WHERE url = ?", args: [url] }).then((r) => r.rows[0]),
@@ -118,7 +121,7 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
       ? {
           points: formatPoints(check.total, CODE_MAX),
           max: CODE_MAX,
-          tier: stored ? { tier: stored.tier, letter: tierLabel(stored.tier), top: stored.top, of: stored.of } : null,
+          tier: stored ? { tier: stored.tier, letter: tierLabel(stored.tier), band: rankBand(stored.place, stored.of), of: stored.of } : null,
         }
       : null;
 

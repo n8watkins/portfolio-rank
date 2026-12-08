@@ -3,9 +3,8 @@ import type { ReportCard } from "./profile";
 // What search engines read about a profile (docs/BOTS-AND-SEO.md, "Profile
 // pages"): whether to index it, its description built from the AI grade, and
 // its structured data, a ProfilePage about the person. Nothing here is shown
-// on the page itself; both profile pages (app/p/[slug]/page.tsx and, with
-// TOOLS_ENABLED, ./profile-v2.tsx) use it. Pure: lib/profile.ts loadSeoFacts
-// reads the data.
+// on the page itself; the profile page (app/p/[slug]/page.tsx) uses it.
+// Pure: lib/profile.ts loadSeoExtras reads the data.
 
 /** Search results cut descriptions at about this many characters. */
 export const DESCRIPTION_MAX = 160;

@@ -3,10 +3,8 @@
 // ProfilePage about the person (with the social links its page check found)
 // and a breadcrumb trail, and a description from its grade; a site the health
 // check hides, or one not graded, says noindex and has no structured data.
-// Both profile pages (TOOLS_ENABLED on: ./profile-v2.tsx; off, as in
-// production today: the original page) read the same facts
-// (lib/profile-seo.ts), so the same checks hold for either; the suite runs
-// with it on.
+// The profile (app/p/[slug]/page.tsx) reads those facts from
+// lib/profile-seo.ts whatever TOOLS_ENABLED says; the suite runs with it on.
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";

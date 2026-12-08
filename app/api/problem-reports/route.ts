@@ -33,8 +33,8 @@ export const dynamic = "force-dynamic";
 const PRIVATE = { "cache-control": "private, no-store" };
 
 /**
- * Whether /p/<url> shows a profile: the same checks the profile pages make
- * before answering 404 (app/p/[slug]/page.tsx and ./profile-v2.tsx). So an
+ * Whether /p/<url> shows a profile: the same checks the profile page makes
+ * before answering 404 (app/p/[slug]/page.tsx, lib/profile-next/public.ts). So an
  * address that only waits for a capture in `portfolios`, a site that stopped
  * working or one its owner removed is not "known".
  */
