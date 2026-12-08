@@ -1,25 +1,28 @@
-// The redesigned profile at /p/<address>/next (round seven), end to end against
-// the running production build (scripts/test-e2e.sh, which turns PROFILE_NEXT
-// and the other switches on): it renders a listed site's real report from its
-// saved checks, stored exactly as production stores them (the cache value
-// without a time, the time in the row's `at`), says noindex in its metadata
-// and its X-Robots-Tag header, is in no sitemap and linked from nowhere (the
-// current profile is unchanged), and has its card.
+// The profile at /p/<address> (components/profile-next, round seven of the
+// owner's preview; the profile since 2026-12-08), end to end against the
+// running production build (scripts/test-e2e.sh, which turns the switches
+// on): it renders a listed site's real report from its saved checks, stored
+// exactly as production stores them (the cache value without a time, the time
+// in the row's `at`), carries what search engines read (its canonical
+// address, its description, its structured data, and noindex only where
+// lib/profile-seo.ts says so), has its card, and the address it was tried out
+// at, /p/<address>/next, redirects to it for good.
 //
 // The report: "Ways to improve" at the top, each recommendation said once,
 // with a tick box, copied as a prompt of the ticked ones; then First five
 // seconds, Basics, Projects, Speed and Design, failures first; then the two
 // share cards and Claim. The long explanations (what the cookie check saw,
 // what to do about a Lighthouse finding) are folded under one line each. The
-// code score sits under the ELO. A plain table of contents with each
+// code score sits under the ELO, with the stored tier and the band its place
+// is in ("Top half", "Bottom 25%"). A plain table of contents with each
 // section's icon on a wide screen, a third of the way down the window, the
 // section buttons on a phone, the maker's card beside the report on a very
 // wide screen and at the end of the page below that, and no sideways scroll
 // anywhere (PN_SHOTS_DIR saves screenshots, of a site like juliacodes.com too).
-// Three more servers on the same build: production's switches (TOOLS_ENABLED,
-// GAMES_V2 and RANKING_V2 off) with the page on, where it says only what is
-// true there; an images address set, where the first five seconds' pictures
-// show; and the page off, where it and its card answer 404.
+// Two more servers on the same build: production's switches (TOOLS_ENABLED,
+// GAMES_V2 and RANKING_V2 off), where it says only what is true there and a
+// site that is not listed has no page; and an images address set, where the
+// first five seconds' pictures show.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -38,20 +41,22 @@ const cookieFixtures = JSON.parse(fs.readFileSync(path.join(import.meta.dirname,
 
 const BASE = process.env.E2E_BASE_URL;
 const DB_URL = process.env.E2E_DB_URL;
-const on = process.env.PROFILE_NEXT === "true";
-const skip = !BASE || !DB_URL || !on;
+const skip = !BASE || !DB_URL;
 const built = fs.existsSync(path.join(process.cwd(), ".next", "BUILD_ID"));
 const SHOTS = process.env.PN_SHOTS_DIR;
 // Listed sites no other test renders; each server renders its own (they share the build's page cache).
 const SITE = feed[1300];
-const OFF_SITE = feed[1301];
+// A weak site: in the library, placed in the bottom quarter of the ranked list.
+const WEAK_SITE = feed[1301];
 const PROD_SITE = feed[1302];
 // A site like juliacodes.com: everything on the first screen, no resume, no project links, slow on a phone.
 const JULIA = feed[1305];
 // A site whose capture stored the first five seconds' pictures.
 const PICS = feed[1307];
 const ADDED = "https://profile-next-added.example";
-const nextPath = (url) => `/p/${encodeURIComponent(url)}/next`;
+// Another, which only the server with production's switches is asked for (the servers share the build's page cache).
+const ADDED_PROD = "https://profile-next-added-prod.example";
+const profilePath = (url) => `/p/${encodeURIComponent(url)}`;
 const hostOf = (url) => new URL(url).hostname.replace(/^www\./, "");
 // When the checks were saved: the row's `at`, as lib/cache.ts stores it.
 const INSPECT_AT = Date.parse("2026-11-20T10:00:00Z");
@@ -247,30 +252,37 @@ before(async () => {
   });
   // A site added through "Add your portfolio" (TOOLS_ENABLED, on in this run): known by its grade job, not listed.
   const now = new Date().toISOString();
-  await db.execute({
-    sql: "INSERT OR REPLACE INTO grade_jobs (id, url, site_key, status, created_at, updated_at) VALUES ('profileNextAdded000001', ?, ?, 'queued', ?, ?)",
-    args: [ADDED, new URL(ADDED).hostname, now, now],
-  });
+  for (const [id, added] of [["profileNextAdded000001", ADDED], ["profileNextAdded000002", ADDED_PROD]]) {
+    await db.execute({
+      sql: "INSERT OR REPLACE INTO grade_jobs (id, url, site_key, status, created_at, updated_at) VALUES (?, ?, ?, 'queued', ?, ?)",
+      args: [id, added, new URL(added).hostname, now, now],
+    });
+  }
   // The tier the ranking system stored for SITE (a library member), and its place in the daily meta: 79 sites above,
-  // 21 in its bucket, so place 90 of 200, the top 45%. The other sites have no tier row (not in the library).
+  // 21 in its bucket, so place 90 of 200, in the top half. WEAK_SITE is a member too, a rating point lower, with the
+  // other 100 sites in its bucket: place 151 of 200, in the bottom 25%. The other sites have no tier row (not in the library).
+  await seed(db, WEAK_SITE.url);
   await ensureTierSchema(db);
-  await db.execute({ sql: "DELETE FROM tier_ratings WHERE url IN (?, ?, ?, ?)", args: [OFF_SITE.url, PROD_SITE.url, JULIA.url, PICS.url] });
-  await db.execute({
-    sql: "INSERT OR REPLACE INTO tier_ratings (url, mu, sigma, rating, bucket, member, seeded, points, tier) VALUES (?, ?, ?, ?, ?, 1, 1, 61.5, 'B+')",
-    args: [SITE.url, SITE_RATING.mu, SITE_RATING.sigma, cautious(SITE_RATING), SITE_BUCKET],
-  });
+  await db.execute({ sql: "DELETE FROM tier_ratings WHERE url IN (?, ?, ?)", args: [PROD_SITE.url, JULIA.url, PICS.url] });
+  for (const [url, r, tier] of [[SITE.url, SITE_RATING, "B+"], [WEAK_SITE.url, WEAK_RATING, "C"]]) {
+    await db.execute({
+      sql: "INSERT OR REPLACE INTO tier_ratings (url, mu, sigma, rating, bucket, member, seeded, points, tier) VALUES (?, ?, ?, ?, ?, 1, 1, 61.5, ?)",
+      args: [url, r.mu, r.sigma, cautious(r), bucketOf(cautious(r)), tier],
+    });
+  }
   // Keep what other tests' meta holds (the code checks' medians); only the library's size and histogram are set.
   const meta = (await readTierMeta(db)) ?? {};
-  await writeTierMeta(db, { ...meta, n: 200, hist: [[SITE_BUCKET + 1, 79], [SITE_BUCKET, 21]], perPoint: 4 });
+  await writeTierMeta(db, { ...meta, n: 200, hist: [[SITE_BUCKET + 1, 79], [SITE_BUCKET, 21], [bucketOf(cautious(WEAK_RATING)), 100]], perPoint: 4 });
 });
 
-/** SITE's stored rating (lib/tiers-db.mjs tier_ratings) and its bucket in the histogram. */
+/** SITE's stored rating (lib/tiers-db.mjs tier_ratings) and its bucket in the histogram; WEAK_SITE's, a point lower. */
 const SITE_RATING = { mu: 30, sigma: 2 };
 const SITE_BUCKET = bucketOf(cautious(SITE_RATING));
+const WEAK_RATING = { mu: 29, sigma: 2 };
 
 // React separates neighbouring text with <!-- --> markers; the text a visitor reads has none.
 const page = async (base, url) => {
-  const res = await fetch(base + nextPath(url));
+  const res = await fetch(base + profilePath(url));
   return { res, html: (await res.text()).replaceAll("<!-- -->", "") };
 };
 const mainOf = (html) => html.slice(html.indexOf("<main"), html.indexOf("</main>"));
@@ -297,12 +309,24 @@ test("a site added through the tools and not in the face-offs shows \"?\", as to
   assert.ok(main.includes("Share this profile") && main.includes("Is this your portfolio?"));
 });
 
-test("with the switch on: ways to improve said once, the five sections from the saved checks, share and claim; noindex", { skip }, async () => {
+test("the profile: ways to improve said once, the five sections from the saved checks, share and claim; what search engines read", { skip }, async () => {
   const { res, html } = await page(BASE, SITE.url);
   assert.equal(res.status, 200);
-  assert.match(res.headers.get("x-robots-tag") ?? "", /noindex/);
-  assert.match(html, /<meta name="robots" content="noindex, nofollow"\/>/);
-  assert.ok(!html.includes("application/ld+json"), "no structured data");
+  // What search engines read, as the profile before it gave it: no header decides, the page's own metadata does.
+  assert.equal(res.headers.get("x-robots-tag"), null, "no noindex header on a profile");
+  // The site's public address is the build's own (lib/site.ts SITE_URL), not this server's.
+  const canonical = `${html.match(/<link rel="canonical" href="(https?:\/\/[^/"]+)\//)?.[1]}${profilePath(SITE.url)}`;
+  assert.ok(html.includes(`<link rel="canonical" href="${canonical}"/>`), "its canonical address is /p/<address>");
+  assert.ok(html.includes(`<meta property="og:url" content="${canonical}"/>`) && html.includes('<meta property="og:type" content="profile"/>'));
+  // Its share image is its own card, under /p/<address>.
+  assert.ok(html.includes(`<meta property="og:image" content="${canonical}/card"/>`) && html.includes(`<meta name="twitter:image" content="${canonical}/card"/>`), "the card is its share image");
+  // This site has no capture or grade on record, so it is not a real profile by the search rule (lib/profile-seo.ts
+  // indexable): noindex, links still followed, the short description and no structured data. An indexable profile's
+  // description and its ProfilePage are tests/profile-pages.test.mjs.
+  assert.ok(html.includes('<meta name="robots" content="noindex, follow"/>'), "not indexable: noindex, follow");
+  assert.ok(html.includes(` · ${hostOf(SITE.url)}"/>`), "the short description");
+  assert.ok(!html.includes("application/ld+json"), "no structured data for a profile that is not indexed");
+  assert.ok(!html.includes("/next"), "nothing links the address it was tried out at");
   assert.ok(html.includes(`>${SITE.name}</h1>`), "the name");
   const main = mainOf(html);
   const read = withoutDialogs(main);
@@ -320,7 +344,8 @@ test("with the switch on: ways to improve said once, the five sections from the 
   // Beside it, with RANKING_V2 off, the tier the ranking system stored for this library member and its place.
   const code = hero.slice(hero.indexOf("data-code-score="));
   assert.ok(code.includes('data-code-tier="B+"') && code.includes('aria-label="Tier B plus"'), "the stored tier's badge");
-  assert.ok(code.includes(">Tier</p>") && code.includes(">Top 45%<small> of 200</small></p>"), "its place in the library");
+  assert.match(code, />Tier<\/p><p class="[^"]*"><span class="[^"]*" data-rank-band="topHalf">Top half<\/span><small> of 200<\/small><\/p>/, "its place in the ranked list, as a band");
+  assert.ok(!/\d%/.test(code), "no percentage beside the tier");
   assert.ok(code.includes("Points and tier from the automated checks, the same for every site; people&#x27;s votes will refine the tier."), "what they are");
   assert.equal(count(hero, 'aria-label="Tier'), 1, "one letter in the hero");
 
@@ -537,7 +562,7 @@ test("with the switch on: ways to improve said once, the five sections from the 
     assert.ok(share.includes(text), `the bottom shows "${text}"`);
   }
   assert.ok(share.indexOf("Share this profile") < share.indexOf("Share the portfolio") && share.indexOf("Share the portfolio") < share.indexOf("Is this your portfolio?"), "Claim is under the share cards");
-  assert.ok(share.includes(`src="${nextPath(SITE.url)}/card"`), "PortfolioRank's own card");
+  assert.ok(share.includes(`src="${profilePath(SITE.url)}/card"`), "PortfolioRank's own card");
 
   // The maker's card, after the report: who builds PortfolioRank, with a link out. The newsletter's sign-up is never in
   // the HTML (the page is cached at the edge for a day): it asks for the switch in the browser, tested below.
@@ -550,7 +575,7 @@ test("with the switch on: ways to improve said once, the five sections from the 
   for (const gone of ["of 100 points", "Code checks score", "Gemini", "Other portfolios in this tier", "What people see when the link is posted", "this card goes with the link", "Browse filter", "Writing", "Words on the home page", "Body text", "4,527", "blog.example.dev", "What we recommend changing", "things to fix", "Nothing to fix", "Explain", "Claim it or share it", ">The report<"]) {
     assert.ok(!main.includes(gone), `does not show "${gone}"`);
   }
-  const card = await fetch(`${BASE}${nextPath(SITE.url)}/card`);
+  const card = await fetch(`${BASE}${profilePath(SITE.url)}/card`);
   assert.equal(card.status, 200);
   assert.equal(card.headers.get("content-type"), "image/png");
   assert.ok((await card.arrayBuffer()).byteLength > 5000);
@@ -564,7 +589,7 @@ let cardPng = null;
  * service, a site's own share image, the images bucket) is answered with PortfolioRank's card, anything else refused.
  */
 async function windowOf(browser, width, base = BASE) {
-  cardPng ??= Buffer.from(await (await fetch(`${BASE}${nextPath(SITE.url)}/card`)).arrayBuffer());
+  cardPng ??= Buffer.from(await (await fetch(`${BASE}${profilePath(SITE.url)}/card`)).arrayBuffer());
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
   await ctx.route(
     (u) => u.origin !== new URL(base).origin,
@@ -617,7 +642,7 @@ test("the layout on a phone and a desktop: the table of contents on its own side
     for (const width of [390, 1100, 1280, 1440]) {
       const ctx = await windowOf(browser, width);
       const p = await ctx.newPage();
-      await p.goto(BASE + nextPath(SITE.url), { waitUntil: "load" });
+      await p.goto(BASE + profilePath(SITE.url), { waitUntil: "load" });
       await settle(p);
       assert.equal(await sideways(p), 0, `no sideways scroll at ${width}`);
       assert.deepEqual(await stickingOut(p), [], `nothing sticks out of a section at ${width}`);
@@ -626,11 +651,14 @@ test("the layout on a phone and a desktop: the table of contents on its own side
         const block = document.querySelector("[data-code-tier]");
         const box = block.parentElement.getBoundingClientRect();
         const r = block.getBoundingClientRect();
-        const place = [...block.querySelectorAll("p")].find((x) => x.textContent.startsWith("Top ")).getBoundingClientRect();
-        return { inside: r.left >= box.left - 0.5 && r.right <= box.right + 0.5, oneLine: place.height < 30 };
+        const band = block.querySelector("[data-rank-band]");
+        const place = band.closest("p").getBoundingClientRect();
+        return { inside: r.left >= box.left - 0.5 && r.right <= box.right + 0.5, oneLine: place.height < 30, band: band.textContent, colour: getComputedStyle(band).color };
       });
-      assert.deepEqual(codeTier, { inside: true, oneLine: true }, `the stored tier fits at ${width}`);
+      // "Top half" is the middle band: the page's own amber (--warn).
+      assert.deepEqual(codeTier, { inside: true, oneLine: true, band: "Top half", colour: "rgb(251, 191, 36)" }, `the stored tier fits at ${width}`);
       if (SHOTS) await p.locator("#pn-hero").screenshot({ path: path.join(SHOTS, `hero-tier-${width}.png`) });
+      await shot(p, `rich-${width}-full.png`, { fullPage: true });
       // The parts in order, top to bottom.
       const tops = await p.evaluate(() => ["pn-hero", "pn-top", "pn-first5", "pn-basics", "pn-projects", "pn-speed", "pn-design", "pn-share"].map((id) => document.getElementById(id).getBoundingClientRect().top));
       assert.deepEqual([...tops].sort((a, b) => a - b), tops, `in order at ${width}`);
@@ -729,7 +757,7 @@ test("the newsletter's card: in the rail beside the report on a very wide screen
     const ctx = await windowOf(browser, width);
     const p = await ctx.newPage();
     const status = p.waitForResponse((r) => r.url().endsWith("/api/newsletter/status"));
-    await p.goto(BASE + nextPath(SITE.url), { waitUntil: "load" });
+    await p.goto(BASE + profilePath(SITE.url), { waitUntil: "load" });
     const on = (await (await status).json()).on;
     await p.waitForTimeout(300);
     const news = p.locator('aside[aria-label="More from the maker"] [data-newsletter="sidebar"]');
@@ -779,7 +807,7 @@ test("ticking and copying: the button counts the ticked ones and its prompt hold
     for (const width of [390, 1280]) {
       const ctx = await windowOf(browser, width);
       const p = await ctx.newPage();
-      await p.goto(BASE + nextPath(SITE.url), { waitUntil: "load" });
+      await p.goto(BASE + profilePath(SITE.url), { waitUntil: "load" });
       const top = p.locator("#pn-top");
       const button = top.locator('button[aria-haspopup="dialog"]');
       const boxes = top.locator('li[data-way] input[type="checkbox"]');
@@ -830,7 +858,7 @@ test("the folded lines: what the cookie check saw and what to do about a finding
     for (const width of [390, 1280]) {
       const ctx = await windowOf(browser, width);
       const p = await ctx.newPage();
-      await p.goto(BASE + nextPath(SITE.url), { waitUntil: "load" });
+      await p.goto(BASE + profilePath(SITE.url), { waitUntil: "load" });
       // Basics: the cookie check's line, closed; its rows show once it is opened.
       const cookie = p.locator('#pn-basics details[data-detail="tracking"]');
       await cookie.scrollIntoViewIfNeeded();
@@ -878,7 +906,7 @@ test("speed's tabs: Mobile first, Desktop on a click or an arrow key, one panel 
     for (const width of [390, 1280]) {
       const ctx = await windowOf(browser, width);
       const p = await ctx.newPage();
-      await p.goto(BASE + nextPath(SITE.url), { waitUntil: "load" });
+      await p.goto(BASE + profilePath(SITE.url), { waitUntil: "load" });
       const speed = p.locator("#pn-speed");
       await speed.scrollIntoViewIfNeeded();
       const tabs = speed.getByRole("tab");
@@ -917,7 +945,7 @@ test("a site like juliacodes.com on a phone and a desktop: no project links is a
   // Not in the library (no stored tier): the code score alone, as before.
   const hero = main.slice(main.indexOf('id="pn-hero"'), main.indexOf('id="pn-top"'));
   assert.ok(hero.includes(">Code score</p>") && hero.includes("Points from the automated checks, the same for every site."), "the code score");
-  assert.ok(!hero.includes("data-code-tier") && !hero.includes('aria-label="Tier') && !hero.includes(">Tier<") && !hero.includes("Top "), "no tier letter or place");
+  assert.ok(!hero.includes("data-code-tier") && !hero.includes('aria-label="Tier') && !hero.includes(">Tier<") && !hero.includes("data-rank-band"), "no tier letter or place");
   for (const text of [
     ">6 ways to improve</h2>",
     "Checked 30 Nov 2026 by code, the same checks for every site.",
@@ -966,7 +994,7 @@ test("a site like juliacodes.com on a phone and a desktop: no project links is a
     for (const width of [390, 1280]) {
       const ctx = await windowOf(browser, width);
       const p = await ctx.newPage();
-      await p.goto(BASE + nextPath(JULIA.url), { waitUntil: "load" });
+      await p.goto(BASE + profilePath(JULIA.url), { waitUntil: "load" });
       await settle(p);
       assert.equal(await sideways(p), 0, `no sideways scroll at ${width}`);
       assert.deepEqual(await stickingOut(p), [], `nothing sticks out of a section at ${width}`);
@@ -1001,18 +1029,65 @@ test("a site like juliacodes.com on a phone and a desktop: no project links is a
   }
 });
 
-test("in no sitemap and linked from nowhere: the current profile is unchanged", { skip }, async () => {
-  const current = await fetch(`${BASE}/p/${encodeURIComponent(SITE.url)}`);
-  assert.equal(current.status, 200);
-  assert.ok(!(await current.text()).includes("/next"), "the current profile does not link the new one");
-  // The sitemap's profiles are profilePath(url) (lib/sitemap-entries.ts), never the /next page. Read from the
-  // source, not fetched: a fetch here would fill the sitemap's day-long cache before tests/sitemap-pages.test.mjs seeds it.
+test("a weak site reads as weak: place 151 of 200 is \"Bottom 25%\" in red, on one line on a phone and a desktop", { skip }, async () => {
+  const { res, html } = await page(BASE, WEAK_SITE.url);
+  assert.equal(res.status, 200);
+  const main = mainOf(html);
+  const code = main.slice(main.indexOf("data-code-score="), main.indexOf('id="pn-top"'));
+  assert.ok(code.includes('data-code-tier="C"') && code.includes('aria-label="Tier C"'), "the tier letter's badge stays");
+  assert.match(code, /data-rank-band="bottom25">Bottom 25%<\/span><small> of 200<\/small>/);
+  assert.ok(!code.includes("Top ") && !/\d%</.test(code.replace("Bottom 25%<", "")), "never a \"Top N%\" for a weak site");
+  const browser = await chromium.launch({ args: ["--mute-audio"] });
+  try {
+    for (const width of [390, 1440]) {
+      const ctx = await windowOf(browser, width);
+      const p = await ctx.newPage();
+      await p.goto(BASE + profilePath(WEAK_SITE.url), { waitUntil: "load" });
+      await settle(p);
+      assert.equal(await sideways(p), 0, `no sideways scroll at ${width}`);
+      const band = await p.evaluate(() => {
+        const el = document.querySelector("[data-rank-band]");
+        const line = el.closest("p");
+        const block = el.closest("[data-code-tier]");
+        const box = block.parentElement.getBoundingClientRect();
+        const r = block.getBoundingClientRect();
+        return { text: line.textContent, colour: getComputedStyle(el).color, oneLine: line.getBoundingClientRect().height < 30, inside: r.left >= box.left - 0.5 && r.right <= box.right + 0.5 };
+      });
+      // The weakest band is the page's own red (--color-down).
+      assert.deepEqual(band, { text: "Bottom 25% of 200", colour: "rgb(248, 113, 113)", oneLine: true, inside: true }, `at ${width}`);
+      if (SHOTS) await p.locator("#pn-hero").screenshot({ path: path.join(SHOTS, `hero-weak-${width}.png`) });
+      await shot(p, `weak-${width}-full.png`, { fullPage: true });
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test("the address it was tried out at redirects for good, the sitemap lists /p/<address>, and an unknown address is not found", { skip }, async () => {
+  for (const [from, to] of [
+    [`${profilePath(SITE.url)}/next`, profilePath(SITE.url)],
+    [`${profilePath(SITE.url)}/next/card`, `${profilePath(SITE.url)}/card`],
+    // Whatever the address: the redirect does not look the site up.
+    [`${profilePath("https://not-listed.example")}/next`, profilePath("https://not-listed.example")],
+  ]) {
+    const res = await fetch(BASE + from, { redirect: "manual" });
+    assert.equal(res.status, 308, `${from} is a permanent redirect`);
+    assert.equal(new URL(res.headers.get("location"), BASE).pathname, to, `${from} goes to ${to}, its address still encoded`);
+    assert.equal(res.headers.get("x-robots-tag"), null);
+  }
+  // Followed, it is the profile.
+  const followed = await fetch(`${BASE}${profilePath(SITE.url)}/next`);
+  assert.equal(followed.status, 200);
+  assert.ok(followed.url.endsWith(profilePath(SITE.url)) && (await followed.text()).includes(`>${SITE.name}</h1>`));
+  // The sitemap's profiles are profilePath(url) (lib/sitemap-entries.ts). Read from the source, not fetched: a fetch
+  // here would fill the sitemap's day-long cache before tests/sitemap-pages.test.mjs seeds it.
   const entries = fs.readFileSync(path.join(process.cwd(), "lib", "sitemap-entries.ts"), "utf8");
   assert.match(entries, /url: `\$\{BASE\}\$\{profilePath\(url\)\}`/);
-  assert.ok(!entries.includes("/next"));
   assert.match(fs.readFileSync(path.join(process.cwd(), "lib", "profile.ts"), "utf8"), /export const profilePath = \(url: string\) => `\/p\/\$\{encodeURIComponent\(url\)\}`;/);
-  // An address PortfolioRank does not know is a 404 here too.
-  assert.equal((await fetch(BASE + nextPath("https://not-listed.example"))).status, 404);
+  // An address PortfolioRank does not know is a 404, and so is its card.
+  assert.equal((await fetch(BASE + profilePath("https://not-listed.example"))).status, 404);
+  assert.equal((await fetch(`${BASE}${profilePath("https://not-listed.example")}/card`)).status, 404);
 });
 
 // ---------------------------------------------------------------- more servers on the same build
@@ -1055,8 +1130,8 @@ async function startServer(env) {
   throw new Error("the server did not start");
 }
 
-test("production's switches with the page on: the older claim flow, the ELO in the tier block, Check again as a link", { skip: skip || !built }, async () => {
-  const base = await startServer({ PROFILE_NEXT: "true", TOOLS_ENABLED: "false", GAMES_V2: "false", RANKING_V2: "false", FULLPAGE_PREVIEW_ENABLED: "false", IMAGES_BASE_URL: "" });
+test("production's switches: the older claim flow, the ELO in the tier block, Check again as a link, no page for a site that is not listed", { skip: skip || !built }, async () => {
+  const base = await startServer({ TOOLS_ENABLED: "false", GAMES_V2: "false", RANKING_V2: "false", FULLPAGE_PREVIEW_ENABLED: "false", IMAGES_BASE_URL: "" });
   const { res, html } = await page(base, PROD_SITE.url);
   assert.equal(res.status, 200);
   const main = mainOf(html);
@@ -1082,10 +1157,13 @@ test("production's switches with the page on: the older claim flow, the ELO in t
   for (const gone of ["re-check", "small file", "GitHub Pages", "press Verify", "re-grade", "verified at once", ">1,200<", "Not placed in a tier", 'aria-label="Tier', ">Tier<", "Play the screenshots", "First five seconds", ">Design<", "Writing"]) {
     assert.ok(!main.includes(gone), `does not show "${gone}"`);
   }
+  // Until "Add your portfolio" is launched, a site that is not on the list has no page and no card (lib/profile-next/public.ts).
+  assert.equal((await fetch(base + profilePath(ADDED_PROD))).status, 404);
+  assert.equal((await fetch(`${base}${profilePath(ADDED_PROD)}/card`)).status, 404);
 });
 
 test("with an images address: the first five seconds shows the pictures the capture stored, at 5 s and when the main content appeared", { skip: skip || !built }, async () => {
-  const base = await startServer({ PROFILE_NEXT: "true", FULLPAGE_PREVIEW_ENABLED: "false", IMAGES_BASE_URL: "https://images.example/" });
+  const base = await startServer({ FULLPAGE_PREVIEW_ENABLED: "false", IMAGES_BASE_URL: "https://images.example/" });
   const { res, html } = await page(base, PICS.url);
   assert.equal(res.status, 200);
   const first5 = sectionOf(mainOf(html), "first5");
@@ -1103,7 +1181,7 @@ test("with an images address: the first five seconds shows the pictures the capt
     for (const width of [390, 1280]) {
       const ctx = await windowOf(browser, width, base);
       const p = await ctx.newPage();
-      await p.goto(base + nextPath(PICS.url), { waitUntil: "load" });
+      await p.goto(base + profilePath(PICS.url), { waitUntil: "load" });
       await settle(p);
       assert.equal(await sideways(p), 0, `no sideways scroll at ${width}`);
       assert.deepEqual(await stickingOut(p), [], `nothing sticks out of a section at ${width}`);
@@ -1117,12 +1195,4 @@ test("with an images address: the first five seconds shows the pictures the capt
   } finally {
     await browser.close();
   }
-});
-
-test("with the switch off (production): the page and its card answer 404", { skip: skip || !built }, async () => {
-  const base = await startServer({ PROFILE_NEXT: "false" });
-  assert.equal((await fetch(base + nextPath(OFF_SITE.url))).status, 404);
-  assert.equal((await fetch(`${base}${nextPath(OFF_SITE.url)}/card`)).status, 404);
-  // The current profile is there either way.
-  assert.equal((await fetch(`${base}/p/${encodeURIComponent(OFF_SITE.url)}`)).status, 200);
 });

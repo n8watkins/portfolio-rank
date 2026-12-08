@@ -65,7 +65,7 @@ test("a 200 without cookies is kept for its path's time; anything else is not", 
 });
 
 test("a STALE copy is never kept: Next.js serves it once while it renders the page again", () => {
-  for (const path of ["/", "/p/https%3A%2F%2Fexample.com/next", "/blog/a-post"]) {
+  for (const path of ["/", "/p/https%3A%2F%2Fexample.com", "/blog/a-post"]) {
     const stale = forEdge(edge(path), new Response("old", { headers: { "x-nextjs-cache": "STALE", "Cache-Control": "s-maxage=2, stale-while-revalidate=2592000" } }), FP);
     assert.equal(stale.headers.get("Cloudflare-CDN-Cache-Control"), "no-store", path);
     assert.equal(stale.headers.get("Cache-Tag"), null, path);
@@ -78,14 +78,14 @@ test("a STALE copy is never kept: Next.js serves it once while it renders the pa
 });
 
 test("ISR revalidation requests from the queue always reach Next.js", () => {
-  const revalidate = new Request(`${BASE}/p/https%3A%2F%2Fexample.com/next`, { method: "HEAD", headers: { "x-prerender-revalidate": "id", "x-isr": "1" } });
+  const revalidate = new Request(`${BASE}/p/https%3A%2F%2Fexample.com`, { method: "HEAD", headers: { "x-prerender-revalidate": "id", "x-isr": "1" } });
   assert.equal(mayUseEdgeCache(revalidate, HOST), false);
-  assert.equal(mayUseEdgeCache(new Request(`${BASE}/p/https%3A%2F%2Fexample.com/next`, { method: "HEAD" }), HOST), true);
+  assert.equal(mayUseEdgeCache(new Request(`${BASE}/p/https%3A%2F%2Fexample.com`, { method: "HEAD" }), HOST), true);
 });
 
 test("a build keeps a response only under a key carrying its own fingerprint, and stamps every response", () => {
   // The previous version answering a key the new version chose: nothing is kept.
-  const foreign = forEdge(edgeRequest(get("/p/x/next"), "new000"), new Response("x"), FP);
+  const foreign = forEdge(edgeRequest(get("/p/x"), "new000"), new Response("x"), FP);
   assert.equal(foreign.headers.get("Cloudflare-CDN-Cache-Control"), "no-store");
   assert.equal(foreign.headers.get("Cache-Tag"), null);
   assert.equal(foreign.headers.get(BUILD_HEADER), FP);
@@ -160,7 +160,8 @@ async function visit(cache, path, waits) {
 }
 
 test("a deploy: the previous version answering the new key never serves or keeps its page (v0.13.0, 2026-12-01)", async () => {
-  const path = "/p/http%3A%2F%2Fjuliacodes.com/next";
+  // The page it happened to was the redesigned profile, then at /p/<address>/next.
+  const path = "/p/http%3A%2F%2Fjuliacodes.com";
   // As on 2026-12-01: the old version, before this fix, answers the new build's key with its STALE render.
   const cache = workersCache();
   cache.answeredBy(unfixedVersion("old", { stale: true }));
@@ -190,7 +191,7 @@ test("a later deploy: an old version with this fix keeps nothing under the new k
   const cache = workersCache();
   cache.answeredBy(fixedVersion("old000", "old"));
   const waits = [];
-  for (const path of ["/", "/p/https%3A%2F%2Fexample.com/next", "/blog"]) {
+  for (const path of ["/", "/p/https%3A%2F%2Fexample.com", "/blog"]) {
     const { html } = await visit(cache, path, waits);
     assert.match(html, /new\.css/, path);
   }
@@ -284,11 +285,9 @@ test("share images are made once per change: kept like their page, tagged with i
     assert.deepEqual(tagsFor(path), ["blog"], path);
   }
   assert.equal(ttlFor("/twitter-image"), 86400);
-  // The redesigned profile behind PROFILE_NEXT and its share card carry their site's tag, so its purge reaches them.
-  for (const path of [`/p/${slug}/next`, `/p/${slug}/next/card`]) {
-    assert.equal(ttlFor(path), 86400, path);
-    assert.deepEqual(tagsFor(path), ["profiles", profileTag(url)], path);
-  }
+  // A profile's share card (app/p/[slug]/card) carries its site's tag, so its purge reaches it.
+  assert.equal(ttlFor(`/p/${slug}/card`), 86400);
+  assert.deepEqual(tagsFor(`/p/${slug}/card`), ["profiles", profileTag(url)]);
   // Grade reports' images stay private and uncached; other deeper paths are not pages.
   for (const path of ["/grade/abc/opengraph-image", "/og/p", "/og/x", "/blog/a/b"]) assert.equal(ttlFor(path), 0, path);
 });

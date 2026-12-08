@@ -1,16 +1,21 @@
-// "Re-check my site" (components/profile/RecheckButton.tsx): after a good
-// re-check the page reloads, and the owner must see on the new page that the
-// speed numbers update within a day (the daily job measures them). Headless
-// Chromium against the running app, with /api/recheck answered by the test
-// (the owner proof itself is tests/ownership-e2e.test.mjs).
+// "Check again" on a profile (components/profile-next/CheckAgain.tsx), for the
+// site's verified owner: after a good re-check the page reloads, and the owner
+// must see on the new page that the speed numbers update within a day (the
+// daily job measures them). Headless Chromium against the running app, with
+// /api/recheck answered by the test (the owner proof itself is
+// tests/ownership-e2e.test.mjs).
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { createClient } from "@libsql/client";
 import feed from "../data/feed.json" with { type: "json" };
+import { migrate } from "../lib/schema.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
+const DB_URL = process.env.E2E_DB_URL ?? `file:${process.cwd()}/data/portfoliorank.db`;
 const MESSAGE = "Re-checked. Speed numbers and screenshots update within a day.";
-const PROFILE = `${BASE}/p/${encodeURIComponent(feed[300].url)}`;
+const SITE = feed[300];
+const PROFILE = `${BASE}/p/${encodeURIComponent(SITE.url)}`;
 let browser;
 
 before(async () => {
@@ -20,7 +25,15 @@ before(async () => {
     } catch {}
     await new Promise((r) => setTimeout(r, 1000));
   }
-  browser = await chromium.launch();
+  // "Check again" sits in the report's first lines, so the site needs something measured: its saved page check.
+  const db = createClient({ url: DB_URL, timeout: 10000 });
+  await migrate(db);
+  await db.execute({
+    sql: "INSERT OR REPLACE INTO cache (k, v, at) VALUES (?, ?, ?)",
+    args: [`inspect:${SITE.url}`, JSON.stringify({ ok: true, finalUrl: SITE.url, https: true, customDomain: true, description: "A developer.", ogImage: null, ogImageLoads: false, hasResume: false, hasContact: true, copyrightYear: 2026 }), Date.now()],
+  });
+  db.close();
+  browser = await chromium.launch({ args: ["--mute-audio"] });
 });
 after(() => browser?.close());
 
@@ -43,11 +56,14 @@ async function ownerPage(viewport, { storage = true } = {}) {
   return { page, context };
 }
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+const again = (page) => page.getByRole("button", { name: "Check again" });
+const waitNote = (page) => page.getByText(/\(again at /);
 
 for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1366, height: 800 }]]) {
   test(`${name}: the owner sees that speed numbers and screenshots update within a day, once, after the reload`, async () => {
     const { page, context } = await ownerPage(viewport);
-    const button = page.getByRole("button", { name: "Re-check my site" });
+    // For the owner "Check again" is a button (for anyone else a link to the claim page).
+    const button = again(page);
     await button.waitFor();
     assert.equal(await page.getByRole("status").filter({ hasText: "within a day" }).count(), 0, "no notice before a re-check");
     await Promise.all([page.waitForNavigation({ waitUntil: "domcontentloaded" }), button.click()]);
@@ -57,10 +73,11 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["deskto
     assert.equal(await overflow(page), false, "no horizontal scroll");
     const box = await notice.boundingBox();
     assert.ok(box && box.x >= 0 && box.x + box.width <= viewport.width, "the notice is inside the screen");
-    assert.ok(await page.getByText(/^Again at /).isVisible(), "the hourly limit note is still shown beside it");
+    assert.ok(await waitNote(page).isVisible(), "the hourly limit note is still shown beside it");
+    assert.ok(await again(page).isDisabled(), "no second re-check within the hour");
     // Shown once: the next load has none.
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.getByRole("button", { name: "Re-check my site" }).waitFor();
+    await again(page).waitFor();
     assert.equal(await page.getByRole("status").filter({ hasText: "within a day" }).count(), 0);
     await context.close();
   });
@@ -68,10 +85,10 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["deskto
 
 test("with browser storage refusing writes the re-check still reloads, without the notice", async () => {
   const { page, context } = await ownerPage({ width: 390, height: 844 }, { storage: false });
-  const button = page.getByRole("button", { name: "Re-check my site" });
+  const button = again(page);
   await button.waitFor();
   await Promise.all([page.waitForNavigation({ waitUntil: "domcontentloaded" }), button.click()]);
-  await page.getByText(/^Again at /).waitFor();
+  await waitNote(page).waitFor();
   assert.equal(await page.getByRole("status").filter({ hasText: "within a day" }).count(), 0);
   await context.close();
 });

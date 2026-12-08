@@ -1,4 +1,4 @@
-/* The redesigned profile (app/p/[slug]/next), the owner's "Banner" pick in
+/* The profile (app/p/[slug]), the owner's "Banner" pick in
    round 7 of the preview (ops handoff profile-redesign-preview-r7). It uses
    the site's own tokens (app/globals.css; the site is dark only), adding only
    the page's own colours below, and every style here is scoped to this page (a
@@ -310,6 +310,22 @@
   display: flex;
   align-items: center;
   gap: 10px;
+}
+/* The place as a band (lib/profile-next/rank-band.mjs), from good to weak in the page's own three colours. */
+.band[data-rank-band="top10"] {
+  color: var(--color-up);
+}
+.band[data-rank-band="top25"] {
+  color: color-mix(in oklab, var(--color-up), var(--warn));
+}
+.band[data-rank-band="topHalf"] {
+  color: var(--warn);
+}
+.band[data-rank-band="bottomHalf"] {
+  color: color-mix(in oklab, var(--warn), var(--color-down));
+}
+.band[data-rank-band="bottom25"] {
+  color: var(--color-down);
 }
 
 /* ---------------------------------------------------------------- the actions */

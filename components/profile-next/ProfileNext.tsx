@@ -50,8 +50,8 @@ import { Ways, type WayCard } from "./Ways";
 import s from "./profile-next.module.css";
 import r from "./report.module.css";
 
-// The redesigned profile (app/p/[slug]/next), round seven of the owner's
-// preview, built from what the product measures today. The hero (name, role,
+// The profile (app/p/[slug]), round seven of the owner's preview and the
+// profile since 2026-12-08, built from what the product measures today. The hero (name, role,
 // address, the ELO and votes, the code score, the actions, the screenshots),
 // and the bar it folds into. Under it the report: "Ways to improve" (each
 // recommendation said once, with a tick box, copied as a prompt), then a
@@ -380,7 +380,8 @@ function Tier({ d }: { d: NextProfile }) {
 /**
  * The code score under the ELO: the points the saved checks add up to, out of 100 (lib/check-points.mjs), the
  * number a site's rank starts from. Beside it, for a site in the library, the tier the ranking system stored for
- * it (lib/profile-next/code-tier.mjs) and its "top N%", with tiers on or off; not again when the tier block above
+ * it (lib/profile-next/code-tier.mjs) and the band its place is in, from "Top 10%" to "Bottom 25%", coloured from
+ * good to weak (lib/profile-next/rank-band.mjs), with tiers on or off; not again when the tier block above
  * already shows the letter (RANKING_V2 on). A site outside the library shows the score alone.
  */
 function CodeScore({ code, letterAbove = false }: { code: NextProfile["code"]; letterAbove?: boolean }) {
@@ -401,9 +402,12 @@ function CodeScore({ code, letterAbove = false }: { code: NextProfile["code"]; l
           <div>
             <p className={s.tierK}>Tier</p>
             <p className={s.tierV}>
-              {tier.top != null ? (
+              {tier.band ? (
                 <>
-                  Top {tier.top}%{tier.of != null && <small> of {tier.of.toLocaleString("en-US")}</small>}
+                  <span className={s.band} data-rank-band={tier.band.id}>
+                    {tier.band.label}
+                  </span>
+                  {tier.of != null && <small> of {tier.of.toLocaleString("en-US")}</small>}
                 </>
               ) : (
                 tier.letter

@@ -92,7 +92,7 @@ test("no report data for nothing, an error, broken JSON or the owner's keep that
 
 test("no profile page shows a Gemini report card (owner, 2026-11-23)", () => {
   const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
-  for (const f of ["app/p/[slug]/page.tsx", "app/p/[slug]/profile-v2.tsx"]) {
+  for (const f of ["app/p/[slug]/page.tsx", "components/profile-next/ProfileNext.tsx"]) {
     const src = read(f);
     assert.ok(!/GeminiOpinion|Five-second test|five_second_test|reportCard\(/.test(src), f);
   }

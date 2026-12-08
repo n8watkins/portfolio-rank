@@ -1,19 +1,18 @@
 import { dataUrl, shareCard } from "@/lib/og-card";
 import { readPublicFile } from "@/lib/publicFile";
 import { db } from "@/lib/db";
-import { loadProfile } from "@/lib/profile";
+import { loadPublicProfile } from "@/lib/profile-next/public";
 import { loadProfileTier } from "@/lib/tiers-view";
 import { familyOf, tierLabel } from "@/lib/tiers.mjs";
 import { readGradeShot } from "@/lib/grader/server";
 import { SITE_HOST } from "@/lib/site";
-import { profileNextEnabled } from "@/lib/profile-next/flag";
 
-// The redesigned profile's share card (1200 by 630, lib/og-card.tsx, the grid
-// every n8builds card uses): the portfolio's name and role beside its own
-// screenshot, with its tier tile while tiers are shown, as the grade report's
-// card draws it (app/grade/[id]/opengraph-image.tsx). The page shows it under
-// "Is this your portfolio? Claim it or share it" and names it as its Open
-// Graph image. A 404 while PROFILE_NEXT is off, like the page.
+// A profile's share card (1200 by 630, lib/og-card.tsx, the grid every
+// n8builds card uses), at /p/<address>/card: the portfolio's name and role
+// beside its own screenshot, with its tier tile while tiers are shown, as the
+// grade report's card draws it (app/grade/[id]/opengraph-image.tsx). The page
+// (../page.tsx) shows it under "Is this your portfolio? Claim it or share it"
+// and names it as its Open Graph image. Not found exactly when the page is.
 
 const amber = "#fbbf24";
 const TIER_BG: Record<string, string> = { S: amber, A: "#3a2a0a", B: "#1c1c21", C: "#1c1c21", D: "#1c1c21" };
@@ -33,10 +32,9 @@ async function heroShot(url: string): Promise<Uint8Array | null> {
 }
 
 export async function GET(_req: Request, { params }: { params: Promise<{ slug: string }> }) {
-  if (!profileNextEnabled()) return new Response("Not found", { status: 404 });
   const url = decodeURIComponent((await params).slug);
-  const p = await loadProfile(url);
-  if (!p || p.gone) return new Response("Not found", { status: 404 });
+  const p = await loadPublicProfile(url);
+  if (!p) return new Response("Not found", { status: 404 });
   const [medium, extraBold, mark, n8, t, shot] = await Promise.all([
     readPublicFile("/og/Inter-Medium.ttf"),
     readPublicFile("/og/Inter-ExtraBold.ttf"),
