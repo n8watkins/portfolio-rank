@@ -12,7 +12,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClient } from "@libsql/client";
-import { runPrewarm, classify, RATE_LIMITED_STREAK_STOP } from "../scripts/lib/prewarm.mjs";
+import { runPrewarm, classify, RATE_LIMITED_STREAK_STOP, ALL_FAILED_MIN } from "../scripts/lib/prewarm.mjs";
 import { ensureRosterSchema } from "../pipeline/roster.mjs";
 import { FRESHNESS_TABLES } from "../lib/freshness.mjs";
 import { PSI_CALL_TABLES } from "../lib/psi-calls.mjs";
@@ -138,9 +138,25 @@ test("network errors and timeouts are counted, not thrown", async () => {
   const fetchFn = async () => {
     throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
   };
-  const r = await runPrewarm({ urls: urls.slice(0, 1), base: "http://x", fetchFn, measure: measured, pauseMs: 0, log: quiet });
-  assert.equal(r.exitCode, 1, "every polish check failed (there was only one), so the job could not do its work");
-  assert.deepEqual(r.stats.inspect.errors, { timeout: 1 });
+  const r = await runPrewarm({ urls: urls.slice(0, 3), base: "http://x", fetchFn, measure: measured, pauseMs: 0, log: quiet });
+  assert.equal(r.exitCode, 1, "every polish check failed, so the job could not do its work");
+  assert.deepEqual(r.stats.inspect.errors, { timeout: 3 });
+});
+
+test("a queue too small to tell (fewer than ALL_FAILED_MIN sites) all failing is those sites, not a red job", async () => {
+  // 2026-12-08: the list was measured, one site was due, its page hung, and the job went red.
+  assert.equal(ALL_FAILED_MIN, 3);
+  const hung = async () => ({ ok: false, error: "timeout" });
+  const one = await runPrewarm({ urls: urls.slice(0, 1), base: "http://x", fetchFn: inspectOk, measure: hung, pauseMs: 0, log: quiet });
+  assert.equal(one.exitCode, 0);
+  assert.match(one.verdict, /^OK: 1 of 2 lookups succeeded, 1 did not \(most common error: timeout \(1\)\)\./);
+  const down = async () => json(503, {});
+  const two = await runPrewarm({ urls: urls.slice(0, 2), base: "http://x", fetchFn: down, measure: hung, pauseMs: 0, log: quiet });
+  assert.equal(two.exitCode, 0);
+  // From ALL_FAILED_MIN sites it is the job again.
+  const three = await runPrewarm({ urls: urls.slice(0, 3), base: "http://x", fetchFn: inspectOk, measure: hung, pauseMs: 0, log: quiet });
+  assert.equal(three.exitCode, 1);
+  assert.match(three.verdict, /^FAILED: every Lighthouse measure failed \(3 tried;/);
 });
 
 test("sites go several at a time, one site's lookups stay in order, and a site's due devices reach the measure", async () => {
