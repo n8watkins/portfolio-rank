@@ -1015,6 +1015,11 @@
     "tagline": "Ios Developer | Backend Engineer (Node.Js, Llms) | Cloud Computing"
   },
   {
+    "name": "Amitoshdeep Singh",
+    "url": "https://amitosh.site",
+    "tagline": "Infrastructure & Application Developer | Next.js | Developer Tools"
+  },
+  {
     "name": "Amruth Pillai",
     "url": "https://amruthpillai.com"
   },
@@ -3568,6 +3573,11 @@
     "name": "Gunjan Ghate",
     "url": "http://techggdev.vercel.app",
     "tagline": "Full Stack Web2/Web3 Developer"
+  },
+  {
+    "name": "Gurveerpartap singh",
+    "url": "https://gurveer.vercel.app",
+    "tagline": "FullStack Developer | Intern"
   },
   {
     "name": "Gustavo Gutierrez",
@@ -7896,8 +7906,7 @@
   },
   {
     "name": "Sayed Anowar",
-    "url": "https://sayedanowar.netlify.app",
-    "tagline": "Freelance Web Developer"
+    "url": "https://sayedanowar.vercel.app"
   },
   {
     "name": "Sayeed Joy",
@@ -10046,5 +10055,10 @@
     "name": "Aryan Maurya",
     "url": "https://amsrportfolio.netlify.app",
     "tagline": "Full Stack Web + App + Game Developer"
+  },
+  {
+    "name": "Sayed Anowar",
+    "url": "https://sayedanowar.netlify.app",
+    "tagline": "Freelance Web Developer"
   }
 ]
