@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { db, ensureSchema } from "@/lib/db";
-import { PRIVATE, fail, graderEnabled, keyed } from "@/lib/grader/server";
-import { startGrade } from "@/lib/grader/start";
+import { PRIVATE, fail, keyed } from "@/lib/grader/server";
 import { gate, remember, reserve } from "@/lib/tools/server";
 import { runAllChecks } from "@/lib/tools/run";
 import { EXISTS_TIMEOUT_MS, siteExists } from "@/lib/tools/exists.mjs";
@@ -15,12 +14,9 @@ import { profilePath } from "@/lib/profile";
 // portfolio's profile (docs/TOOLS.md "Add your portfolio").
 //
 // POST /api/add { url, turnstileToken }
-//   200 { url, listed, path, already?, checks?, grade? }
+//   200 { url, listed, path, already?, checks? }
 //       already "listed" (on the list) or "added" (added before): nothing
-//       runs, path is its profile. Otherwise path is the new profile;
-//       grade is what "grade my portfolio" said: started ("capturing"),
-//       waiting for tomorrow's share, or why not (cooldown, cap), with the
-//       grader's own rules and caps (lib/grader/start.ts)
+//       runs, path is its profile. Otherwise path is the new profile.
 //   400 bad_request | <address error> { message }
 //   403 bad_origin | turnstile_failed
 //   404 not_found (TOOLS_ENABLED is off)
@@ -35,12 +31,10 @@ import { profilePath } from "@/lib/profile";
 //
 // Adding is welcome (owner, 2026-11-13: free data), so the only cap of its
 // own is against spam: ADDS_PER_DAY by account, or by address when signed
-// out. Grading stays inside the grader's own caps (a few a day per visitor
-// and network, a site-wide day and a short waiting line, lib/grader/caps.mjs),
-// and nothing here calls Gemini (tests/gemini-reach.test.mjs): however many
-// sites are added, the grades wait in the queue for people's own share of
-// the day's Gemini quota (pipeline/budget.mjs peopleAllowance), which the
-// background run's pause does not stop.
+// out. This is the one way a visitor gets a report on a site (owner,
+// 2026-12-13): code checks only, nothing calls an AI
+// (tests/gemini-reach.test.mjs). The nightly capture measures the added site
+// next, and it joins the face-offs once the owner OKs it (pipeline/added.mjs).
 //
 // Lighthouse runs while the visitor waits (about a minute): Workers can't
 // finish it in the background after answering. Past the day's speed checks
@@ -91,20 +85,12 @@ export async function POST(req: Request) {
   }
   await remember(g, true);
 
-  let grade: { status: string; id?: string; message?: string } = { status: "off" };
-  if (graderEnabled()) {
-    const res = await startGrade(db(), { who: g, target: { url: g.url, siteKey: g.siteKey } });
-    const body = (await res.json().catch(() => ({}))) as { id?: string; status?: string; error?: string; message?: string; report?: string };
-    grade = res.status === 202 ? { status: body.status ?? "capturing", id: body.id } : { status: body.error ?? "not_started", ...(body.report ? { id: body.report } : {}), ...(body.message ? { message: body.message } : {}) };
-  }
-
   return NextResponse.json(
     {
       url: g.url,
       listed: false,
       path: profilePath(g.url),
       checks: { quick: run.quick.ok, share: run.share.ok, speed: run.speedSkipped ? "skipped" : Boolean(run.mobile?.ok || run.desktop?.ok) },
-      grade,
     },
     { headers: PRIVATE }
   );

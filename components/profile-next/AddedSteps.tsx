@@ -1,4 +1,4 @@
-import { Check, EyeOff, Loader2 } from "lucide-react";
+import { Check, EyeOff } from "lucide-react";
 import type { AddedState } from "@/lib/profile-next/added.mjs";
 import a from "./added.module.css";
 
@@ -9,8 +9,35 @@ import a from "./added.module.css";
 
 type Step = { title: string; text: string; state: "done" | "now" | "next" };
 
+function measureStep(s: AddedState): Step {
+  if (s.stage === "measured")
+    return { title: "Measured", text: "Pictures on a laptop and a phone, its first five seconds, its design and its code score.", state: "done" };
+  if (s.stage === "retrying")
+    return {
+      title: "Not measured yet",
+      text: `The browser could not take its pictures last time. It tries again${s.retryOn ? ` on ${s.retryOn}` : " soon"}.`,
+      state: "now",
+    };
+  return {
+    title: "Waiting to be measured",
+    text: "Tonight a browser visits it on a laptop and a phone for its pictures, first five seconds, design and code score.",
+    state: "now",
+  };
+}
+
+function faceOffStep(s: AddedState): Step {
+  if (s.review === "approved")
+    return { title: "Joining the face-offs", text: "Approved: it joins with the next daily list update, where its code score puts it, and people's votes move it from there.", state: "now" };
+  if (s.review === "declined")
+    return { title: "Not in the face-offs", text: "It was not added to the lists, so it stays unlisted. Its checks and this page stay here.", state: "next" };
+  return {
+    title: s.review === "waiting" ? "Waiting for a check" : "In the face-offs",
+    text: "Once PortfolioRank checks it is a portfolio, it starts where its code score puts it, and people's votes move it from there.",
+    state: s.review === "waiting" ? "now" : "next",
+  };
+}
+
 function stepsOf(s: AddedState): Step[] {
-  const measured = s.stage === "measured";
   return [
     {
       title: "Checked",
@@ -19,25 +46,15 @@ function stepsOf(s: AddedState): Step[] {
         : "Speed on a phone and a laptop, the link preview and the basics.",
       state: "done",
     },
-    {
-      title: measured ? "Measured" : s.stage === "measuring" ? "Being measured" : "Waiting to be measured",
-      text: measured
-        ? "Pictures on a laptop and a phone, its first five seconds, its design and its code score."
-        : "A browser visits the site on a laptop and a phone for its pictures, first five seconds, design and code score. Usually within a day.",
-      state: measured ? "done" : "now",
-    },
-    {
-      title: "In the face-offs",
-      text: "It starts where its code score puts it, and people's votes move it from there.",
-      state: "next",
-    },
+    measureStep(s),
+    faceOffStep(s),
   ];
 }
 
 export function AddedSteps({ added }: { added: AddedState }) {
   const steps = stepsOf(added);
   return (
-    <section className={a.box} aria-labelledby="added-h" data-added-stage={added.stage}>
+    <section className={a.box} aria-labelledby="added-h" data-added-stage={added.stage} data-added-review={added.review ?? undefined}>
       <h2 id="added-h" className={a.h}>
         Added{added.addedOn ? ` on ${added.addedOn}` : ""}
       </h2>
@@ -45,7 +62,7 @@ export function AddedSteps({ added }: { added: AddedState }) {
         {steps.map((st) => (
           <li key={st.title} className={`${a.step} ${a[st.state]}`} aria-current={st.state === "now" ? "step" : undefined}>
             <span className={a.dot} aria-hidden>
-              {st.state === "done" ? <Check /> : st.state === "now" && added.stage === "measuring" ? <Loader2 className={a.spin} /> : null}
+              {st.state === "done" ? <Check /> : null}
             </span>
             <div>
               <p className={a.t}>
@@ -60,7 +77,9 @@ export function AddedSteps({ added }: { added: AddedState }) {
       <p className={a.note}>
         <EyeOff aria-hidden />
         <span>
-          Unlisted until it joins the face-offs: it is not on PortfolioRank&apos;s lists or in search engines, but anyone with the link can open it.
+          {added.review === "declined"
+            ? "Unlisted: it is not on PortfolioRank's lists or in search engines, but anyone with the link can open it."
+            : "Unlisted until it joins the face-offs: it is not on PortfolioRank's lists or in search engines, but anyone with the link can open it."}
         </span>
       </p>
     </section>

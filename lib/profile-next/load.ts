@@ -16,6 +16,7 @@ import { psiKey } from "@/lib/tools/keys";
 import { profileReport, shareImageUrl } from "./report.mjs";
 import { claimCopy } from "./claim-copy.mjs";
 import { addedState, type AddedState } from "./added.mjs";
+import { addedReview } from "@/lib/reviews/added.mjs";
 
 // Everything the profile (app/p/[slug]) shows, read once per
 // render (React cache: the page and its metadata share one load): the profile
@@ -25,7 +26,14 @@ import { addedState, type AddedState } from "./added.mjs";
 // cached at the edge per site.
 
 /** One picture of the site for the screenshots: a tall full-page image that pans, or the top screenful (a still). */
-export type ShotView = { src: string; width: number; height: number; tall: boolean };
+export type ShotView = {
+  src: string;
+  width: number;
+  height: number;
+  tall: boolean;
+  /** The site's own share image standing in for a capture not taken yet (an added site): not a screenshot. */
+  share?: boolean;
+};
 
 export type NextTier = {
   /** The tier letter as shown (a real minus sign), or null while tiers are not shown (RANKING_V2 off) or the site has none. */
@@ -57,6 +65,11 @@ export type CodeScore = {
    * first daily run); null for a site outside the library.
    */
   tier: { tier: string; letter: string; band: RankBand | null; of: number | null } | null;
+  /**
+   * An added site not captured yet: the items only a capture measures count at the library's typical value
+   * (lib/check-points.mjs), so the score is shown as an estimate.
+   */
+  estimate?: boolean;
 };
 
 export type NextProfile = {
@@ -100,13 +113,15 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
   const p = await loadPublicProfile(url);
   if (!p) return null;
   const client = db();
-  const [row, rows, bases, full] = await Promise.all([
-    client.execute({ sql: "SELECT ai_rubric, facts, shot_key FROM portfolios WHERE url = ?", args: [url] }).then((r) => r.rows[0]),
+  const [row, rows, bases, full, review] = await Promise.all([
+    client.execute({ sql: "SELECT ai_rubric, facts, shot_key, status, retry_at FROM portfolios WHERE url = ?", args: [url] }).then((r) => r.rows[0]),
     client
       .execute({ sql: "SELECT k, v, at FROM cache WHERE k IN (?, ?, ?)", args: [`inspect:${url}`, psiKey("mobile", url), psiKey("desktop", url)] })
       .then((r) => r.rows),
     shotBases([url]),
     fullPagePreview(url).catch(() => null),
+    // An added site's place in the owner's review (pipeline/added.mjs); a listed site has none to read.
+    p.listed ? null : addedReview(client, url),
   ]);
   const saved = (k: string): Saved => {
     const r = rows.find((x) => String(x.k) === k);
@@ -157,7 +172,7 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
     : base
       ? { src: heroOf(base), width: 1440, height: 900, tall: false }
       : ownImage
-        ? { src: ownImage, width: 1200, height: 630, tall: false }
+        ? { src: ownImage, width: 1200, height: 630, tall: false, share: true }
         : { src: mshotsUrl(url, 1200), width: 1440, height: 900, tall: false };
   // A capture whose phone view was missing has no phone picture (lib/shot-url.ts): the laptop alone, never a broken image.
   const phone: ShotView | null = full
@@ -172,8 +187,9 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
   const checkedAt = Math.max(0, ...[p.saved.quick?.at, inspect.at, psi.at].map((n) => (Number.isFinite(n) ? Number(n) : 0)));
   const added = addedState({
     listed: Boolean(p.listed),
-    captured: Boolean(row?.shot_key || row?.facts),
-    jobStatus: p.job?.status ?? null,
+    captured: Boolean(row?.shot_key && String(row.status ?? "") === "live"),
+    failedUntil: row && String(row.status ?? "") !== "live" && row.retry_at != null ? String(row.retry_at) : null,
+    review,
     addedAt: p.addedAt,
     checkedAt: checkedAt || null,
   });
@@ -188,10 +204,11 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
       elo: t ? t.elo : p.standing.elo,
       seeded: Boolean(t?.seeded),
       tiersShown: t != null,
-      // A site added through "Add your portfolio" is not in the face-offs until it is graded and listed.
+      // A site added through "Add your portfolio" is not in the face-offs until the owner OKs it and it is listed.
       inFaceoffs: Boolean(p.listed),
     },
-    code,
+    // Before an added site's first capture its score counts the unmeasured items at the library's typical value: an estimate.
+    code: code && added && added.stage !== "measured" ? { ...code, estimate: true } : code,
     shots: { desktop, phone, thumb: full ? full.desktop.thumb : desktop.src },
     socials: ins ? { github: httpsLink(ins.githubUrl), linkedin: httpsLink(ins.linkedinUrl), x: httpsLink(ins.xUrl) } : { github: null, linkedin: null, x: null },
     // The site's own share card, as a posted link to it shows: its share image (only one that loads, over https) and its title.
