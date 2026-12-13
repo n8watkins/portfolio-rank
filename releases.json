@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.22.1",
+      "tag": "v0.22.1",
+      "date": "2026-12-13",
+      "time": "2026-12-13T19:52:02Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.22.1",
+      "previous": "v0.22.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "ranking",
+          "text": "The leaderboard and How grading works now explain that a site's place starts from its code checks and people's votes refine it.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "6b968bb84bb4f7256530475f7ba80849aa2f9d1f",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/6b968bb84bb4f7256530475f7ba80849aa2f9d1f"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.22.0",
       "tag": "v0.22.0",
       "date": "2026-12-08",

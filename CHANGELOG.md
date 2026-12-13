@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.1 - 2026-12-13
+
+### Fixed
+
+- The leaderboard and How grading works now explain that a site's place starts from its code checks and people's votes refine it.
+
 ## 0.22.0 - 2026-12-08
 
 ### New
