@@ -265,8 +265,6 @@ async function walk(browser, base, width, url, id) {
   await state(page, "signed-out");
   assert.equal(await page.locator("#pn-claim button", { hasText: "Claim with GitHub" }).count(), 1);
   await snap(page, `signed-out-${tag}`);
-  // Where it sits: the panel closes the profile's share section.
-  if (SHOTS) await page.locator('section[aria-label="Share and claim"]').screenshot({ path: path.join(SHOTS, `context-${tag}.png`), animations: "disabled" });
   await out.close();
 
   const cookie = await sessionCookie({ id, login: `walker-${id}` });
