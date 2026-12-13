@@ -13,16 +13,19 @@
 // tier_undo tables except as said above, and never drops them.
 //
 //   node scripts/retire-ai-ranking.mjs                          the dry run (the default): prints the counts, writes nothing
-//   node scripts/retire-ai-ranking.mjs --backup FILE            the dry run, and checks the backup too
-//   node scripts/retire-ai-ranking.mjs --apply --backup FILE    writes
+//   node scripts/retire-ai-ranking.mjs --backup FILE            the dry run, and checks that backup too
+//   node scripts/retire-ai-ranking.mjs --apply                  takes a backup itself, checks it, then writes
+//   node scripts/retire-ai-ranking.mjs --apply --backup FILE    uses that backup instead, then writes
 //
-// --apply refuses to run without --backup FILE, a snapshot written by
-// `node scripts/backup-db.mjs --out FILE` in the last 60 minutes that holds
-// every row about to be removed (scripts/lib/retire-ai-ranking.mjs
-// checkBackup). The script does not take the backup itself: the owner makes
-// it, sees it written, and keeps the file. To put a table back, read it out
-// of that file (scripts/restore-db.mjs restores a whole snapshot into an
-// empty database).
+// --apply never writes without a good backup (scripts/lib/retire-ai-ranking.mjs
+// checkBackup: at most 60 minutes old and holding every row about to be
+// removed). Without --backup it takes one first, the same snapshot the
+// nightly backup makes (scripts/lib/snapshot.mjs), into
+// data/backups/before-retire-ai-ranking-<time>.json.gz (git-ignored: it holds
+// every vote with its rater id), and prints where. With --backup FILE it
+// uses a snapshot written by `node scripts/backup-db.mjs --out FILE` in the
+// last 60 minutes. To put a table back, read it out of that file
+// (scripts/restore-db.mjs restores a whole snapshot into an empty database).
 //
 // Run it after the release that removed the AI comparison job is live: the
 // code before it creates the old tables again every night.
@@ -32,9 +35,12 @@
 //
 // Database: Turso when TURSO_DATABASE_URL is set (through `pass-env run`),
 // else the local file (LOCAL_DB_FILE, or data/portfoliorank.db).
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { createClient } from "@libsql/client";
 import { recordedFingerprint, schemaFingerprint } from "../lib/schema.mjs";
+import { takeSnapshot } from "./lib/snapshot.mjs";
 import { BACKUP_MAX_AGE_MINUTES, applyRetire, checkBackup, nothingLeft, planLines, planRetire } from "./lib/retire-ai-ranking.mjs";
 
 const args = process.argv.slice(2);
@@ -65,11 +71,20 @@ if (recorded !== schemaFingerprint()) {
 }
 
 let checked = null;
-if (backup) {
-  checked = checkBackup(backup, plan);
-  console.log(checked.ok ? `backup: ${backup}, taken ${checked.ageMinutes} minute(s) ago, holds ${checked.aiVotes} AI vote row(s) and every old table that is there. Good.` : `backup: REFUSED: ${checked.reason}`);
+let backupFile = backup;
+if (!backup && apply) {
+  // No backup given: take one now, before anything is written.
+  const now = new Date();
+  backupFile = path.join(process.cwd(), "data", "backups", `before-retire-ai-ranking-${now.toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-")}.json.gz`);
+  mkdirSync(path.dirname(backupFile), { recursive: true });
+  writeFileSync(backupFile, gzipSync(JSON.stringify(await takeSnapshot(db, { now })), { level: 9 }));
+  console.log(`backup: taken now, written to ${backupFile}. Keep it until the change is checked.`);
+}
+if (backupFile) {
+  checked = checkBackup(backupFile, plan);
+  console.log(checked.ok ? `backup: ${backupFile}, taken ${checked.ageMinutes} minute(s) ago, holds ${checked.aiVotes} AI vote row(s) and every old table that is there. Good.` : `backup: REFUSED: ${checked.reason}`);
 } else {
-  console.log(`backup: none given. --apply needs --backup FILE from "node scripts/backup-db.mjs --out FILE", at most ${BACKUP_MAX_AGE_MINUTES} minutes old.`);
+  console.log(`backup: none given. --apply takes one itself first, or uses --backup FILE from "node scripts/backup-db.mjs --out FILE", at most ${BACKUP_MAX_AGE_MINUTES} minutes old.`);
 }
 
 if (!apply) {

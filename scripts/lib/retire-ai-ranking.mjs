@@ -150,7 +150,7 @@ export function planLines(plan) {
     `ELO board (ratings): ${s(plan.elo.stored, "row")} now. Rebuilt from ${s(plan.elo.counted, "people's vote")}: ${s(plan.elo.board, "site")} on the board, ` +
       `${s(plan.elo.remove.length, "site")} to leave it, ${s(plan.elo.write.length, "row")} to write, ${s(plan.elo.deltas.length, "stored vote delta")} to correct.`
   );
-  lines.push(`tier ranking (tier_ratings): ${s(plan.tiers.rows, "row")}, ${plan.tiers.voted.toLocaleString("en-US")} of them moved by a vote today. The full rebuild replays ${s(v.people, "people's vote")} and no AI vote.`);
+  lines.push(`tier ranking (tier_ratings): ${s(plan.tiers.rows, "row")}, ${plan.tiers.voted.toLocaleString("en-US")} of them with votes in them now. The full rebuild replays ${s(v.people, "people's vote")} and no AI vote.`);
   lines.push("old tables to drop:");
   const width = Math.max(...plan.tables.map((t) => t.name.length));
   for (const t of plan.tables) lines.push(`  ${t.name.padEnd(width)}  ${t.exists ? s(t.rows, "row") : "not there"}`);

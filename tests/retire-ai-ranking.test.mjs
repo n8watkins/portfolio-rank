@@ -19,11 +19,11 @@ import { OLD_TABLES, checkBackup, nothingLeft, planRetire } from "../scripts/lib
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "retire-ai-"));
 const file = (name) => path.join(dir, name);
-const SCRIPT = "scripts/retire-ai-ranking.mjs";
+const SCRIPT = path.resolve("scripts/retire-ai-ranking.mjs");
 
 /** Runs a script against a database file, as the owner does (the address in TURSO_DATABASE_URL). */
-function run(script, args, dbFile) {
-  const r = spawnSync(process.execPath, [script, ...args], { env: { PATH: process.env.PATH, TURSO_DATABASE_URL: `file:${dbFile}` }, encoding: "utf8" });
+function run(script, args, dbFile, { cwd } = {}) {
+  const r = spawnSync(process.execPath, [script, ...args], { cwd, env: { PATH: process.env.PATH, TURSO_DATABASE_URL: `file:${dbFile}` }, encoding: "utf8" });
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
 }
 
@@ -178,14 +178,17 @@ test("the cleanup, as the owner runs it: backup, dry run, refusals, apply, and a
   assert.ok(!dry.out.includes(dbFile), "the address of the database is never printed");
   assert.match(dry.out, /^votes: 18 rows\. Delete: 9 AI judge rows \(ai:flash-lite 9\)\. Stay: 6 people's votes and 3 practice votes\.$/m);
   assert.match(dry.out, /^ELO board \(ratings\): 9 rows now\. Rebuilt from 6 people's votes: 6 sites on the board, 3 sites to leave it, 6 rows to write, 6 stored vote deltas to correct\.$/m);
-  assert.match(dry.out, /^tier ranking \(tier_ratings\): 12 rows, \d+ of them moved by a vote today\. The full rebuild replays 6 people's votes and no AI vote\.$/m);
+  assert.match(dry.out, /^tier ranking \(tier_ratings\): 12 rows, \d+ of them with votes in them now\. The full rebuild replays 6 people's votes and no AI vote\.$/m);
   assert.match(dry.out, /^ {2}site_ratings {7}3 rows$/m);
   assert.match(dry.out, /^ {2}rank_history {7}2 rows$/m);
   assert.match(dry.out, /^ {2}ranking_runs {7}1 row$/m);
   assert.match(dry.out, /^ {2}comparisons {8}4 rows$/m);
   assert.match(dry.out, /^ {2}rating_resets {6}1 row$/m);
   assert.match(dry.out, /^ {2}site_fingerprints {2}2 rows$/m);
-  assert.match(dry.out, /^backup: none given\. --apply needs --backup FILE/m);
+  assert.match(dry.out, /^backup: none given\. --apply takes one itself first, or uses --backup FILE/m);
+  const dryCwd = fs.mkdtempSync(path.join(dir, "dry-"));
+  assert.equal(run(SCRIPT, [], dbFile, { cwd: dryCwd }).code, 0);
+  assert.deepEqual(fs.readdirSync(dryCwd), [], "the dry run takes no backup");
   assert.match(dry.out, /^Dry run: nothing was written\.$/m);
   assert.doesNotMatch(dry.out, /^note: /m, "the schema is this checkout's");
   assert.deepEqual(await state(db), before, "the dry run wrote nothing");
@@ -197,12 +200,6 @@ test("the cleanup, as the owner runs it: backup, dry run, refusals, apply, and a
     assert.equal(bad.code, 2, `${args.join(" ")}: ${bad.out}`);
     assert.match(bad.out, /^usage: /m);
   }
-
-  // --apply without a backup is refused.
-  const bare = run(SCRIPT, ["--apply"], dbFile);
-  assert.equal(bare.code, 1, bare.out);
-  assert.match(bare.out, /Not applied: a good backup is required/);
-  assert.deepEqual(await state(db), before, "refused: nothing written");
 
   // The backup, by the nightly backup's own script. The old tables are in it: it lists the tables that are there.
   const backup = file("before.json.gz");
@@ -314,6 +311,29 @@ test("the cleanup, as the owner runs it: backup, dry run, refusals, apply, and a
   for (const t of OLD_TABLES) assert.equal(snapAfter.tables[t], undefined);
   assert.equal(snapAfter.tables.votes.rows.length, 9);
   assert.equal(snapAfter.tables.tier_ratings.rows.length, 12);
+});
+
+test("--apply with no --backup takes a backup itself first, then gives the same result", async () => {
+  const dbFile = file("self.db");
+  const db = await seed(dbFile);
+  const before = await state(db);
+  const cwd = fs.mkdtempSync(path.join(dir, "owner-"));
+  const applied = run(SCRIPT, ["--apply"], dbFile, { cwd });
+  assert.equal(applied.code, 0, applied.out);
+  const taken = applied.out.match(/^backup: taken now, written to (.+\.json\.gz)\. Keep it until the change is checked\.$/m);
+  assert.ok(taken, applied.out);
+  assert.equal(path.dirname(taken[1]), path.join(cwd, "data", "backups"));
+  assert.match(applied.out, /^backup: .*before-retire-ai-ranking-\d{8}-\d{6}\.json\.gz, taken 0 minute\(s\) ago, holds 9 AI vote row\(s\) and every old table that is there\. Good\.$/m);
+  assert.match(applied.out, /^Done: 9 AI vote row\(s\) deleted, 6 table\(s\) dropped/m);
+  // The backup was taken before anything was written: it holds the database as it was.
+  const snap = JSON.parse(gunzipSync(fs.readFileSync(taken[1])).toString("utf8"));
+  assert.equal(snap.tables.votes.rows.length, before.votes.length);
+  for (const t of OLD_TABLES) assert.equal(snap.tables[t].rows.length, before.old[t].length, `${t} is in the backup`);
+  // The same end state as a database the AI judge never voted in.
+  const clean = await seed(file("self-clean.db"), { withAi: false });
+  assert.deepEqual(await tiersOf(db), await tiersOf(clean));
+  assert.deepEqual(await eloOf(db), await eloOf(clean));
+  for (const t of OLD_TABLES) assert.ok(!(await tablesOf(db)).includes(t));
 });
 
 test("the pieces: the plan, the backup check and the ELO rebuild on a database that never had the old tables", async () => {

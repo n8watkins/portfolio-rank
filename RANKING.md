@@ -182,20 +182,19 @@ It never drops or empties `votes`, `ratings`, `tier_ratings`, `tier_hist`, `tier
 How to run it, from a checkout of the released version, after that release is live (the version before it creates the old tables again every night):
 
 ```sh
-# 1. A backup, to a file you keep.
-pass-env run -e TURSO_DATABASE_URL=portfolio-rank/TURSO_DATABASE_URL -e TURSO_AUTH_TOKEN=portfolio-rank/TURSO_AUTH_TOKEN -- node scripts/backup-db.mjs --out ~/portfoliorank-before-retire.json.gz
+# 1. The dry run: prints the counts; writes nothing.
+pass-env run -e TURSO_DATABASE_URL=portfolio-rank/TURSO_DATABASE_URL -e TURSO_AUTH_TOKEN=portfolio-rank/TURSO_AUTH_TOKEN -- node scripts/retire-ai-ranking.mjs
 
-# 2. The dry run: prints the counts and checks the backup; writes nothing.
-pass-env run -e TURSO_DATABASE_URL=portfolio-rank/TURSO_DATABASE_URL -e TURSO_AUTH_TOKEN=portfolio-rank/TURSO_AUTH_TOKEN -- node scripts/retire-ai-ranking.mjs --backup ~/portfoliorank-before-retire.json.gz
-
-# 3. The same command with --apply: writes.
-pass-env run -e TURSO_DATABASE_URL=portfolio-rank/TURSO_DATABASE_URL -e TURSO_AUTH_TOKEN=portfolio-rank/TURSO_AUTH_TOKEN -- node scripts/retire-ai-ranking.mjs --apply --backup ~/portfoliorank-before-retire.json.gz
+# 2. The same command with --apply: takes a backup first, then writes.
+pass-env run -e TURSO_DATABASE_URL=portfolio-rank/TURSO_DATABASE_URL -e TURSO_AUTH_TOKEN=portfolio-rank/TURSO_AUTH_TOKEN -- node scripts/retire-ai-ranking.mjs --apply
 ```
 
 - The dry run is the default; only `--apply` writes.
-- `--apply` refuses to run without `--backup FILE`.
-  The file must be a snapshot written by `scripts/backup-db.mjs` at most 60 minutes ago that holds every AI vote row and every row of every old table that is still there.
-  The script does not take the backup itself: you make it, see it written, and keep the file.
+- `--apply` never writes without a good backup.
+  With no `--backup`, it takes one itself first (the same snapshot the nightly backup makes) into `data/backups/before-retire-ai-ranking-<time>.json.gz`, prints where, checks it, and only then writes.
+  That folder is git-ignored: the file holds every vote with its rater id. Keep it until the change is checked.
+- `--backup FILE` uses a snapshot you made with `node scripts/backup-db.mjs --out FILE` instead; it must be at most 60 minutes old and hold every AI vote row and every row of every old table that is still there, or `--apply` refuses.
+  Given to the dry run, it checks that file without writing.
 - It is safe to run twice: a second run finds nothing left, deletes nothing and changes no row of `votes` or `ratings`.
 - The nightly backup works before and after: it lists the tables that are there ([scripts/lib/snapshot.mjs](scripts/lib/snapshot.mjs)).
 - To put a dropped table back, read it out of the backup file; `scripts/restore-db.mjs` restores a whole snapshot into an empty database.

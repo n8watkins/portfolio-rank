@@ -512,7 +512,7 @@ Every place that shows the Code checks score shows each item and the total to on
 2. **AI comparisons**: removed.
    No AI compares sites and no AI vote counts (your decision, 2026-12-13: "I do think we should retire it"); the night stage, the job and its boards are gone from the code.
    The 75 votes the old AI judge cast until 2026-11-10 count for nothing in any rebuild.
-   Their rows are still in the vote log, and the six old tables are still in the database, until you run the one-time cleanup (`scripts/retire-ai-ranking.mjs`, the three commands in `RANKING.md`, "Retiring the AI votes and the old tables"): it deletes those rows, rebuilds the ELO board and the tier ranking from people's votes, and drops the tables.
+   Their rows are still in the vote log, and the six old tables are still in the database, until you run the one-time cleanup (`scripts/retire-ai-ranking.mjs`, a dry run and then `--apply`, which takes a backup first; the two commands are in `RANKING.md`, "Retiring the AI votes and the old tables"): it deletes those rows, rebuilds the ELO board and the tier ranking from people's votes, and drops the tables.
    Waiting for you.
 3. **Tiers** (hourly task 8).
    Once a day the cutoffs are found: sites are put in one order and cut into bands, SSS and S at the top (earned: 3 wins and the top 1%), then A, B and C.
