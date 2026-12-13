@@ -39,6 +39,9 @@ export type NextTier = {
   seeded: boolean;
   /** Tiers by ELO are shown at all (RANKING_V2). */
   tiersShown: boolean;
+  /** With tiers shown, its place as a top percentage and the portfolios ranked, as /top counts them; else null. */
+  topPct: number | null;
+  of: number | null;
   /** The site is in the face-offs (listed); an added site that is not shows "?" as today's profile does. */
   inFaceoffs: boolean;
 };
@@ -168,6 +171,8 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
       elo: t ? t.elo : p.standing.elo,
       seeded: Boolean(t?.seeded),
       tiersShown: t != null,
+      topPct: t?.shown ? t.top : null,
+      of: t?.shown ? t.of : null,
       // A site added through "Add your portfolio" is not in the face-offs until it is graded and listed.
       inFaceoffs: Boolean(p.listed),
     },

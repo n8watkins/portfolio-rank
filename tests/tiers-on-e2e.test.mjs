@@ -201,7 +201,11 @@ test("the leaderboard API serves the same ranked board; the old comparison views
   const old = await (await fetch(`${base}/api/leaderboard?view=ai&limit=5`)).json();
   assert.deepEqual(old, body);
   const all = await (await fetch(`${base}/api/leaderboard`)).json();
-  assert.deepEqual(all.rows.filter((r) => r.tier == null).map((r) => r.url), expected.filter((e) => !isPublicTier(e.tier)).map((e) => e.url), "a C tier is not public");
+  assert.deepEqual(
+    all.rows.filter((r) => r.tier == null).map((r) => r.url),
+    expected.filter((e, i) => !isPublicTier(e.tier) || i === 1).map((e) => e.url),
+    "a C tier is not public, nor a grade its owner hid"
+  );
   for (const view of ["ai", "people", "merged"]) assert.equal((await get(`/top/${view}`)).status, 404, `/top/${view}`);
 });
 
@@ -236,7 +240,8 @@ test("How grading works and the home page say a tier starts from code checks and
   assert.equal([...top10.matchAll(/role="img" aria-label="Tier [AB]( plus| minus)?"/g)].length, expected.slice(0, 10).filter((e, i) => isPublicTier(e.tier) && i !== 1).length);
   // The Live card counts what /top counts, and says nothing about AI grading.
   const homeText = mainOf(home.html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  assert.ok(homeText.includes(`${SITES.length} Ranked by code checks`) || homeText.includes(`Ranked by code checks ${SITES.length}`), "the Live card counts the ranked portfolios");
+  // Its numbers roll in on the client (an odometer), so read the value the page hands the card.
+  assert.match(home.html, new RegExp(`Ranked by code checks[^}]{0,40}value[^}]{0,8}"${SITES.length}\\\\?"`), "the Live card counts the ranked portfolios");
   assert.ok(!homeText.includes("Graded by AI"));
   for (const old of OLD_PROMISES) assert.doesNotMatch(mainOf(home.html), old);
 });

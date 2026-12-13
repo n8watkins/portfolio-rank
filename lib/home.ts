@@ -349,6 +349,8 @@ export async function homeData() {
   return {
     /** Listed portfolios anyone can see (the browse grid's count). */
     total,
+    /** With tiers shown, the portfolios ranked, as /top counts them (the library); null otherwise. */
+    ranked: tiersShown() ? ranked : null,
     showcase: show,
     top,
     recent,

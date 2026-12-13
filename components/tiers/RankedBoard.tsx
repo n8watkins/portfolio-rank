@@ -103,7 +103,7 @@ function Head() {
       <span className="w-10 text-right">#</span>
       <span className="flex-1">Portfolio</span>
       <span className="w-12 text-center">Tier</span>
-      <span className="w-24 text-right">Votes</span>
+      <span className="w-36 text-right">Votes</span>
       <span className="w-16 text-right">ELO</span>
     </div>
   );
@@ -126,14 +126,10 @@ function Row({ r }: { r: RankedRow }) {
           {r.why && <WhyChips why={r.why} />}
         </span>
         <span className="flex w-8 justify-center md:w-12">{isPublicTier(r.tier) && <EloTierBadge tier={r.tier} />}</span>
-        <span className="hidden w-24 text-right text-sm tabular-nums text-mute md:block">
+        <span className="hidden w-36 shrink-0 items-center justify-end gap-2 text-sm tabular-nums text-mute md:flex">
           <span className="sr-only">{votes}</span>
+          {r.provisional && <ProvisionalTag />}
           <span aria-hidden>{r.votes.toLocaleString("en-US")}</span>
-          {r.provisional && (
-            <span className="mt-1 flex justify-end">
-              <ProvisionalTag />
-            </span>
-          )}
         </span>
         <span className="w-[6.5rem] shrink-0 text-right md:w-16">
           <span className="block text-sm font-bold tabular-nums">

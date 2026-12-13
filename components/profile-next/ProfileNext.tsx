@@ -348,8 +348,11 @@ function Tier({ d }: { d: NextProfile }) {
   // as it prints it, and its votes.
   // A place with fewer than PROVISIONAL_BELOW counted votes says so, as the leaderboard marks it (lib/tiers-copy.ts).
   const provisional = t.tier && isProvisional(t.votes) ? ` Provisional until ${PROVISIONAL_BELOW} people's votes have counted.` : "";
+  // Its place and the pool it is ranked in, as /top and the portfolio of the day state them.
+  const place = t.tier && t.topPct != null && t.of ? `Top ${t.topPct}% of ${t.of.toLocaleString("en-US")} ranked portfolios. ` : "";
   const text = t.tier
-    ? (t.seeded
+    ? place +
+      (t.seeded
         ? "Started here from the code measurements; people's votes move it from here."
         : "Placed by people's votes in face-offs; they move it from here.") + provisional
     : t.tiersShown
