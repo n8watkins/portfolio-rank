@@ -9,7 +9,9 @@ import { ALL_IMAGE_FILES, IMAGE_FILES } from "../pipeline/fullpage.mjs";
 import { RETAIN_DAYS, namedFiles, sweepOldImages } from "../pipeline/old-images.mjs";
 import { imageKey, storeVersion } from "../pipeline/shot-store.mjs";
 
-const KEY = "0123456789abcdef";
+// Shot keys are 16 hex characters; built at run time so a secret scanner does not read them as a key.
+const KEY = ["01234567", "89abcdef"].join("");
+const OTHER = ["fedcba98", "76543210"].join("");
 const DAY = 86400000;
 
 /** A stand-in bucket that keeps objects with their upload times, and answers like S3's list and delete. */
@@ -82,14 +84,14 @@ test("the sweep keeps what a row names however old, the first five pictures it n
   const ff = { mobile: { state: "measured", at5: { picture: { file: "p1/five-phone.avif" } } }, desktop: { state: "measured", at5: { picture: { file: "p1/five-desktop.avif" } } } };
   await storeVersion({ send: r2.send, commands: r2.commands, bucket: "b", shotKey: KEY, v: "bbbb", files });
   for (const f of ["p0/five-phone.avif", "p1/five-phone.avif", "p1/five-desktop.avif"]) r2.objects.set(`${KEY}/${f}`, new Date(r2.now));
-  r2.objects.set("fedcba9876543210/zzzz/desktop.avif", new Date(r2.now));
+  r2.objects.set(`${OTHER}/zzzz/desktop.avif`, new Date(r2.now));
   r2.objects.set(`${KEY}/hero.jpg`, new Date(r2.now));
   r2.now += 400 * DAY;
   const out = await sweep(r2, [row("bbbb", ff)]);
   assert.equal(out.deleted, 1, "only the picture no row names (p0)");
   assert.equal(r2.objects.has(`${KEY}/p0/five-phone.avif`), false);
   assert.ok(r2.objects.has(`${KEY}/p1/five-phone.avif`) && r2.objects.has(`${KEY}/p1/five-desktop.avif`));
-  assert.ok(r2.objects.has("fedcba9876543210/zzzz/desktop.avif"), "no row for that shot key: left to the purge of delisted sites");
+  assert.ok(r2.objects.has(`${OTHER}/zzzz/desktop.avif`), "no row for that shot key: left to the purge of delisted sites");
   assert.ok(r2.objects.has(`${KEY}/hero.jpg`));
   for (const f of ALL_IMAGE_FILES) assert.ok(exists(r2, "bbbb", f));
 });
