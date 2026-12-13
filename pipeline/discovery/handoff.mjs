@@ -1,4 +1,4 @@
-// Discovery hands sites that passed the AI screen (and sites the free tools
+// Discovery hands sites that passed the code checks and filter (and sites the free tools
 // added) to the grader's existing queue (docs/DISCOVERY.md "Grading"), at a
 // capped pace, and later records how their grade ended.
 //

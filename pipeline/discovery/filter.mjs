@@ -1,13 +1,21 @@
 // The language and topic filter of the discovery pipeline (docs/DISCOVERY.md),
-// ported from the pilot's filter.py (about 95% right on its random sample of
-// 100): keep English, computer-field personal portfolios. Free and instant,
-// so only what passes is handed to grading.
+// first ported from the pilot's filter.py, then widened by the owner's rules
+// of 2026-12-13: keep personal portfolios of anyone whose work is technical
+// and has a digital footprint they are responsible for (software, design,
+// product and project management, video editing, motion and 3D, data, QA:
+// scope.mjs), in any language. Blog-only sites are left out. Free and
+// instant, so only what passes waits for grading.
+//
+// Not English is a note, not a drop: the page's language is kept, with
+// whether it links to an English version (check.mjs parsePage
+// englishVersion). A template is a note too (check.mjs).
 //
 // Language: the page's own words decide when they are clear; the
 // <html lang> attribute (the pilot's suggested first signal) decides when
 // they are not, and confirms a foreign page whose words lean foreign.
 // Templates often leave lang="en" on a translated page, so a clear foreign
 // text wins over lang="en".
+import { fieldOf, techHits } from "./scope.mjs";
 
 const W = (s) => new Set(s.split(/\s+/));
 const EN = W("the and to of my i a in is with for on that this you are am have i'm i've about projects work contact experience skills built building love passionate based currently");
@@ -20,16 +28,20 @@ const FOREIGN = {
 };
 const NONLATIN = /[Ͱ-ϿЀ-ӿ֐-ۿऀ-෿฀-໿ᄀ-ᇿ぀-ヿ㄰-㆏一-鿿가-힯]/g;
 
-const DEV =
-  /\b(software|developer|develop(ing|ment)|engineer(ing)?|programmer|coder|coding|full[- ]?stack|front[- ]?end|back[- ]?end|web ?dev|devops|sre|machine learning|ml engineer|data engineer|ai engineer|mobile dev|ios|android|react|next\.?js|vue|angular|svelte|node\.?js|typescript|javascript|python|java|golang|rust|c\+\+|c#|\.net|kotlin|swift|django|flask|rails|laravel|php|kubernetes|docker|aws|api|open[- ]source|computer science|cs student|github|designer|ux|ui|product design|figma|interaction design|web design|motion design|data scien\w*|data analy\w*|cyber ?security|security engineer|game dev\w*|unity|unreal|it support|sysadmin|cloud|embedded|firmware|hardware|fpga|robotics)\b/gi;
 const TITLE_PRODUCT = /\b(free|tool|checker|analy[sz]er|templates?|design assets|marketplace|agency|coaching|studio os|lab|fleet management|create the best|builder|platform|sale)\b/i;
 const PLACEHOLDER = /(street address|your name|lorem ipsum|city, state, zip|your custom text)/i;
 const NOT_PORTFOLIO = [
   ["product", /\b(pricing|free trial|sign up free|get started free|book a demo|our (team|clients|services|platform|product)|we (help|build|are a)|agency|startup|saas|customers|request a demo)\b/i],
   ["docs", /\b(documentation|docs|api reference|reference manual|getting started guide|changelog)\b/i],
   ["investing", /\b(stocks?|trading|investor|investment|crypto ?portfolio|asset allocation|dividends?)\b/i],
-  ["creative_only", /\b(photographer|photography|wedding|tattoo|makeup|painter|fashion|model portfolio|architecture firm|interior design|real estate|lawyer|attorney|dentist)\b/i],
 ];
+// A title with a person's role is a portfolio even when it says "studio" or "lab".
+const TITLE_PERSON_ROLE = /\b(portfolio|developer|engineer|designer|editor|animator|artist|manager|analyst)\b/i;
+// Work that is not technical: kept out unless the page also names technical work.
+const NOT_TECHNICAL = /\b(photographer|photography|wedding|tattoo|makeup|painter|fashion|model portfolio|architecture firm|interior design|real estate|lawyer|attorney|dentist)\b/i;
+// A blog on its own is not a portfolio (owner, 2026-12-13): a blog title on a page that shows no work.
+const BLOG_TITLE = /\b(blog|newsletter|digital garden|my notes|til|writings?|articles?|musings|thoughts)\b/i;
+const SHOWS_WORK = /\b(portfolio|projects?|my work|case stud(y|ies)|hire me|resume|résumé|cv|experience|showreel|reel)\b/i;
 const HARDWARE = /\b(embedded|firmware|hardware|fpga|pcb|robotics|electronics)\b/i;
 const SOFTWARE = /\b(software|web|full[- ]?stack|front[- ]?end|back[- ]?end)\b/i;
 
@@ -61,22 +73,53 @@ export function pageLanguage({ lang = null, title = "", description = "", text =
 }
 
 /**
+ * The notes kept with a page that passes, for whoever looks at it next:
+ * its language when it is not English, with whether it links to an English
+ * version, and the template it was built from (check.mjs).
+ * @param {{ lang?: string | null, title?: string, description?: string, text?: string, englishVersion?: string | null, template?: string | null }} e
+ * @returns {{ language?: string, englishVersion?: string | null, template?: string }}
+ */
+export function notesOf(e) {
+  const out = {};
+  const lang = pageLanguage(e);
+  if (lang !== "en" && lang !== "unknown") Object.assign(out, { language: lang, englishVersion: e.englishVersion ?? null });
+  if (e.template) out.template = e.template;
+  return out;
+}
+
+/** Coarse labels of a row's notes, for the run summary: template, not_english, and no_english_version among those. */
+export function noteLabels(notes) {
+  const out = [];
+  if (notes?.template) out.push("template");
+  if (notes?.language) out.push("not_english", ...(notes.englishVersion ? [] : ["no_english_version"]));
+  return out;
+}
+
+/**
  * The filter's verdict on a page's evidence (pipeline/discovery/check.mjs
- * evidenceOf): { keep: true, priority } or { keep: false, reason, detail }.
- * Reasons are the seen-set's final codes: not_english, not_portfolio,
- * template.
- * @param {{ lang?: string | null, title?: string, description?: string, text?: string, linksGithub?: boolean, repoDescription?: string }} e
+ * evidenceOf): { keep: true, priority, field, notes } or
+ * { keep: false, reason, detail }. Reasons are the seen-set's codes:
+ * not_portfolio (final), or empty for a page whose text is still the
+ * placeholder (looked at again later: it may get finished).
+ * @param {{ lang?: string | null, title?: string, description?: string, text?: string, linksGithub?: boolean, workLinks?: string[], repoDescription?: string, englishVersion?: string | null, template?: string | null }} e
  */
 export function filterPage(e) {
-  const lang = pageLanguage(e);
-  if (lang !== "en" && lang !== "unknown") return { keep: false, reason: "not_english", detail: lang };
   const t = `${e.title ?? ""} ${e.description ?? ""} ${String(e.text ?? "").slice(0, 300)}`;
   const full = `${t} ${e.repoDescription ?? ""}`;
-  const devHits = (full.match(DEV) ?? []).length;
+  const hits = techHits(full);
   const title = String(e.title ?? "");
-  if (PLACEHOLDER.test(t)) return { keep: false, reason: "template", detail: "placeholder_text" };
-  if (TITLE_PRODUCT.test(title) && !/\b(portfolio|developer|engineer|designer)\b/i.test(title)) return { keep: false, reason: "not_portfolio", detail: "product" };
-  for (const [name, rx] of NOT_PORTFOLIO) if (rx.test(t) && devHits < 3) return { keep: false, reason: "not_portfolio", detail: name };
-  if (devHits === 0 && !e.linksGithub) return { keep: false, reason: "not_portfolio", detail: "no_tech_signal" };
-  return { keep: true, priority: HARDWARE.test(t) && !SOFTWARE.test(t) ? "low" : "normal" };
+  // A link to where the work lives counts as a sign of it: GitHub for code, Behance, Vimeo and the like for the rest.
+  const workLink = Boolean(e.linksGithub) || (e.workLinks ?? []).length > 0;
+  if (PLACEHOLDER.test(t)) return { keep: false, reason: "empty", detail: "placeholder_text" };
+  if (TITLE_PRODUCT.test(title) && !TITLE_PERSON_ROLE.test(title)) return { keep: false, reason: "not_portfolio", detail: "product" };
+  for (const [name, rx] of NOT_PORTFOLIO) if (rx.test(t) && hits < 3) return { keep: false, reason: "not_portfolio", detail: name };
+  if (BLOG_TITLE.test(title) && !SHOWS_WORK.test(t)) return { keep: false, reason: "not_portfolio", detail: "blog_only" };
+  if (NOT_TECHNICAL.test(t) && hits === 0) return { keep: false, reason: "not_portfolio", detail: "not_technical" };
+  if (hits === 0 && !workLink) return { keep: false, reason: "not_portfolio", detail: "no_tech_signal" };
+  return {
+    keep: true,
+    priority: HARDWARE.test(t) && !SOFTWARE.test(t) ? "low" : "normal",
+    field: fieldOf(full) ?? (e.linksGithub ? "software" : "other"),
+    notes: notesOf(e),
+  };
 }

@@ -29,12 +29,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createClient } from "@libsql/client";
-import { DISCOVERY_TABLES, addFound, adoptRedirects, queue, reopenDue, seenKey, seenMany, settle } from "../../lib/discovery/sites.mjs";
+import { addFound, ensureDiscoveryTables, adoptRedirects, queue, reopenDue, seenKey, seenMany, settle } from "../../lib/discovery/sites.mjs";
 import { siteKeyOf } from "../../lib/grader/url.mjs";
 import { asKnown, siteScope } from "./known.mjs";
 import { guardedFetch } from "../net-guard-node.mjs";
 import { checkPage } from "./check.mjs";
-import { filterPage } from "./filter.mjs";
+import { filterPage, noteLabels } from "./filter.mjs";
 import { createHttp, mapLimit } from "./http.mjs";
 import { handoff } from "./handoff.mjs";
 import { normalizeCandidate } from "./normalize.mjs";
@@ -138,7 +138,7 @@ export async function judgeRow(row, io) {
   if (c.status !== "passed") return { key: row.key, status: "dropped", reason: c.reason ?? "dead", detail: c.detail };
   const f = filterPage(c.evidence);
   if (!f.keep) return { key: row.key, status: "dropped", reason: f.reason, detail: f.detail };
-  return { key: row.key, status: "pending", finalKey: c.finalKey, finalUrl: c.finalUrl, siteKey: siteKeyOf(row.url), work: { evidence: c.evidence, priority: f.priority } };
+  return { key: row.key, status: "pending", finalKey: c.finalKey, finalUrl: c.finalUrl, siteKey: siteKeyOf(row.url), work: { evidence: c.evidence, priority: f.priority, field: f.field, notes: f.notes } };
 }
 
 const bump = (o, k, n = 1) => (o[k] = (o[k] ?? 0) + n);
@@ -148,7 +148,7 @@ const bump = (o, k, n = 1) => (o[k] = (o[k] ?? 0) + n);
  * tests run it end to end with stand-ins.
  */
 export async function runDiscovery({ db, io, caps, sources = SOURCES, now = new Date(), handoffOn = false, listed = new Set(), log = console.log }) {
-  await db.batch(DISCOVERY_TABLES, "write");
+  await ensureDiscoveryTables(db);
   const summary = { at: now.toISOString(), caps, sources: {}, recheck: 0, check: { rows: 0, outcomes: {}, details: {} }, handoff: { ran: false } };
 
   // 1. Sources: rows first, then the watermark.
@@ -208,9 +208,14 @@ export async function runDiscovery({ db, io, caps, sources = SOURCES, now = new 
   for (const r of results) if (adopted.has(r.key)) r.key = adopted.get(r.key);
   await settle(db, results, { now });
   summary.check.rows = rows.length;
+  summary.check.fields = {};
+  summary.check.notes = {};
   for (const r of results) {
     bump(summary.check.outcomes, r.status === "dropped" ? r.reason : r.status);
     if (r.detail) bump(summary.check.details, r.detail);
+    if (r.status !== "pending") continue;
+    bump(summary.check.fields, r.work.field);
+    for (const n of noteLabels(r.work.notes)) bump(summary.check.notes, n);
   }
   log(`check: ${rows.length} rows, ${JSON.stringify(summary.check.outcomes)}`);
 
@@ -236,6 +241,11 @@ export function markdownSummary(s) {
   for (const [k, n] of Object.entries(s.check.outcomes)) lines.push(`| ${k} | ${n} |`);
   lines.push("", "| Check detail | Sites |", "|---|---:|");
   for (const [k, n] of Object.entries(s.check.details).sort((a, b) => b[1] - a[1])) lines.push(`| ${k} | ${n} |`);
+  const kept = [...Object.entries(s.check.fields ?? {}).map(([k, n]) => [`field: ${k}`, n]), ...Object.entries(s.check.notes ?? {}).map(([k, n]) => [`note: ${k}`, n])];
+  if (kept.length) {
+    lines.push("", "| Kept sites | Sites |", "|---|---:|");
+    for (const [k, n] of kept) lines.push(`| ${k} | ${n} |`);
+  }
   lines.push("", s.handoff.ran ? `Hand-off: ${s.handoff.handed} handed to the grader; ${s.handoff.graded} graded, ${s.handoff.notPortfolio} not a portfolio, ${s.handoff.failed} failed.` : "Hand-off: off.");
   lines.push("", `Queues after the run: ${Object.entries(s.queues).map(([k, n]) => `${k} ${n}`).join(", ")}.`);
   return lines.join("\n");

@@ -5,19 +5,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
-import { DISCOVERY_TABLES, addFound, queue, reopenDue, seenKey, seenMany, settle } from "../lib/discovery/sites.mjs";
+import { DISCOVERY_TABLES, addFound, ensureDiscoveryTables, queue, reopenDue, seenKey, seenMany, seenNotes, settle } from "../lib/discovery/sites.mjs";
 import { GRADER_TABLES } from "../lib/grader/schema.mjs";
 import { countWaiting, createJob, waitingJobs } from "../lib/grader/jobs.mjs";
 import { extractLinks, normalizeCandidate } from "../pipeline/discovery/normalize.mjs";
-import { filterPage, pageLanguage } from "../pipeline/discovery/filter.mjs";
+import { filterPage, noteLabels, notesOf, pageLanguage } from "../pipeline/discovery/filter.mjs";
+import { fieldOf, techHits } from "../pipeline/discovery/scope.mjs";
 import { isDue, moveWatermark, readWatermark } from "../pipeline/discovery/watermark.mjs";
-import { judgePage, readmeTemplate, robotsBlocksRoot } from "../pipeline/discovery/check.mjs";
+import { englishVersion, judgePage, readmeTemplate, robotsBlocksRoot } from "../pipeline/discovery/check.mjs";
 import { handoff, handoffRoom } from "../pipeline/discovery/handoff.mjs";
 import { plan } from "../pipeline/discovery/sources/github.mjs";
 import { postLinks } from "../pipeline/discovery/sources/hn.mjs";
 import { dataJsUrls, yamlUrl } from "../pipeline/discovery/sources/lists.mjs";
 import { discoveryCaps, markdownSummary, newItems, runDiscovery } from "../pipeline/discovery/run.mjs";
-import { checkReason, filterReason, sourceOf } from "../scripts/discovery-import.mjs";
+import { checkReason, pilotVerdict, sourceOf } from "../scripts/discovery-import.mjs";
 
 const fresh = async () => {
   const db = createClient({ url: ":memory:" });
@@ -87,7 +88,7 @@ test("settle: a permanent drop forgets the address, a rechecked one comes back l
   await addFound(db, ["tmpl", "dead", "keep"].map((s) => ({ url: `https://${s}.dev/`, source: "github", context: { repo: `x/${s}` } })), { now: NOW });
   const key = (s) => seenKey(`https://${s}.dev/`);
   await settle(db, [
-    { key: key("tmpl"), status: "dropped", reason: "template" },
+    { key: key("tmpl"), status: "dropped", reason: "not_portfolio" },
     { key: key("dead"), status: "dropped", reason: "dead" },
     { key: key("keep"), status: "pending", work: { evidence: { title: "Keep" } } },
   ], { now: NOW });
@@ -113,20 +114,80 @@ test("settle: a permanent drop forgets the address, a rechecked one comes back l
 
 // ---------------------------------------------------------------- filter
 
-test("filter: English computer-field portfolios pass, the rest say why", () => {
-  const en = { title: "Jane Rivera | Software Engineer", description: "I build web apps with React and TypeScript.", text: "Hi, I'm Jane. I am a software engineer based in Austin. My projects and experience are below." };
-  assert.deepEqual(filterPage({ ...en, lang: "en" }), { keep: true, priority: "normal" });
-  // A clear foreign text wins over lang="en" (templates leave it); a foreign lang attribute decides unclear text.
-  assert.equal(filterPage({ lang: "en", title: "João | Desenvolvedor", description: "Sou desenvolvedor com experiência em projetos web para empresas", text: "Meus projetos e contato" }).reason, "not_english");
+// Fixtures for the rules of 2026-12-13, one per kind of site the owner named.
+const FIX = {
+  dev: { title: "Jane Rivera | Software Engineer", description: "I build web apps with React and TypeScript.", text: "Hi, I'm Jane. I am a software engineer based in Austin. My projects and experience are below." },
+  videoEditor: { title: "Sam Ortiz | Video Editor", description: "Video editor and colorist for documentaries and brands.", text: "Showreel. Selected work cut in Premiere Pro and DaVinci Resolve. Contact.", workLinks: ["vimeo"] },
+  motion: { title: "Lea Brandt - Motion Designer", description: "Motion graphics and 3D animation in After Effects and Blender.", text: "Selected work and case studies." },
+  pm: { title: "Priya Nair | Technical Project Manager", description: "Project management for software teams: agile delivery, scrum, roadmaps.", text: "Case studies of launches I led." },
+  designer: { title: "Ana Kim | Product Designer", description: "UX and UI design for fintech apps.", text: "Case studies made in Figma.", workLinks: ["dribbble"] },
+  data: { title: "Omar Haddad, Data Analyst", description: "Data analysis and dashboards in Power BI, Tableau and SQL.", text: "Projects." },
+  qa: { title: "Lin Wu | QA Engineer", description: "Quality assurance and test automation.", text: "My work and experience." },
+  spanish: { lang: "es", title: "María López | Desarrolladora", description: "Soy desarrolladora web con experiencia en proyectos para empresas", text: "Mis proyectos y contacto" },
+  blog: { title: "Tom's Blog", description: "Thoughts on React, TypeScript and the web.", text: "Latest posts. Why I moved to Vite. Notes on CSS." },
+  photographer: { title: "Ann Lee", description: "Wedding photographer in Ohio", text: "Book a session" },
+};
+
+test("filter: technical portfolios of every field pass with their field; template and language are notes", () => {
+  const keep = (e) => {
+    const f = filterPage(e);
+    assert.equal(f.keep, true, `${e.title}: ${f.detail}`);
+    return f;
+  };
+  assert.deepEqual(keep({ ...FIX.dev, lang: "en" }), { keep: true, priority: "normal", field: "software", notes: {} });
+  // A video editor or a designer is not marked down for having no GitHub: their Vimeo or Dribbble counts.
+  assert.equal(keep(FIX.videoEditor).field, "video");
+  assert.equal(keep({ ...FIX.videoEditor, description: "", text: "Reel", title: "Sam Ortiz" }).field, "other");
+  assert.equal(keep(FIX.motion).field, "motion_3d");
+  assert.equal(keep(FIX.pm).field, "management");
+  assert.equal(keep(FIX.designer).field, "design");
+  assert.equal(keep(FIX.data).field, "data");
+  assert.equal(keep(FIX.qa).field, "qa");
+  // Not English: kept, with the language and whether an English version is linked.
+  assert.deepEqual(keep(FIX.spanish).notes, { language: "es", englishVersion: null });
+  assert.deepEqual(keep({ ...FIX.spanish, englishVersion: "hreflang" }).notes, { language: "es", englishVersion: "hreflang" });
+  assert.equal(keep({ lang: "en", title: "João | Desenvolvedor", description: "Sou desenvolvedor com experiência em projetos web para empresas", text: "Meus projetos e contato" }).notes.language, "pt");
+  assert.equal(keep({ title: "張偉 | 工程師", description: "我是一名軟件工程師，喜歡構建網站和應用程式", text: "我的項目" }).notes.language, "non-latin");
+  // A template found by the code checks rides along as a note.
+  assert.deepEqual(keep({ ...FIX.dev, template: "page:html5 up" }).notes, { template: "page:html5 up" });
+  // Language detection itself is unchanged.
   assert.equal(pageLanguage({ lang: "de", title: "Max Muster", description: "", text: "React TypeScript" }), "de");
-  assert.equal(pageLanguage({ lang: "ja", ...en }), "en");
-  assert.equal(filterPage({ title: "張偉 | 工程師", description: "我是一名軟件工程師，喜歡構建網站和應用程式", text: "我的項目" }).detail, "non-latin");
-  assert.equal(filterPage({ title: "Acme Analyzer - free SEO checker", description: "", text: "Try our tool" }).detail, "product");
-  assert.equal(filterPage({ title: "My Portfolio", description: "Track stocks and dividends in one place", text: "asset allocation" }).detail, "investing");
-  assert.equal(filterPage({ title: "Ann Lee", description: "Wedding photographer in Ohio", text: "Book a session" }).detail, "creative_only");
-  assert.equal(filterPage({ title: "Ann Lee", description: "Hello", text: "Welcome to my corner" }).detail, "no_tech_signal");
-  assert.equal(filterPage({ title: "Ann Lee", description: "your name here, developer", text: "" }).reason, "template");
-  assert.equal(filterPage({ title: "Bo Chen | Embedded engineer", description: "Firmware and FPGA work", text: "robotics projects" }).priority, "low");
+  assert.equal(pageLanguage({ lang: "ja", ...FIX.dev }), "en");
+  assert.equal(keep({ title: "Bo Chen | Embedded engineer", description: "Firmware and FPGA work", text: "robotics projects" }).priority, "low");
+});
+
+test("filter: blogs, non-technical work, products and placeholders are left out, each with its reason", () => {
+  const drop = (e) => {
+    const f = filterPage(e);
+    return f.keep ? "kept" : `${f.reason}:${f.detail}`;
+  };
+  assert.equal(drop(FIX.blog), "not_portfolio:blog_only");
+  // A blog that also shows the person's work is a portfolio.
+  assert.equal(drop({ ...FIX.blog, text: "My projects and experience. Latest posts." }), "kept");
+  assert.equal(drop(FIX.photographer), "not_portfolio:not_technical");
+  // A photographer who also edits video is technical work.
+  assert.equal(drop({ ...FIX.photographer, description: "Wedding photographer and video editor in Ohio" }), "kept");
+  assert.equal(drop({ title: "Ann Lee", description: "Hello", text: "Welcome to my corner" }), "not_portfolio:no_tech_signal");
+  assert.equal(drop({ title: "Acme Analyzer - free SEO checker", description: "", text: "Try our tool" }), "not_portfolio:product");
+  assert.equal(drop({ title: "My Portfolio", description: "Track stocks and dividends in one place", text: "asset allocation" }), "not_portfolio:investing");
+  // Placeholder text is an unfinished page, looked at again later.
+  assert.equal(drop({ title: "Ann Lee", description: "your name here, developer", text: "" }), "empty:placeholder_text");
+});
+
+test("scope: field words count in any language, and the field with the most words wins", () => {
+  assert.equal(techHits("Desarrolladora web, React"), 2);
+  assert.equal(techHits("разработчик"), 1);
+  assert.equal(fieldOf("Software engineer: React, TypeScript, Node. Some CSS animation."), "software");
+  assert.equal(fieldOf("Video editor. Premiere, DaVinci, showreel."), "video");
+  assert.equal(fieldOf("Entwickler"), "software");
+  assert.equal(fieldOf("Hello"), null);
+});
+
+test("notes: coarse labels for the run summary", () => {
+  assert.deepEqual(noteLabels({}), []);
+  assert.deepEqual(noteLabels({ language: "es", englishVersion: null, template: "readme" }), ["template", "not_english", "no_english_version"]);
+  assert.deepEqual(noteLabels({ language: "es", englishVersion: "link" }), ["not_english"]);
+  assert.deepEqual(notesOf({ ...FIX.dev, template: null }), {});
 });
 
 // ---------------------------------------------------------------- code checks
@@ -134,23 +195,50 @@ test("filter: English computer-field portfolios pass, the rest say why", () => {
 const page = (body, head = "<title>Jane Rivera | Developer</title>") => `<!doctype html><html lang="en"><head>${head}</head><body>${body}</body></html>`;
 const LONG = "I'm Jane Rivera, a software engineer. ".repeat(30);
 
-test("code checks: dead, parked, empty, template and non-portfolio pages are dropped with a reason", () => {
+test("code checks: dead, parked, empty and non-portfolio pages are dropped with a reason; a template is a note", () => {
   const base = { status: 200, type: "text/html", url: "https://jane.dev/", finalUrl: "https://jane.dev/" };
   const j = (o) => judgePage({ ...base, html: page(LONG + '<a href="https://github.com/jane">GitHub</a>'), ...o });
   assert.equal(j({}).reason, null);
+  assert.equal(j({}).template, null);
   assert.deepEqual(j({ status: 404 }), { reason: "dead", detail: "http_404" });
   assert.deepEqual(j({ status: 403, html: "<title>Just a moment...</title>" }), { reason: "blocked", detail: "bot_challenge" });
   assert.equal(j({ finalUrl: "https://www.linkedin.com/in/jane" }).detail, "redirects_to_platform");
   assert.equal(j({ html: page("This domain is for sale", "<title>jane.dev - domain for sale</title>") }).reason, "parked");
   assert.equal(j({ html: page("Hi") }).reason, "empty");
   assert.equal(j({ html: page("<div id=root></div><script src=a.js></script>", "<title>Vite + React</title>") }).detail, "default_title_js_shell");
-  assert.equal(j({ html: page(LONG + " Lorem ipsum dolor sit amet") }).detail, "lorem_ipsum");
-  assert.equal(j({ html: page(LONG + " Template by HTML Codex") }).reason, "template");
-  assert.equal(j({ readme: "This site was forked from a portfolio template by someone." }).detail, "template_readme");
-  assert.equal(j({ context: { description: "My portfolio template", topics: [] } }).detail, "template_repo_meta");
+  // Demo text left in is an unfinished page, looked at again later.
+  assert.deepEqual(j({ html: page(LONG + " Lorem ipsum dolor sit amet") }), { reason: "empty", detail: "lorem_ipsum" });
+  // Built from a template: passes, with the template noted.
+  assert.deepEqual([j({ html: page(LONG + " Template by HTML Codex") }).reason, j({ html: page(LONG + " Template by HTML Codex") }).template], [null, "page:html codex"]);
+  assert.equal(j({ readme: "This site was forked from a portfolio template by someone." }).template, "readme");
+  assert.equal(j({ context: { description: "My portfolio template", topics: [] } }).template, "repo");
   assert.equal(j({ html: page("Our company sells shoes and socks to customers worldwide. ".repeat(10), "<title>Shoe Shop</title>") }).detail, "no_portfolio_words");
   // A dark theme is not a template credit.
   assert.equal(readmeTemplate("Built with a dark theme toggle"), null);
+});
+
+test("code checks: a video editor with a Vimeo and no GitHub is a portfolio", () => {
+  const html = page("I'm Sam Ortiz. I cut documentaries and brand films in Premiere Pro and DaVinci Resolve. ".repeat(6) + '<a href="https://vimeo.com/samortiz">Vimeo</a>', "<title>Sam Ortiz | Video Editor</title>");
+  const r = judgePage({ status: 200, type: "text/html", html, url: "https://sam.film/", finalUrl: "https://sam.film/" });
+  assert.equal(r.reason, null);
+  assert.deepEqual(r.page.workLinks, ["vimeo"]);
+  assert.equal(filterPage({ ...r.page, template: r.template }).field, "video");
+  // Without the work link or any work words it is not a portfolio.
+  const bare = page("I'm Sam Ortiz. I like long walks and good coffee in the city. ".repeat(6), "<title>Sam Ortiz</title>");
+  assert.equal(judgePage({ status: 200, type: "text/html", html: bare, url: "https://sam.film/", finalUrl: "https://sam.film/" }).detail, "no_portfolio_words");
+});
+
+test("code checks: a page not in English says whether it offers an English version", () => {
+  const base = "https://maria.dev/";
+  assert.equal(englishVersion('<link rel="alternate" hreflang="en" href="https://maria.dev/en/">', base), "hreflang");
+  assert.equal(englishVersion('<a href="/en/">EN</a>', base), "link");
+  assert.equal(englishVersion('<a href="https://maria.dev/?lang=en">x</a>', base), "link");
+  assert.equal(englishVersion('<a href="https://en.maria.dev/">x</a>', base), "link");
+  assert.equal(englishVersion("<button>English</button>", base), "switch");
+  assert.equal(englishVersion('<select><option value="es">ES</option><option value="en">EN</option></select>', base), "switch");
+  assert.equal(englishVersion('<a href="/proyectos">Proyectos</a><a href="https://other.dev/en/">x</a>', base), null);
+  // /enterprise is not /en.
+  assert.equal(englishVersion('<a href="/enterprise">x</a>', base), null);
 });
 
 test("code checks: robots.txt blocks only a disallow-all for us or for everyone", () => {
@@ -250,13 +338,60 @@ test("hand-off: capped per day, by the waiting line and by people's reserve; peo
 
 test("pilot import: sources and reasons map to the seen-set's codes", () => {
   assert.deepEqual(["topic:portfolio>blog", "user.github.io", "hn:show_hn", "devto:portfolio:profile", "curated:portfolio-ideas", "x"].map(sourceOf), ["github", "github", "hn", "devto", "curated", null]);
-  assert.equal(checkReason(["no_portfolio_words", "template"]), "template");
+  // A template and the soft signals are weighed again; hard failures map as before.
+  assert.equal(checkReason(["no_portfolio_words", "template"]), null);
   assert.equal(checkReason(["http_404"]), "dead");
   assert.equal(checkReason(["robots_disallow"]), "blocked");
   assert.equal(checkReason(["default_title_js_shell"]), "empty");
+  assert.equal(checkReason(["lorem_ipsum", "template"]), "empty");
   assert.equal(checkReason(["shared_link_many_authors"]), "not_portfolio");
-  assert.equal(filterReason("not English (pt)"), "not_english");
-  assert.equal(filterReason("investing"), "not_portfolio");
+});
+
+test("pilot import: each pilot site is judged again under the current rules", () => {
+  const live = { live: true, reasons: [], links_github: false, tech: "" };
+  const v = (o) => pilotVerdict({ ...live, ...o });
+  assert.deepEqual(v({ live: false, reasons: ["dns_not_found"] }), { status: "dropped", reason: "dead" });
+  // Kept before, kept now.
+  assert.deepEqual(v({ title: "Victor Eke | Software Developer", snippet: "Projects. I'm Victor.", links_github: true }), { status: "found" });
+  // Dropped by the pilot as a template, or as not English: now kept, the notes come with the next check.
+  assert.deepEqual(v({ reasons: ["template"], title: "Jo Park | Frontend Developer", snippet: "My projects" }), { status: "found" });
+  assert.deepEqual(v({ title: "Cozy Codeur | Jimmy Soussan", description: "Développeur Fullstack d'applications web en Freelance", snippet: "Je développe vos projets web sur mesure" }), { status: "found" });
+  // No portfolio words for the pilot, but a video editor's: now kept.
+  assert.deepEqual(v({ reasons: ["no_portfolio_words"], title: "Sam Ortiz", description: "Video editor", snippet: "Showreel" }), { status: "found" });
+  assert.deepEqual(v({ reasons: ["no_portfolio_words"], title: "Sam Ortiz", snippet: "Coffee and walks" }), { status: "dropped", reason: "not_portfolio" });
+  // Blog only: dropped.
+  assert.deepEqual(v({ title: "Tom's Blog", description: "Thoughts on React", snippet: "Latest posts" }), { status: "dropped", reason: "not_portfolio" });
+});
+
+// ---------------------------------------------------------------- the seen-set and the new rules
+
+test("seen-set: notes stay with a kept site through the hand-off; a drop clears them; retired reasons are refused", async () => {
+  const db = await fresh();
+  await addFound(db, [{ url: "https://maria.dev/", source: "github" }, { url: "https://gone.dev/", source: "github" }], { now: NOW });
+  const notes = { language: "es", englishVersion: null, template: "readme" };
+  await settle(db, [{ key: seenKey("https://maria.dev/"), status: "pending", work: { evidence: { title: "María" }, notes } }], { now: NOW });
+  assert.deepEqual(await seenNotes(db, "https://maria.dev/"), notes);
+  // Handed off: the working data goes, the notes stay.
+  await handoff(db, { perDay: 10, waiting: 10, reserve: 0, now: NOW });
+  assert.equal((await seenMany(db, ["https://maria.dev/"])).get(seenKey("https://maria.dev/")), "queued");
+  assert.deepEqual(await seenNotes(db, "https://maria.dev/"), notes);
+  assert.equal(Number((await db.execute("SELECT COUNT(*) AS n FROM discovery_work")).rows[0].n), 0);
+  // The grade job carries no notes in its public text.
+  assert.doesNotMatch(String((await db.execute("SELECT reason FROM grade_jobs")).rows[0].reason), /English|template/);
+  await settle(db, [{ key: seenKey("https://maria.dev/"), status: "dropped", reason: "not_portfolio" }], { now: NOW });
+  assert.equal(await seenNotes(db, "https://maria.dev/"), null);
+  for (const reason of ["template", "not_english"]) {
+    await assert.rejects(settle(db, [{ key: seenKey("https://gone.dev/"), status: "dropped", reason }], { now: NOW }), /a note now/);
+  }
+});
+
+test("seen-set: an older table without the notes column gets it, once", async () => {
+  const db = createClient({ url: ":memory:" });
+  await db.execute("CREATE TABLE discovery_sites (id INTEGER PRIMARY KEY, status TEXT NOT NULL, reason TEXT, source TEXT NOT NULL, first_seen TEXT NOT NULL, checked_at TEXT NOT NULL, recheck_at TEXT, tries INTEGER NOT NULL DEFAULT 0, url TEXT)");
+  await ensureDiscoveryTables(db);
+  await ensureDiscoveryTables(db);
+  const cols = (await db.execute("SELECT name FROM pragma_table_info('discovery_sites')")).rows.map((r) => r.name);
+  assert.equal(cols.filter((c) => c === "notes").length, 1);
 });
 
 // ---------------------------------------------------------------- one run
@@ -285,16 +420,22 @@ test("a whole run: sources, seen-check, fetch once, checks, filter, straight to 
   assert.deepEqual(s.sources.fake, { read: 5, new: 4, added: 4, cursor: { n: 1 } });
   assert.match(s.sources.broken.error, /API down/);
   assert.equal((await readWatermark(db, "broken")).readAt, null);
-  // The site that passes the code check and filter goes straight to the hand-off's queue, no AI screen.
-  assert.deepEqual(s.check.outcomes, { pending: 1, not_portfolio: 1, not_english: 1, dead: 1 });
+  // The sites that pass the code check and filter go straight to the hand-off's queue, no AI screen.
+  // The Portuguese one is kept with a note (owner, 2026-12-13), not dropped.
+  assert.deepEqual(s.check.outcomes, { pending: 2, not_portfolio: 1, dead: 1 });
+  assert.deepEqual(s.check.fields, { software: 2 });
+  assert.deepEqual(s.check.notes, { not_english: 1, no_english_version: 1 });
   // One fetch per page (plus robots.txt), none for the listed site.
   assert.equal(fetched.filter((u) => !u.endsWith("robots.txt")).length, 4);
   assert.equal(fetched.some((u) => u.includes("listed.dev")), false);
   const pending = await queue(db, "pending", 10);
-  assert.deepEqual(pending.map((r) => r.url), ["https://jane.dev/"]);
-  assert.match(JSON.stringify(pending[0].work.evidence), /Jane Rivera/);
-  assert.deepEqual(s.queues, { found: 0, pending: 1, queued: 0 });
+  assert.deepEqual(pending.map((r) => r.url).sort(), ["https://jane.dev/", "https://joao.dev/"]);
+  assert.match(JSON.stringify(pending.find((r) => r.url === "https://jane.dev/").work.evidence), /Jane Rivera/);
+  assert.deepEqual(await seenNotes(db, "https://joao.dev/"), { language: "pt", englishVersion: null });
+  assert.equal(await seenNotes(db, "https://jane.dev/"), null);
+  assert.deepEqual(s.queues, { found: 0, pending: 2, queued: 0 });
   assert.doesNotMatch(markdownSummary(s), /AI screen/);
+  assert.match(markdownSummary(s), /note: not_english \| 1/);
   // A second run the same day: the source isn't due, nothing is fetched again.
   fetched.length = 0;
   const again = await runDiscovery({ db, io: { fetchPage }, caps, sources, now: new Date(NOW.getTime() + 3600000), listed: new Set(), log: () => {} });

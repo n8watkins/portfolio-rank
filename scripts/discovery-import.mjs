@@ -10,14 +10,18 @@
 //
 // What each pilot site becomes, under the table's privacy rules
 // (lib/discovery/sites.mjs):
-//   - failed the code checks or the filter: `dropped` with the coarse
-//     reason; dead, blocked, parked and empty keep the address and get a
-//     recheck date counted from the pilot; anything else keeps only the
-//     hash, the reason and the dates;
-//   - passed both (the 3,620 "kept"): `found`, so the next runs put them
-//     through this pipeline's code checks and filter before any of them
-//     waits for grading (an import made before 2026-11-22 wrote them as
-//     `screen`, for the AI screen that is gone; those rows stay inert);
+//   - judged again under the rules of 2026-12-13 (pilotVerdict: a template
+//     and a page not in English are notes, the scope is any technical work,
+//     a blog on its own is out), from what the pilot kept of each page;
+//   - a site those rules drop: `dropped` with the coarse reason; dead,
+//     blocked, parked and empty keep the address and get a recheck date
+//     counted from the pilot; anything else keeps only the hash, the
+//     reason and the dates;
+//   - a site they keep (about 4,800): `found`, so the next runs put it
+//     through this pipeline's code checks and filter before it waits for
+//     grading (an import made before 2026-11-22 wrote the pilot's kept
+//     sites as `screen`, for the AI screen that is gone; those rows stay
+//     inert);
 //   - the 1,690 GitHub rows that did not fit the pilot's cap: `found`, with
 //     their repo, so the next run checks them.
 // Watermarks: github:portfolio is set to the creation days the pilot read
@@ -26,7 +30,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createClient } from "@libsql/client";
-import { DISCOVERY_TABLES, RECHECK_DAYS, RECHECKED_REASONS, seenId } from "../lib/discovery/sites.mjs";
+import { RECHECK_DAYS, RECHECKED_REASONS, ensureDiscoveryTables, seenId } from "../lib/discovery/sites.mjs";
+import { looksLikePortfolio } from "../pipeline/discovery/check.mjs";
+import { filterPage } from "../pipeline/discovery/filter.mjs";
 import { normalizeCandidate } from "../pipeline/discovery/normalize.mjs";
 import { moveWatermark, readWatermark } from "../pipeline/discovery/watermark.mjs";
 
@@ -41,28 +47,54 @@ export function sourceOf(label) {
 }
 
 // The pilot's check reasons, most telling first, as the seen-set's codes.
+// "template" is not here: since 2026-12-13 it is a note, not a drop; demo
+// text left in (lorem ipsum, a placeholder name) is an unfinished page,
+// looked at again later like an empty one.
 const CHECK_REASONS = [
-  [/^(template|lorem_ipsum|placeholder_name)$/, "template"],
   [/^(robots_disallow|bot_challenge|http_40[13]|http_429)$/, "blocked"],
   [/^(dns_not_found|http_\d+|http_5xx|fetch_error|timeout)$/, "dead"],
   [/^parked_or_error_page$/, "parked"],
-  [/^(empty_page|default_title_js_shell|default_title_little_text)$/, "empty"],
+  [/^(empty_page|default_title_js_shell|default_title_little_text|lorem_ipsum|placeholder_name)$/, "empty"],
   [/^duplicate_final_url$/, "duplicate"],
-  [/./, "not_portfolio"],
+  [/^(redirects_to_platform|shared_link_many_authors|not_html)$/, "not_portfolio"],
 ];
 
-/** The coarse reason of a pilot row that failed the code checks. */
+/** Pilot check reasons that the new rules weigh again from the page's own words instead of taking as they are. */
+const SOFT = new Set(["template", "no_portfolio_words", "no_person_signal"]);
+
+/** The coarse reason of a pilot row's hard check failures, or null when it had none. */
 export function checkReason(reasons) {
-  for (const [re, code] of CHECK_REASONS) if ((reasons ?? []).some((r) => re.test(r))) return code;
+  const hard = (reasons ?? []).filter((r) => !SOFT.has(r));
+  if (!hard.length) return null;
+  for (const [re, code] of CHECK_REASONS) if (hard.some((r) => re.test(r))) return code;
   return "not_portfolio";
 }
 
-/** The coarse reason of a pilot row the filter dropped. */
-export function filterReason(reason) {
-  const r = String(reason ?? "");
-  if (r.startsWith("not English")) return "not_english";
-  if (r === "unedited template text") return "template";
-  return "not_portfolio";
+/**
+ * What the current rules make of a pilot row, from what the pilot kept of
+ * its page (title, description, the first text, the repo's languages):
+ * `found` for a site they would keep, so this pipeline fetches it once more
+ * before it can wait for grading, or a drop with its reason. Mirrors the
+ * recount of 2026-12-13 (4,784 of the 10,000 kept), with the pipeline's own
+ * filter.
+ * @returns {{ status: "found" } | { status: "dropped", reason: string }}
+ */
+export function pilotVerdict(c) {
+  const hard = checkReason(c.reasons);
+  if (hard) return { status: "dropped", reason: hard };
+  if (!c.live) return { status: "dropped", reason: "dead" };
+  const reasons = new Set(c.reasons ?? []);
+  const text = `${c.title ?? ""} ${c.description ?? ""} ${c.snippet ?? ""}`;
+  if (reasons.has("no_portfolio_words") && !looksLikePortfolio(text)) return { status: "dropped", reason: "not_portfolio" };
+  if (reasons.has("no_person_signal")) return { status: "dropped", reason: "not_portfolio" };
+  const f = filterPage({
+    title: c.title ?? "",
+    description: c.description ?? "",
+    text: c.snippet ?? "",
+    linksGithub: Boolean(c.links_github),
+    repoDescription: Array.isArray(c.tech) ? c.tech.join(" ") : String(c.tech ?? ""),
+  });
+  return f.keep ? { status: "found" } : { status: "dropped", reason: f.reason };
 }
 
 const readJsonl = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
@@ -70,8 +102,6 @@ const readJsonl = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\
 /** The pilot's rows as seen-set rows (pure apart from reading the files). */
 export function pilotRows(dir) {
   const at = fs.statSync(path.join(dir, "candidates.jsonl")).mtime;
-  const dropped = new Map(readJsonl(path.join(dir, "dropped.jsonl")).map((r) => [r.url, r]));
-  const keptAt = new Set(readJsonl(path.join(dir, "kept.jsonl")).map((r) => r.url));
   const rows = [];
   const add = (raw, fields) => {
     const n = normalizeCandidate(raw.url);
@@ -79,14 +109,11 @@ export function pilotRows(dir) {
     if (n.ok && source) rows.push({ id: seenId(n.url), url: n.url, source, ...fields });
   };
   const candidates = readJsonl(path.join(dir, "candidates.jsonl"));
+  // Under the current rules (pilotVerdict): a site they keep is `found`, so this pipeline's own code
+  // checks and filter look at it once more (one fetch) before it can wait for grading, like any new site.
   for (const c of candidates) {
-    if (!c.likely) add(c, { status: "dropped", reason: checkReason(c.reasons) });
-    else if (dropped.has(c.url)) add(c, { status: "dropped", reason: filterReason(dropped.get(c.url).filter?.reason) });
-    else if (keptAt.has(c.url)) {
-      // Passed the pilot's checks: `found`, so this pipeline's own code checks and filter look at it
-      // once more (one fetch) before it can wait for grading, like any new site.
-      add(c, { status: "found", work: null });
-    }
+    const v = pilotVerdict(c);
+    add(c, v.status === "found" ? { status: "found", work: null } : v);
   }
   const checked = new Set(candidates.map((c) => c.url));
   for (const g of readJsonl(path.join(dir, "collected.jsonl"))) {
@@ -98,7 +125,7 @@ export function pilotRows(dir) {
 
 /** Writes the rows (existing ones untouched) and the two watermarks. Returns how many were new. */
 export async function importPilot(db, { at, rows }) {
-  await db.batch(DISCOVERY_TABLES, "write");
+  await ensureDiscoveryTables(db);
   const iso = at.toISOString();
   let added = 0;
   for (let i = 0; i < rows.length; i += 200) {

@@ -591,8 +591,12 @@ Off, and the last step has never been connected to the list.
    That variable is not set, so every scheduled run is skipped.
    A manual run works only when the repository variable `DISCOVERY_TARGET` is `production`, and then writes to the production database; without it the run stops at its first step.
 2. **Read the sources** (`pipeline/discovery/sources`): GitHub topics, Hacker News and two directories.
-3. **Free check and filter** (`pipeline/discovery/check.mjs`, `filter.mjs`): code drops known sites and obvious junk.
+3. **Free check and filter** (`pipeline/discovery/check.mjs`, `filter.mjs`, `scope.mjs`): code drops known sites, obvious junk, blogs with no work in them and work that is not technical.
+   Any technical work counts, not only software: design, product and project management, video editing, motion and 3D, data, QA (the owner's rules of 2026-12-13, `docs/DISCOVERY.md` "What counts").
+   A page not in English, or built from a template, is kept with a note (its language and whether it links an English version; the template), not dropped.
+   Every site checked is remembered in the seen-set (`discovery_sites`), so no source brings it back and it is never fetched twice, except the dead, empty, parked and blocked ones, looked at again after 30 to 180 days.
    A site that passes waits for the hand-off (`pending`).
+   `scripts/discovery-dry-run.mjs` runs these steps on a sample of the pilot against a local database file, never production.
    There is no AI screen: Gemini is asked about a site once, when it is graded.
    Sites an earlier run left waiting for the removed screen stay where they are and are never handed off (`docs/DISCOVERY.md` says how to check them again by hand).
 4. **Hand-off to grading** (`handoff.mjs`).
