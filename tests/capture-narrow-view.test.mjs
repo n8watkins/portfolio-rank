@@ -145,7 +145,9 @@ const metaOf = async (p) => JSON.parse(String((await rowOf(p)).meta));
 const fileOf = (p, f) => path.join(root, "captures", keyOf(url(p)), f);
 const refreshFailure = async (p) => (await db.execute({ sql: "SELECT reason FROM refresh_failures WHERE url = ?", args: [url(p)] })).rows[0];
 
-test("the narrow view is the loaded page resized: one document load, a 390 x 844 phone image", async () => {
+// The first test carries the before hook's time (the nine captures, about two minutes alone), so it gets the hook's own
+// budget: the runner's default of 120 s per test left no room on a loaded machine.
+test("the narrow view is the loaded page resized: one document load, a 390 x 844 phone image", { timeout: 600000 }, async () => {
   assert.match(results["/once"], /^live/, results["/once"]);
   assert.equal(loads["/once"], 1, "the browser loaded the page once");
   const meta = await metaOf("/once");
