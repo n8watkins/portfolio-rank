@@ -39,6 +39,7 @@ import {
 import type { NextProfile } from "@/lib/profile-next/load";
 import { SITE_HOST, SITE_URL } from "@/lib/site";
 import { BASE_ELO } from "@/lib/elo";
+import { PROVISIONAL_BELOW, isProvisional } from "@/lib/tiers-copy";
 import { CheckAgain } from "./CheckAgain";
 import { FloatingBar } from "./FloatingBar";
 import { Rail } from "./Rail";
@@ -345,10 +346,12 @@ function Tier({ d }: { d: NextProfile }) {
   const votes = t.votes.toLocaleString("en-US");
   // With tiers shown (RANKING_V2) the letter, as designed; otherwise what today's profile shows: the ELO, printed
   // as it prints it, and its votes.
+  // A place with fewer than PROVISIONAL_BELOW counted votes says so, as the leaderboard marks it (lib/tiers-copy.ts).
+  const provisional = t.tier && isProvisional(t.votes) ? ` Provisional until ${PROVISIONAL_BELOW} people's votes have counted.` : "";
   const text = t.tier
-    ? t.seeded
-      ? "Started here from the code measurements; people's votes move it from here."
-      : "Placed by people's votes in face-offs; they move it from here."
+    ? (t.seeded
+        ? "Started here from the code measurements; people's votes move it from here."
+        : "Placed by people's votes in face-offs; they move it from here.") + provisional
     : t.tiersShown
       ? `Not ranked yet, so no tier. Every site starts at an ELO of ${BASE_ELO}; it moves as people vote in face-offs.`
       : `Every site starts at an ELO of ${BASE_ELO}; it moves as people vote in face-offs.`;

@@ -22,6 +22,7 @@ import { createClient } from "@libsql/client";
 import feed from "../data/feed.json" with { type: "json" };
 import { migrate } from "../lib/schema.mjs";
 import { ensureRosterSchema } from "../pipeline/roster.mjs";
+import { ensureGamesSchema } from "../lib/games/schema.mjs";
 import { refreshTiers } from "../lib/tiers-store.mjs";
 import { applyFaceoff, readTierMeta, standingOf, topRows } from "../lib/tiers-db.mjs";
 import { isPublicTier } from "../lib/tiers.mjs";
@@ -97,6 +98,11 @@ before(async () => {
   assert.equal(built.library, SITES.length, "every measured site is a library member without a Gemini grade");
   const meta = await readTierMeta(db);
   expected = (await topRows(db, 100)).map((r) => ({ url: r.url, points: r.points, tier: standingOf(r, meta).tier }));
+  // The owner of the second site hid its grade: it keeps its place, and no page shows its letter.
+  await ensureGamesSchema(db);
+  await db.execute({ sql: "INSERT INTO portfolio_owner (url, hide_grade, updated_at) VALUES (?, 1, datetime('now'))", args: [expected[1].url] });
+  // A practice vote, which is not counted.
+  await db.execute({ sql: "INSERT INTO votes (winner, loser, rater_type, rater_id) VALUES (?, ?, 'anon', 'practice')", args: [expected[2].url, expected[0].url] });
 
   const port = await freePort();
   const env = { ...process.env, RANKING_V2: "true", NEXT_DIST_DIR: DIST, LOCAL_DB_FILE: file, PORT: String(port) };
@@ -164,11 +170,17 @@ test("/top is the ranked board in the code checks order, with letters, and says 
     assert.ok(main.replace(/\s+/g, " ").includes(text), `/top says "${text}"`);
   }
   for (const old of OLD_PROMISES) assert.doesNotMatch(main, old);
-  // A public letter on the rows that have one (A and B); none on the C rows.
-  const shown = expected.filter((e) => isPublicTier(e.tier)).length;
+  // A public letter on the rows that have one (A and B), but not the one whose owner hid its grade; none on the C rows.
+  const shown = expected.filter((e, i) => isPublicTier(e.tier) && i !== 1).length;
   assert.ok(shown > 0 && shown < expected.length);
   assert.equal([...main.matchAll(/role="img" aria-label="Tier [AB]( plus| minus)?"/g)].length, shown);
   assert.equal([...main.matchAll(/aria-label="Tier [CD]/g)].length, 0);
+  // The pool, the people's votes counted (not the practice vote) and the date of the last daily run.
+  const text = main.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  for (const fact of [`${SITES.length} portfolios ranked`, "0 people's votes counted", "Updated daily, last on Dec 8, 2026"]) assert.ok(text.includes(fact), `/top says "${fact}"`);
+  // No votes yet: every place is provisional, and the page says what that means.
+  assert.equal([...main.matchAll(/data-provisional="true"/g)].length, SITES.length);
+  assert.ok(text.includes("fewer than 5 people's votes so far, so the place still comes mostly from code checks."));
   assert.match(top.html, /<meta name="description" content="Developer portfolios ranked from code checks of each page, refined by people(&#x27;|')s face-off votes\."/);
 });
 
@@ -180,7 +192,11 @@ test("the leaderboard API serves the same ranked board; the old comparison views
   assert.equal(body.total, SITES.length);
   assert.deepEqual(body.rows.map((r) => [r.rank, r.url]), expected.slice(0, 5).map((e, i) => [i + 1, e.url]));
   assert.equal(body.rows[0].tier, expected[0].tier);
+  assert.equal(body.rows[1].tier, null, "a grade its owner hid has no letter");
   assert.equal(body.rows[0].votes, 0);
+  assert.equal(body.rows[0].provisional, true);
+  assert.equal(body.votes, 0, "practice votes are not counted");
+  assert.equal(body.updatedAt, new Date(NOW).toISOString());
   // Whatever view a caller asks for, there is one board.
   const old = await (await fetch(`${base}/api/leaderboard?view=ai&limit=5`)).json();
   assert.deepEqual(old, body);
@@ -194,6 +210,7 @@ test("How grading works and the home page say a tier starts from code checks and
   assert.equal(grading.status, 200);
   const main = mainOf(grading.html);
   for (const text of [
+    "Until 5 people's votes have counted, a place is marked Provisional: it still comes mostly from code checks.",
     "Your tier starts from code checks of your page, its speed and its share card. People's face-off votes refine it from there.",
     "No AI model grades a page.",
     "Your tier is your place in the ranking",
@@ -213,6 +230,14 @@ test("How grading works and the home page say a tier starts from code checks and
   const home = await get("/");
   assert.equal(home.status, 200);
   assert.ok(home.html.includes("By code checks and votes"), "the home page's Top 10 names its order");
+  // The Top 10 shows the same letters /top shows: none for the grade its owner hid.
+  const from = home.html.indexOf('id="top10"');
+  const top10 = home.html.slice(from, home.html.indexOf("</ol>", from));
+  assert.equal([...top10.matchAll(/role="img" aria-label="Tier [AB]( plus| minus)?"/g)].length, expected.slice(0, 10).filter((e, i) => isPublicTier(e.tier) && i !== 1).length);
+  // The Live card counts what /top counts, and says nothing about AI grading.
+  const homeText = mainOf(home.html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.ok(homeText.includes(`${SITES.length} Ranked by code checks`) || homeText.includes(`Ranked by code checks ${SITES.length}`), "the Live card counts the ranked portfolios");
+  assert.ok(!homeText.includes("Graded by AI"));
   for (const old of OLD_PROMISES) assert.doesNotMatch(mainOf(home.html), old);
 });
 

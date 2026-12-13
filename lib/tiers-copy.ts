@@ -10,3 +10,18 @@
 
 /** For every page that says what moves a place: the ranked board, the ELO board and How grading works. */
 export const PEOPLE_VOTES_NOTE = "No AI vote counts and no AI comparison runs: only people's votes move a place.";
+
+/**
+ * A place is provisional while fewer than this many people's votes have
+ * counted for the site: it still sits mostly where its code checks put it.
+ * A label for visitors, not a statistical confidence claim
+ * (docs/COMMERCIALIZATION_PRD.md section 4.3). The rating's own "settled"
+ * mark (lib/tiers.mjs SETTLED_FACEOFFS) is separate and unchanged.
+ */
+export const PROVISIONAL_BELOW = 5;
+
+/** True while a place is provisional (fewer than PROVISIONAL_BELOW counted votes). */
+export const isProvisional = (votes: number) => votes < PROVISIONAL_BELOW;
+
+/** What "Provisional" means, said the same way on the board, the profile and How grading works. */
+export const PROVISIONAL_NOTE = `Provisional: fewer than ${PROVISIONAL_BELOW} people's votes so far, so the place still comes mostly from code checks.`;

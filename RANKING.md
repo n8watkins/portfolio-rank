@@ -109,11 +109,15 @@ It is a build-time value for the prerendered pages too, so a change ships with a
 With it `"true"`, visitors see:
 
 - `/top`: the ranked board of the library in the code checks order (the first 100), each row with its public letter, instead of the ELO board of the sites that got a vote.
+  Above it: how many portfolios are ranked, how many people's votes have counted (practice votes and the retired AI judge's rows are left out) and the date of the last daily run.
+  A row with fewer than 5 counted votes is marked Provisional: its place still comes mostly from code checks ([lib/tiers-copy.ts](lib/tiers-copy.ts) `PROVISIONAL_BELOW`; a label, not a confidence claim, and separate from the 10 face-offs that count as settled).
+  The profile and How grading works say the same.
 - The home page's Top 10 and featured site from the same order, with letters.
 - `/grading`: the page that explains tiers, the points and what a vote does ([components/tiers/EloGrading.tsx](components/tiers/EloGrading.tsx)).
 - The tier letter on profiles, grade reports, their share images and the report email, where Gemini's letter or no letter showed before.
 - The members' average tier in the live stats.
-- `GET /api/leaderboard` answers with the ranked board (`board: "ranked"`) instead of the ELO board (`board: "elo"`).
+  The home page's Live card counts the portfolios ranked by code checks and the people's votes counted, as `/top` does, instead of the old AI grades and every vote cast.
+- `GET /api/leaderboard` answers with the ranked board (`board: "ranked"`, with `votes`, `updatedAt` and each row's `provisional`) instead of the ELO board (`board: "elo"`).
 - Face-off pairs are drawn mostly from portfolios with few face-offs ([lib/play/draw.mjs](lib/play/draw.mjs)).
 
 It starts no AI request: there is no AI comparison job to start.

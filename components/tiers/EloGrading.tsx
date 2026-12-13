@@ -7,7 +7,7 @@ import { ROUTES } from "@/lib/nav";
 import { CODE_CRITERIA } from "@/pipeline/rubric.mjs";
 import { REGRADE_COOLDOWN_DAYS } from "@/pipeline/budget.mjs";
 import { BELOW_TOP_TIERS, FAMILIES, SETTLED_FACEOFFS, S_MIN_WINS, TIER_LADDER, familyOf, tierCounts } from "@/lib/tiers.mjs";
-import { PEOPLE_VOTES_NOTE } from "@/lib/tiers-copy";
+import { PEOPLE_VOTES_NOTE, PROVISIONAL_BELOW } from "@/lib/tiers-copy";
 import { readTierMeta } from "@/lib/tiers-db.mjs";
 import { db, ensureSchema } from "@/lib/db";
 import { CHECK_ITEMS, CHECK_POINTS } from "@/lib/check-points.mjs";
@@ -171,7 +171,9 @@ export async function EloGrading() {
               <dd className="mt-2 text-sm text-mute text-pretty">
                 A signed-in vote counts at once, and tiers are placed again once a day. Your Code checks score follows each new
                 measurement of your page; your place takes the new points when the whole ranking is rebuilt, which is run by hand for
-                now. With equal ELOs, the portfolio added first ranks higher. After {SETTLED_FACEOFFS} face-offs a rank counts as settled.
+                now. With equal ELOs, the portfolio added first ranks higher. Until {PROVISIONAL_BELOW} people&apos;s votes have counted, a
+                place is marked Provisional: it still comes mostly from code checks. After {SETTLED_FACEOFFS} face-offs a rank counts as
+                settled.
               </dd>
             </div>
             <div className="card p-5">

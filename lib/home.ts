@@ -9,7 +9,7 @@ import { freshGrade } from "@/lib/fresh-facts.mjs";
 import { GEMINI_SAYS_PORTFOLIO_SQL } from "@/pipeline/rubric.mjs";
 import { liveCounts, siteStats } from "@/lib/games/stats.mjs";
 import { gamesEnabled } from "@/lib/games/server";
-import { rankedSites } from "@/lib/tiers-board";
+import { countedVotes, rankedSites } from "@/lib/tiers-board";
 import { eloOrder } from "@/lib/leaderboard";
 import { familyOf, isPublicTier, tierLabel } from "@/lib/tiers.mjs";
 import { peekTierMeta } from "@/lib/tiers-db.mjs";
@@ -226,18 +226,24 @@ async function liveStats(listed: number): Promise<LiveStat[]> {
     }),
   ]);
   const shown = tiersShown();
-  // Portfolios with an S Tier (earned with face-off wins), from the daily run's S band; never Gemini's S.
-  const sTiers = shown
-    ? await peekTierMeta(db()).then((m) => Object.values((m as { sBand?: { counts?: Record<string, number> } } | null)?.sBand?.counts ?? {}).reduce((a, b) => a + b, 0))
-    : 0;
+  // With tiers shown, the daily run's facts (the S band, the library size) and the people's votes the ranking counts,
+  // so this card says what /top says (lib/tiers-board.ts); never Gemini's S.
+  const [meta, counted] = shown
+    ? await Promise.all([peekTierMeta(db()) as Promise<{ n?: number; sBand?: { counts?: Record<string, number> } } | null>, countedVotes()])
+    : [null, 0];
+  // Portfolios with an S Tier (earned with face-off wins).
+  const sTiers = Object.values(meta?.sBand?.counts ?? {}).reduce((a, b) => a + b, 0);
   const n = (v: number) => v.toLocaleString("en-US");
   const out: (LiveStat | null)[] = [
     // The same count as the hero: listed and not hidden.
     { key: "portfolios", label: "Portfolios listed", value: n(listed), tone: 1 },
     // Beside it, the people who listed them (the community list's contributors).
     { key: "contributors", label: "Contributors to the list", value: CONTRIBUTOR_COUNT_LABEL, tone: 3 },
-    // Listed, not hidden, Gemini answered and did not say "not a portfolio" (lib/games/stats.mjs siteStats).
-    { key: "graded", label: "Graded by AI", value: n(site.graded), tone: 2 },
+    // With tiers shown, the portfolios ranked from code checks, as /top counts them: the page says no AI grades a page.
+    // Otherwise listed, not hidden, Gemini answered and did not say "not a portfolio" (lib/games/stats.mjs siteStats).
+    shown && meta?.n
+      ? { key: "ranked", label: "Ranked by code checks", value: n(meta.n), tone: 2 }
+      : { key: "graded", label: "Graded by AI", value: n(site.graded), tone: 2 },
     site.ownDomainPct == null ? null : { key: "own", label: "On their own domain", value: `${site.ownDomainPct}%`, tone: 4 },
     site.commonRole ? { key: "role", label: "Most common role", value: site.commonRole.label, tone: 3 } : null,
     // A quiet week would read as a dead site: then a number that is never 0.
@@ -246,7 +252,14 @@ async function liveStats(listed: number): Promise<LiveStat[]> {
       : sTiers > 0
         ? { key: "sTiers", label: "Portfolios in tier S", value: n(sTiers), tone: 3 }
         : null,
-    counts.votes > 0 ? { key: "votes", label: "Votes all time", value: n(counts.votes), tone: 1 } : null,
+    // With tiers shown, the people's votes that count, as /top states it; otherwise every vote cast, practice ones too.
+    shown
+      ? counted > 0
+        ? { key: "votes", label: "People's votes counted", value: n(counted), tone: 1 }
+        : null
+      : counts.votes > 0
+        ? { key: "votes", label: "Votes all time", value: n(counts.votes), tone: 1 }
+        : null,
     site.resumePct == null ? null : { key: "resume", label: "Link a resume", value: `${site.resumePct}%`, tone: 2 },
     shown && site.averageTier ? { key: "tier", label: "Average tier", value: tierLabel(site.averageTier.tier), tone: 4 } : null,
     site.gradedThisWeek > 0 ? { key: "week", label: "Graded this week", value: n(site.gradedThisWeek), tone: 2 } : null,

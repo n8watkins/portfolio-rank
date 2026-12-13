@@ -6,7 +6,7 @@ import { ScreenshotFrame } from "@/components/ui/ScreenshotFrame";
 import { btnPrimary } from "@/components/ui/styles";
 import { ROUTES } from "@/lib/nav";
 import { isPublicTier } from "@/lib/tiers.mjs";
-import { PEOPLE_VOTES_NOTE } from "@/lib/tiers-copy";
+import { PEOPLE_VOTES_NOTE, PROVISIONAL_NOTE } from "@/lib/tiers-copy";
 import type { RankedBoard as Board, RankedRow } from "@/lib/tiers-board";
 import type { Why } from "@/lib/leaderboard";
 
@@ -17,8 +17,12 @@ import type { Why } from "@/lib/leaderboard";
 
 const FIRST_PAGE = 50;
 
+/** "Dec 13, 2026", the same on the server and in every time zone. */
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+
 export function RankedBoard({ board }: { board: Board }) {
   const { rows } = board;
+  const n = (v: number) => v.toLocaleString("en-US");
   return (
     <div className="wrap py-8 sm:py-10">
       <div className="rise min-w-0">
@@ -29,6 +33,21 @@ export function RankedBoard({ board }: { board: Board }) {
           <a href="/grading#tiers" className="font-medium text-accent underline-offset-4 hover:underline">
             How it&apos;s scored
           </a>
+        </p>
+        {/* The pool, the votes that count and when it was last worked out (docs/COMMERCIALIZATION_PRD.md 4.3). */}
+        <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm" data-board-facts>
+          <span>
+            <strong className="font-semibold tabular-nums">{n(board.total)}</strong> <span className="text-mute">portfolios ranked</span>
+          </span>
+          <span>
+            <strong className="font-semibold tabular-nums">{n(board.votes)}</strong>{" "}
+            <span className="text-mute">{board.votes === 1 ? "person's vote counted" : "people's votes counted"}</span>
+          </span>
+          {board.updatedAt && (
+            <span className="text-mute">
+              Updated daily, last on <time dateTime={board.updatedAt}>{dayOf(board.updatedAt)}</time>
+            </span>
+          )}
         </p>
       </div>
 
@@ -57,6 +76,9 @@ export function RankedBoard({ board }: { board: Board }) {
               <strong className="font-semibold text-ink">Votes</strong> people&apos;s face-off votes move it from there; sign in for yours to count
             </li>
             <li>{PEOPLE_VOTES_NOTE}</li>
+            <li>
+              <ProvisionalTag /> {PROVISIONAL_NOTE.replace(/^Provisional: /, "")}
+            </li>
           </ul>
           <BoardCard
             head={<Head />}
@@ -90,7 +112,7 @@ function Head() {
 function Row({ r }: { r: RankedRow }) {
   const votes = `${r.votes.toLocaleString("en-US")} ${r.votes === 1 ? "vote" : "votes"}`;
   return (
-    <li className="border-b border-edge last:border-b-0">
+    <li className="border-b border-edge last:border-b-0" data-provisional={r.provisional || undefined}>
       <a href={`/p/${encodeURIComponent(r.url)}`} className="group flex items-center gap-3 px-3 py-3 transition hover:bg-raised focus-visible:-outline-offset-2 md:gap-5 md:px-5 md:py-4">
         <span className="flex w-9 shrink-0 justify-end md:w-10">
           <RankBadge rank={r.rank} size={r.rank <= 3 ? "lg" : "md"} />
@@ -104,16 +126,38 @@ function Row({ r }: { r: RankedRow }) {
           {r.why && <WhyChips why={r.why} />}
         </span>
         <span className="flex w-8 justify-center md:w-12">{isPublicTier(r.tier) && <EloTierBadge tier={r.tier} />}</span>
-        <span className="hidden w-24 text-right text-sm tabular-nums text-mute md:block">{r.votes.toLocaleString("en-US")}</span>
+        <span className="hidden w-24 text-right text-sm tabular-nums text-mute md:block">
+          <span className="sr-only">{votes}</span>
+          <span aria-hidden>{r.votes.toLocaleString("en-US")}</span>
+          {r.provisional && (
+            <span className="mt-1 flex justify-end">
+              <ProvisionalTag />
+            </span>
+          )}
+        </span>
         <span className="w-[6.5rem] shrink-0 text-right md:w-16">
           <span className="block text-sm font-bold tabular-nums">
             <span className="sr-only">ELO </span>
             {r.elo}
           </span>
           <span className="block whitespace-nowrap text-[11px] tabular-nums text-mute md:hidden">{votes}</span>
+          {r.provisional && (
+            <span className="mt-1 flex justify-end md:hidden">
+              <ProvisionalTag />
+            </span>
+          )}
         </span>
       </a>
     </li>
+  );
+}
+
+/** The mark on a place with fewer than PROVISIONAL_BELOW counted votes (lib/tiers-copy.ts). */
+function ProvisionalTag() {
+  return (
+    <span className="inline-flex items-center rounded-full border border-dashed border-edge-strong px-1.5 py-px text-[10px] font-medium uppercase tracking-wider text-mute" title={PROVISIONAL_NOTE}>
+      Provisional
+    </span>
   );
 }
 
