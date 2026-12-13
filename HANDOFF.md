@@ -412,7 +412,7 @@ bootstraps rankings, and free APIs provide objective diagnostics. Owner: Nathan 
 - `app/api/inspect/route.ts` — polish checks (SSRF-hardened); `app/api/psi/route.ts` — Lighthouse
 - `auth.ts` — Auth.js config (GitHub only); `lib/rater.ts` — getRater + vote limits
 - `components/SignInModal.tsx` — in-app OAuth modal; `components/ClaimVotes.tsx` — fires /api/claim on sign-in (in layout)
-- `components/Diagnostics.tsx` — InspectChips + DetailDiagnostics; `components/Header.tsx` — nav + AuthButton
+- `components/profile-next/ProfileNext.tsx` — the profile every site's page shows (with the other files in `components/profile-next/`); `components/shell/SiteHeader.tsx` — nav + `AccountMenu`
 - `lib/db.ts` — libSQL client + schema/migrations; `lib/safefetch.ts` — SSRF-safe fetch + size cap
 - `lib/cache.ts` — DB-backed cache; `lib/elo.ts` — ELO + `pairKey()`; `lib/site.ts` — URLs/branding; `lib/roster.ts` — feed allowlist
 - `next.config.ts` — security headers (the build-it writeup is no longer in-repo — it moved to the N8 Notions Sanity blog; see SESSION WRAP)
