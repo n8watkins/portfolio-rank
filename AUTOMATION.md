@@ -600,7 +600,7 @@ While it is off the sign-in dialog and Settings offer GitHub only, `/signin/emai
   A used, expired or unknown link says which, and offers a new one.
 - **The account** (`email_accounts`): created at the first sign-in, one per address (a keyed hash is unique); the rater id is `em:<random id>`, which says nothing about the address; the session's `login` is the address, shown only to its owner.
 - **What needs GitHub:** claiming a portfolio and the owner's actions (the proof is a link to the GitHub profile or a meta tag tied to it; an email account sees a note and continues with GitHub), and the admin pages (`ADMIN_GITHUB_ID`).
-  `MIN_GITHUB_ACCOUNT_AGE_DAYS` applies to GitHub accounts only, so email accounts' votes count from the first day; the grader's trusted share (`TRUSTED_ACCOUNT_DAYS`) stays GitHub-only.
+  Votes from any account count from the first day (owner, 2026-12-13); `MIN_GITHUB_ACCOUNT_AGE_DAYS` gates only a GitHub account's claims and owner actions; the grader's trusted share (`TRUSTED_ACCOUNT_DAYS`) stays GitHub-only.
   Settings shows "Email" and the address; deleting the account asks for the address instead of a username, and deletes `email_accounts` and pending links with everything else.
 - **Retention:** links leave the database at the next request and in the nightly retention a day after they expire; they are left out of the backup, accounts are in it.
 
