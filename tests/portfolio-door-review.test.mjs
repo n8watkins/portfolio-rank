@@ -23,8 +23,6 @@ import { runHealthCheck } from "../pipeline/health.mjs";
 import { ensureRubricHistory } from "../pipeline/rubric-history.mjs";
 import { planExclusions } from "../pipeline/exclusions.mjs";
 import { planReviewAdditions } from "../pipeline/review-additions.mjs";
-import { ensureRankingSchema } from "../lib/ranking/store.mjs";
-import { rankingConfig } from "../lib/ranking/config.mjs";
 import { RULE_ACTOR, autoApplyReviews, confirmedRelists, decideReviews, ensureReviewSchema, undoReviews } from "../lib/reviews/store.mjs";
 import * as store from "../lib/reviews/store.mjs";
 import { syncReviewRows } from "../lib/reviews/door.mjs";
@@ -52,7 +50,6 @@ async function freshDb() {
   const db = createClient({ url: `file:${file}` });
   await ensureRosterSchema(db);
   await ensureGeminiLog(db);
-  await ensureRankingSchema(db);
   await ensureRubricHistory(db);
   await db.execute(`CREATE TABLE votes (id INTEGER PRIMARY KEY AUTOINCREMENT, winner TEXT NOT NULL, loser TEXT NOT NULL,
        pair_key TEXT, rater_type TEXT NOT NULL DEFAULT 'anon', rater_id TEXT NOT NULL,
@@ -108,7 +105,7 @@ function context(db, { gemini = {}, autoApply = true, start = T0 } = {}) {
       log: () => {},
       fetchImpl: mockGemini(gemini),
       image: async () => ({ inline_data: { mime_type: "image/jpeg", data: "AAAA" } }),
-      flags: { rankingV2: false,reviewAutoApply: autoApply, ranking: rankingConfig({}) },
+      flags: { rankingV2: false,reviewAutoApply: autoApply },
       runId: "test",
     },
   };

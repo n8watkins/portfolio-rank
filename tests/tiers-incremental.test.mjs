@@ -65,9 +65,6 @@ test("a vote moves its two portfolios at once and marks them; Undo takes it back
   assert.equal(row.votes, 1);
   assert.equal(row.faceoffs, 1);
   assert.equal(Number((await client.execute({ sql: "SELECT dirty FROM tier_ratings WHERE url = ?", args: [url(49)] })).rows[0].dirty), 1);
-  // An AI comparison counts a quarter.
-  await applyFaceoff(client, { winner: url(10), loser: url(11), rater: "ai" });
-  assert.equal((await readSiteRow(client, url(10))).faceoffs, 0.25);
   // Undo, with nothing in between: exactly the rating before.
   assert.equal(await undoFaceoff(client, { voteId: 7, winner: url(49), loser: url(0) }), true);
   const back = await readSiteRow(client, url(49));
@@ -242,10 +239,6 @@ test("the daily run promotes to S on 3 wins in the top 1%, and takes it away whe
   assert.deepEqual(meta.sBand.holders, [url(0)]);
   assert.equal(await tierOfUrl(url(0)), "SSS");
   assert.equal(standingOf(await readSiteRow(client, url(0)), meta).tier, "SSS");
-  // AI wins count a quarter: eleven are not enough for place 1.
-  for (let k = 0; k < 11; k++) await applyFaceoff(client, { winner: url(1), loser: url(280 + k), rater: "ai" });
-  await dailyTiers(client);
-  assert.equal(await tierOfUrl(url(1)), "A+");
   // Losses push site 0 out of the top 1%: it loses S at the next daily run.
   for (let k = 0; k < 12; k++) await applyFaceoff(client, { winner: url(250 + k), loser: url(0) });
   await dailyTiers(client);

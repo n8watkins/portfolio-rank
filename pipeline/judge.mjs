@@ -10,9 +10,9 @@
 //              portfolios.ai_rubric with the rubric version, the model, the
 //              token usage, the facts and the code checks.
 //
-// The ELO-era AI votes ("pairwise") were removed by the owner on 2026-11-21;
-// AI comparisons are ranking v2's (pipeline/compare.mjs, the night's
-// "compare" stage).
+// The ELO-era AI votes ("pairwise") were removed by the owner on 2026-11-21,
+// and the AI comparison job that followed them on 2026-12-13
+// (docs/DECISIONS.md): no AI compares or votes on sites.
 //
 // Usage:
 //   node pipeline/judge.mjs rubric   [--limit N] [--only substr] [--force] [--rpm R] [--model M] [--no-browser]
@@ -96,7 +96,7 @@ const RPM = Number(flag("rpm", process.env.GEMINI_RPM || String(DEFAULT_RPM)));
 const SHOTS_BASE = (process.env.SHOTS_BASE_URL || "").replace(/\/+$/, "");
 
 if (MODE !== "rubric") {
-  console.error(MODE === "pairwise" ? "pairwise (the ELO-era AI votes) was removed on 2026-11-21; ranking v2's AI comparisons are pipeline/compare.mjs" : "usage: node pipeline/judge.mjs rubric [flags]");
+  console.error(MODE === "pairwise" ? "pairwise (the ELO-era AI votes) was removed on 2026-11-21; no AI votes on or compares sites any more" : "usage: node pipeline/judge.mjs rubric [flags]");
   process.exit(1);
 }
 

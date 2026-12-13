@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
 import { createRequestLog, ensureGeminiLog } from "../pipeline/gemini-log.mjs";
 import { ensureNightSchema } from "../pipeline/night.mjs";
-import { ensureRankingSchema, insertComparison, loadInput, inputDigest } from "../lib/ranking/store.mjs";
 import { outcomeOf, pruneLogs, retention, rollUpGeminiRequests } from "../pipeline/retention.mjs";
 import { usageToday } from "../pipeline/budget.mjs";
 import { ensureRosterSchema } from "../pipeline/roster.mjs";
@@ -66,10 +65,9 @@ test("the 90-day line falls on a Pacific midnight: a day is never split between 
   assert.deepEqual((await d.execute("SELECT day FROM gemini_daily")).rows.map((x) => x.day), ["2026-08-11"]);
 });
 
-test("night runs older than 180 days go; comparisons keep everything the recompute reads, only old reasons are cleared", async () => {
+test("night runs older than 180 days go, and the sites a night touched after 90", async () => {
   const d = await db();
   await ensureNightSchema(d);
-  await ensureRankingSchema(d);
   await ensureRosterSchema(d);
   await d.batch([
     "INSERT INTO night_runs (night, started_at, status) VALUES ('2026-05-01', '2026-05-02T03:30:00Z', 'done')",
@@ -78,22 +76,10 @@ test("night runs older than 180 days go; comparisons keep everything the recompu
     "INSERT INTO night_sites (night, stage, url, entries, at) VALUES ('2026-08-01', 'grade_new', 'https://old.dev', '[]', '2026-08-02T04:30:00.000Z')",
     "INSERT INTO night_sites (night, stage, url, entries, at) VALUES ('2026-11-09', 'grade_new', 'https://new.dev', '[]', '2026-11-10T04:30:00.000Z')",
   ]);
-  const c = (created_at, i) =>
-    insertComparison(d, { created_at, rater_type: "ai", model: "m", prompt_version: "p1", method: "one_on_one", shown: ["a", "b"], ranking: [["a"], ["b"]], reason: "A is cleaner", source: `s${i}` });
-  await c("2026-08-01T00:00:00.000Z", 1); // 101 days old
-  await c("2026-10-30T00:00:00.000Z", 2); // recent
-  const before = inputDigest(await loadInput(d));
   const out = await pruneLogs(d, { now: NOW });
-  assert.deepEqual(out, { nightRuns: 1, nightSites: 1, reasons: 1, alerts: 0, links: 0, badgeChecks: 0 });
+  assert.deepEqual(out, { nightRuns: 1, nightSites: 1, alerts: 0, links: 0, badgeChecks: 0 });
   assert.deepEqual((await d.execute("SELECT night FROM night_runs")).rows.map((x) => x.night), ["2026-11-09"]);
   assert.deepEqual((await d.execute("SELECT url FROM night_sites")).rows.map((x) => x.url), ["https://new.dev"]);
-  const rows = (await d.execute("SELECT source, shown, ranking, reason FROM comparisons ORDER BY source")).rows.map((x) => [x.source, x.shown, x.ranking, x.reason]);
-  assert.deepEqual(rows, [
-    ["s1", '["a","b"]', '[["a"],["b"]]', null],
-    ["s2", '["a","b"]', '[["a"],["b"]]', "A is cleaner"],
-  ]);
-  // The public recompute's input is unchanged.
-  assert.equal(inputDigest(await loadInput(d)), before);
   // The whole pass runs on a database without some of the tables.
   assert.ok(await retention(createClient({ url: ":memory:" }), { now: NOW }));
 });

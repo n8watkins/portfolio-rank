@@ -8,7 +8,6 @@ import { createClient } from "@libsql/client";
 import { migrate } from "../../lib/schema.mjs";
 import { ensureRosterSchema } from "../../pipeline/roster.mjs";
 import { ensureRubricHistory } from "../../pipeline/rubric-history.mjs";
-import { ensureRankingSchema } from "../../lib/ranking/store.mjs";
 import { ensureGeminiLog } from "../../pipeline/gemini-log.mjs";
 import { PRIMARY_MODEL } from "../../pipeline/gemini.mjs";
 import { BUILDERS } from "../../pipeline/content/facts.mjs";
@@ -37,7 +36,6 @@ export async function fixture({ motion = null } = {}) {
   await migrate(db);
   await ensureRosterSchema(db);
   await ensureRubricHistory(db);
-  await ensureRankingSchema(db);
   await ensureGeminiLog(db);
   // Each site's Tier (the tier store; the sheets group by it, never by Gemini's letter): here the same family as its grade.
   const RANK = { S: "S", A: "A", B: "B", C: "C", D: "C-" };

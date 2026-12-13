@@ -14,8 +14,6 @@ import { ensureGeminiLog } from "../pipeline/gemini-log.mjs";
 import { PRIMARY_MODEL, BACKUP_MODEL } from "../pipeline/gemini.mjs";
 import { AI_CRITERIA } from "../pipeline/rubric.mjs";
 import { finishNight, madeProgress, planNight, runBatch, stageTally, startNight } from "../pipeline/night.mjs";
-import { ensureRankingSchema } from "../lib/ranking/store.mjs";
-import { rankingConfig } from "../lib/ranking/config.mjs";
 import feed from "../data/feed.json" with { type: "json" };
 
 const answer = { portfolio_reason: "Shows projects the person built", is_portfolio: true, tier: "B", ...Object.fromEntries(AI_CRITERIA.map((c) => [c.id, { score: 3, note: "fine" }])) };
@@ -28,7 +26,6 @@ async function setup() {
   const db = createClient({ url: `file:${path.join(dir, "db.sqlite")}` });
   await ensureRosterSchema(db);
   await ensureGeminiLog(db);
-  await ensureRankingSchema(db);
   await db.execute(`CREATE TABLE votes (id INTEGER PRIMARY KEY AUTOINCREMENT, winner TEXT NOT NULL, loser TEXT NOT NULL,
        pair_key TEXT, rater_type TEXT NOT NULL DEFAULT 'anon', rater_id TEXT NOT NULL,
        created_at TEXT NOT NULL DEFAULT (datetime('now')), delta INTEGER, starred INTEGER NOT NULL DEFAULT 0, model TEXT)`);
@@ -75,7 +72,7 @@ function context(db) {
         looked[key] = (looked[key] ?? 0) + 1;
         return key === "k0" ? "missing" : { inline_data: { mime_type: "image/jpeg", data: "AAAA" } };
       },
-      flags: { rankingV2: false, ranking: rankingConfig({}) },
+      flags: { rankingV2: false },
       runId: "test",
     },
   };

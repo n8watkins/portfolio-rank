@@ -69,7 +69,7 @@ export async function adminUsage({ days = 30, now = new Date() }: { days?: numbe
       peopleLastHour: usage.peopleLastHour as number,
       reserve: reserveFor(usage, plan) as number,
       people: peopleAllowance(usage, { plan, quota, now }) as number,
-      // "AI ranking comparisons" is Gemini comparing sites; human face-off votes use no Gemini.
+      // No stage compares sites: face-off votes are people's and use no Gemini.
       background: STAGES.map((s) => ({ key: s.key as string, job: s.job as string, label: s.label as string, ...backgroundAllowance(s.key, usage, { plan, quota }) })) as {
         key: string;
         job: string;

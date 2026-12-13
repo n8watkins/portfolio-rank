@@ -11,7 +11,6 @@ import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
-import { ensureRankingSchema, insertComparison } from "../lib/ranking/store.mjs";
 import { ensureGeminiLog, createRequestLog } from "../pipeline/gemini-log.mjs";
 import { ensureNightSchema } from "../pipeline/night.mjs";
 import { ensureRubricHistory } from "../pipeline/rubric-history.mjs";
@@ -31,7 +30,6 @@ async function populated() {
   const db = createClient({ url: `file:${file("prod.db")}` });
   await migrate(db);
   await ensureRosterSchema(db);
-  await ensureRankingSchema(db);
   await ensureGeminiLog(db);
   await ensureGeminiDaily(db);
   await ensureNightSchema(db);
@@ -50,7 +48,11 @@ async function populated() {
     "INSERT INTO night_runs (night, started_at, status) VALUES ('2026-11-09', '2026-11-10T04:30:00Z', 'done')",
     "INSERT INTO gemini_daily (day, model, job, outcome, requests) VALUES ('2026-08-01', 'm', 'grade-new', 'ok', 3)",
   ]);
-  await insertComparison(db, { created_at: "2026-11-09T05:00:00Z", rater_type: "ai", model: "m", method: "one_on_one", shown: ["https://a.dev", "https://b.dev"], ranking: [["https://a.dev"], ["https://b.dev"]], source: "s1" });
+  // A table the schema no longer creates but an older database still has (production keeps the retired
+  // comparison tables until scripts/retire-ai-ranking.mjs drops them): the snapshot reads the tables the
+  // database has, so it is backed up and restored like any other, and its absence is no error either.
+  await db.execute("CREATE TABLE rating_resets (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL, at TEXT NOT NULL, reason TEXT)");
+  await db.execute("INSERT INTO rating_resets (url, at, reason) VALUES ('https://a.dev', '2026-11-01T00:00:00Z', 'page changed')");
   await createRequestLog({ db, job: "grade-new" }).record({ at: "2026-11-09T05:00:00Z", model: "m", status: 200, finishReason: "STOP" });
   return db;
 }
@@ -60,7 +62,7 @@ test("backup then restore brings back every table but the transient ones, row fo
   const snapshot = file("snap.json.gz");
   const b = run("scripts/backup-db.mjs", ["--out", snapshot], { TURSO_DATABASE_URL: `file:${file("prod.db")}` });
   assert.equal(b.code, 0, b.out);
-  for (const t of ["comparisons", "likes", "lists", "list_items", "gemini_requests", "gemini_daily", "night_runs", "rubric_history", "vote_totals", "star_counts", "site_ratings", "portfolios"]) {
+  for (const t of ["rating_resets", "likes", "lists", "list_items", "gemini_requests", "gemini_daily", "night_runs", "rubric_history", "vote_totals", "star_counts", "ratings", "portfolios"]) {
     assert.match(b.out, new RegExp(`\\b${t}:\\d+`), `${t} is in the snapshot`);
   }
   for (const t of SKIP_TABLES) assert.doesNotMatch(b.out, new RegExp(`\\b${t}:`));

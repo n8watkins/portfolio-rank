@@ -139,8 +139,7 @@ export const ACTIVE = (p = "portfolios") => {
 };
 
 /**
- * SQL condition for rows the AI may spend on (grading, re-grading, AI
- * comparisons, polls, blog facts, page evidence for a grade, the grader's
+ * SQL condition for rows the AI may spend on (grading, re-grading, polls, blog facts, page evidence for a grade, the grader's
  * comparison pool): on the list and passing its last health check, or not
  * checked yet. A site that failed its last check ('suspect', for any reason)
  * is out at once, while it is still shown to visitors (owner, 2026-11-16: the

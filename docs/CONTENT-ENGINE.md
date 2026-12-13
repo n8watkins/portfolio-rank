@@ -154,7 +154,6 @@ Only PortfolioRank's own tables, read-only, plus the two outside searches above.
 
 | Source | Tables | Story kinds | Ready? |
 | --- | --- | --- | --- |
-| Rankings | `rank_history` (ranking v2) | trends across the leaderboard: top sites and biggest climbers (`leaderboard-movement`) | never while no AI comparison runs: it reads the retired AI comparison boards, which only `RANKING_AI_COMPARE` would build ([RANKING.md](../RANKING.md)) |
 | Grades | `portfolios` (rubric, capture measurements) | what the AI grader rewards and penalizes (`top-grades`), dark mode, motion, phones and page weight (`page-craft`) | now |
 | People's votes | `votes` with both sites' grades and measurements | what people vote for and against (`vote-patterns`) | once 40 votes between graded portfolios exist |
 | Polls | closed polls with totals, winner and margin (`pollResults` in [lib/polls/store.mjs](../lib/polls/store.mjs)) | "Developers voted: does a portfolio need a resume?" | back end built (#76); votes once the poll card ships |
@@ -274,7 +273,7 @@ After reading the 2026-11-10 drafts the owner found them trite and too long for 
 - **About portfolios, never about building PortfolioRank.**
   No bug postmortems, build-in-public, what the site costs to run, our stack, our pipeline or our model setup.
   These are gone from the engine, not only from the prompt: the "3.1 vs 3.5" model comparison is no longer a story kind, the allowed topics (`TOPICS` in [pipeline/content/topic.mjs](../pipeline/content/topic.mjs)) no longer include "PortfolioRank data and method" or "Gemini model news", and the final review fails a post about how the site is built or run.
-- **The topics:** what people vote for and against (`vote-patterns`, from people's head-to-head votes), what the AI grader rewards and penalizes (`top-grades`, and `page-craft` for dark mode, motion, phones and page weight), how portfolios change over time (`regrade-changes`: same-judge re-grades before and after a page change), trends across the leaderboard (`leaderboard-movement`), new portfolios worth seeing, and portfolio or developer-hiring news with a real angle.
+- **The topics:** what people vote for and against (`vote-patterns`, from people's head-to-head votes), what the AI grader rewards and penalizes (`top-grades`, and `page-craft` for dark mode, motion, phones and page weight), how portfolios change over time (`regrade-changes`: same-judge re-grades before and after a page change), new portfolios worth seeing, and portfolio or developer-hiring news with a real angle.
   "New portfolios worth seeing" and hiring news are not built yet: the roster stores no date a portfolio was added, and news needs its own builder with Tavily searches.
 - **Shorter, with a payoff:** every post states one clear takeaway a reader can use on their own portfolio, early: the opener ends with it, addressed to the reader.
   700 to 1,000 words (owner, 2026-11-12; the template check allows 665 to 1,050), with throat-clearing and anecdotes that don't pay off cut.
@@ -401,7 +400,7 @@ The back end, in dry-run shape and switched off (`CONTENT_MODE` "off" in both Wo
 | Part | Where |
 | --- | --- |
 | Tables `posts` and `content_runs` (schema version 6), the switch, the publish cap in the same write, the admin read | [lib/content/schema.mjs](../lib/content/schema.mjs), [lib/content/store.mjs](../lib/content/store.mjs) |
-| Fact builders: what the AI grader rewards and penalizes, dark mode, motion and page weight, what people vote for and against, before and after a re-grade, and leaderboard movement (the "3.1 vs 3.5" builder was removed on 2026-11-11: dev meta) | [pipeline/content/facts.mjs](../pipeline/content/facts.mjs) |
+| Fact builders: what the AI grader rewards and penalizes, dark mode, motion and page weight, what people vote for and against, and before and after a re-grade (the "3.1 vs 3.5" builder was removed on 2026-11-11: dev meta; "leaderboard movement" on 2026-12-13, with the boards it read) | [pipeline/content/facts.mjs](../pipeline/content/facts.mjs) |
 | Write a draft now, rewrites, the cost panel | [pipeline/content/manual.mjs](../pipeline/content/manual.mjs), [worker/draft.ts](../worker/draft.ts), [lib/content/jobs.mjs](../lib/content/jobs.mjs), [lib/content/costs.mjs](../lib/content/costs.mjs), [app/api/admin/content/draft/route.ts](../app/api/admin/content/draft/route.ts) |
 | The scorecard and the editorial checks, the editor's guidelines, compare | [pipeline/content/scorecard.mjs](../pipeline/content/scorecard.mjs), [lib/content/guidelines.mjs](../lib/content/guidelines.mjs), [app/admin/(tools)/blog/guidelines](<../app/admin/(tools)/blog/guidelines>), [app/admin/(tools)/blog/compare](<../app/admin/(tools)/blog/compare>) |
 | Charts drawn from the facts (SVG) | [pipeline/content/charts.mjs](../pipeline/content/charts.mjs) |

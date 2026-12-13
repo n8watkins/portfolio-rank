@@ -388,11 +388,12 @@ AI grading was paused in production until these rules were built ([lib/reviews/d
 - **Ranking starts from code checks; people's votes refine it** (owner, 2026-12-08: "It's code-only ranking at the start. And eventually people can vote... That's the whole point of the website."). Status: building.
   A site's first place and tier letter come from code checks of the page, its speed and its share card, and people's face-off votes move it from there ([RANKING.md](../RANKING.md)).
   What is out is AI: no AI model grades a page, no AI comparison runs, and no Gemini letter moves a rank.
-  The entries below about OpenSkill boards, three views, AI comparisons, matchmaking and batched comparisons are superseded: those boards were built, never shown, and are retired, with their tables left in place (dropping them is a separate owner decision).
-  `RANKING_V2` only shows the tiers that code stored; the AI comparison job keeps its own switch, `RANKING_AI_COMPARE`, set nowhere.
+  The entries below about OpenSkill boards, three views, AI comparisons, matchmaking and batched comparisons are superseded: those boards were built, never shown, and are retired; their code and tables go with the decision of 2026-12-13 (next entry).
+  `RANKING_V2` only shows the tiers that code stored.
   Vote handling is unchanged: a signed-in person's face-off vote moves the two sites it compares.
-  The 75 votes of the old AI judge still count a quarter each (`AI_VOTE_WEIGHT`); whether those should count nothing is open.
+  The 75 votes of the old AI judge counted a quarter each (`AI_VOTE_WEIGHT`) until 2026-12-13, when the owner settled it: they count nothing (next entry).
   Why: nothing moved the ratings (10 people's votes ever, AI comparisons capped at 0), while the site and the documents described a system of AI comparisons that did not run.
+- **The AI comparison job is retired; the old AI votes and the old tables go** (owner, 2026-12-13: "I do think we should retire it", "we can remove the old AI Gemini votes, we can drop the old tables too"). Status: building (the code is removed; the owner runs `scripts/retire-ai-ranking.mjs` once to delete the 75 AI votes, rebuild both boards from people's votes and drop `site_ratings`, `rank_history`, `ranking_runs`, `comparisons`, `rating_resets` and `site_fingerprints`; [RANKING.md](../RANKING.md)).
 - **OpenSkill ratings, seeded from the grade** (owner asked the agent to pick, 2026-11-10). Status: superseded by "Ranking starts from code checks; people's votes refine it" (2026-12-08); it stays as the engine of the tier rating.
   Each site starts at a rating from its tier, nudged by its scores, and comparisons move it from there; the system tracks how sure it is about each site.
   Why: OpenSkill, like Glicko-2, tracks certainty and is permissively licensed, and unlike Glicko-2 it rates a whole ordered group at once, which is what batched comparisons produce; plain ELO treats every site the same.

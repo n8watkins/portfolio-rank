@@ -10,7 +10,6 @@ import path from "node:path";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
 import {
-  AI_VOTE_WEIGHT,
   ELO_START,
   MIN_FACEOFFS,
   PUBLIC_TIERS,
@@ -166,11 +165,8 @@ const faceoff = (winner, loser, extra = {}) => ({
   id: 0,
   created_at: new Date((clock += 1000)).toISOString(),
   rater_type: "human",
-  method: "one_on_one",
   ranking: [[winner], [loser]],
-  outcome: "ranked",
   starred: 0,
-  experiment: null,
   ...extra,
 });
 
@@ -198,31 +194,32 @@ test("the ladder: S earned, A the top 30%, B to 70%, C the rest, D reserved; B p
   assert.equal(tierLabel("A-"), "A−");
   assert.equal(STARTING_TIER, "B");
   assert.equal(MIN_FACEOFFS, 10);
-  assert.equal(AI_VOTE_WEIGHT, 0.25);
 });
 
-test("the replay: a person's vote counts one face-off, an AI comparison a quarter; practice, skips and experiments never count", () => {
+test("the replay: only a person's vote counts; a practice vote and a vote of the retired AI judge move nothing", () => {
   const r = rateFaceoffs([
     faceoff("a", "b"),
     faceoff("a", "b", { rater_type: "ai" }),
     faceoff("a", "b", { rater_type: "anon" }),
-    faceoff("a", "b", { outcome: "skip" }),
-    faceoff("a", "b", { experiment: "backup-model" }),
-    faceoff("a", "b", { method: "batched", rater_type: "ai" }),
     faceoff("a", "b", { ranking: "not json" }),
   ]);
-  assert.equal(r.get("a").faceoffs, 1.25);
-  assert.equal(r.get("b").faceoffs, 1.25);
-  assert.equal(r.get("a").wins, 2);
-  assert.equal(r.get("b").losses, 2);
+  assert.equal(r.get("a").faceoffs, 1);
+  assert.equal(r.get("b").faceoffs, 1);
+  assert.equal(r.get("a").wins, 1);
+  assert.equal(r.get("b").losses, 1);
   assert.ok(r.get("a").mu > 25 && r.get("b").mu < 25);
-  // An AI comparison moves a rating less than a person's vote.
-  const human = rateFaceoffs([faceoff("x", "y")]).get("x");
-  const ai = rateFaceoffs([faceoff("x", "y", { rater_type: "ai" })]).get("x");
-  assert.ok(ai.mu - 25 < human.mu - 25);
-  assert.ok(ai.mu > 25);
-  // The weight is a setting: 0 leaves the AI out.
-  assert.equal(rateFaceoffs([faceoff("x", "y", { rater_type: "ai" })], { aiWeight: 0 }).size, 0);
+  // AI judge votes alone rate nobody.
+  assert.equal(rateFaceoffs([faceoff("x", "y", { rater_type: "ai" }), faceoff("y", "z", { rater_type: "ai", starred: 1 })]).size, 0);
+  // Mixed into people's votes, they change nothing: not a rating, not a face-off count, not a win.
+  const people = [faceoff("p", "q"), faceoff("q", "p"), faceoff("q", "r", { starred: 1 })];
+  const mixed = [faceoff("r", "p", { rater_type: "ai" }), ...people, faceoff("r", "q", { rater_type: "ai" }), faceoff("s", "p", { rater_type: "ai" })];
+  assert.deepEqual([...rateFaceoffs(mixed)].sort(), [...rateFaceoffs(people)].sort());
+  assert.equal(rateFaceoffs(mixed).has("s"), false, "a site only the AI judge voted on is not rated");
+  // A Superstar vote counts twice in the rating, once as a face-off.
+  const plain = rateFaceoffs([faceoff("x", "y")]).get("x");
+  const starred = rateFaceoffs([faceoff("x", "y", { starred: 1 })]).get("x");
+  assert.ok(starred.mu > plain.mu);
+  assert.equal(starred.faceoffs, 1);
   // Replayed in time order, whatever order they come in.
   const votes = [faceoff("p", "q"), faceoff("q", "p"), faceoff("q", "r")];
   assert.deepEqual(rateFaceoffs(votes).get("q"), rateFaceoffs([...votes].reverse()).get("q"));
@@ -439,7 +436,7 @@ test("refreshTiers replays the votes, writes each grade's rank only when it chan
     const j = (i + k) % 30;
     votes.push([url(Math.min(i, j)), url(Math.max(i, j)), "human", `r${i}-${k}`]);
   }
-  // Site 40 wins 20 AI comparisons: 5 face-offs, still B.
+  // Site 40 wins 20 votes of the retired AI judge: none of them counts.
   for (let k = 0; k < 20; k++) votes.push([url(40), url(50 + (k % 10)), "ai", "judge"]);
   // Practice votes never count.
   for (let k = 0; k < 12; k++) votes.push([url(60), url(61), "anon", `anon:${k}`]);
@@ -510,8 +507,9 @@ test("refreshTiers replays the votes, writes each grade's rank only when it chan
   // Gemini's own letter stays as it was.
   assert.equal(top.tier, "B");
   const ai = await read(url(40));
-  assert.equal(ai.rank.faceoffs, 5);
-  assert.equal(ai.rank.votes, 20);
+  assert.equal(ai.rank.faceoffs, 0, "an AI judge vote is no face-off");
+  assert.equal(ai.rank.votes, 0, "an AI judge vote is not counted");
+  assert.equal((await read(url(50))).rank.votes, 0, "nor for the site it voted against");
   assert.equal((await read(url(60))).rank.votes, 0, "practice votes never count");
   assert.equal((await read("https://notone.example/")).rank, undefined);
   assert.equal((await read("https://broken.example/")).rank, undefined);
@@ -545,11 +543,11 @@ test("refreshTiers replays the votes, writes each grade's rank only when it chan
   assert.equal(joined.seeded, 1);
 });
 
-test("settling: face-offs short, and what people, one-on-one and batches of 5 would take", async () => {
+test("settling: face-offs short, and how many people's votes that takes", async () => {
   const { settlingPlan, daysAt } = await import("../lib/tiers-settling.mjs");
   // Four members: one settled, one with 2.5, two with none: 7.5 + 10 + 10 short.
   const p = settlingPlan([12, 2.5, 0, 0]);
-  assert.deepEqual(p, { members: 4, settled: 1, missing: 27.5, pairs: 6, people: 14, oneOnOne: 55, batches: 6 });
+  assert.deepEqual(p, { members: 4, settled: 1, missing: 27.5, pairs: 6, people: 14 });
   assert.equal(daysAt(p.people, 5), 3);
   assert.equal(daysAt(0, 5), 0);
   assert.equal(settlingPlan([10, 10]).people, 0);

@@ -4,7 +4,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isPhone, redactContacts } from "../pipeline/redact.mjs";
 import { buildRubricRequest } from "../pipeline/rubric.mjs";
-import { buildPairRequest, buildBatchRequest } from "../pipeline/compare-prompts.mjs";
 
 const cases = [
   ["Email me: jane.doe+work@mail.example.co.uk today", "Email me: [email] today"],
@@ -68,14 +67,4 @@ test("the grading request never contains the contact values", () => {
   assert.doesNotMatch(text, /jane@example\.com|555-0132/);
   assert.match(text, /Write to \[email\] or call \[phone\]/);
   assert.match(text, /contact path: yes/);
-});
-
-test("comparison requests never contain the contact values", () => {
-  const image = { inline_data: { mime_type: "image/jpeg", data: "" } };
-  const site = (n) => ({ name: `Site ${n}`, pageText: `Contact ${n}@example.com or +44 20 7946 095${n}`, image });
-  const texts = [buildPairRequest([site(1), site(2)]), buildBatchRequest([site(1), site(2), site(3)])].map((r) => r.parts.map((p) => p.text ?? "").join("\n"));
-  for (const t of texts) {
-    assert.doesNotMatch(t, /@example\.com|7946/);
-    assert.match(t, /Contact \[email\] or \[phone\]/);
-  }
 });

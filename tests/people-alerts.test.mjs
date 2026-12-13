@@ -136,11 +136,11 @@ test("alerts: each condition emails once a day, repeats every day while it holds
   const plan = budgetPlan();
   const bad = summary({
     estimate: { quotaLeft: 10 },
-    stages: [{ key: "compare", label: "AI ranking comparisons", result: "circuit breaker: 5 failures in a row (last: x)" }],
+    stages: [{ key: "content", label: "Content", result: "circuit breaker: 5 failures in a row (last: x)" }],
     parked: [{ job: "grade-new", item: "https://x.dev", reason: "bad answer" }],
   });
   const conditions = nightConditions(bad, plan);
-  assert.deepEqual(conditions.map((c) => c.key), ["quota-before-night", "circuit-breaker:compare", "parked"]);
+  assert.deepEqual(conditions.map((c) => c.key), ["quota-before-night", "circuit-breaker:content", "parked"]);
   const day1 = new Date("2026-11-11T05:00:00Z");
   const r1 = await reconcileAlerts(db, { conditions, now: day1, email, to: "owner@example.com" });
   assert.equal(r1.sent.length, 3);
@@ -151,7 +151,7 @@ test("alerts: each condition emails once a day, repeats every day while it holds
   const day2 = nightConditions(summary({ estimate: { quotaLeft: 10 }, parked: bad.parked }), plan);
   const r2 = await reconcileAlerts(db, { conditions: day2, now: new Date("2026-11-12T05:00:00Z"), email, to: "owner@example.com" });
   assert.deepEqual(r2.sent.sort(), ["parked", "quota-before-night"]);
-  assert.deepEqual(r2.cleared, ["circuit-breaker:compare"]);
+  assert.deepEqual(r2.cleared, ["circuit-breaker:content"]);
   assert.equal(sent.length, 5);
   assert.match(sent[3].text, /repeats once a day until it clears/);
   assert.deepEqual((await activeAlerts(db)).map((a) => [a.key, a.sends]).sort(), [["parked", 2], ["quota-before-night", 2]]);

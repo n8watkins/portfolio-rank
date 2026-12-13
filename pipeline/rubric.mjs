@@ -19,9 +19,9 @@
 // tier reads them (DROPPED_OUTPUTS, keptOutputs). Two readers still use an
 // older grade's letter, neither shown while GAMES_V2 and GRADER_ENABLED are
 // off: lib/games/pool.mjs (the quiz percentiles) and lib/grader/report.mjs
-// gradedPool (a person's report's comparisons). The openskill views that
-// also seeded from it (lib/ranking/engine.mjs seedFromGrade) are retired: no
-// page or API reads them, and RANKING_V2 does not build them (RANKING.md).
+// gradedPool (a person's report's comparisons). The People, AI and
+// Merged boards that also seeded from it were removed on 2026-12-13
+// (docs/DECISIONS.md, RANKING.md).
 //
 // Bump RUBRIC_VERSION whenever the criteria, the prompt or the schema change
 // in a way that makes grades incomparable. Grades from an older version stay

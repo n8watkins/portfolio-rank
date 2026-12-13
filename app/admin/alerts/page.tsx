@@ -107,7 +107,7 @@ export default async function AdminAlertsPage() {
           Sites that stopped working
         </h2>
         <p className="mt-1 text-sm text-mute">
-          Failing: out of grading and AI comparisons, still shown. In the temporary pool: hidden everywhere until a check passes, then back as it was. Archived after{" "}
+          Failing: out of grading, still shown. In the temporary pool: hidden everywhere until a check passes, then back as it was. Archived after{" "}
           {LEAVE_AFTER_DAYS} days. Nobody is emailed.{" "}
           <Link href="/admin/health-pool" className="font-semibold text-accent hover:underline">
             Health pool

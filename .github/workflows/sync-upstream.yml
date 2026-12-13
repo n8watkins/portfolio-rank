@@ -59,8 +59,8 @@ on:
   schedule:
     - cron: "0 6 * * *"
 
-# One group for every job that calls Gemini (this one grades, judge-vote
-# votes): they never run at the same time, so the shared per-minute pace and
+# One group for every job that calls Gemini (this one grades; the AI judge
+# that once voted was retired): they never run at the same time, so the shared per-minute pace and
 # the daily quota are never split between two runs. Also serializes the
 # DB-writing sync runs.
 concurrency:

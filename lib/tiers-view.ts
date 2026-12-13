@@ -33,9 +33,9 @@ export type ProfileTier = {
   /** The site has a Tier at all (a library member, graded by Gemini or measured by code, not hidden). */
   hasTier: boolean;
   elo: number;
-  /** Face-offs that counted (people's votes and the old AI judge's), each counted once. */
+  /** Face-offs that counted (people's votes), each counted once. */
   votes: number;
-  /** Face-offs, weighted (an AI one counts a quarter), and whether that settles the rank (lib/tiers.mjs SETTLED_FACEOFFS). */
+  /** Face-offs, and whether that settles the rank (lib/tiers.mjs SETTLED_FACEOFFS). */
   faceoffs: number;
   settled: boolean;
   top: number | null;

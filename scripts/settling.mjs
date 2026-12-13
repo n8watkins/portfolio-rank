@@ -6,22 +6,21 @@
 //
 //   node scripts/settling.mjs                 the report as text
 //   node scripts/settling.mjs --json          the same as JSON
-//   node scripts/settling.mjs --people 100,500,1000,5000 --gemini 400
-//                                             the paces to project at (people's votes a day, Gemini calls a day)
+//   node scripts/settling.mjs --people 100,500,1000,5000
+//                                             the paces to project at (people's votes a day)
 //
 // Database: Turso when TURSO_DATABASE_URL is set, else the local file.
 import path from "node:path";
 import { createClient } from "@libsql/client";
 import { loadGrades } from "../lib/tiers-store.mjs";
 import { SETTLED_FACEOFFS, TIERS, orderLibrary, rankLibrary } from "../lib/tiers.mjs";
-import { BATCH_SIZE, daysAt, settlingPlan } from "../lib/tiers-settling.mjs";
+import { daysAt, settlingPlan } from "../lib/tiers-settling.mjs";
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(name);
   return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 };
 const peoplePaces = arg("--people", "100,500,1000,5000").split(",").map(Number).filter((x) => x > 0);
-const geminiPace = Number(arg("--gemini", "400"));
 
 const url = process.env.TURSO_DATABASE_URL;
 const db = url
@@ -48,7 +47,6 @@ const report = {
   points,
   plan,
   people: peoplePaces.map((perDay) => ({ perDay, days: daysAt(plan.people, perDay) })),
-  gemini: { perDay: geminiPace, oneOnOneDays: daysAt(plan.oneOnOne, geminiPace), batchDays: daysAt(plan.batches, geminiPace) },
 };
 
 if (process.argv.includes("--json")) {
@@ -65,6 +63,4 @@ if (process.argv.includes("--json")) {
   console.log(`Distinct pairs in the library: ${fmt(plan.pairs)}.`);
   console.log(`People's votes needed (at best, two unsettled sites each time): ${fmt(plan.people)}.`);
   for (const p of report.people) console.log(`  at ${fmt(p.perDay)} a day: ${fmt(p.days)} days`);
-  console.log(`Gemini one-on-one comparisons needed (each counts ${plan.oneOnOne ? "a quarter" : "nothing"}): ${fmt(plan.oneOnOne ?? 0)}; at ${fmt(geminiPace)} a day: ${fmt(report.gemini.oneOnOneDays)} days.`);
-  console.log(`Gemini batches of ${BATCH_SIZE} needed: ${fmt(plan.batches ?? 0)}; at ${fmt(geminiPace)} a day: ${fmt(report.gemini.batchDays)} days.`);
 }

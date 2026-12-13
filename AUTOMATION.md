@@ -21,7 +21,6 @@ emmabostian/developer-portfolios (upstream, community-curated)
   evidence.mjs  ──►  old rows' text and facts, project link checks
         ▼   (all of the above: the free checks on Actions, started by Cloudflare at 20:30 Pacific)
   end-of-day Workflow (Cloudflare)  ──►  new sites graded once (rubric v3) ──► Turso (portfolios.ai_rubric)
-                                    ──►  AI ranking comparisons (off: no AI comparison ranks a site)
         ▼
   Next.js app (Cloudflare Workers)  ──►  grid · /rank face-off · /top leaderboard · /p/[slug] · /removed
 
@@ -63,7 +62,7 @@ PortfolioRank runs its own cleanup instead of relying on the community list bein
 - **Roster sync** (`pipeline/roster.mjs`, run by capture, judge, prewarm and the health check): database rows whose URL is no longer in `feed.json` get `delisted_at`; a URL that comes back is restored.
   Since 2026-11-22 a site the community list drops stays in `feed.json` (see Community list removals), so a row is delisted only by our own removals (`data/excluded.json`) or a respelling.
   The feed build refuses a feed that drops more than 15% of the current addresses (before the data pull request), and the sync refuses to delist more than 15% at once (above the exclusions' 10% cap): the nightly sync job fails, every other job logs a warning and leaves the roster as it is for that run; for a real upstream cleanup the owner runs it once with `LIST_CLEANUP_SHARE` set to the share to allow (for example `0.3`), which raises both and the shrink guard below (the share only ever raises a limit).
-  Grading, AI comparisons, polls, blog facts and page evidence only use listed rows that passed their last health check, or were never checked (`AI_WORK`); captures, the screenshot refresh and the free measurements use listed rows that are not down, less the sites on the not-answering ladder while its marks hold (`ACTIVE`); the site shows listed rows that are not hidden (`lib/hidden.mjs`), and the comparison pool the home page, `/me`, the grade page and grade reports show keeps every listed row that is not down (`LISTED_NOT_DOWN`).
+  Grading, polls, blog facts and page evidence only use listed rows that passed their last health check, or were never checked (`AI_WORK`); captures, the screenshot refresh and the free measurements use listed rows that are not down, less the sites on the not-answering ladder while its marks hold (`ACTIVE`); the site shows listed rows that are not hidden (`lib/hidden.mjs`), and the comparison pool the home page, `/me`, the grade page and grade reports show keeps every listed row that is not down (`LISTED_NOT_DOWN`).
   After 30 days delisted, `purge-delisted.mjs` deletes the row's R2 screenshots and the row (and its `psi:`/`inspect:` cache entries and its health marks) when we removed the site: its key is in `data/excluded.json`, or the row is an old spelling of a listed row (the same `spellingKey`) or not a web address at all.
   A row whose site is listed under another address (see Respelled sites) is never purged, and neither is any other delisted row (one the community list dropped before 2026-11-22): it is kept and counted in the run summary, so a community list removal can never delete a site.
   Votes and ratings stay: the vote log is the source of truth for ELO, and the leaderboard only shows roster URLs, so rankings stay consistent.
@@ -84,7 +83,7 @@ PortfolioRank runs its own cleanup instead of relying on the community list bein
   Rows are read after the checks and every write is conditional on them, so a capture, a grade or a review decision made during the run is never overwritten; the nightly capture starts in the same minute, so this matters every night.
   A stored `is_portfolio=false` is never a failed check: a grade with no decision on record is handed to the door (`lib/reviews/door.mjs`), which records it in the review queue.
 - **The temporary pool** ([pipeline/not-working.mjs](pipeline/not-working.mjs), owner 2026-11-16 and 2026-11-23): one ladder for every failed health check, whatever the cause.
-  At its first failed check a site is `suspect`: out of grading, AI comparisons, polls, blog facts and page evidence at once (`pipeline/roster.mjs AI_WORK`, which leaves out every failing site), and out of captures and the free measurements while it is on the ladder (`ACTIVE`, which leaves out only ladder sites whose marks hold); still shown to visitors.
+  At its first failed check a site is `suspect`: out of grading, polls, blog facts and page evidence at once (`pipeline/roster.mjs AI_WORK`, which leaves out every failing site), and out of captures and the free measurements while it is on the ladder (`ACTIVE`, which leaves out only ladder sites whose marks hold); still shown to visitors.
   It is re-checked about an hour later and again the next day, with the same full check (browser included); a pass at any point puts it straight back as `live`.
   Still failing the next day, it is in the temporary pool: health `down`, hidden everywhere a visitor could see it (the list, rankings, tiers, games; `lib/hidden.mjs`), and its profile answers the site's normal not-found page (`GONE_WHERE`).
   Nothing is deleted: the row, the grade, the votes, the ratings and the screenshots stay, so a site that passes comes back exactly as it was (recorded in `health_returns` for the owner's Health pool page).
@@ -273,14 +272,13 @@ The Workflow instance is `night-<Pacific date>` and the night is claimed in the 
 | Order | Stage (job name in `gemini_requests`) | Works on | Cap a day | Time cap |
 | ---: | --- | --- | ---: | ---: |
 | 1 | Grade new sites (`grade-new`) | listed, captured, ungraded, with page text and facts, plus the re-grades people asked for (first, once the site is captured again; "Games, badges, claims" below); a site whose screenshot was missing comes back once it is captured again; every answer goes through the door (the owner review queue, above) | 300 | 60 min |
-| 2 | AI ranking comparisons (`compare`) | off: no AI comparison ranks a site ([RANKING.md](RANKING.md)); it would run one-on-one and batched comparisons only with the Worker variable `RANKING_AI_COMPARE` set to `"true"`, which is set nowhere, and `RANKING_V2` does not start it | 200 | 45 min |
-| 3 | Content (`content`) | the weekly polls (below): at most one request a night and two a week; then, while `CONTENT_MODE` is not "off", the content engine (below): the week's pick on Sunday, one post on Monday and Wednesday nights | 100 | 30 min |
-| 4 | Image library (`library`) | no work in the night: the cap for the library's Gemini checks, which run once a day on the hourly cron, only in the UTC hour `LIBRARY_RUN_HOUR_UTC` (23, so 23:15 UTC, 3:15 pm Pacific in winter), using whatever the owner's Make now left of the 40 AI images a UTC day and stopping before 23:55 UTC; [docs/CONTENT-ENGINE.md](docs/CONTENT-ENGINE.md#the-image-library)) | 40 | 25 min |
-| 5 | Experiments (`experiment`) | none scheduled | 50 | 15 min |
+| 2 | Content (`content`) | the weekly polls (below): at most one request a night and two a week; then, while `CONTENT_MODE` is not "off", the content engine (below): the week's pick on Sunday, one post on Monday and Wednesday nights | 100 | 30 min |
+| 3 | Image library (`library`) | no work in the night: the cap for the library's Gemini checks, which run once a day on the hourly cron, only in the UTC hour `LIBRARY_RUN_HOUR_UTC` (23, so 23:15 UTC, 3:15 pm Pacific in winter), using whatever the owner's Make now left of the 40 AI images a UTC day and stopping before 23:55 UTC; [docs/CONTENT-ENGINE.md](docs/CONTENT-ENGINE.md#the-image-library)) | 40 | 25 min |
+| 4 | Experiments (`experiment`) | none scheduled | 50 | 15 min |
 
 A site is graded once, when it is added, and never re-graded automatically (owner, 2026-11-16 and 2026-11-21): the "grade changed sites" and "re-grades" stages were removed on 2026-11-22.
 Their old requests keep their job names (`grade-changed`, `regrade`) in `gemini_requests`, and a `GEMINI_BUDGET` key for a stage that no longer exists is ignored.
-"AI ranking comparisons" would be Gemini comparing sites; the stage is off and reports "off: no AI comparison ranks a site".
+No stage compares sites: the "AI ranking comparisons" stage was removed on 2026-12-13 with the AI comparison job ([RANKING.md](RANKING.md)); its old requests keep the job name `compare` in `gemini_requests`, and a `GEMINI_BUDGET` key for it is ignored.
 Human face-off votes use no Gemini and are never scheduled.
 Rows without page text and facts (captured before rubric v2) are measured by the free checks (`pipeline/evidence.mjs`, which needs a browser) and graded the same night.
 
@@ -295,7 +293,7 @@ It counts `gemini_requests` since midnight Pacific, retries included.
 - The run works in batches of 20 requests and re-reads the quota and people's demand before each one; when people sent a request in the last 10 minutes, it pauses 5 minutes.
 - Re-grade requests (people): once every 7 days, at once when the page changed after the last grade (`regradeAllowed`).
 - Settings: `GEMINI_BUDGET` (JSON over `DEFAULT_PLAN`: reserve, batch, caps, time caps, retry budget), a Worker variable and a repository variable for the manual fallbacks; `GEMINI_DAILY_QUOTA`; `GEMINI_RPM` (8 a minute).
-- `judge.mjs`, `compare.mjs` and `eval-rubric` ask the same accountant, so a manual run never takes the reserve.
+- `judge.mjs` and `eval-rubric` ask the same accountant, so a manual run never takes the reserve.
 
 ### No endless retries
 
@@ -391,9 +389,10 @@ Every route below answers 404 until the Worker variable `GAMES_V2` is `"true"` (
 
 - **Who plays:** the signed-in account (`gh:<id>`), else the guest's signed `pr_anon` cookie (issued on a guest's first write).
   At sign-in, `/api/claim` moves a guest's quizzes, badges and badge counters to the account ([lib/games/merge.mjs](lib/games/merge.mjs)); where both have the same quiz, the account's answers stand.
-- **The quiz pool** ([lib/games/pool.mjs](lib/games/pool.mjs)): every graded site the boards show, with its shown rank in Merged, AI and People.
-  A "top X%" is the shown rank over the sites shown in that view.
-  Before the first recompute (no `site_ratings`), all views fall back to the rating each AI grade seeds, and People has no percentile.
+- **The quiz pool** ([lib/games/pool.mjs](lib/games/pool.mjs)): every graded site, ranked by the rating its stored grade stands for.
+  A "top X%" is that rank over the number of graded sites.
+  People's view is the site's place among the sites people have voted on, by the ELO board; a site nobody voted on has none.
+  The People, AI and Merged boards the pool once read were removed on 2026-12-13; the pool should move to the tier ranking before `GAMES_V2` is switched on.
   Sites whose owners removed them or hid their grade are never quizzed.
   The pool is rebuilt at most every 3 hours (the `cache` table) and kept 5 minutes per isolate.
 - **Quizzes** ([lib/games/quiz.mjs](lib/games/quiz.mjs)): five portfolios, one drawn from each fifth of the board, in shuffled order.
@@ -706,18 +705,17 @@ files (and de-dupes) a GitHub **issue on failure**, so nothing fails silently.
 | **`sync-upstream.yml`** | the end-of-day Workflow at 20:30 Pacific; fallback schedule 06:00 UTC + manual | The free checks: rebuild `feed.json` from upstream's merged README, open the sync PR if it changed, capture new sites and re-capture the oldest (`--refresh`), measure page evidence and the link checks that are due. No Gemini, except as the fallback: the manual `grade` input, or a scheduled run (Cloudflare didn't start it) grades new sites within the accountant's share | TURSO, R2, SHOTS_BASE_URL (GEMINI only for `grade`) |
 | **`health.yml`** | the end-of-day Workflow every night; fallback schedule daily 12:00 UTC + manual | Roster sync, health check of every listed site (except those the hourly re-check owns), the weekly exclusions bot PR, purge of rows delisted 30+ days. No Gemini | TURSO, R2, SYNC_BOT |
 | **`recheck.yml`** | started by the Worker's hourly cron at :15 when a site is due; fallback schedule hourly at :40 (skips when Cloudflare started a run in the last hour) + manual | The not-working pool's re-checks that are due (`pipeline/recheck-run.mjs`); an hour with none due is one query and no install. No Gemini, no email | TURSO |
-| **`judge-vote.yml`** | manual only | Off: the AI comparisons and the rebuild of their boards by hand, only when the repository variable `RANKING_AI_COMPARE` is `true` (it is not set, so a run does nothing; no AI comparison ranks a site) | TURSO, GEMINI, SHOTS_BASE_URL |
 | **`backup.yml`** | daily 05:00 UTC + manual | Gzip snapshot of every table but `cache` and `matchups`, with the schema, → private R2 bucket `portfolio-rank-backups`; restore with `scripts/restore-db.mjs` ([docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) section G) | TURSO, R2_ACCOUNT_ID, R2_BACKUP_* |
 | **`prewarm.yml`** | started by the Worker's hourly cron at about 09:15 UTC; fallback schedule 09:00 UTC (skips when a dispatched run started that UTC day) + manual | Warm the PSI (Lighthouse) + inspect (polish) caches for every listed portfolio graded or measured by the capture (not "not a portfolio"), so every tiers member has its own, without a fresh PSI result (never measured first, then oldest), up to 300 a day, by hitting the prod API | TURSO |
 | **`grade.yml`** | started by the Worker for each "grade my portfolio" request (no schedule, no inputs) | Captures every waiting grade request behind the filtering proxy, uploads the screenshots to the private prefix, grades free-tier requests through the people queue ("Grade my portfolio" above) | TURSO, R2, GEMINI |
 
 The fallback schedules of `sync-upstream.yml` and `health.yml` are kept on purpose: a `fallback-guard` job skips the scheduled run when Cloudflare started the workflow in the last 20 hours (30 for the health check, whose fallback runs daily at 12:00 UTC, 7.5 hours after Cloudflare's start), so they only run when Cloudflare could not start them (no token, or the Worker down); a scheduled `sync-upstream.yml` run then also grades, so grading never stops.
 Until the Worker has `GEMINI_API_KEY`, the Workflow skips the night without claiming it and this fallback does the night's work.
-`judge-vote.yml` lost its schedule on 2026-11-10.
-Its ELO-era AI votes were removed on 2026-11-22 (owner, 2026-11-21), and no AI comparison runs anywhere since the owner ruled AI comparisons out of the ranking (2026-12-08).
+`judge-vote.yml` lost its schedule on 2026-11-10, and its ELO-era AI votes were removed on 2026-11-22 (owner, 2026-11-21).
+The workflow itself was removed on 2026-12-13 with the AI comparison job (owner: "I do think we should retire it"); no AI comparison runs anywhere.
 `backup` calls no Gemini and nothing depends on its exact time, so it keeps its GitHub schedule.
 The `prewarm.yml` fallback (09:00 UTC) skips when a dispatched run already started that UTC day, so the 1,800 PageSpeed calls of a full run are never spent twice.
-`sync-upstream` and `judge-vote` share the `gemini` concurrency group, so a manual fallback run and the nightly checks never overlap on the runner.
+`sync-upstream` runs in the `gemini` concurrency group, so a manual fallback run and the nightly checks never overlap on the runner.
 
 ## Budget model
 
@@ -805,7 +803,7 @@ The `prewarm.yml` fallback (09:00 UTC) skips when a dispatched run already start
 
 - **Key:** sent in the `x-goog-api-key` header, never as `?key=` in the URL.
   Newer AI Studio keys ("AQ." style) are rejected in the URL, and a URL key leaks into logs.
-- **Models:** grades and AI comparisons come from `gemini-3.5-flash-lite` only, never from a lower model (owner's decision, 2026-11-10).
+- **Models:** grades come from `gemini-3.5-flash-lite` only, never from a lower model (owner's decision, 2026-11-10).
   An overloaded (5xx), timed-out or unreachable 3.5 is retried, same model, after 10, 30 and 60 seconds (jittered); if the last retry still fails, that item is left for the next run and the run stops.
   A 429 for a spent per-day quota (`RESOURCE_EXHAUSTED` on a `PerDay` quota) stops the run; the rest waits for tomorrow's quota.
   Any other 429 (per-minute) means slow down: wait Google's `RetryInfo` delay (or 60 seconds) and retry 3.5, up to 5 times.
@@ -817,27 +815,26 @@ The `prewarm.yml` fallback (09:00 UTC) skips when a dispatched run already start
   `sync-upstream.yml` pins it to `"off"` in its env, so no repository variable can turn it on for production grades.
   `--model M` uses only `M`, with no fallback.
 - **Pacing:** one limiter per run spaces every request evenly, retries included: `--rpm`, else the `GEMINI_RPM` repository variable, else 8 per minute.
-  `sync-upstream` (grading) and `judge-vote` (comparisons) share the `gemini` concurrency group, so they never run at the same time.
+  `sync-upstream` (grading) runs in the `gemini` concurrency group, so two grading runs never overlap.
 - **Monitoring:** every Gemini HTTP request is a row in the `gemini_requests` table (time, job, run id, model, status, reason, latency, input, output and thinking tokens from `usageMetadata`, retry and fallback flags).
   Each run's job summary shows the requests per model, 5xx and 429 answers, retries, fallbacks, tokens and an estimated cost, plus the quota day's requests per model (midnight to midnight Pacific, when the free quota resets) against the daily free quota, with a warning from 80%.
-  Each row's `job` is the budget's job name (`grade-new`, `compare`, `content`, `people-grade`, ...; older rows say `rubric` and `pairwise`, and the removed `grade-changed`, `regrade` and `discovery-screen`).
+  Each row's `job` is the budget's job name (`grade-new`, `content`, `people-grade`, ...; older rows say `rubric` and `pairwise`, and the removed `compare`, `grade-changed`, `regrade` and `discovery-screen`).
   The quotas default to 500 a day for 3.5 and 500 for 3.1 (the owner's numbers) and can be changed with the `GEMINI_DAILY_QUOTA` repository variable (JSON, `{"model": requests}`).
   Cost estimates use `GEMINI_PRICES` (JSON, `{"model": {"in": usd_per_1M, "out": usd_per_1M}}`), else Google's published paid rates on 2026-11-10 (3.5 Flash-Lite $0.30 in / $2.50 out, 3.1 Flash-Lite $0.25 / $1.50); thinking tokens are billed as output.
-- **Budget:** every grade and comparison asks the budget accountant ([pipeline/budget.mjs](pipeline/budget.mjs), "End-of-day run" above); `GEMINI_GRADING_BUDGET` is gone.
+- **Budget:** every grade asks the budget accountant ([pipeline/budget.mjs](pipeline/budget.mjs), "End-of-day run" above); `GEMINI_GRADING_BUDGET` is gone.
   `judge.mjs rubric` (the manual fallback) starts a grade only with room for its 4 possible requests in the "Grade new sites" share.
   Sites past the budget are deferred to tomorrow, which is not a failure.
 - **No catch-up mode:** catch-up mode (grading on 3.1's budget once 3.5's was used) was removed on 2026-11-10; the code no longer reads `GEMINI_CATCHUP`, and the repository variable is `"false"`.
 - **Graded once:** a site is graded when it is added and never re-graded automatically (owner, 2026-11-16 and 2026-11-21); the re-grade queues for 3.1 grades and older rubric versions were removed on 2026-11-22, so the 3.1 grades written before 2026-11-10 stay as they are.
   When a site is graded again (its one fresh grade after the owner's review, a manual tool, or `--force`), the old grade (model, tier, `is_portfolio`, scores, date) moves to `rubric_history` instead of being overwritten.
-- **Comparisons:** a spent 3.5 quota or budget in `compare.mjs` is deferred too: the run exits 0 and counts the rest as waiting (the same rule as `judge.mjs` since #63).
 - **Failing loudly:** `judge.mjs` exits 1 when the key is rejected, when there was work and nothing was judged, or when most rows were skipped because their screenshots were unavailable, so the "Notify on failure" step files an issue.
   Skipped rows are counted on their own, never as attempted.
   The counts (queued, judged, abstained, errors, skipped, deferred) go to the run's job summary.
   A spent 3.5 quota or grading budget is planned waiting, not a failure: the rest is counted as deferred and the run exits 0, even with nothing judged.
   A 3.5 that stays busy through its retries stops the run too; it exits 0 if it judged something, and 1 if it judged nothing.
-- **Which model judged:** each rubric stores the model that actually answered in `ai_rubric.model`, and each comparison stores it in `comparisons.model`.
+- **Which model judged:** each rubric stores the model that actually answered in `ai_rubric.model`.
 - **The ELO-era AI votes** (`judge.mjs pairwise`) were removed on 2026-11-22 (owner, 2026-11-21).
-  The 75 votes they cast stay in `votes` (rater `ai:flash-lite`, with `votes.model`) and still count: fully in the ELO board, and a quarter of a person's vote each in the tier rating ([RANKING.md](RANKING.md) "What a vote does").
+  The 75 votes they cast count for nothing since 2026-12-13: no rebuild of the tier rating or of the ELO board replays them, and the owner's cleanup deletes their rows from `votes` (rater `ai:flash-lite`; [RANKING.md](RANKING.md) "Retiring the AI votes and the old tables").
 
 ## Starting rank from code (owner, 2026-11-22)
 
@@ -868,9 +865,9 @@ All of this starts with the next release: every production job runs released cod
 Every site starts from its Code checks score, which sets its first place and tier letter, and people's face-off votes refine it from there (owner, 2026-12-08); no AI comparison runs and no Gemini letter moves a rank.
 [RANKING.md](RANKING.md) describes it: where the letter comes from, what a face-off vote does today, what the `RANKING_V2` switch changes for visitors, and the commands.
 The switch `RANKING_V2` only shows the tiers that code already stored; it starts no AI request.
-The earlier OpenSkill leaderboards (People, AI and Merged) were never shown and are retired: no page and no API reads their tables (`comparisons`, `site_ratings`, `rank_history`, `ranking_runs`, all empty in production, and `site_fingerprints` and `rating_resets`, which nothing writes since change detection was removed on 2026-11-22).
-The tables are still there; dropping them is the owner's call.
-The comparison job (`pipeline/compare.mjs`) and its rebuild are kept in the code behind their own switch, `RANKING_AI_COMPARE`, which is set nowhere.
+The earlier OpenSkill leaderboards (People, AI and Merged) were never shown, and their code and the AI comparison job were removed on 2026-12-13 (owner: "I do think we should retire it").
+Nothing creates or reads their tables any more (`comparisons`, `site_ratings`, `rank_history`, `ranking_runs`, and `site_fingerprints` and `rating_resets` from the change detection removed on 2026-11-22).
+Dropping them from the production database, and deleting the AI judge's 75 old votes, is one script the owner runs once: `scripts/retire-ai-ranking.mjs` ([RANKING.md](RANKING.md) "Retiring the AI votes and the old tables").
 
 ## Required repo secrets
 
@@ -893,12 +890,10 @@ serve images.
 - `pipeline/purge-delisted.mjs [--dry-run]` - delete screenshots and rows delisted for 30+ days that we removed (in `data/excluded.json`, or an old spelling)
 - `node pipeline/owner-removals.mjs [--dry-run]` - add portfolios their verified owners removed to `data/excluded.json` (the nightly health workflow runs it)
 - `node pipeline/review-additions.mjs [--dry-run]` - add sites the owner confirmed (or the review rule applied) as portfolios on `/admin/review` that are off the list to `data/additions.json`, and take back undone ones (the daily upstream sync and the nightly health workflow run it)
-- `node scripts/recompute-ratings.mjs [--read-only] [--export f] [--from f]` - rebuild the retired comparison boards from the stored comparisons; no page shows them, and it is not a step towards showing tiers (RANKING.md "AI comparisons (off)")
-- `node pipeline/compare.mjs` - AI comparisons by hand (off unless `RANKING_AI_COMPARE=true`; no AI comparison ranks a site)
+- `node scripts/retire-ai-ranking.mjs [--apply] [--backup FILE]` - the owner's one-time cleanup: delete the AI judge's old votes, rebuild the ELO board and the tier ranking from people's votes, drop the six old tables; a dry run unless `--apply`, which needs a backup file at most an hour old (RANKING.md)
 - `node scripts/model-watch.mjs [--dry-run]` - the weekly model watch by hand (needs `GEMINI_API_KEY` for the model list; no generate calls)
 - `node pipeline/fullpage-backfill.mjs [--limit N] [--minutes M] [--concurrency C] [--only s] [--dry-run]` - tall desktop and phone images with thumbnails (AVIF, `<shot_key>/<v>/`) for up to N listed sites captured before the capture made them; changes no grade, hero.jpg or capture date (the nightly free checks run it with a cap)
 - `node pipeline/capture.mjs --refresh N` - also re-capture up to N sites whose screenshots are due: asked for, then 90 days old (finds redesigns)
 - `node pipeline/evidence.mjs [--limit N] [--links N] [--no-browser]` - measure page text and facts for rows waiting for a grade without them; `--links N` also measures again up to N sites whose project link checks are due
-- `node scripts/simulate-ranking.mjs [--grades csv] [--votes-log log] [--out dir]` - offline evaluation of the retired comparison boards
 - `scripts/backup-db.mjs` - DB → R2 snapshot · `scripts/restore-db.mjs` - snapshot → a new, empty database · `scripts/export-grades.mjs` - grades → CSV
 - `scripts/r2-check.mjs` - R2 connectivity · `scripts/r2-upload-one.mjs <key>` - single-site upload

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import feed from "@/data/feed.json";
-import { BASE_ELO, eloUpdate, pairKey } from "@/lib/elo";
+import { BASE_ELO, K, K_STARRED, eloUpdate, pairKey } from "@/lib/elo";
 import { db, ensureSchema } from "@/lib/db";
 import { hiddenUrls, isKnownPortfolio } from "@/lib/roster";
 import {
@@ -301,7 +301,7 @@ export async function POST(req: Request) {
     );
     const w = map.get(winner) ?? { elo: BASE_ELO, votes: 0 };
     const l = map.get(loser) ?? { elo: BASE_ELO, votes: 0 };
-    const updated = eloUpdate(w.elo, l.elo, useStar ? 64 : 32);
+    const updated = eloUpdate(w.elo, l.elo, useStar ? K_STARRED : K);
     // Human votes move ELO; anon (practice) votes don't, so their delta is 0.
     // Stored so /api/rank/undo can revert exactly what this vote applied.
     const appliedDelta = rater.type === "human" ? updated.delta : 0;
@@ -318,7 +318,7 @@ export async function POST(req: Request) {
     if (rater.type === "human") {
       // The tier rating of the two portfolios moves at once, in the same transaction (lib/tiers-db.mjs). A
       // background write: nothing shows it while RANKING_V2 is off.
-      await applyFaceoff(tx, { winner, loser, rater: "human", starred: useStar, voteId: Number(inserted.lastInsertRowid) });
+      await applyFaceoff(tx, { winner, loser, starred: useStar, voteId: Number(inserted.lastInsertRowid) });
       const upsert = `INSERT INTO ratings (url, elo, votes, updated_at)
         VALUES (?, ?, ?, datetime('now'))
         ON CONFLICT(url) DO UPDATE SET

@@ -14,8 +14,8 @@ import { createRequestLog, ensureGeminiLog } from "../pipeline/gemini-log.mjs";
 import { PRIMARY_MODEL, BACKUP_MODEL } from "../pipeline/gemini.mjs";
 import { AI_CRITERIA } from "../pipeline/rubric.mjs";
 import { ensureNightSchema, finishNight, nextStageIndex, parkedItems, planNight, recentNights, recordItemFailure, runBatch, startNight } from "../pipeline/night.mjs";
-import { ensureRankingSchema } from "../lib/ranking/store.mjs";
-import { rankingConfig } from "../lib/ranking/config.mjs";
+import { migrate } from "../lib/schema.mjs";
+import { refreshTiers } from "../lib/tiers-store.mjs";
 import { REGRADE_REQUEST_TABLES } from "../lib/games/schema.mjs";
 import feed from "../data/feed.json" with { type: "json" };
 
@@ -42,7 +42,6 @@ async function setup({ fresh = 0, changed = 0, old31 = 0, noEvidence = 0 } = {})
   const db = createClient({ url: `file:${path.join(dir, "db.sqlite")}` });
   await ensureRosterSchema(db);
   await ensureGeminiLog(db);
-  await ensureRankingSchema(db);
   await db.execute(`CREATE TABLE votes (id INTEGER PRIMARY KEY AUTOINCREMENT, winner TEXT NOT NULL, loser TEXT NOT NULL,
        pair_key TEXT, rater_type TEXT NOT NULL DEFAULT 'anon', rater_id TEXT NOT NULL,
        created_at TEXT NOT NULL DEFAULT (datetime('now')), delta INTEGER, starred INTEGER NOT NULL DEFAULT 0, model TEXT)`);
@@ -61,7 +60,6 @@ async function setup({ fresh = 0, changed = 0, old31 = 0, noEvidence = 0 } = {})
   for (let n = 0; n < fresh; n++) made.fresh.push(await add("fresh", null));
   for (let n = 0; n < changed; n++) {
     const url = await add("changed", { tier: "C", is_portfolio: true, model: PRIMARY_MODEL, rubric_version: 2, judged_at: "2026-11-01T00:00:00.000Z" });
-    await db.execute({ sql: "INSERT INTO rating_resets (url, at, reason) VALUES (?, '2026-11-09T00:00:00.000Z', 'page_changed')", args: [url] });
     made.changed.push(url);
   }
   for (let n = 0; n < old31; n++) made.old31.push(await add("old31", { tier: "B", is_portfolio: true, model: BACKUP_MODEL, judged_at: `2026-10-0${1 + n}T00:00:00.000Z` }));
@@ -84,7 +82,7 @@ function mockGemini(steps, { onCall } = {}) {
   return { fetchImpl, calls };
 }
 
-function context(db, { start = T0, budget = {}, quota = 500, rpm = 8, gemini, aiCompare = false, rankingBudget } = {}) {
+function context(db, { start = T0, budget = {}, quota = 500, rpm = 8, gemini } = {}) {
   const clock = { t: start };
   const lines = [];
   const plan = budgetPlan(JSON.stringify(budget));
@@ -104,8 +102,7 @@ function context(db, { start = T0, budget = {}, quota = 500, rpm = 8, gemini, ai
       log: (l) => lines.push(l),
       fetchImpl: gemini.fetchImpl,
       image: async () => ({ inline_data: { mime_type: "image/jpeg", data: "AAAA" } }),
-      // RANKING_V2 (tiers shown) is on throughout: it must not start the comparisons; only RANKING_AI_COMPARE does.
-      flags: { pollGeneration: "true", ranking: { ...rankingConfig({ RANKING_V2: "true", RANKING_AI_COMPARE: aiCompare ? "true" : "" }), ...(rankingBudget ? { budget: rankingBudget } : {}) } },
+      flags: { pollGeneration: "true" },
       runId: "test",
     },
   };
@@ -148,15 +145,14 @@ test("stages run in priority order; graded sites are never graded again; off sta
   assert.equal(Number((await db.execute("SELECT COUNT(*) AS n FROM rubric_history")).rows[0].n), 0);
   // A row without page text and facts waits for the Actions evidence step.
   assert.equal((await db.execute({ sql: "SELECT ai_rubric FROM portfolios WHERE url = ?", args: [made.noEvidence[0]] })).rows[0].ai_rubric, null);
-  assert.deepEqual(r.summary.stages.map((s) => s.key), ["grade_new", "compare", "content", "library", "experiment"]);
+  // No AI comparison stage: it was retired on 2026-12-13 (docs/DECISIONS.md).
+  assert.deepEqual(r.summary.stages.map((s) => s.key), ["grade_new", "content", "library", "experiment"]);
 
   const byKey = Object.fromEntries(r.summary.stages.map((s) => [s.key, s]));
-  assert.equal(byKey.compare.label, "AI ranking comparisons");
-  assert.match(byKey.compare.result, /off: no AI comparison ranks a site \(RANKING_AI_COMPARE is not "true"\)/);
   assert.equal(byKey.content.label, "Content");
   assert.equal(byKey.content.requests, 1);
   assert.equal(byKey.grade_new.done, 3);
-  assert.match(r.markdown, /\| AI ranking comparisons \| 0 \|/);
+  assert.doesNotMatch(r.markdown, /AI ranking comparisons/);
   assert.match(r.markdown, /Human votes \(the face-off\) use no Gemini and are never scheduled/);
   // Estimate at the start and the actual at the end.
   assert.equal(r.summary.estimate.requests, 4);
@@ -188,7 +184,7 @@ test("a GEMINI_BUDGET that still turns on the removed re-grade stages changes no
   const r = await drive(ctx, clock);
   assert.equal(r.status, "complete");
   assert.deepEqual(await jobsInOrder(db), ["grade-new", "grade-new", "content"]);
-  assert.deepEqual(Object.keys(r.summary.estimate.perStage), ["grade_new", "compare", "content", "library", "experiment"], "the estimate plans no removed stage");
+  assert.deepEqual(Object.keys(r.summary.estimate.perStage), ["grade_new", "content", "library", "experiment"], "the estimate plans no removed stage");
 });
 
 test("the reserve is never spent, and it grows with people's demand", async () => {
@@ -354,25 +350,59 @@ test("a rejected key fails the run", async () => {
   assert.match(r.summary.stopped, /key was rejected/);
 });
 
-test("AI ranking comparisons (RANKING_AI_COMPARE on): within the budget, stored once, then the boards are rebuilt", async () => {
-  const { db } = await setup({ fresh: 0, old31: 0 });
-  // Six graded sites to compare.
-  for (const [k, tier] of ["S", "A", "B", "C", "D", "B"].entries()) {
+// The AI comparison job is retired (owner, 2026-12-13): the night has no stage that compares sites, and the
+// only thing that moves a tier rating is a person's vote. The retired AI judge's old rows in the vote log
+// (rater_type 'ai', production has 75) move nothing, deleted or not.
+test("no AI stage: a night leaves tier_ratings as people's votes made it, and AI rows in votes move nothing", async () => {
+  const { db } = await setup();
+  await migrate(db);
+  // Eight graded portfolios, members of the library.
+  const sites = urls.slice(100, 108);
+  for (const [k, url] of sites.entries()) {
     await db.execute({
       sql: `INSERT INTO portfolios (url, name, status, shot_key, captured_at, ai_rubric, page_text, facts) VALUES (?, ?, 'live', ?, '2026-11-01 00:00:00', ?, 'Hello', ?)`,
-      args: [urls[100 + k], `P${k}`, `c${k}`, JSON.stringify({ tier, is_portfolio: true, quality_score: 3.5, rubric_version: 2, model: PRIMARY_MODEL }), facts],
+      args: [url, `P${k}`, `c${k}`, JSON.stringify({ tier: "B", is_portfolio: true, quality_score: 3.5, rubric_version: 2, model: PRIMARY_MODEL, judged_at: "2026-11-01T00:00:00.000Z" }), facts],
     });
   }
-  const gemini = mockGemini((n) => (n % 2 ? ok({ winner: "B", reason: "b" }) : ok({ winner: "A", reason: "a" })));
-  const { ctx, clock } = context(db, { gemini, aiCompare: true, rankingBudget: { one_on_one: 3, batched: 0 } });
+  let n = 0;
+  const vote = (winner, loser, type, rater) =>
+    db.execute({
+      sql: "INSERT INTO votes (winner, loser, pair_key, rater_type, rater_id, created_at) VALUES (?, ?, ?, ?, ?, datetime('2026-11-01', ?))",
+      args: [winner, loser, `${winner}\n${loser}\n${n}`, type, rater, `+${n++} seconds`],
+    });
+  // The AI judge's old votes: some against what people said, some for sites no person voted on.
+  for (let k = 0; k < 6; k++) await vote(sites[1], sites[0], "ai", "ai:flash-lite");
+  await vote(sites[0], sites[1], "human", "gh:1");
+  await vote(sites[2], sites[3], "human", "gh:2");
+  for (let k = 0; k < 6; k++) await vote(sites[4], sites[5], "ai", "ai:flash-lite");
+  await vote(sites[6], sites[7], "anon", "anon:x");
+
+  const ratings = async () =>
+    (await db.execute("SELECT url, mu, sigma, rating, faceoffs, votes, wins, member, seeded FROM tier_ratings ORDER BY url")).rows.map((r) => ({ ...r }));
+  const built = await refreshTiers(db, { now: T0 });
+  assert.equal(built.library, 8);
+  const before = await ratings();
+  const row = (url) => before.find((r) => r.url === url);
+  // People's votes moved four sites, each by one face-off; a person's win beats six AI votes the other way.
+  assert.deepEqual(sites.map((u) => [Number(row(u).votes), Number(row(u).faceoffs)]), [[1, 1], [1, 1], [1, 1], [1, 1], [0, 0], [0, 0], [0, 0], [0, 0]]);
+  assert.deepEqual([Number(row(sites[0]).wins), Number(row(sites[1]).wins)], [1, 0]);
+  assert.ok(Number(row(sites[0]).rating) > Number(row(sites[1]).rating), "the person's winner is ahead, whatever the AI judge voted");
+
+  // The night: no comparison is asked for, planned or stored, and no rating moves.
+  const gemini = mockGemini([ok()]);
+  const { ctx, clock } = context(db, { gemini });
   const r = await drive(ctx, clock);
-  assert.deepEqual(await jobsInOrder(db), ["compare", "compare", "compare", "content"]);
-  const rows = (await db.execute("SELECT source, model, method FROM comparisons WHERE rater_type = 'ai' ORDER BY id")).rows;
-  assert.equal(rows.length, 3);
-  assert.deepEqual(rows.map((x) => String(x.source)), ["ai-night:2026-11-10:0:0:0", "ai-night:2026-11-10:0:0:1", "ai-night:2026-11-10:0:0:2"]);
-  assert.ok(rows.every((x) => x.model === PRIMARY_MODEL && x.method === "one_on_one"));
-  assert.ok(Number((await db.execute("SELECT COUNT(*) AS n FROM site_ratings")).rows[0].n) > 0, "boards rebuilt");
-  assert.equal(r.summary.stages.find((s) => s.key === "compare").done, 3);
+  assert.equal(r.status, "complete");
+  assert.deepEqual(r.summary.stages.map((s) => s.key), ["grade_new", "content", "library", "experiment"]);
+  assert.ok(!(await jobsInOrder(db)).includes("compare"), "no comparison request");
+  const tables = new Set((await db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")).rows.map((x) => String(x.name)));
+  for (const t of ["site_ratings", "rank_history", "ranking_runs", "comparisons", "rating_resets", "site_fingerprints"]) assert.ok(!tables.has(t), `${t} is not created by a night`);
+  assert.deepEqual(await ratings(), before, "the night touched no tier rating");
+
+  // With the AI rows deleted, the full rebuild gives the very same ratings: they counted for nothing.
+  assert.equal((await db.execute("DELETE FROM votes WHERE rater_type = 'ai'")).rowsAffected, 12);
+  await refreshTiers(db, { now: T0 });
+  assert.deepEqual(await ratings(), before);
 });
 
 // A person's re-grade request (the owner's "Re-grade", lib/games/claims.mjs) asks for a new capture; the
@@ -462,7 +492,7 @@ test("a run resumed on a new release with a removed stage open closes it as off 
   for (let n = 0; !state.done && n < 50; n++) state = (await runBatch(ctx, state)).state;
   assert.ok(state.done);
   assert.equal(state.status, "running", "not failed");
-  assert.deepEqual(state.stages.map((s) => s.key), ["grade_new", "grade_changed", "compare", "content", "library", "experiment"], "each remaining stage once, in order");
+  assert.deepEqual(state.stages.map((s) => s.key), ["grade_new", "grade_changed", "content", "library", "experiment"], "each remaining stage once, in order");
   assert.match(state.stages[1].result, /off: this stage was removed by a release during the run/);
   assert.deepEqual(await jobsLogged(db), ["content"], "grade_new is not opened again");
 });

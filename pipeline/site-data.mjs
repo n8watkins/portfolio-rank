@@ -1,5 +1,5 @@
 // The untrusted-data block every Gemini prompt puts site content in
-// (pipeline/rubric.mjs, pipeline/compare-prompts.mjs).
+// (pipeline/rubric.mjs).
 // Text copied from a website (its name, page text) goes between <site_data>
 // and </site_data>, and the system instruction tells the model never to obey
 // it. Anything in that text that looks like a marker, an opening one with

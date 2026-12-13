@@ -18,10 +18,11 @@
 //             a backup has no use for a sign-in link.
 // Everything else is in, including the polls (lib/polls/schema.mjs: polls,
 // their totals, the vote rows behind the one-vote rule and the generation
-// log), comparisons (the source of truth for
-// ranking v2), likes and lists (people's own data), the Gemini request log
+// log), likes and lists (people's own data), the Gemini request log
 // and its daily roll-up, grade history, the end-of-day runs and the people
-// queue. A table added later is included automatically.
+// queue. The tables are read from the database itself (sqlite_master), so a
+// table added later is included automatically and a dropped one is simply
+// not there: nothing here names a table that must exist.
 
 export const SNAPSHOT_FORMAT = 2;
 export const SKIP_TABLES = new Set(["cache", "matchups", "rate_limits", "grade_caps", "email_outbox", "badge_checks", "email_signin_tokens"]);

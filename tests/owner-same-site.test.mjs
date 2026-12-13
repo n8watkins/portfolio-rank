@@ -146,8 +146,12 @@ test("the admin's undo posted under another spelling lists the site again, logge
 
 test("the quiz pool leaves out a removed site and a hidden grade under another spelling, and keeps another path", async () => {
   const db = await freshDb();
+  // The pool is the graded sites, best grade first (lib/games/pool.mjs).
   const rate = (url, rank) =>
-    db.execute({ sql: "INSERT INTO site_ratings (view, url, rank, mu, sigma, confidence, shown_rank, tier) VALUES ('merged', ?, ?, 25, 3, 'high', ?, 'A')", args: [url, rank, rank] });
+    db.execute({
+      sql: "INSERT INTO portfolios (url, status, ai_rubric) VALUES (?, 'live', ?) ON CONFLICT(url) DO UPDATE SET ai_rubric = excluded.ai_rubric",
+      args: [url, JSON.stringify({ tier: "SABC"[rank - 1], is_portfolio: true, rubric_version: 2, model: "gemini-3.5-flash-lite" })],
+    });
   const sites = ["https://jane.dev/#home", "https://www.bob.dev", "https://host.dev/carol", "https://keep.dev"];
   for (const [i, u] of sites.entries()) await rate(u, i + 1);
   await removed(db, "http://jane.dev");

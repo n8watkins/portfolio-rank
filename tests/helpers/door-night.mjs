@@ -15,8 +15,6 @@ import { AI_CRITERIA } from "../../pipeline/rubric.mjs";
 import { SIGNAL_NAMES } from "../../pipeline/portfolio-guard.mjs";
 import { finishNight, planNight, runBatch, startNight } from "../../pipeline/night.mjs";
 import { ensureRubricHistory } from "../../pipeline/rubric-history.mjs";
-import { ensureRankingSchema } from "../../lib/ranking/store.mjs";
-import { rankingConfig } from "../../lib/ranking/config.mjs";
 
 export const T0 = Date.parse("2026-11-17T04:30:00Z"); // 20:30 Pacific on 2026-11-16
 export const DAY = 86400000;
@@ -44,7 +42,6 @@ export async function freshDb({ health = true } = {}) {
     await db.execute("DROP TABLE IF EXISTS health_marks");
   }
   await ensureGeminiLog(db);
-  await ensureRankingSchema(db);
   await ensureRubricHistory(db);
   await db.execute(`CREATE TABLE votes (id INTEGER PRIMARY KEY AUTOINCREMENT, winner TEXT NOT NULL, loser TEXT NOT NULL,
        pair_key TEXT, rater_type TEXT NOT NULL DEFAULT 'anon', rater_id TEXT NOT NULL,
@@ -107,7 +104,7 @@ export function context(db, { gemini = {}, autoApply = true, start = T0, budget 
       fetchImpl: fetchImpl ?? mockGemini(gemini),
       image: async () => ({ inline_data: { mime_type: "image/jpeg", data: "AAAA" } }),
       // pollGeneration: the content stage's weekly poll has its own switch (default off); these nights run with it on.
-      flags: { rankingV2: false, reviewAutoApply: autoApply, pollGeneration: "true", ranking: rankingConfig({}) },
+      flags: { rankingV2: false, reviewAutoApply: autoApply, pollGeneration: "true" },
       runId: "test",
     },
   };

@@ -1,6 +1,5 @@
 // The Gemini quota day is defined once (pipeline/quota-day.mjs) and every
-// "today" for Gemini budgets uses it: the request ledger, the accountant,
-// the ranking store's comparisons per day and the comparison seed.
+// "today" for Gemini budgets uses it: the request ledger and the accountant.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -8,7 +7,6 @@ import { createClient } from "@libsql/client";
 import * as quotaDayModule from "../pipeline/quota-day.mjs";
 import * as budget from "../pipeline/budget.mjs";
 import { ensureGeminiLog, createRequestLog, dailyTotals } from "../pipeline/gemini-log.mjs";
-import { ensureRankingSchema, comparisonsToday, insertComparison } from "../lib/ranking/store.mjs";
 
 const { quotaDay, pacificParts } = quotaDayModule;
 
@@ -46,23 +44,16 @@ test("DST days: the 2027 spring and fall days are 23 and 25 hours", () => {
 async function memoryDb() {
   const db = createClient({ url: ":memory:" });
   await ensureGeminiLog(db);
-  await ensureRankingSchema(db);
   return db;
 }
 
-test("ledger and ranking store agree on the fall-back day: 25 hours of requests and comparisons count as one day", async () => {
+test("the ledger and the accountant agree on the fall-back day: 25 hours of requests count as one day", async () => {
   const db = await memoryDb();
-  const log = createRequestLog({ db, job: "compare", runId: "t" });
-  const comparison = (at, i) =>
-    insertComparison(db, { created_at: at, rater_type: "ai", model: "gemini-3.5-flash-lite", method: "one_on_one", ranking: [["a"], ["b"]], source: `t:${i}` });
+  const log = createRequestLog({ db, job: "grade-new", runId: "t" });
   // 2026-11-01 Pacific runs 07:00 UTC Nov 1 to 08:00 UTC Nov 2.
   const inside = ["2026-11-01T07:00:00.000Z", "2026-11-01T23:00:00.000Z", "2026-11-02T07:30:00.000Z"];
   const outside = ["2026-11-01T06:59:59.000Z", "2026-11-02T08:00:00.000Z"];
-  let i = 0;
-  for (const at of [...inside, ...outside]) {
-    await log.record({ at, model: "gemini-3.5-flash-lite", status: 200 });
-    await comparison(at, i++);
-  }
+  for (const at of [...inside, ...outside]) await log.record({ at, model: "gemini-3.5-flash-lite", status: 200 });
   const now = new Date("2026-11-02T07:45:00Z"); // 23:45 PST on Nov 1
   const totals = await dailyTotals(db, { now, quota: { "gemini-3.5-flash-lite": 500 } });
   assert.equal(totals.used.get("gemini-3.5-flash-lite").n, 3);
@@ -70,11 +61,10 @@ test("ledger and ranking store agree on the fall-back day: 25 hours of requests 
   const usage = await budget.usageToday(db, { now });
   assert.equal(usage.byModel["gemini-3.5-flash-lite"], 3);
   assert.equal(usage.day, "2026-11-01");
-  assert.deepEqual(await comparisonsToday(db, { now }), { one_on_one: 3, batched: 0 });
 });
 
 test("no Gemini budget code keys a day on the UTC date", () => {
-  for (const file of ["pipeline/gemini-log.mjs", "pipeline/budget.mjs", "pipeline/compare.mjs", "pipeline/night.mjs", "pipeline/people.mjs", "pipeline/alerts.mjs", "lib/ranking/store.mjs", "worker/night.ts"]) {
+  for (const file of ["pipeline/gemini-log.mjs", "pipeline/budget.mjs", "pipeline/night.mjs", "pipeline/people.mjs", "pipeline/alerts.mjs", "worker/night.ts"]) {
     const src = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
     assert.doesNotMatch(src, /toISOString\(\)\.slice\(0, ?10\)/, `${file} slices a UTC date`);
   }

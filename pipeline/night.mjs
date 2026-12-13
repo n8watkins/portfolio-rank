@@ -10,8 +10,7 @@
 //
 //   ctx = { db, apiKey, plan, quota, rpm, now() -> ms, sleep(ms), log(line),
 //           fetchImpl, image(shotKey) -> inline image part | "missing" | null,
-//           flags: { ranking (lib/ranking/config; its aiCompare turns the comparisons on),
-//                    contentMode },
+//           flags: { contentMode },
 //           content: { env, keys, ai, store } (pipeline/content/engine.mjs),
 //           runId }
 //
@@ -34,17 +33,17 @@
 //   1. Grade new sites: listed, captured, ungraded, with page text and facts.
 //      A site is graded once and never re-graded automatically (owner,
 //      2026-11-21).
-//   2. AI ranking comparisons (only when RANKING_AI_COMPARE is on; off, no AI comparison ranks a site), then
-//      the boards are rebuilt. Human face-off votes use no Gemini and are
-//      never scheduled.
-//   3. Content: the weekly polls (pipeline/polls.mjs), at most one request a
+//      No AI comparison stage: the owner retired it on 2026-12-13
+//      (docs/DECISIONS.md). Human face-off votes use no Gemini and are never
+//      scheduled, and nothing in the night touches a rating.
+//   2. Content: the weekly polls (pipeline/polls.mjs), at most one request a
 //      night and two a week, then the content engine (pipeline/content/
 //      engine.mjs, docs/CONTENT-ENGINE.md) while CONTENT_MODE is not "off":
 //      the week's pick on Sunday, one post a night on the drafting nights
-//   4. Image library: no work in the night, only the cap for the library's
+//   3. Image library: no work in the night, only the cap for the library's
 //      Gemini checks, which run in the daily run at 23:15 UTC and in the
 //      owner's Make now (worker/library.ts, pipeline/content/library-stage.mjs)
-//   5. Experiments (none scheduled)
+//   4. Experiments (none scheduled)
 //
 // No endless retries: each request has the client's own retries (10, 30,
 // 60 s for a busy 3.5), the night has a retry budget (plan.retryBudget), a
@@ -73,12 +72,7 @@ import { rankForWrite } from "../lib/tiers-store.mjs";
 import { FRESH_GRADE_DUE_SQL, ensureReviewSchema, freshGradeDue } from "../lib/reviews/store.mjs";
 import { atTheDoor, setAsideCapture, setAsideCaptures, syncReviewRows, withCaptureColumns } from "../lib/reviews/door.mjs";
 import { CAPTURED_BEFORE_CHECK_SQL, storedCaptureBlocked } from "../lib/reviews/stored-capture.mjs";
-import { AI_WORK, NOT_PORTFOLIO } from "./roster.mjs";
-import { PAIR_SCHEMA, buildBatchRequest, buildPairRequest, parseBatchAnswer, parsePairAnswer } from "./compare-prompts.mjs";
-import { PAIR_COOLDOWN_DAYS, PROMPT_VERSION_BATCHED, PROMPT_VERSION_ONE_ON_ONE } from "../lib/ranking/config.mjs";
-import { planBatches, planPairs, pairKey } from "../lib/ranking/matchmaking.mjs";
-import { comparisonsToday, ensureRankingSchema, inputDigest, insertComparison, loadInput, syncVotes, writeResults } from "../lib/ranking/store.mjs";
-import { recompute } from "../lib/ranking/views.mjs";
+import { AI_WORK } from "./roster.mjs";
 import { ensurePollsSchema, schedulePolls } from "./polls.mjs";
 import { contentStage } from "./content/engine.mjs";
 import { libraryStage } from "./content/library-stage.mjs";
@@ -285,109 +279,12 @@ export async function gradeFromEvidence(gemini, { row, image, now, rubric = RUBR
 const handlers = {
   // sites: each item is a site (its id the URL), logged per request and listed in the summary.
   grade_new: { ...queues.grade_new, parkable: true, sites: true, run: (ctx, g, item) => gradeItem(ctx, g, item) },
-  compare: {
-    // No AI comparison ranks a site (RANKING.md): the comparisons have a switch of their own, apart from the one that shows tiers.
-    off: (ctx) => (ctx.flags.ranking?.aiCompare ? null : 'off: no AI comparison ranks a site (RANKING_AI_COMPARE is not "true")'),
-    count: async (ctx) => {
-      const done = await comparisonsToday(ctx.db, { now: new Date(ctx.now()), model: PRIMARY_MODEL });
-      return Math.max(0, ctx.flags.ranking.budget.one_on_one - done.one_on_one) + Math.max(0, ctx.flags.ranking.budget.batched - done.batched);
-    },
-    prepare: prepareComparisons,
-    next: async (ctx, stage, n) => stage.plan.slice(stage.cursor, stage.cursor + n).map((job, i) => ({ id: `${stage.seed}#${stage.cursor + i}`, job, index: stage.cursor + i })),
-    advance: (stage) => {
-      stage.cursor++;
-    },
-    run: compareItem,
-    close: rebuildBoards,
-    parkable: false,
-  },
   // The weekly polls, then the content engine's posts (pipeline/content/engine.mjs).
   content: contentStage,
   // The blog's image library, a few house-style illustrations a night (pipeline/content/library-stage.mjs).
   library: libraryStage,
   experiment: { off: () => "nothing scheduled" },
 };
-
-// Plans tonight's comparisons once (the matchmaking needs the current
-// ratings), for what the budget allows now.
-async function prepareComparisons(ctx, stage, allowed) {
-  const { db } = ctx;
-  const now = new Date(ctx.now());
-  const config = ctx.flags.ranking;
-  await syncVotes(db);
-  const done = await comparisonsToday(db, { now, model: PRIMARY_MODEL });
-  const oneOnOne = Math.min(Math.max(0, config.budget.one_on_one - done.one_on_one), allowed);
-  const batched = Math.min(Math.max(0, config.budget.batched - done.batched), allowed - oneOnOne);
-  const rows = (
-    await db.execute(
-      `SELECT url FROM portfolios p WHERE p.status = 'live' AND p.shot_key IS NOT NULL AND ${AI_WORK("p")} AND NOT ${NOT_PORTFOLIO("p")}`
-    )
-  ).rows;
-  const comparable = new Set(rows.map((r) => String(r.url)));
-  const input = await loadInput(db);
-  const { boards } = recompute({ ...input, aiWeight: config.aiWeight, batchedCounts: config.batchedCounts, history: false });
-  const pool = boards.ai.filter((r) => comparable.has(r.url)).map((r) => ({ url: r.url, mu: r.mu, sigma: r.sigma }));
-  const cutoff = iso(now.getTime() - PAIR_COOLDOWN_DAYS * 86400000);
-  const aiPairs = input.comparisons.filter((c) => c.rater_type === "ai" && c.method === "one_on_one" && c.ranking);
-  const recent = new Set(aiPairs.filter((c) => c.created_at >= cutoff).map((c) => pairKey(c.ranking[0][0], c.ranking[1][0])));
-  const past = aiPairs.filter((c) => Array.isArray(c.shown) && c.prompt_version === PROMPT_VERSION_ONE_ON_ONE);
-  stage.seed = `${stage.night}:${done.one_on_one}:${done.batched}`;
-  const pairs = planPairs({ sites: pool, n: oneOnOne, seed: stage.seed, recent, past });
-  const groups = planBatches({ sites: pool, n: batched, size: config.batchSize, seed: stage.seed });
-  stage.plan = [...pairs.map((p) => ({ method: "one_on_one", shown: p.shown, kind: p.kind })), ...groups.map((b) => ({ method: "batched", shown: b.shown, kind: b.kind }))];
-  stage.cursor = 0;
-  ctx.log(`AI ranking comparisons: pool ${pool.length}, planned ${pairs.length} pair(s) and ${groups.length} batch(es), seed ${stage.seed}`);
-}
-
-async function compareItem(ctx, gemini, { job, index }, stage) {
-  const { db } = ctx;
-  const ph = job.shown.map(() => "?").join(",");
-  const rows = (await db.execute({ sql: `SELECT url, name, shot_key, page_text FROM portfolios WHERE url IN (${ph})`, args: job.shown })).rows;
-  const byUrl = new Map(rows.map((r) => [String(r.url), r]));
-  const sites = [];
-  for (const url of job.shown) {
-    const r = byUrl.get(url);
-    const image = r ? await ctx.image(String(r.shot_key)) : null;
-    if (!image || image === "missing") return "skipped";
-    sites.push({ url, name: String(r.name ?? ""), pageText: r.page_text == null ? "" : String(r.page_text), image });
-  }
-  const one = job.method === "one_on_one";
-  const request = one ? buildPairRequest(sites) : buildBatchRequest(sites);
-  const { result, model } = await gemini.generate(request.parts, one ? PAIR_SCHEMA : request.schema, request.options);
-  const parsed = one ? parsePairAnswer(result, job.shown) : parseBatchAnswer(result, job.shown);
-  await insertComparison(db, {
-    created_at: new Date(ctx.now()),
-    rater_type: "ai",
-    rater_id: `ai:${ctx.flags.ranking.model}`,
-    model,
-    prompt_version: one ? PROMPT_VERSION_ONE_ON_ONE : PROMPT_VERSION_BATCHED,
-    method: job.method,
-    shown: job.shown,
-    ranking: parsed.ranking,
-    outcome: parsed.ranking ? "ranked" : "skip",
-    reason: parsed.reason.slice(0, 300),
-    match_seed: stage.seed,
-    match_kind: job.kind,
-    run_id: ctx.runId ?? null,
-    experiment: model === PRIMARY_MODEL ? null : "backup-model",
-    // Idempotent if a Workflow step runs again.
-    source: `ai-night:${stage.seed}:${index}`,
-  });
-  return "ok";
-}
-
-// After the comparisons: the People, AI and Merged boards from every stored
-// comparison (scripts/recompute-ratings.mjs does the same by hand).
-async function rebuildBoards(ctx, stage) {
-  if (!stage.ok) return;
-  const config = ctx.flags.ranking;
-  const input = await loadInput(ctx.db);
-  const result = recompute({ ...input, aiWeight: config.aiWeight, batchedCounts: config.batchedCounts });
-  const out = await writeResults(ctx.db, { ...result, digest: inputDigest(input), config, now: new Date(ctx.now()) });
-  // Only changed rows are written (docs/COSTS.md section C); the counts show what a night costs in Turso writes.
-  ctx.log(`boards: ${out.ratings.written} row(s) written, ${out.ratings.deleted} deleted, ${out.ratings.unchanged} unchanged; history ${out.history.written} written`);
-  stage.boards = "rebuilt";
-}
 
 // ---------------------------------------------------------------------------
 // The run
@@ -404,7 +301,6 @@ export async function startNight(ctx, { trigger = "cron" } = {}) {
   await ensureGeminiLog(db);
   await ensureNightSchema(db);
   await ensureRubricHistory(db);
-  await ensureRankingSchema(db);
   await ensurePollsSchema(db);
   await ensureReviewSchema(db);
   // The owners' re-grade requests "grade new sites" reads (made by the games schema too; safe to repeat).
@@ -581,13 +477,8 @@ async function closeStage(ctx, s, result) {
   if (!stage) return;
   stage.result ??= result;
   stage.finishedAt = iso(ctx.now());
-  try {
-    await handlers[stage.key]?.close?.(ctx, stage);
-  } catch (e) {
-    stage.result += `; rebuilding the boards failed: ${msg(e)}`;
-  }
-  const { plan, tried, ...kept } = stage;
-  s.stages.push({ ...kept, planned: plan ? plan.length : undefined, triedTonight: tried?.length ?? 0 });
+  const { tried, ...kept } = stage;
+  s.stages.push({ ...kept, triedTonight: tried?.length ?? 0 });
   s.stage = null;
   s.stageIndex = nextStageIndex(s);
   if (s.stageIndex < 0) s.done = true;
@@ -827,8 +718,6 @@ export async function runBatch(ctx, state) {
       else await stopRun(ctx, s, `only the reserve for people is left (${Math.max(0, a.remaining)} of the quota, reserve ${a.reserve}); the rest waits for tomorrow`, "stopped");
       return { state: s };
     }
-    if (h.prepare && !stage.plan) await h.prepare(ctx, stage, a.allowed);
-
     const budget = Math.min(plan.batch, a.allowed);
     const items = await h.next(ctx, stage, budget);
     if (!items.length) {

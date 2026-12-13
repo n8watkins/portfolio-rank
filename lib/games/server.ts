@@ -30,7 +30,7 @@ export const fail = (error: string, status: number, extra: Record<string, unknow
 export const off = () => fail("not_found", 404);
 
 export type Pool = {
-  source: "ratings" | "grades";
+  source: "grades";
   totals: { merged: number; ai: number; people: number };
   sites: { u: string; m: number; a: number | null; p: number | null; t: string | null }[];
 };

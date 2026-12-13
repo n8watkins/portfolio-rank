@@ -103,8 +103,8 @@ export const shotUrl = (bases: Map<string, string>, url: string) => {
 };
 
 // The board while RANKING_V2 is off: ELO from head-to-head votes (app/api/rank:
-// a signed-in person's vote; the votes an AI judge cast until 2026-11-10 are
-// still in it, none since). Everyone starts at BASE_ELO (lib/elo.ts) and is
+// a signed-in person's vote, and nothing else: the retired AI judge's votes
+// were taken out by scripts/retire-ai-ranking.mjs, lib/elo-rebuild.mjs). Everyone starts at BASE_ELO (lib/elo.ts) and is
 // listed after a first counted vote.
 const MIN_VOTES = 1;
 

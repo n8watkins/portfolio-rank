@@ -164,7 +164,7 @@ export default async function AdminHealthPoolPage() {
         id="failing"
         title="Failing, not hidden yet"
         count={p.failing.length}
-        about={`Failed one or two checks: out of grading and AI comparisons, still shown. Hidden only if its confirming check fails too: the next day, or a week on for a page that only looks blank, a capture that never showed the site, a redirect to a social profile, a duplicate, a placeholder page or the browser's error page. At most ${HIDE_PER_DAY} are hidden a day, and ${HIDE_WEAK_PER_DAY} of those weaker verdicts; the rest wait their turn here.`}
+        about={`Failed one or two checks: out of grading, still shown. Hidden only if its confirming check fails too: the next day, or a week on for a page that only looks blank, a capture that never showed the site, a redirect to a social profile, a duplicate, a placeholder page or the browser's error page. At most ${HIDE_PER_DAY} are hidden a day, and ${HIDE_WEAK_PER_DAY} of those weaker verdicts; the rest wait their turn here.`}
         empty="None. Every listed site passed its last check."
       >
         {p.failing.map((s) => (

@@ -6,7 +6,7 @@ import { ScreenshotFrame } from "@/components/ui/ScreenshotFrame";
 import { btnPrimary } from "@/components/ui/styles";
 import { ROUTES } from "@/lib/nav";
 import { isPublicTier } from "@/lib/tiers.mjs";
-import { AI_VOTES_NOTE } from "@/lib/tiers-copy";
+import { PEOPLE_VOTES_NOTE } from "@/lib/tiers-copy";
 import type { RankedBoard as Board, RankedRow } from "@/lib/tiers-board";
 import type { Why } from "@/lib/leaderboard";
 
@@ -56,7 +56,7 @@ export function RankedBoard({ board }: { board: Board }) {
             <li>
               <strong className="font-semibold text-ink">Votes</strong> people&apos;s face-off votes move it from there; sign in for yours to count
             </li>
-            <li>{AI_VOTES_NOTE}</li>
+            <li>{PEOPLE_VOTES_NOTE}</li>
           </ul>
           <BoardCard
             head={<Head />}

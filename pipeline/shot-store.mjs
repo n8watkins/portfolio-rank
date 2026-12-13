@@ -23,8 +23,7 @@
 //     <shot_key>/hero.jpg, <shot_key>/mobile.jpg
 //       the old frames, now cut from the tall images (one visit, no extra
 //       screenshot). Still uploaded while LEGACY_FRAMES is on, because the
-//       end-of-day grade on Cloudflare (worker/night.ts), the ranking
-//       comparisons and the site's cards, games, polls and blog read them,
+//       end-of-day grade on Cloudflare (worker/night.ts) and the site's cards, games, polls and blog read them,
 //       and Gemini reads no AVIF. Turning it off is the step after those
 //       move to the new images (docs/audits/fullpage-images.md).
 //
