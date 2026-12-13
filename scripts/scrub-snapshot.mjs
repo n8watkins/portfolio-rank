@@ -45,7 +45,7 @@ export const KEEP = {
   site_freshness: { why: "public change checks of each site (hash, etag, dates)", columns: ["url", "hash", "raw", "etag", "last_modified", "assets", "checked_at", "attempted_at", "changed_at", "change_reason", "forced_at", "error"] },
   refresh_failures: { why: "failed re-measure attempts per site", columns: ["url", "attempts", "failed_at", "retry_at", "reason"] },
   psi_attempts: { why: "PageSpeed attempts per site and device", columns: ["url", "device", "at", "fails"] },
-  discovery_sites: { why: "candidate sites found by discovery, with status", columns: ["id", "status", "reason", "source", "first_seen", "checked_at", "recheck_at", "tries", "url"] },
+  discovery_sites: { why: "candidate sites found by discovery, with status and the filter's notes (language, template)", columns: ["id", "status", "reason", "source", "first_seen", "checked_at", "recheck_at", "tries", "url", "notes"] },
   schema_meta: { why: "the schema fingerprint, so the copy migrates cleanly", columns: ["k", "v"] },
 };
 
