@@ -1,5 +1,5 @@
-// Discovery hands sites that passed the AI screen (and sites the free tools
-// added) to the grader's existing queue (docs/DISCOVERY.md "Grading"), at a
+// Discovery hands sites that passed its code checks (not sites added through
+// /add, which pipeline/added.mjs measures) to the grader's existing queue (docs/DISCOVERY.md "Grading"), at a
 // capped pace, and later records how their grade ended.
 //
 // A hand-off is a grade_jobs row in the `waiting` state with visitor
@@ -78,7 +78,9 @@ export async function handoff(db, { perDay, waiting, reserve, now = new Date(), 
     log(`hand-off: no room (handed today ${handedToday} of ${perDay}, waiting cap ${waiting}, reserve ${reserve})`);
     return out;
   }
-  const rows = (await queue(db, "pending", room)).filter((r) => r.url);
+  // A site added through /add is measured by the nightly capture and waits for the owner's OK
+  // (pipeline/added.mjs), never graded by AI: it is not handed off.
+  const rows = (await queue(db, "pending", room)).filter((r) => r.url && r.source !== "tools");
   // A site its verified owner removed (under any spelling; lib/ownership/same-site.mjs)
   // is never graded into PortfolioRank again: dropped for good. One whose removal is
   // only held (the owner may still cancel it) waits, pending, for a later run.

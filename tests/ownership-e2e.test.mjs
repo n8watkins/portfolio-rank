@@ -10,7 +10,6 @@ import http from "node:http";
 import { createClient } from "@libsql/client";
 import { listen } from "./helpers/listen.mjs";
 import { sessionCookie } from "./helpers/session.mjs";
-import { graderCaps } from "../lib/grader/caps.mjs";
 import { seen } from "../lib/discovery/sites.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
@@ -280,20 +279,19 @@ test("add: 5 a day per address signed out, 25 per account signed in", async () =
   assert.equal((await add("parked2-own-e2e.dev", { cookie, ip: "198.51.100.203" })).body.error, "add_limit", "per account, whatever the address");
 });
 
-test("add: a burst of real sites is added, but grades stay inside the grader's caps and nothing calls Gemini", async () => {
-  const caps = graderCaps(process.env.GRADER_CAPS);
+test("add: a burst of real sites is added with code checks only: no grade is started and nothing calls Gemini", async () => {
   const cookie = await sessionCookie({ id: 750000010, login: "own-e2e-i" });
   const ip = "198.51.100.210";
   const results = [];
-  for (let i = 0; i < caps.visitor + 3; i++) {
+  for (let i = 0; i < 6; i++) {
     const r = await add(`burst${i}-own-e2e.dev`, { cookie, ip });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     results.push(r.body);
   }
-  const started = results.filter((b) => ["capturing", "waiting"].includes(b.grade?.status));
-  assert.ok(started.length <= caps.visitor, `${started.length} grades started, cap ${caps.visitor}`);
-  assert.ok(results.some((b) => b.grade?.status === "daily_limit"), "past the cap, grades are refused, not queued");
+  assert.ok(results.every((b) => !("grade" in b)), "the old visitor grade is not started from /add");
   for (let i = 0; i < results.length; i++) assert.equal((await seen(db, `https://burst${i}-own-e2e.dev`))?.status, "pending", "every site is added");
+  const jobs = await db.execute("SELECT COUNT(*) AS n FROM grade_jobs WHERE url LIKE 'https://burst%-own-e2e.dev%'").catch(() => ({ rows: [{ n: 0 }] }));
+  assert.equal(Number(jobs.rows[0].n), 0, "no grade job is queued");
   assert.equal(geminiCalls, 0);
   // Added once: the second time says so.
   const again = await add("burst0-own-e2e.dev", { cookie, ip });
