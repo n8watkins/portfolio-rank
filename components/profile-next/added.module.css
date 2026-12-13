@@ -67,19 +67,6 @@
   font-size: 13px;
   line-height: 1.45;
 }
-.spin {
-  animation: spin 1.1s linear infinite;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .spin {
-    animation: none;
-  }
-}
 .note {
   margin-top: 16px;
   padding-top: 12px;

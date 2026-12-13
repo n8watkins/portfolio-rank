@@ -112,7 +112,7 @@ import {
 import { designOf, pageBgNow, readDesign, watchReveals, withDesign } from "./design.mjs";
 import { paletteOf } from "./design-palette.mjs";
 import { readWriting, withWriting, writingOf } from "./writing.mjs";
-import { ADDED_PER_NIGHT, addedQueue, markAdded, queueAddedReviews } from "./added.mjs";
+import { ADDED_PER_NIGHT, addOn, addedQueue, markAdded, queueAddedReviews } from "./added.mjs";
 
 /** Now as SQLite's datetime('now') writes it ("YYYY-MM-DD HH:MM:SS", UTC), like portfolios.captured_at. */
 const sqliteNow = () => new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -1303,7 +1303,7 @@ async function main() {
   }
   // Sites added through /add (./added.mjs): measured like a listed site, kept off the list until the owner OKs them.
   const listedUrls = new Set(feed.map((p) => p.url));
-  const added = !ONLY && !RECAPTURE && !args.includes("--no-added") ? await addedQueue(db, { listed: listedUrls, limit: Math.min(ADDED_PER_NIGHT, LIMIT) }) : [];
+  const added = !ONLY && !RECAPTURE && !args.includes("--no-added") && addOn() ? await addedQueue(db, { listed: listedUrls, limit: Math.min(ADDED_PER_NIGHT, LIMIT) }) : [];
   if (added.length) console.log(`added: capturing ${added.length} site(s) added through /add`);
   queue.push(...added);
   console.log(`capturing ${queue.length} site(s), concurrency ${CONCURRENCY}, R2 ${s3 ? "on" : "off (local only)"}`);

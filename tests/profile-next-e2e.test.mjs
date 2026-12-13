@@ -35,6 +35,8 @@ import { migrate } from "../lib/schema.mjs";
 import { bucketOf, ensureTierSchema, readTierMeta, writeTierMeta } from "../lib/tiers-db.mjs";
 import { cautious } from "../lib/tiers.mjs";
 import { makeReading, withReading } from "../pipeline/cookie-check.mjs";
+import { addPending } from "../lib/discovery/sites.mjs";
+import { markAdded, queueAddedReviews } from "../pipeline/added.mjs";
 import { chromium } from "playwright";
 
 const cookieFixtures = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "fixtures", "cookie-check", "readings.json"), "utf8"));
@@ -56,6 +58,10 @@ const PICS = feed[1307];
 const ADDED = "https://profile-next-added.example";
 // Another, which only the server with production's switches is asked for (the servers share the build's page cache).
 const ADDED_PROD = "https://profile-next-added-prod.example";
+// Added through /add with its checks saved, not captured yet: an estimated code score.
+const ADDED_EST = "https://profile-next-added-est.example";
+// Added, captured by the nightly run (pipeline/added.mjs) and waiting for the owner's OK.
+const ADDED_MEASURED = "https://profile-next-added-measured.example";
 const profilePath = (url) => `/p/${encodeURIComponent(url)}`;
 const hostOf = (url) => new URL(url).hostname.replace(/^www\./, "");
 // When the checks were saved: the row's `at`, as lib/cache.ts stores it.
@@ -258,6 +264,14 @@ before(async () => {
       args: [id, added, new URL(added).hostname, now, now],
     });
   }
+  // Added through /add as it is now: the seen-set row, the checks it ran while the visitor waited, and for one the
+  // nightly capture and its review row.
+  for (const url of [ADDED_EST, ADDED_MEASURED]) await addPending(db, { url, source: "tools" });
+  await seed(db, ADDED_EST);
+  await db.execute({ sql: "DELETE FROM portfolios WHERE url = ?", args: [ADDED_EST] });
+  await seed(db, ADDED_MEASURED, { shotKey: "profile-next-added-measured" });
+  await markAdded(db, [ADDED_MEASURED], { listed: new Set() });
+  await queueAddedReviews(db);
   // The tier the ranking system stored for SITE (a library member), and its place in the daily meta: 79 sites above,
   // 21 in its bucket, so place 90 of 200, in the top half. WEAK_SITE is a member too, a rating point lower, with the
   // other 100 sites in its bucket: place 151 of 200, in the bottom 25%. The other sites have no tier row (not in the library).
@@ -302,14 +316,34 @@ test("a site added through the tools and not in the face-offs shows \"?\", as to
   const main = mainOf(html);
   assert.ok(main.includes("Not ranked yet"), "not ranked");
   assert.ok(main.includes("Its code score comes with its first measure, and then it joins the face-offs."));
-  // Its steps: checked, then its capture (a job is queued for it here), then the face-offs; and who can see the page.
-  assert.ok(main.includes('data-added-stage="measuring"') && main.includes("Being measured"), "its capture is waiting");
+  // Its steps: checked, then tonight's capture, then the face-offs; and who can see the page.
+  assert.ok(main.includes('data-added-stage="waiting"') && main.includes("Waiting to be measured"), "its capture is waiting");
   assert.ok(main.includes("anyone with the link can open it"), "unlisted, not private");
   assert.ok(!main.includes("votes so far") && !main.includes(">ELO<"), "no ELO for a site not in the face-offs");
   // Nothing measured: no report and no table of contents, but the share cards and Claim.
   assert.ok(main.includes("No measurements of this site are saved yet.") && !main.includes("ways to improve") && !main.includes('aria-label="On this page"'));
   assert.ok(!main.includes("Code score"), "no code score for a site with nothing measured");
   assert.ok(main.includes("Share this profile") && main.includes("Is this your portfolio?"));
+});
+
+test("an added site with its checks saved and no capture yet shows its code score as an estimate", { skip }, async () => {
+  const { res, html } = await page(BASE, ADDED_EST);
+  assert.equal(res.status, 200);
+  const main = mainOf(html);
+  assert.ok(main.includes('data-added-stage="waiting"'));
+  assert.ok(main.includes("data-code-estimate") && main.includes("Estimated code score"), "labelled an estimate");
+  assert.ok(main.includes("An estimate: the checks that need the browser visit count at the typical value"));
+  assert.ok(main.includes("Once it is checked, it joins the face-offs where its code score puts it"));
+});
+
+test("an added site the nightly run captured waits for the owner's OK, its code score no longer an estimate", { skip }, async () => {
+  const { res, html } = await page(BASE, ADDED_MEASURED);
+  assert.equal(res.status, 200);
+  const main = mainOf(html);
+  assert.ok(main.includes('data-added-stage="measured"') && main.includes('data-added-review="waiting"'));
+  assert.ok(main.includes(">Measured") && main.includes("Waiting for a check"));
+  assert.ok(main.includes("Code score") && !main.includes("data-code-estimate") && !main.includes("Estimated code score"));
+  assert.ok(main.includes("Not ranked yet"), "not in the face-offs until it is listed");
 });
 
 test("the profile: ways to improve said once, the five sections from the saved checks, share and claim; what search engines read", { skip }, async () => {

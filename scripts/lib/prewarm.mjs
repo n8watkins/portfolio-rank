@@ -14,7 +14,7 @@ import { FRESHNESS_TABLES, dueSql } from "../../lib/freshness.mjs";
 import { hiddenWhereOf } from "../../lib/hidden.mjs";
 import { ownerMarks } from "../../lib/ownership/same-site.mjs";
 import { REVIEW_TABLES } from "../../lib/reviews/schema.mjs";
-import { ADDED_BATCH, ADDED_SQL } from "../../pipeline/added.mjs";
+import { ADDED_BATCH, ADDED_SQL } from "../../lib/reviews/added.mjs";
 import { PSI_CALL_TABLES } from "../../lib/psi-calls.mjs";
 import { BACKOFF_DAYS, FAILED_RETRY_MS, PREWARM_CONCURRENCY, backoffMs, pacing } from "../../lib/psi-pacing.mjs";
 

@@ -341,9 +341,11 @@ function Tier({ d }: { d: NextProfile }) {
           <Info aria-hidden />
         </a>
         <p className={s.tierP}>
-          {d.code
-            ? "It joins the face-offs where its code score puts it; people's votes move it from there."
-            : "Its code score comes with its first measure, and then it joins the face-offs."}
+          {d.added?.review === "declined"
+            ? "It was not added to the face-offs."
+            : d.code
+              ? "Once it is checked, it joins the face-offs where its code score puts it; people's votes move it from there."
+              : "Its code score comes with its first measure, and then it joins the face-offs."}
         </p>
         <CodeScore code={d.code} />
       </div>
@@ -396,10 +398,11 @@ function CodeScore({ code, letterAbove = false }: { code: NextProfile["code"]; l
   if (!code) return null;
   const tier = letterAbove ? null : code.tier;
   return (
-    <div className={s.code} data-code-score={code.points} data-code-tier={tier?.tier}>
+    <div className={s.code} data-code-score={code.points} data-code-tier={tier?.tier} data-code-estimate={code.estimate ? "" : undefined}>
       <div>
-        <p className={s.tierK}>Code score</p>
+        <p className={s.tierK}>{code.estimate ? "Estimated code score" : "Code score"}</p>
         <p className={s.tierV}>
+          {code.estimate && <span className={s.vh}>about </span>}
           {code.points}
           <small> / {code.max}</small>
         </p>
@@ -425,9 +428,11 @@ function CodeScore({ code, letterAbove = false }: { code: NextProfile["code"]; l
         </div>
       )}
       <p className={s.tierP}>
-        {tier
-          ? "Points and tier from the automated checks, the same for every site; people's votes will refine the tier."
-          : "Points from the automated checks, the same for every site."}
+        {code.estimate
+          ? "An estimate: the checks that need the browser visit count at the typical value of the listed sites until it is measured."
+          : tier
+            ? "Points and tier from the automated checks, the same for every site; people's votes will refine the tier."
+            : "Points from the automated checks, the same for every site."}
       </p>
     </div>
   );

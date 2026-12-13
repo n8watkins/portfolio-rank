@@ -23,19 +23,31 @@
 //
 // The daily Lighthouse refresh takes added rows too (scripts/lib/prewarm.mjs
 // prewarmQueue, ADDED_SQL).
+import { readFileSync } from "node:fs";
 import { REVIEW_COLUMNS, REVIEW_TABLES } from "../lib/reviews/schema.mjs";
 import { ownerMarks } from "../lib/ownership/same-site.mjs";
+import { parseJsonc } from "../scripts/check-worker-exports.mjs";
+import { ADDED_BATCH, ADDED_GROUP, ADDED_SQL } from "../lib/reviews/added.mjs";
+
+export { ADDED_BATCH, ADDED_GROUP, ADDED_SQL, addedReview } from "../lib/reviews/added.mjs";
+
+/**
+ * Whether /add is on: the TOOLS_ENABLED variable when set (the test runs), else wrangler.jsonc's value, as the
+ * build reads it (next.config.ts launchSwitch). While it is off the nightly capture takes no added sites.
+ */
+export function addOn(env = process.env, read = () => readFileSync("wrangler.jsonc", "utf8")) {
+  if (env.TOOLS_ENABLED !== undefined) return /^true$/i.test(String(env.TOOLS_ENABLED));
+  try {
+    return /^true$/i.test(String(parseJsonc(read())?.vars?.TOOLS_ENABLED ?? ""));
+  } catch {
+    return false;
+  }
+}
 
 /** At most this many added sites are captured a night, so a burst of adds never crowds out the list's own work. */
 export const ADDED_PER_NIGHT = 100;
-/** The review batch and group of an added site's row (components/admin/StatusReviewQueue.tsx labels it). */
-export const ADDED_BATCH = "added";
-export const ADDED_GROUP = "added";
 /** What the review row says. */
 export const ADDED_REASON = "Added through Add your portfolio and measured by the nightly capture. Confirm to list it and put it in the face-offs; reject if it is not a portfolio.";
-
-/** SQL: a portfolios row (alias `p`) that is an added site, not on the list. */
-export const ADDED_SQL = (p = "portfolios") => `(${p}.added_at IS NOT NULL AND ${p}.delisted_at IS NOT NULL)`;
 
 const hostOf = (url) => {
   try {
@@ -119,27 +131,4 @@ export async function queueAddedReviews(db, { now = new Date() } = {}) {
     args: [ADDED_BATCH, ADDED_GROUP, ADDED_REASON, now.toISOString()],
   });
   return r.rowsAffected;
-}
-
-/**
- * Where an added site stands with the owner, for its profile: "waiting" (its row is pending), "approved"
- * (confirmed: it is listed with the next daily list update), "declined" (rejected), or null (no row yet).
- * @param {any} db
- * @param {string} url
- */
-export async function addedReview(db, url) {
-  try {
-    const row = (
-      await db.execute({
-        sql: "SELECT status FROM status_reviews WHERE batch = ? AND url = ? ORDER BY id DESC LIMIT 1",
-        args: [ADDED_BATCH, url],
-      })
-    ).rows[0];
-    if (!row) return null;
-    const s = String(row.status);
-    return s === "pending" ? "waiting" : s === "confirmed" || s === "auto_applied" ? "approved" : s === "rejected" ? "declined" : null;
-  } catch (e) {
-    if (/no such table/i.test(String(e?.message ?? e))) return null;
-    throw e;
-  }
 }
