@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.22.2",
+      "tag": "v0.22.2",
+      "date": "2026-12-13",
+      "time": "2026-12-13T21:47:55Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.22.2",
+      "previous": "v0.22.1",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "ranking",
+          "text": "Only people's votes move a site's place now; the old AI judge no longer counts.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "bd397c90e618153cf5fd5765729cc14496cb5e0e",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/bd397c90e618153cf5fd5765729cc14496cb5e0e"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.22.1",
       "tag": "v0.22.1",
       "date": "2026-12-13",

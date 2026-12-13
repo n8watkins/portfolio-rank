@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.2 - 2026-12-13
+
+### Fixed
+
+- Only people's votes move a site's place now; the old AI judge no longer counts.
+
 ## 0.22.1 - 2026-12-13
 
 ### Fixed
