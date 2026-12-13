@@ -302,7 +302,7 @@ test("images: a failed upload leaves the row and its images; the new version, wh
   });
 });
 
-test("images: the old version is deleted only after the row points at the new one, and a stalled delete cannot hang the capture", SLOW, async () => {
+test("images: a re-capture keeps the old version in the bucket, so a cached profile page naming it still loads (swept later by pipeline/old-images.mjs)", SLOW, async () => {
   await withImagesBucket(async () => {
     await seedGood("/site");
     const ok = fakeBucket("/site");
@@ -310,18 +310,9 @@ test("images: the old version is deleted only after the row points at the new on
     assert.match(r1, /^live/, r1);
     const newV = JSON.parse(String((await rowOf("/site")).meta)).fullPage.v;
     assert.notEqual(newV, "oldv");
-    const del = oldVersionDeletes(ok.log)[0];
-    assert.ok(del, "the old version is deleted");
-    assert.equal(del.rowV, newV, "the row already pointed at the new version when the old one was deleted");
-
-    // The delete never answers: the capture still returns, as stored.
-    await seedGood("/site");
-    const stalled = fakeBucket("/site", { hangDelete: true });
-    const t0 = Date.now();
-    const r2 = await captureSite(browser, { url: url("/site"), name: "Jane Doe" }, { refresh: true, db, s3: stalled, root, stepLimitMs: 2000 });
-    assert.match(r2, /^live/, r2);
-    assert.ok(Date.now() - t0 < 200000);
-    assert.notEqual(JSON.parse(String((await rowOf("/site")).meta)).fullPage.v, "oldv");
+    assert.ok(ok.log.some((l) => l.name === "PutObjectCommand" && l.keys.some((k) => k.includes(`/${newV}/`))), "the new version is up");
+    assert.equal(oldVersionDeletes(ok.log).length, 0, "the old version is not deleted: pages cached at the edge still name it");
+    assert.equal(ok.log.filter((l) => l.name === "DeleteObjectsCommand").length, 0, "a stored capture deletes nothing");
   });
 });
 
@@ -349,11 +340,8 @@ test("first five seconds: the pictures go up beside the images, are named in the
     assert.ok(ff.mobile.main.lcpMs > 0 && ff.mobile.main.lcpMs <= ff.mobile.at5.atMs);
     // Uploaded under the shot key, each once.
     assert.deepEqual(picturePuts(ok.log).sort(), [`${key}/${d.file}`, `${key}/${m.file}`].sort());
-    // The stored pictures are deleted, and only once the row names the new ones.
-    const del = pictureDeletes(ok.log);
-    assert.equal(del.length, 1, JSON.stringify(del));
-    assert.deepEqual(del[0].keys.sort(), [`${key}/oldff/five-desktop.avif`, `${key}/oldff/five-phone.avif`]);
-    assert.equal(del[0].rowFirstFive.desktop.at5.picture.file, d.file, "the row already named the new pictures");
+    // The stored pictures stay too: cached profile pages still name them (swept later, pipeline/old-images.mjs).
+    assert.equal(pictureDeletes(ok.log).length, 0, JSON.stringify(pictureDeletes(ok.log)));
     // And kept in the capture's own folder.
     assert.ok(fs.existsSync(path.join(root, "captures", key, d.file)));
 

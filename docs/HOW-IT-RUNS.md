@@ -222,7 +222,7 @@ Each chain is a list of steps in the order they happen.
    A screen that is still blank at five seconds gives a blank picture, which is the right one; it is stored and marked `blank`, and the profile says "blank screen" over it.
    The phone's visit then runs on to 12 seconds and pictures each new Largest Contentful Paint as Chrome reports it (over CDP, nothing added to the page); the last one is the main content's moment, stored with its time and picture (`main`), or the five-second picture when nothing larger painted after it (`sameAsAt5`).
    That time is our own and agrees with the pictures; Lighthouse's LCP, from Google's own visit, stays on the Speed card.
-   The pictures are small AVIF files (the phone 412 wide at 1x, the desktop 720 wide), stored in the images bucket beside the full-page images as `<shot_key>/<v>/five-phone.avif`, `five-phone-main.avif` and `five-desktop.avif`, with a new version each capture, and named with their times in the readings (`at5.picture`, `main.picture`: `{ file, atMs, bytes }`, `atMs` the frame's own time); the stored ones are deleted once the row names the new ones.
+   The pictures are small AVIF files (the phone 412 wide at 1x, the desktop 720 wide), stored in the images bucket beside the full-page images as `<shot_key>/<v>/five-phone.avif`, `five-phone-main.avif` and `five-desktop.avif`, with a new version each capture, and named with their times in the readings (`at5.picture`, `main.picture`: `{ file, atMs, bytes }`, `atMs` the frame's own time); the earlier ones stay in the bucket until the old-version sweep removes them (below, "Pictures a re-capture replaces").
    A picture that could not be taken or stored says why, and its reading stands without it.
    Each reading stores the biggest text on the screen, the part of the listed name it shows, a visible link or button to reach the person or see the work (an email, contact or LinkedIn link, a projects or work link, GitHub; a logo back to the page itself is neither), and its word count; "still on an intro or loading" means that at five seconds the screen showed nothing readable, or under 20 words and under half of what the capture's settled view of the same screen shows (the desktop page after the capture's waits and passes, the phone view at 390 wide).
    A view the new capture could not read keeps a stored reading that was measured.
@@ -383,6 +383,20 @@ Nothing at any step writes a row to your review page.
 8. **Delisted rows are purged** (`health.yml`, `pipeline/purge-delisted.mjs`): a row off the list for 30 days is deleted with its screenshots, but only when we removed the site (it is in `data/excluded.json`) or the row is an old spelling of a listed site.
    Any other delisted row is kept and counted in the run summary.
    Votes and ratings stay.
+   The same step then sweeps old picture versions (below).
+
+**Pictures a re-capture replaces** (the nightly capture, the owner's "Re-measure", and the whole-list re-measure all run `captureSite`, so all follow this order):
+Profile pages at `/p/<address>` are cached (Next.js ISR for 5 minutes, the Worker's edge cache for a day plus a week of stale serving), and a cached page names the picture files of the version it was built with.
+Deleting those files when a capture replaced them left every picture on a cached profile broken until the page was rebuilt (seen on 2026-12-09 after the whole-list re-measure: about 20 minutes of 404s on a re-captured site).
+So the order is:
+1. The new version's files go up first, with a new version name (immutable, never overwritten).
+2. The row is written and points at the new version (`meta.fullPage.v`, and `facts.first_five` for the first five seconds' pictures).
+3. The previous version's files are not touched. A capture that was not stored removes only its own new files.
+4. Each night, after the purge of delisted rows (`pipeline/purge-delisted.mjs`, which calls `pipeline/old-images.mjs`), every file in the images bucket that no row names and that was uploaded more than 14 days ago is deleted (`RETAIN_DAYS`: past the edge cache's 8 days, with a week to spare for browsers and crawlers that hold a page).
+   The age is the file's own upload time, so a capture still running is never touched; a row whose version cannot be read, or a file with no upload time, is skipped.
+No cache purge is needed: a cached page keeps working because its pictures still exist, and a rebuilt page names the new ones.
+Cost: at most one extra version per site for 14 days (four AVIF files plus up to three first-five pictures).
+A delisted site's pictures still go within 30 days: the purge deletes everything under its shot key (`deleteAllShots`) and does not wait for the sweep.
 
 No one is emailed at any step.
 You see the pool, the archive and what came back in the last 30 days on `/admin/health-pool`.

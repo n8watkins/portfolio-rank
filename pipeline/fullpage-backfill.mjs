@@ -82,7 +82,6 @@ async function backfillSite(browser, row) {
       bucket: IMAGES_BUCKET,
       shotKey: row.shotKey,
       v: fullPage.v,
-      prevV: row.fullPage?.v,
       files: versionFiles(desktopView, phoneView),
     });
   }

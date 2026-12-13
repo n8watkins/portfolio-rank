@@ -107,7 +107,6 @@ import {
   readAtFive,
   readMobileFirstFive,
   readNow,
-  stalePictures,
   withFirstFive,
 } from "./first-five.mjs";
 import { designOf, pageBgNow, readDesign, watchReveals, withDesign } from "./design.mjs";
@@ -1168,20 +1167,10 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
         "recording what the new capture changed"
       ).catch(warn("capture change not recorded"));
     }
-    if (uploadedV && prevFullPage?.v && prevFullPage.v !== uploadedV) {
-      const commands = await import("@aws-sdk/client-s3");
-      await within(deleteVersion({ send: (c) => s3.send(c), commands, bucket: IMAGES_BUCKET, shotKey: key, v: prevFullPage.v }), stepLimitMs, "deleting the old images").catch(
-        warn(`old images ${key}/${prevFullPage.v} not deleted`)
-      );
-    }
-    // The first five seconds' pictures the stored row named and this one no longer does.
-    const stale = s3 && IMAGES_BUCKET && facts?.first_five ? stalePictures(storedFirstFive(stored.facts), facts.first_five) : [];
-    if (stale.length) {
-      const commands = await import("@aws-sdk/client-s3");
-      await within(deleteFiles({ send: (c) => s3.send(c), commands, bucket: IMAGES_BUCKET, shotKey: key, files: stale }), stepLimitMs, "deleting the old pictures").catch(
-        warn(`old first five seconds' pictures of ${key} not deleted`)
-      );
-    }
+    // The previous version's images and the first five seconds' pictures the row no longer names
+    // are NOT deleted here: profile pages cached at the edge (a day plus a week stale) and by ISR
+    // still name them, and would show broken pictures. pipeline/old-images.mjs sweeps them once
+    // they are older than the longest cache life (RETAIN_DAYS).
     // Measured: its Starting rank from the code checks now, before Gemini (lib/tiers-store.mjs rankFromCode).
     if (facts) await within(rankFromCode(db, url), stepLimitMs, "setting the Starting rank").catch(warn("Starting rank not set"));
     return `live → ${key} (motion=${meta.motion} dark=${meta.darkMode} overflow=${meta.overflow390})`;
