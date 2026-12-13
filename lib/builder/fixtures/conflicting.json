@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "theme": "casestudy",
+  "profile": {
+    "name": "Jordan Reyes",
+    "headline": "Backend developer",
+    "location": "Austin, TX"
+  },
+  "projects": [
+    {
+      "id": "queue-lite",
+      "title": "queue-lite",
+      "summary": "A small job queue on top of SQLite.",
+      "repoUrl": "https://github.com/jordan-reyes-example/queue-lite",
+      "tags": ["Go", "SQLite"],
+      "stars": 12,
+      "visible": true,
+      "source": { "kind": "github", "ref": "jordan-reyes-example/queue-lite" }
+    }
+  ],
+  "experience": [
+    {
+      "id": "lumen",
+      "title": "Software Engineer",
+      "org": "Lumen Freight",
+      "start": "2021",
+      "end": "Present",
+      "visible": true,
+      "source": { "kind": "resume" }
+    }
+  ],
+  "education": [],
+  "skills": ["Go", "Postgres", "SQLite"],
+  "contact": [
+    { "kind": "email", "value": "jordan@example.com", "visible": true, "source": { "kind": "resume" } }
+  ],
+  "conflicts": [
+    {
+      "path": "experience[lumen].title",
+      "options": [
+        { "source": "resume", "value": "Software Engineer" },
+        { "source": "github", "value": "Senior Software Engineer" }
+      ],
+      "resolved": null
+    },
+    {
+      "path": "projects[queue-lite].summary",
+      "options": [
+        { "source": "resume", "value": "Job queue used in production at Lumen Freight." },
+        { "source": "github", "value": "A small job queue on top of SQLite." }
+      ],
+      "resolved": null
+    }
+  ],
+  "directoryOptIn": false
+}

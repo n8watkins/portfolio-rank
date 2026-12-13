@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "theme": "gallery",
+  "profile": {
+    "name": "Sam Okafor",
+    "headline": "Self-taught developer"
+  },
+  "projects": [
+    {
+      "id": "recipe-scaler",
+      "title": "recipe-scaler",
+      "summary": "Scales a recipe's ingredients to any number of servings.",
+      "repoUrl": "https://github.com/sam-okafor-example/recipe-scaler",
+      "tags": ["JavaScript"],
+      "visible": true,
+      "source": { "kind": "github", "ref": "sam-okafor-example/recipe-scaler" }
+    }
+  ],
+  "experience": [],
+  "education": [],
+  "skills": [],
+  "contact": [
+    { "kind": "github", "value": "https://github.com/sam-okafor-example", "visible": true, "source": { "kind": "github" } }
+  ],
+  "conflicts": [],
+  "directoryOptIn": false
+}
