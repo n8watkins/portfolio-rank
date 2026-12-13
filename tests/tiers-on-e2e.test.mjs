@@ -134,7 +134,7 @@ const mainOf = (html) => html.slice(html.indexOf("<main"), html.indexOf("</main>
 const listed = (html) => [...mainOf(html).matchAll(/<li[^>]*><a href="\/p\/([^"]+)"/g)].map((m) => decodeURIComponent(m[1]));
 
 /** What the old system said; none of it may be on a page any more. */
-const OLD_PROMISES = [/AI comparison counts/i, /an AI comparison (a quarter|half)/i, /AI's comparisons/i, /crowd's and an AI's view/i, /Merged/, /Ranked by ELO from face-off votes/, /face-offs set your tier/, /lean on the AI grade/, /No AI model decides anything/];
+const OLD_PROMISES = [/AI comparison counts/i, /an AI comparison (a quarter|half)/i, /AI's comparisons/i, /crowd's and an AI's view/i, /Merged/, /Ranked by ELO from face-off votes/, /face-offs set your tier/, /lean on the AI grade/, /No AI model decides anything/, /AI judge (also voted|cast until)/, /still count/];
 
 test("the rebuild ranks measured sites by their Code checks points alone", { skip }, () => {
   assert.equal(expected.length, SITES.length);
@@ -158,7 +158,7 @@ test("/top is the ranked board in the code checks order, with letters, and says 
     "Your tier comes from your place.",
     "a place from the Code checks score, out of 100",
     "people's face-off votes move it from there; sign in for yours to count",
-    "No AI comparison runs.",
+    "No AI vote counts and no AI comparison runs: only people",
     "It is not a verdict on the developer.",
   ]) {
     assert.ok(main.replace(/\s+/g, " ").includes(text), `/top says "${text}"`);
@@ -199,7 +199,7 @@ test("How grading works and the home page say a tier starts from code checks and
     "Your tier is your place in the ranking",
     "People's face-off votes refine it from there: a signed-in vote moves the two portfolios it compares, the winner up and the loser down.",
     "A practice vote moves nothing.",
-    "No AI comparison runs.",
+    "No AI vote counts and no AI comparison runs: only people",
     "Votes are what move a place after its start.",
     "Points from automated checks",
     "From code checks to a tier",
