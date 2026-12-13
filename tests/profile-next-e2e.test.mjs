@@ -20,7 +20,7 @@
 // wide screen and at the end of the page below that, and no sideways scroll
 // anywhere (PN_SHOTS_DIR saves screenshots, of a site like juliacodes.com too).
 // Two more servers on the same build: production's switches (TOOLS_ENABLED,
-// GAMES_V2 and RANKING_V2 off), where it says only what is true there and a
+// CLAIMS_ENABLED, GAMES_V2 and RANKING_V2 off), where it says only what is true there and a
 // site that is not listed has no page; and an images address set, where the
 // first five seconds' pictures show.
 import { after, before, test } from "node:test";
@@ -392,8 +392,8 @@ test("the profile: ways to improve said once, the five sections from the saved c
     // The newest saved check shown, from the rows' `at`.
     "Checked 23 Nov 2026 by code, the same checks for every site.",
     'href="/grading">How we check</a>',
-    // Not the owner: "Check again" goes to the claim page.
-    `href="/claim?url=${encodeURIComponent(SITE.url)}" title="The site&#x27;s owner can check it again after claiming it">Check again</a>`,
+    // Not the owner: "Check again" goes to the claim, on this page with CLAIMS_ENABLED (production's switches below: /claim).
+    `href="#pn-claim" title="The site&#x27;s owner can check it again after claiming it">Check again</a>`,
     "Tick the ones to work on, then copy them.",
     "Copy 7 as a prompt",
   ]) {
@@ -591,10 +591,11 @@ test("the profile: ways to improve said once, the five sections from the saved c
     // This site has no share image of its own.
     "No share image",
     "Is this your portfolio?",
-    // TOOLS_ENABLED is on in this run: the newer claim flow.
+    // TOOLS_ENABLED and CLAIMS_ENABLED are on in this run: the newer claim flow, run right here (ClaimPanel.tsx).
     "First prove it&#x27;s yours: put a short code we give you on your site. Then you can re-check it, hide its grade or remove it.",
+    "Sign in with GitHub to claim it right here.",
     "press Verify.",
-    `href="/claim?url=${encodeURIComponent(SITE.url)}"`,
+    'id="pn-claim"',
   ]) {
     assert.ok(share.includes(text), `the bottom shows "${text}"`);
   }
@@ -1168,7 +1169,7 @@ async function startServer(env) {
 }
 
 test("production's switches: the older claim flow, the ELO in the tier block, Check again as a link, no page for a site that is not listed", { skip: skip || !built }, async () => {
-  const base = await startServer({ TOOLS_ENABLED: "false", GAMES_V2: "false", RANKING_V2: "false", FULLPAGE_PREVIEW_ENABLED: "false", IMAGES_BASE_URL: "" });
+  const base = await startServer({ TOOLS_ENABLED: "false", CLAIMS_ENABLED: "false", GAMES_V2: "false", RANKING_V2: "false", FULLPAGE_PREVIEW_ENABLED: "false", IMAGES_BASE_URL: "" });
   const { res, html } = await page(base, PROD_SITE.url);
   assert.equal(res.status, 200);
   const main = mainOf(html);
