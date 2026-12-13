@@ -400,14 +400,15 @@ Every route below answers 404 until the Worker variable `GAMES_V2` is `"true"` (
   A random quiz (`r-` and 10 random characters) is stored too, so its challenge link replays the same five.
   A guess is checked on the server: a hit is within 15 points, points are 100 minus 2.5 per point off (never below 20), each round counts once, and the fifth answer finishes the play.
   No response carries a percentile before its guess.
-- **Badges** ([lib/games/badges.mjs](lib/games/badges.mjs)): 20, each a target on one counter.
+- **Badges** ([lib/games/badges.mjs](lib/games/badges.mjs)): 24, each a target on one counter.
   Counters come from votes, quiz plays and guesses, poll votes (last 5 weeks), lists and likes (signed in only), plus `player_counters` (shares, and grade requests `POST /api/grade` accepted, counted through `recordEvent(db, player, "grade")`) and `player_visits` (up to 50).
   Night owl is a vote between midnight and 5 a.m. Pacific.
   Hidden gem compares a saved site's percentile when a check first saw it saved with its percentile now.
   Early supporter goes to anyone active on or before `EARLY_SUPPORTER_UNTIL` (a Worker variable, `YYYY-MM-DD`; unset gives none).
   Awards are idempotent (the `badges` primary key) and stay when a counter drops.
   A check is reused for 15 seconds (`badge_checks`), and each read is capped (1,000 votes, plays and guesses).
-- **Your eye:** the share of a player's face-off votes whose winner ranks higher on the People board (or the AI board), plus quiz guesses within 15 points of that view's percentile.
+- **Your eye:** the share of a player's face-off votes whose winner ranks higher on the People board (or the grade board), plus quiz guesses within 15 points of that view's percentile.
+  Since the AI judge was retired (2026-12-13) the "AI" and "Merged" percentiles are the same number, the rank by the stored grade; the quiz result card and "Agree with the AI" still show both, which waits for the owner's decision on the games preview before `GAMES_V2` is switched on.
 - **Save to list:** the games use the existing lists API (`/api/lists`, `/api/lists/<id>/items`); nothing new.
 - **Claims** ([lib/games/claims.mjs](lib/games/claims.mjs)): signed in with GitHub, a claim is verified automatically when the portfolio is `<login>.github.io` (`github_pages`: GitHub itself says whose site it is), or when its home page links to `github.com/<login>` (not for a site built from a known template, not on another account's github.io site, and only if the page didn't redirect elsewhere; the current login comes from the GitHub API by numeric id, cached a day, `GITHUB_API_TOKEN` optional).
   Every proof is checked on the listed address's own page, so a fork or copy at another address (the copier's github.io or domain) can't claim or remove the original.
