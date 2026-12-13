@@ -165,6 +165,30 @@ test("settleText: a thin page that holds still is watched to the thin limit; a p
   assert.ok(slowTyping.ms <= 2500 && slowTyping.grew < 40, `read mid-typing after ${slowTyping.ms} ms`);
 });
 
+test("settleText: the quiet time runs from the sample that reached the bottom, however slow the samples are", async (t) => {
+  const real = Date.now;
+  t.after(() => {
+    Date.now = real;
+  });
+  // One sample per screen of a 6-screen page; the section the end brings in shows in the sample after it.
+  const reading = (n) => ({ length: n < 6 ? 900 : 2400, bottom: n >= 5 });
+  for (const perSampleMs of [500, 1500]) {
+    let n = 0;
+    let clock = 0;
+    const base0 = real();
+    Date.now = () => base0 + clock;
+    const page = {
+      evaluate: async () => reading(n++),
+      waitForTimeout: async (ms) => {
+        clock += ms + (perSampleMs - 500);
+      },
+    };
+    const r = await settleText(page);
+    assert.ok(n >= 7, `${n} samples at ${perSampleMs} ms: read past the end of the page, to the section it brought in`);
+    assert.equal(r.grew, 2400 - 900);
+  }
+});
+
 // --- 2. A size cap throws the content away -------------------------------------------------------
 
 const SINGH_RENDERED = fixture("singhshailendra.rendered.html.gz");

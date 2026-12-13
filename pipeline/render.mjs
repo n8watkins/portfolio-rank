@@ -53,11 +53,15 @@ export const SETTLE_JITTER_SHARE = 0.02;
  * the bottom is already in view, and returns the visible text's length. Only
  * scrolling: nothing is clicked, pressed or submitted, so an intro that waits
  * for a press ("Press the button to begin.") stays as it is.
+ * Returns { length, bottom }: the text's length, and whether the bottom of the
+ * page is now in view (a page that grows as the end comes into view is not
+ * finished until a sample has been there and the page then held still).
  */
 export function scrollAndMeasure() {
   const root = document.scrollingElement ?? document.documentElement;
   if (root && window.innerHeight + window.scrollY < root.scrollHeight - 2) window.scrollBy(0, window.innerHeight);
-  return (document.body?.innerText ?? "").trim().length;
+  const bottom = !root || window.innerHeight + window.scrollY >= root.scrollHeight - 2;
+  return { length: (document.body?.innerText ?? "").trim().length, bottom };
 }
 
 /**
@@ -67,7 +71,9 @@ export function scrollAndMeasure() {
  * long it holds still: it is watched until it grows past that, and once it
  * has been thin the limit is `thinMaxMs`. Each sample scrolls one screen
  * down (scrollAndMeasure), so content that loads as it scrolls into view
- * appears too. In the facts audit (2026-11-21,
+ * appears too; the quiet time is counted only once a sample has the bottom of
+ * the page in view (a slow machine takes fewer samples in the same time, and
+ * must not stop short of the end). In the facts audit (2026-11-21,
  * scripts/experiments/facts-audit/) 13 of 70 listed sites had under half
  * their words, most of them none, at network idle plus a second, the point
  * this renderer used to read at; the list's capture reads much later and
@@ -82,9 +88,16 @@ export async function settleText(page, opts = {}) {
   const { pollMs = SETTLE_POLL_MS, quietMs = SETTLE_QUIET_MS, maxMs = SETTLE_MAX_MS, thinChars = SETTLE_THIN_CHARS } = opts;
   const thinMaxMs = opts.thinMaxMs ?? ("maxMs" in opts ? maxMs : SETTLE_THIN_MAX_MS);
   // -1 while the page cannot be read (navigating); null when it answers no number at all (nothing to wait for).
+  // A reading that is only a number (a stand-in page) has no scrolling to wait for.
+  let bottom = true;
   const len = async () => {
-    const n = await page.evaluate(scrollAndMeasure).catch(() => -1);
-    return typeof n === "number" ? n : null;
+    const r = await page.evaluate(scrollAndMeasure).catch(() => -1);
+    if (r && typeof r === "object" && typeof r.length === "number") {
+      bottom = r.bottom !== false;
+      return r.length;
+    }
+    bottom = true;
+    return typeof r === "number" ? r : null;
   };
   const t0 = Date.now();
   const first = await len();
@@ -94,6 +107,10 @@ export async function settleText(page, opts = {}) {
   let held = first;
   let stillSince = t0;
   let wasThin = first < thinChars;
+  // The quiet time only runs while the bottom of the page is in view: it is counted from the sample that got
+  // there, so a slow machine (fewer samples in the same time) does not end the wait short of the end of the page.
+  let atBottom = bottom;
+  if (!atBottom) stillSince = Date.now();
   const limit = () => (wasThin ? Math.max(maxMs, thinMaxMs) : maxMs);
   while (Date.now() - t0 < limit() && (last < thinChars || Date.now() - stillSince < quietMs)) {
     await page.waitForTimeout(pollMs);
@@ -103,6 +120,8 @@ export async function settleText(page, opts = {}) {
       held = n;
       stillSince = Date.now();
     }
+    if (!bottom || !atBottom) stillSince = Date.now();
+    atBottom = bottom;
     last = n;
     if (n < thinChars) wasThin = true;
   }
