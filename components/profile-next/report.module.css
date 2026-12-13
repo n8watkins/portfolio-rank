@@ -291,6 +291,10 @@
   color: var(--color-mute) !important;
   cursor: default;
 }
+/* What a re-check answered (./CheckAgain.tsx): a sentence, so it wraps though the links before it stay on one line. */
+.methodSaid {
+  white-space: normal;
+}
 .copyBtn:disabled {
   opacity: 0.55;
   cursor: default;

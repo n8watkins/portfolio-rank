@@ -42,7 +42,7 @@ const row = async (db, k) => {
 };
 const counted = async (db) => Number((await db.execute({ sql: "SELECT COALESCE(SUM(n), 0) AS n FROM psi_calls WHERE day = ?", args: [quotaDay().day] })).rows[0].n);
 
-test("a full measure: four calls, both averages stored, the lease taken and given back, the counter equal to the calls", async () => {
+test("a full measure: six calls, both averages stored, the lease taken and given back, the counter equal to the calls", async () => {
   const db = await tempDb();
   const calls = [];
   const sleeps = [];
@@ -54,33 +54,33 @@ test("a full measure: four calls, both averages stored, the lease taken and give
   };
   const r = await measureAndStore(db, URL_, { run, gapMs: 30_000, sleep: async (ms) => void sleeps.push(ms) });
   assert.deepEqual(r, { ok: true, measured: true });
-  assert.equal(calls.length, 4);
-  assert.equal(calls.filter((c) => c.startsWith("mobile")).length, 2);
-  assert.equal(calls.filter((c) => c.startsWith("desktop")).length, 2);
-  assert.deepEqual(sleeps, [30_000, 30_000], "a gap between a device's two runs");
+  assert.equal(calls.length, 6);
+  assert.equal(calls.filter((c) => c.startsWith("mobile")).length, 3);
+  assert.equal(calls.filter((c) => c.startsWith("desktop")).length, 3);
+  assert.deepEqual(sleeps, [30_000, 30_000, 30_000, 30_000], "a gap between a device's runs");
   assert.ok(leaseSeenDuring, "the lease was held while it measured");
   assert.equal(await row(db, `lease:psi:${URL_}`), null, "and given back");
   const phone = (await row(db, psiCacheKey("mobile", URL_))).v;
   const desktop = (await row(db, psiCacheKey("desktop", URL_))).v;
-  assert.equal(phone.runs, 2);
-  assert.equal(phone.runsAttempted, 2);
+  assert.equal(phone.runs, 3);
+  assert.equal(phone.runsAttempted, 3);
   assert.equal(phone.strategy, "mobile");
-  assert.equal(desktop.runs, 2);
+  assert.equal(desktop.runs, 3);
   assert.equal(desktop.scores.performance, 90);
-  assert.equal(await counted(db), 4, "the counter equals the calls made");
+  assert.equal(await counted(db), 6, "the counter equals the calls made");
 });
 
-test("only the due device is measured: desktop alone is two calls and leaves the phone row as it was", async () => {
+test("only the due device is measured: desktop alone is three calls and leaves the phone row as it was", async () => {
   const db = await tempDb();
   const phoneBefore = { ok: true, runs: 2, runsAttempted: 2, scores: { performance: 50 } };
   await db.execute({ sql: "INSERT INTO cache (k, v, at) VALUES (?, ?, ?)", args: [psiCacheKey("mobile", URL_), JSON.stringify(phoneBefore), 123] });
   const calls = [];
   const r = await measureAndStore(db, URL_, { devices: ["desktop"], run: async (t, s) => (calls.push(s), goodRun(s)), gapMs: 0 });
   assert.equal(r.ok, true);
-  assert.deepEqual(calls, ["desktop", "desktop"]);
+  assert.deepEqual(calls, ["desktop", "desktop", "desktop"]);
   assert.deepEqual(await row(db, psiCacheKey("mobile", URL_)), { v: phoneBefore, at: 123 });
-  assert.equal((await row(db, psiCacheKey("desktop", URL_))).v.runs, 2);
-  assert.equal(await counted(db), 2);
+  assert.equal((await row(db, psiCacheKey("desktop", URL_))).v.runs, 3);
+  assert.equal(await counted(db), 3);
 });
 
 test("a site another worker holds is not measured: in_progress, no calls, their lease left alone; an expired lease is taken", async () => {
@@ -94,7 +94,7 @@ test("a site another worker holds is not measured: in_progress, no calls, their 
   assert.equal(await counted(db), 0);
   await db.execute({ sql: "UPDATE cache SET at = ? WHERE k = ?", args: [Date.now() - LEASE_MS - 1000, `lease:psi:${URL_}`] });
   assert.equal((await measureAndStore(db, URL_, { run })).ok, true, "a crashed run's lease expires");
-  assert.equal(called, 4);
+  assert.equal(called, 6);
   assert.equal(await row(db, `lease:psi:${URL_}`), null);
   await releaseLease(db, `psi:${URL_}`);
 });
@@ -114,8 +114,8 @@ test("a per-minute refusal is waited out and tried again; every attempt is count
   const r = await measureAndStore(db, URL_, { devices: ["mobile"], run, gapMs: 0, waits: [10, 20, 40], sleep: async (ms) => void waits.push(ms) });
   assert.equal(r.ok, true);
   assert.deepEqual(waits, [10, 20], "waited, then retried the same call");
-  assert.equal(n, 4, "two refused attempts, the call that worked, and the second run");
-  assert.equal(await counted(db), 4);
+  assert.equal(n, 5, "two refused attempts, the call that worked, and the second and third runs");
+  assert.equal(await counted(db), 5);
 
   // Always refused: the call is retried 3 times, no more, and the measure fails with rate_limited (not "quota").
   const db2 = await tempDb();
@@ -123,8 +123,8 @@ test("a per-minute refusal is waited out and tried again; every attempt is count
   const never = async (t, s) => (m++, { ok: false, error: "rate_limited", strategy: s });
   const r2 = await measureAndStore(db2, URL_, { devices: ["mobile"], run: never, gapMs: 0, waits: [0, 0, 0], sleep: async () => {} });
   assert.deepEqual(r2, { ok: false, error: "rate_limited" });
-  assert.equal(m, 8, "two runs, each tried once and retried three times");
-  assert.equal(await counted(db2), 8);
+  assert.equal(m, 12, "three runs, each tried once and retried three times");
+  assert.equal(await counted(db2), 12);
   assert.equal(await row(db2, psiCacheKey("mobile", URL_)), null, "a per-minute refusal says nothing about the site: no failure row is stored");
 
   // withBackoff on its own: any other answer comes back at once.
@@ -149,7 +149,7 @@ test("one device failing: the other is still stored, and the failure names the d
   const run = async (t, s) => (s === "desktop" ? { ok: false, error: "timeout", strategy: s } : goodRun(s));
   const r = await measureAndStore(db, URL_, { run, gapMs: 0 });
   assert.deepEqual(r, { ok: false, error: "timeout" });
-  assert.equal((await row(db, psiCacheKey("mobile", URL_))).v.runs, 2);
+  assert.equal((await row(db, psiCacheKey("mobile", URL_))).v.runs, 3);
   assert.equal((await row(db, psiCacheKey("desktop", URL_))).v.ok, false);
 });
 
@@ -158,9 +158,9 @@ test("a good result is not 'measured' when a better stored one was kept", async 
   const k = psiCacheKey("mobile", URL_);
   const fresh = { ok: true, runs: 2, runsAttempted: 2, scores: { performance: 50 } };
   await db.execute({ sql: "INSERT INTO cache (k, v, at) VALUES (?, ?, ?)", args: [k, JSON.stringify(fresh), Date.now() - DAY] });
-  // One of the two runs fails: a single run cannot replace a fresh average of two.
+  // Two of the three runs fail: a single run cannot replace a fresh average of two.
   let n = 0;
-  const run = async (t, s) => (n++ === 1 ? { ok: false, error: "timeout", strategy: s } : goodRun(s));
+  const run = async (t, s) => (n++ >= 1 ? { ok: false, error: "timeout", strategy: s } : goodRun(s));
   const r = await measureAndStore(db, URL_, { devices: ["mobile"], run, gapMs: 0 });
   assert.deepEqual(r, { ok: false, error: "not_stored" });
   assert.equal((await row(db, k)).v.runs, 2);

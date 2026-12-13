@@ -1,7 +1,7 @@
 // The tier letter beside the new profile's code score (lib/profile-next/code-tier.mjs):
 // the letter the ranking system stored for a library member (tier_ratings.tier),
-// with its "top N%" of the library from the daily meta (tier_meta: n and the
-// histogram), read only; nothing for a site outside the library, one with no
+// with its place in the ranked list from the daily meta (tier_meta: n and the
+// histogram; the page says it as a band, lib/profile-next/rank-band.mjs), read only; nothing for a site outside the library, one with no
 // stored letter, or before the tier tables exist.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -40,21 +40,21 @@ async function seeded() {
   return { db, dir };
 }
 
-test("a library member: its stored letter (never a recomputed one), top N% of the library from the daily meta", async () => {
+test("a library member: its stored letter (never a recomputed one), its place in the ranked list from the daily meta", async () => {
   const { db, dir } = await seeded();
   // 79 sites above, 21 in its bucket: place 79 + 11 = 90 of 200, the top 45%.
   // The meta's cutoffs would put it in A; the stored letter is what shows.
   await writeTierMeta(db, { n: 200, cutoffs: [{ tier: "A", min: rating - 1 }], hist: [[b + 1, 79], [b, 21]], perPoint: 4, at: new Date().toISOString() });
-  assert.deepEqual(await codeTier(db, MEMBER), { tier: "B+", top: 45, of: 200 });
+  assert.deepEqual(await codeTier(db, MEMBER), { tier: "B+", place: 90, of: 200 });
   // A meta already read is used as given.
-  assert.deepEqual(await codeTier(db, MEMBER, { n: 1000, hist: [[b, 1]], perPoint: 4 }), { tier: "B+", top: 1, of: 1000 });
+  assert.deepEqual(await codeTier(db, MEMBER, { n: 1000, hist: [[b, 1]], perPoint: 4 }), { tier: "B+", place: 1, of: 1000 });
   db.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test("before the first daily run (no meta): the letter alone, no place", async () => {
   const { db, dir } = await seeded();
-  assert.deepEqual(await codeTier(db, MEMBER), { tier: "B+", top: null, of: null });
+  assert.deepEqual(await codeTier(db, MEMBER), { tier: "B+", place: null, of: null });
   db.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });

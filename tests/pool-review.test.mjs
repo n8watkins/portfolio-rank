@@ -343,9 +343,8 @@ test("item 5: the rescue is only for the scheme and www of the same page; the Vi
   assert.equal(visitAddress("http://ann.example", null), "http://ann.example");
   assert.equal(visitAddress("http://ann.example", "https://elsewhere.example/"), "http://ann.example");
   assert.equal(visitAddress("https://ann.example/a", "https://www.ann.example/b"), "https://ann.example/a");
-  // Both profile pages use it for their Visit link.
-  assert.match(fs.readFileSync("app/p/[slug]/page.tsx", "utf8"), /href=\{visitUrl\}/);
-  assert.match(fs.readFileSync("app/p/[slug]/profile-v2.tsx", "utf8"), /href=\{p\.visitUrl\}/);
+  // The profile uses it for its Visit links.
+  assert.match(fs.readFileSync("components/profile-next/ProfileNext.tsx", "utf8"), /href=\{p\.visitUrl\}/);
 });
 
 test("item 3: a closed key is never an address on a person's own pages, and admin review lists leave it out", async () => {

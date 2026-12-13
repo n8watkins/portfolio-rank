@@ -127,11 +127,12 @@ test("a visitor reports a profile's screenshot at phone width; the owner sees it
     const open = p.locator("[data-report-open]");
     await open.waitFor();
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, "no sideways scroll on a phone");
-    // It sits right under the screenshot.
-    const shot = await p.locator('img[alt^="Screenshot of"]').first().boundingBox();
+    // It sits in the row of controls right under the screenshots (components/profile-next/Shots.tsx), at their right end.
+    const shot = await p.locator('[data-win="desk"]').boundingBox();
     const btn = await open.boundingBox();
-    assert.ok(btn.y >= shot.y + shot.height - 1 && btn.y - (shot.y + shot.height) < 16, "the button is just below the screenshot");
-    assert.ok(btn.height >= 44, "a 44 px target");
+    assert.ok(btn.y >= shot.y + shot.height - 1 && btn.y - (shot.y + shot.height) < 24, `the button is just below the screenshots: ${JSON.stringify({ shot, btn })}`);
+    assert.ok(btn.height >= 36 && btn.width >= 44, `a target of at least 44 by 36 px: ${JSON.stringify(btn)}`);
+    assert.equal(await open.getAttribute("aria-label"), "Report a problem");
     // Turnstile's script loads only once the panel opens, never on a plain profile view.
     assert.equal(await p.locator('script[src*="challenges.cloudflare.com"]').count(), 0, "no bot-check script before the panel opens");
 

@@ -4,16 +4,25 @@ import { useEffect, useState } from "react";
 import r from "./report.module.css";
 
 // "Check again", beside "How we check". Checking a site again is the verified
-// owner's re-check (app/api/recheck, the same one components/profile/
-// RecheckButton.tsx runs: every check again, at most once an hour). For the
-// owner this is that button; for anyone else, and while it loads, it is a
-// link to the claim page, where an owner proves the site is theirs. With the
-// tools off (`enabled` false) there is no re-check to ask about: the link.
+// owner's re-check (app/api/recheck: every check again, at most once an
+// hour). For the owner this is that button; for anyone else, and while it
+// loads, it is a link to the claim page, where an owner proves the site is
+// theirs. With the tools off (`enabled` false) there is no re-check to ask
+// about: the link.
+//
+// A good re-check reloads the page with the new results. The speed numbers
+// (Lighthouse) and the screenshots come from the daily job, so they update
+// within a day: the answer says so, and that notice is kept across the reload
+// (sessionStorage, shown once) so the owner reads it on the new page.
+
+const noticeKey = (url: string) => `recheck-notice:${url}`;
+const SPEED_NOTICE = "Re-checked. Speed numbers and screenshots update within a day.";
 
 export function CheckAgain({ url, enabled }: { url: string; enabled: boolean }) {
   const [state, setState] = useState<{ owner: boolean; nextAt: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     if (!enabled) return;
@@ -21,7 +30,18 @@ export function CheckAgain({ url, enabled }: { url: string; enabled: boolean }) 
     fetch(`/api/recheck?url=${encodeURIComponent(url)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((v) => {
-        if (alive && v) setState(v);
+        if (!alive || !v) return;
+        setState(v);
+        // The notice a re-check left before it reloaded the page: shown once.
+        try {
+          const saved = sessionStorage.getItem(noticeKey(url));
+          if (saved) {
+            sessionStorage.removeItem(noticeKey(url));
+            setNotice(saved);
+          }
+        } catch {
+          // Storage may be blocked: the notice is a courtesy.
+        }
       })
       .catch(() => {});
     return () => {
@@ -49,7 +69,14 @@ export function CheckAgain({ url, enabled }: { url: string; enabled: boolean }) 
           setSaid("");
           const res = await fetch("/api/recheck", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) }).catch(() => null);
           const body = (await res?.json().catch(() => ({}))) as { message?: string; nextAt?: string };
-          if (res?.ok) return window.location.reload();
+          if (res?.ok) {
+            try {
+              sessionStorage.setItem(noticeKey(url), body?.message ?? SPEED_NOTICE);
+            } catch {
+              // Without storage the page reloads without the notice.
+            }
+            return window.location.reload();
+          }
           setBusy(false);
           setSaid(body?.message ?? "Couldn't check again. Try again later.");
           if (body?.nextAt) setState({ owner: true, nextAt: body.nextAt });
@@ -58,7 +85,18 @@ export function CheckAgain({ url, enabled }: { url: string; enabled: boolean }) 
         {busy ? "Checking, about a minute" : "Check again"}
       </button>
       {wait && !busy && <span> (again at {wait.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })})</span>}
-      {said && <span role="alert"> {said}</span>}
+      {notice && !busy && !said && (
+        <span role="status" className={r.methodSaid}>
+          {" "}
+          {notice}
+        </span>
+      )}
+      {said && (
+        <span role="alert" className={r.methodSaid}>
+          {" "}
+          {said}
+        </span>
+      )}
     </>
   );
 }

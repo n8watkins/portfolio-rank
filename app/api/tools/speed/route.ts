@@ -19,7 +19,7 @@ import { psiKey } from "@/lib/tools/keys";
 //
 // No throwaway results: they are saved under the cache keys the profile
 // reads ("psi:<url>" for mobile, "psi-desktop:<url>"), and for a listed
-// portfolio under its listed address, unless that holds an average of two runs
+// portfolio under its listed address, unless that holds an average of two or three runs
 // already (a visitor's single run never replaces it; the visitor still sees it). A
 // result younger than a day is reused for anyone and costs nothing, unless
 // the visitor asks to measure again (fresh); a run takes one speed check

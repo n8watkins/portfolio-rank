@@ -40,9 +40,9 @@ export function NewsletterSignup({ form, layout = "stack", className = "" }: { f
   const { on, readers } = useNewsletterStatus();
   if (!on) return null;
   // The blog's pages have their own sign-up, which the footer's would repeat
-  // just below; so does the new profile, whose rail has one (components/profile-next/Rail.tsx);
+  // just below; so does a profile, whose rail has one (components/profile-next/Rail.tsx);
   // the admin and the newsletter's own pages need none.
-  if (form === "footer" && (/^\/(blog|admin|newsletter)(\/|$)/.test(path) || /^\/p\/[^/]+\/next\/?$/.test(path))) return null;
+  if (form === "footer" && (/^\/(blog|admin|newsletter)(\/|$)/.test(path) || /^\/p\/[^/]+\/?$/.test(path))) return null;
   const arm = () => {
     if (armed) return;
     prefetchTurnstile();

@@ -4,7 +4,7 @@
 // GitHub's own schedule is best-effort and started this job 7 to 12 hours
 // late (15:59 to 20:46 UTC over Nov 15 to 27 instead of 09:00); Cloudflare's
 // cron is on time. The GitHub schedule stays as the fallback: its guard skips
-// when a dispatched run already started that UTC day, so the 1,600 PageSpeed
+// when a dispatched run already started that UTC day, so the 1,800 PageSpeed
 // calls of a full run are never spent twice.
 //
 // No new Cron Trigger (Cloudflare limits their count): it runs in the 09 UTC
@@ -16,7 +16,7 @@
 // owner's alert about the token, worker/night.ts).
 //
 // It sends no inputs: the workflow's own defaults then apply (code empty is
-// production's release, limit 400).
+// production's release, limit 300).
 import { dispatchWorkflow } from "../pipeline/github-dispatch.mjs";
 import type { NightEnv } from "./night";
 

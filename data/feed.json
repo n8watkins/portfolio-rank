@@ -940,6 +940,11 @@
     "url": "https://www.alvalens.my.id"
   },
   {
+    "name": "Álvaro Rodríguez Saborit",
+    "url": "https://www.alvarodriguezsabor.it",
+    "tagline": "Software Developer | Full Stack & Integrations"
+  },
+  {
     "name": "Aman Anku",
     "url": "http://amananku26.github.io"
   },
@@ -1008,6 +1013,11 @@
     "name": "Amit Sah",
     "url": "https://amit-sah.com.np",
     "tagline": "Ios Developer | Backend Engineer (Node.Js, Llms) | Cloud Computing"
+  },
+  {
+    "name": "Amitoshdeep Singh",
+    "url": "https://amitosh.site",
+    "tagline": "Infrastructure & Application Developer | Next.js | Developer Tools"
   },
   {
     "name": "Amruth Pillai",
@@ -1496,8 +1506,8 @@
   },
   {
     "name": "Aryan Maurya",
-    "url": "https://amsrportfolio.netlify.app",
-    "tagline": "Full Stack Web + App + Game Developer"
+    "url": "https://portfolio.amsrworld.com/",
+    "tagline": "Full Stack Developer & Hacker"
   },
   {
     "name": "Aryan Raj",
@@ -2501,6 +2511,11 @@
   {
     "name": "Dale Larroder",
     "url": "https://dalelarroder.com"
+  },
+  {
+    "name": "Damian Mendoza",
+    "url": "https://site.damianmdz.workers.dev/en/",
+    "tagline": "Web Developer"
   },
   {
     "name": "Damodar Kamani",
@@ -3560,6 +3575,11 @@
     "tagline": "Full Stack Web2/Web3 Developer"
   },
   {
+    "name": "Gurveerpartap singh",
+    "url": "https://gurveer.vercel.app",
+    "tagline": "FullStack Developer | Intern"
+  },
+  {
     "name": "Gustavo Gutierrez",
     "url": "https://gutierrez-cv.vercel.app",
     "tagline": "Full Stack/Ai&Ml Developer"
@@ -3678,7 +3698,7 @@
     "url": "https://harshsinghvi.com"
   },
   {
-    "name": "Harsh Tiwari",
+    "name": "Harsh Kumar Tiwari",
     "url": "https://portfolio-geld-zuersts-projects.vercel.app/",
     "tagline": "Full Stack Developer | AI Enthusiast"
   },
@@ -4650,7 +4670,7 @@
   {
     "name": "Kevin Iglesias",
     "url": "https://iglesiaskevinralphbusiness.github.io",
-    "tagline": "Font-end Developer"
+    "tagline": "Front-end Developer"
   },
   {
     "name": "Kevin Nguyen",
@@ -4661,6 +4681,11 @@
     "name": "Kevin Oliveira",
     "url": "https://kevinoliveira.com.br",
     "tagline": "Front-end | UI Designer"
+  },
+  {
+    "name": "Khadija Shiraz",
+    "url": "https://codegrey4-software-dev-portfolio.vercel.app",
+    "tagline": "Software Developer"
   },
   {
     "name": "Khaled Ahmed",
@@ -5550,6 +5575,11 @@
     "url": "https://melvynx.com"
   },
   {
+    "name": "Merdekiyos Tasew",
+    "url": "https://merdekiyos-tasew-portofolio.vercel.app/",
+    "tagline": "Full-Stack & Software Engineer | C#, Next.js, Flutter, TypeScript"
+  },
+  {
     "name": "Mertcan Kose",
     "url": "https://mertcankose.vercel.app"
   },
@@ -5790,6 +5820,11 @@
     "tagline": "Full Stack Software Engineer | Blockchain & AI/LLM Engineer"
   },
   {
+    "name": "Muhammad Awwab Khan",
+    "url": "https://mawwabkhan.com",
+    "tagline": "Software Engineer | Full-Stack & AI Engineering"
+  },
+  {
     "name": "Muhammad Azlaan Zubair",
     "url": "https://www.mdazlaanzubair.com",
     "tagline": "Frontend Developer"
@@ -5905,6 +5940,11 @@
   {
     "name": "Munyaradzi Mzite",
     "url": "https://munyaradzimzite.vercel.app"
+  },
+  {
+    "name": "Musa Ali",
+    "url": "https://musaali.vercel.app",
+    "tagline": "Full Stack Developer | AI Agents & Web3"
   },
   {
     "name": "Mustafa Yalçın",
@@ -7146,6 +7186,11 @@
     "url": "https://rifat-ishtiyak.web.app"
   },
   {
+    "name": "Rifqi Banu Safingi",
+    "url": "https://rifqibanusafingi.vercel.app/",
+    "tagline": "Software Developer | Game Developer"
+  },
+  {
     "name": "Rifqisakha",
     "url": "https://www.rifqisakha.my.id",
     "tagline": "Frontend Developer, Designer, Ui/Ux"
@@ -7861,8 +7906,7 @@
   },
   {
     "name": "Sayed Anowar",
-    "url": "https://sayedanowar.netlify.app",
-    "tagline": "Freelance Web Developer"
+    "url": "https://sayedanowar.vercel.app"
   },
   {
     "name": "Sayeed Joy",
@@ -8130,6 +8174,11 @@
   {
     "name": "Shivam Kashyap",
     "url": "https://shivampro.vercel.app"
+  },
+  {
+    "name": "Shivam Mahajan",
+    "url": "https://shivammahajan.com",
+    "tagline": "Software Engineer | Backend & Open Source"
   },
   {
     "name": "Shivam Raj",
@@ -8414,6 +8463,11 @@
   {
     "name": "Stephanie Lin",
     "url": "https://lin-stephanie.github.io"
+  },
+  {
+    "name": "Steve Odumbe",
+    "url": "https://www.steveodumbe.works/",
+    "tagline": "Software Developer | Communication, Design & Digital Systems"
   },
   {
     "name": "Stimmie Web Portfolio",
@@ -10001,5 +10055,15 @@
     "name": "Vatsal Patel",
     "url": "https://vatsalpatel.vercel.app",
     "tagline": "Software Developer | Ai/Ml Engineer"
+  },
+  {
+    "name": "Aryan Maurya",
+    "url": "https://amsrportfolio.netlify.app",
+    "tagline": "Full Stack Web + App + Game Developer"
+  },
+  {
+    "name": "Sayed Anowar",
+    "url": "https://sayedanowar.netlify.app",
+    "tagline": "Freelance Web Developer"
   }
 ]

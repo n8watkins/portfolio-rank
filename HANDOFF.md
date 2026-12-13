@@ -81,11 +81,9 @@ Persistence is already in place: grades go to `portfolios.ai_rubric` and votes t
 AI votes from both models share the rater id `ai:flash-lite` (the old `ai:gemini-3.1-flash-lite` votes are moved to it), so the new judge never votes again on a pair the old one judged.
 Re-grading the 1,485 old rubrics with `--force` is optional and is the owner's call.
 
-### Open problem 2 (low): CI and the scheduled jobs run on Node 20
+### Fixed 2026-12-08: every workflow runs on Node 24
 
-Every workflow (`ci.yml`, `sync-upstream.yml`, `judge-vote.yml`, `backup.yml`, `prewarm.yml`) sets `node-version: 20` with `actions/setup-node@v4`.
-Node 20 has been end-of-life since April 2026, and runs warn that Node 20 actions are deprecated.
-Fix: set `node-version: 24` and move `actions/checkout` and `actions/setup-node` to their current majors in one PR, then run `sync-upstream.yml` and `judge-vote.yml` once by hand to confirm both still pass.
+The last six workflows on Node 20 (`backup`, `limits`, `prewarm`, `remeasure-all`, `sync-upstream`, `judge-vote`) moved to Node 24 after TypeScript 7 (#360) made `npm ci` fail on Node 20's npm with a peer conflict from `eslint-config-next`.
 
 ### Blocked on the owner
 
