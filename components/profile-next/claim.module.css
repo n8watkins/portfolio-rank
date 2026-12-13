@@ -33,6 +33,9 @@
   max-width: 100%;
 }
 .cta {
+  margin-top: 14px;
+}
+.introAct .cta {
   margin-top: 0;
 }
 .cta:disabled,
@@ -176,8 +179,9 @@
   background: var(--color-raised);
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 12.5px;
-  overflow-x: auto;
-  white-space: pre;
+  /* The whole tag shows, wrapped anywhere: Copy takes it as one line. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .row {
   margin-top: 10px;
@@ -196,9 +200,10 @@
   display: grid;
   gap: 8px;
 }
+/* Icon, words, control on one row; on a phone a button drops under the words (the switch stays beside them). */
 .tools > li {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px 14px;
   padding: 12px 14px;
@@ -206,10 +211,19 @@
   border: 1px solid var(--color-edge);
 }
 .tools > li > span {
-  flex: 1 1 200px;
   min-width: 0;
   display: grid;
   gap: 2px;
+}
+@media (max-width: 520px) {
+  .tools > li > button:not([role="switch"]) {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
+  .tools > li > svg {
+    align-self: start;
+    margin-top: 2px;
+  }
 }
 .tools small {
   color: var(--color-mute);
@@ -305,7 +319,8 @@
 }
 .facts {
   margin: 8px 0 0;
-  padding-left: 18px;
+  padding: 0;
+  list-style: none;
   display: grid;
   gap: 4px;
   font-size: 13.5px;

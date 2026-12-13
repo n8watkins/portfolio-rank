@@ -202,7 +202,9 @@ test("CLAIMS_ENABLED alone: the claim, the re-check and /claim's code flow answe
   assert.ok(html.includes("Sign in with GitHub to claim it right here."));
   assert.ok(!html.includes(`href="/claim?url=${encodeURIComponent(WALK_PHONE)}"`), "no link away to /claim");
   const claim = await (await fetch(`${base}/claim?url=${encodeURIComponent(WALK_PHONE)}`)).text();
-  assert.ok(claim.includes("First prove it&#x27;s yours: put a short code we give you on your site."), "/claim's code flow");
+  assert.ok(claim.includes("Prove it&#x27;s yours: put a code we give you on your site"), "/claim's code flow");
+  const find = await (await fetch(`${base}/claim`)).text();
+  assert.ok(find.includes("First prove it&#x27;s yours: put a short code we give you on your site."), "/claim's own introduction says the same");
 });
 
 test("everything off (production today): no claim API, no re-check, and the profile links to /claim", { skip: skip || !built }, async () => {
@@ -263,6 +265,8 @@ async function walk(browser, base, width, url, id) {
   await state(page, "signed-out");
   assert.equal(await page.locator("#pn-claim button", { hasText: "Claim with GitHub" }).count(), 1);
   await snap(page, `signed-out-${tag}`);
+  // Where it sits: the panel closes the profile's share section.
+  if (SHOTS) await page.locator('section[aria-label="Share and claim"]').screenshot({ path: path.join(SHOTS, `context-${tag}.png`), animations: "disabled" });
   await out.close();
 
   const cookie = await sessionCookie({ id, login: `walker-${id}` });

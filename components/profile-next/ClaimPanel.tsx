@@ -194,7 +194,7 @@ export function ClaimPanel({ url, domain, can, steps, recheck }: { url: string; 
       <>
         <Head icon={<UserCheck aria-hidden />} tone="mute" title="Already claimed" />
         <p className={r.shareP}>
-          Someone has already proven {domain} is theirs. If it&apos;s yours too, say you share it, prove it with your own code: you get the same owner tools.
+          Someone has already proven {domain} is theirs. Is it yours too, say a site you share? Prove it with your own code and you get the same owner tools.
         </p>
         <button type="button" className={`${s.ctaShare} ${c.cta}`} disabled={busy !== ""} onClick={() => verify("start")}>
           {busy === "start" ? <LoaderCircle className={c.spin} aria-hidden /> : <ShieldCheck aria-hidden />} It&apos;s mine too
