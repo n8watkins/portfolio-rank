@@ -8,11 +8,11 @@ import { controlProof } from "@/lib/games/claims.mjs";
 import { siteKeyOf } from "@/lib/grader/url.mjs";
 import { networkOf } from "@/lib/grader/caps.mjs";
 import { clientIp } from "@/lib/polls/server";
-import { toolsEnabled } from "@/lib/tools/server";
+import { codeClaimsEnabled } from "@/lib/claims/flag";
 import { reservePage, runAllChecks } from "@/lib/tools/run";
 import { profilePath } from "@/lib/profile";
 
-// "Re-check my site" on a portfolio's profile: the verified owner (signed in,
+// "Re-check my site" on a portfolio's profile (with claims by code on, lib/claims/flag.ts): the verified owner (signed in,
 // proven by POST /api/owner/verify, lib/games/claims.mjs) runs every check again, at most once an hour
 // per portfolio, within the tools' daily caps (lib/tools/caps.mjs). The
 // results replace the saved ones, so the profile's fix list updates. The
@@ -46,7 +46,7 @@ async function nextAt(url: string): Promise<string | null> {
 }
 
 export async function GET(req: Request) {
-  if (!toolsEnabled()) return fail("not_found", 404);
+  if (!codeClaimsEnabled()) return fail("not_found", 404);
   const url = new URL(req.url).searchParams.get("url") ?? "";
   await ensureSchema();
   const owner = url ? await ownerOf(url) : null;
@@ -54,7 +54,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  if (!toolsEnabled()) return fail("not_found", 404);
+  if (!codeClaimsEnabled()) return fail("not_found", 404);
   if (!sameOrigin(req)) return fail("bad_origin", 403);
   const body = await readJsonBody(req);
   const url = typeof body?.url === "string" ? body.url : "";

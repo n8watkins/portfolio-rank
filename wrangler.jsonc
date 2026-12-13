@@ -129,6 +129,13 @@
     // every one of their routes answers 404 until this is "true", which
     // happens with the redesign.
     "GAMES_V2": "false",
+    // Claims on the profile (lib/claims/flag.ts): with "true", a listed site's
+    // profile runs the whole claim in place (sign in with GitHub, prove it
+    // with a file or a meta tag, or at once for your own GitHub Pages site),
+    // then the owner's re-check, hide the report and remove. Claims alone:
+    // GAMES_V2 keeps the games, badges, live stats and reports, and /claim
+    // with removal stays open whatever either says.
+    "CLAIMS_ENABLED": "false",
     // The sender of every email (lib/email/gate.mjs).
     "EMAIL_FROM": "portfoliorank@n8builds.dev",
     // The content engine's kill switch (docs/CONTENT-ENGINE.md): "off",

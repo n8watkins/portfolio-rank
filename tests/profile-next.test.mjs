@@ -312,13 +312,17 @@ test("projects: a card per link, failures first, with the notes about what was l
 
 test("the claim card says only what /claim offers in the running configuration", () => {
   // The card says what /claim's own introduction says: one sentence, shared (claimIntro).
-  const tools = claimCopy({ tools: true });
+  const tools = claimCopy({ code: true });
   assert.equal(tools.can, claimIntro(true));
   assert.match(tools.can, /re-check it, hide its grade or remove it/);
-  assert.match(tools.steps, /GitHub Pages site of your own account is verified at once; otherwise add a small file or one meta tag to your site and press Verify\./);
+  assert.match(tools.steps, /^To claim: sign in with GitHub\. A GitHub Pages site of your own account is verified at once; otherwise add a small file or one meta tag to your site and press Verify\.$/);
+  // CLAIMS_ENABLED: the same offer, and the claim runs on the profile itself.
+  const inline = claimCopy({ code: true, inline: true });
+  assert.equal(inline.can, tools.can);
+  assert.match(inline.steps, /^Sign in with GitHub to claim it right here\. A GitHub Pages site/);
   // The older flow: hiding the grade and removing the site need the code (the meta tag) even when the GitHub link
   // verified the claim (lib/games/claims.mjs hide_needs_meta, remove_needs_meta).
-  const old = claimCopy({ tools: false });
+  const old = claimCopy({ code: false });
   assert.equal(old.can, "First prove it's yours: a link to your GitHub profile on the site, or a short code you add to the page. Then, with the code, you can hide its grade or remove it.");
   assert.ok(!/re-check|small file|GitHub Pages|verified at once/.test(`${old.can} ${old.steps}`), "nothing the older flow does not offer");
   const claims = fs.readFileSync(path.join(import.meta.dirname, "..", "lib", "games", "claims.mjs"), "utf8");
@@ -326,9 +330,10 @@ test("the claim card says only what /claim offers in the running configuration",
   assert.match(claims, /remove_needs_meta/);
   // The claim page reads the same sentence and decides its flow by the same switch.
   const page = fs.readFileSync(path.join(import.meta.dirname, "..", "app", "claim", "page.tsx"), "utf8");
-  assert.match(page, /\{claimIntro\(tools\)\}/);
+  assert.match(page, /\{claimIntro\(code\)\}/);
   assert.ok(!page.includes("First prove it's yours"), "not copied");
-  assert.match(page, /if \(tools\) return <VerifyFlow/);
+  assert.match(page, /const code = codeClaimsEnabled\(\);/);
+  assert.match(page, /if \(code\) return <VerifyFlow/);
 });
 
 test("the hourly check of a site that stops working asks the one profile, and the app drops that page's cached copies", () => {

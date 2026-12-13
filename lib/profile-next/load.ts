@@ -11,7 +11,7 @@ import { rankBand, type RankBand } from "./rank-band.mjs";
 import { TIER_LADDER, tierLabel } from "@/lib/tiers.mjs";
 import { fullPagePreview, heroOf, mobileOf, mshotsUrl, shotBases } from "@/lib/shots";
 import { hasPhoneFrame } from "@/lib/shot-url";
-import { toolsEnabled } from "@/lib/tools/server";
+import { claimsEnabled, codeClaimsEnabled } from "@/lib/claims/flag";
 import { psiKey } from "@/lib/tools/keys";
 import { profileReport, shareImageUrl } from "./report.mjs";
 import { claimCopy } from "./claim-copy.mjs";
@@ -69,6 +69,8 @@ export type NextProfile = {
   own: { image: string | null; title: string };
   report: ReturnType<typeof profileReport> | null;
   claim: ReturnType<typeof claimCopy>;
+  /** CLAIMS_ENABLED: the claim runs on the profile (components/profile-next/ClaimPanel.tsx). */
+  claimsInline: boolean;
   recheck: boolean;
   /** A site added through "Add your portfolio" and not listed: how far it is (./added.mjs); null for a listed site. */
   added: AddedState | null;
@@ -198,9 +200,11 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
       title: [ins?.ogTitle, ins?.title].map((v) => (typeof v === "string" ? v.trim() : "")).find(Boolean) ?? p.name,
     },
     report,
-    claim: claimCopy({ tools: toolsEnabled() }),
-    // "Check again" is the verified owner's re-check (app/api/recheck), which exists only with the tools on.
-    recheck: toolsEnabled(),
+    claim: claimCopy({ code: codeClaimsEnabled(), inline: claimsEnabled() }),
+    // CLAIMS_ENABLED: the claim runs on the profile itself (./ClaimPanel.tsx) instead of a link to /claim.
+    claimsInline: claimsEnabled(),
+    // "Check again" is the verified owner's re-check (app/api/recheck), which exists only with claims by code on.
+    recheck: codeClaimsEnabled(),
     added,
   };
 });
