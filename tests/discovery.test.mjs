@@ -180,6 +180,8 @@ test("scope: field words count in any language, and the field with the most word
   assert.equal(fieldOf("Software engineer: React, TypeScript, Node. Some CSS animation."), "software");
   assert.equal(fieldOf("Video editor. Premiere, DaVinci, showreel."), "video");
   assert.equal(fieldOf("Entwickler"), "software");
+  // A designer's page in Russian, found in the dry run.
+  assert.equal(fieldOf("Данил Гладков — Портфолио графического дизайнера"), "design");
   assert.equal(fieldOf("Hello"), null);
 });
 
@@ -212,6 +214,8 @@ test("code checks: dead, parked, empty and non-portfolio pages are dropped with 
   assert.deepEqual([j({ html: page(LONG + " Template by HTML Codex") }).reason, j({ html: page(LONG + " Template by HTML Codex") }).template], [null, "page:html codex"]);
   assert.equal(j({ readme: "This site was forked from a portfolio template by someone." }).template, "readme");
   assert.equal(j({ context: { description: "My portfolio template", topics: [] } }).template, "repo");
+  // A template's own demo, found in the dry run: the address says so.
+  assert.equal(j({ url: "https://portfolio-template.sohab.dev/", finalUrl: "https://portfolio-template.sohab.dev/" }).template, "address");
   assert.equal(j({ html: page("Our company sells shoes and socks to customers worldwide. ".repeat(10), "<title>Shoe Shop</title>") }).detail, "no_portfolio_words");
   // A dark theme is not a template credit.
   assert.equal(readmeTemplate("Built with a dark theme toggle"), null);

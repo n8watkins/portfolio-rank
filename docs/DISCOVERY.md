@@ -37,7 +37,7 @@ The owner's rules of 2026-12-13, all in code (no AI decides):
 - **Not English is a note, not a drop.**
   The page's language is kept, and whether it offers an English version: an `hreflang="en"` link, a link to an `/en` path, an `en.` subdomain or `?lang=en`, or a language switch that reads English or EN.
 - **A template is a note, not a drop** ("not that big of a deal ... not necessarily reliable").
-  The template credit on the page (`page:<name>`), the repo README's fork or theme credit (`readme`), or "template" in the repo's description or topics (`repo`) is kept as the note.
+  The template credit on the page (`page:<name>`), "template" in the address (`address`, a template's own demo site), the repo README's fork or theme credit (`readme`), or "template" in the repo's description or topics (`repo`) is kept as the note.
   Demo text left in (lorem ipsum, "John Doe", "your name here") is an unfinished page, dropped as `empty` and looked at again later.
 
 The notes are kept on the site's seen-set row (`notes`, JSON) while the site is waiting, handed off or graded, and cleared when it is dropped.
@@ -105,7 +105,7 @@ A key that is not a cap (the removed `screenRequests`, for one) is ignored.
 
 `scripts/discovery-import.mjs <pilot folder>` imports the pilot of 2026-11-12 once: its 10,000 checked sites and the GitHub rows that did not fit its cap (as `found`).
 Each checked site is judged again under "What counts" (`pilotVerdict`), from what the pilot kept of its page, with the pipeline's own filter: a site the rules keep is `found`, so this pipeline fetches and checks it once more before it can wait for grading, and the rest are dropped with their reason.
-On the pilot's files that gives about 4,800 `found` (the recount of 2026-12-13 counted 4,784); run it with `--dry-run` to see the counts without writing.
+On the pilot's 10,000 checked sites that gives 4,780 `found` (the recount of 2026-12-13 counted 4,784), plus the GitHub rows the pilot never checked; run it with `--dry-run` to see the counts without writing.
 An import made before 2026-11-22 wrote the pilot's kept sites as `screen`, which stay inert.
 It sets `github:portfolio` and `hn:comments` to where the pilot stopped.
 The import has not been run against production; that waits for the owner.

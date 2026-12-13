@@ -42,8 +42,9 @@ const TECH_FOREIGN_ONE = new RegExp(TECH_FOREIGN.source, "i");
 
 /**
  * The field of the work a text describes: the FIELDS entry with the most
- * words in it (a tie goes to the one listed first), "software" for a page
- * whose only role words are in another language, or null.
+ * words in it (a tie goes to the one listed first); for a page whose only
+ * role words are in another language, "design" for a designer and
+ * "software" otherwise; or null.
  */
 export function fieldOf(text) {
   const t = String(text ?? "");
@@ -53,8 +54,13 @@ export function fieldOf(text) {
     const n = (t.match(re) ?? []).length;
     if (n > most) [best, most] = [name, n];
   }
-  return best ?? (TECH_FOREIGN_ONE.test(t) ? "software" : null);
+  if (best) return best;
+  if (DESIGN_FOREIGN.test(t)) return "design";
+  return TECH_FOREIGN_ONE.test(t) ? "software" : null;
 }
+
+/** The designer words among TECH_FOREIGN, so a designer's page in another language gets its field. */
+const DESIGN_FOREIGN = /(diseñador|designer gráfico|дизайнер|设计师|設計師|デザイナー|디자이너)/i;
 
 /**
  * Sites where people show technical work that is not code: a video editor's

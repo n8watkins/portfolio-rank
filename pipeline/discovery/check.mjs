@@ -300,7 +300,7 @@ export function judgePage({ status, type, html, url, finalUrl, context = null, r
   if (!looksLikePortfolio(shown) && !(titlePerson && workLink)) return { reason: "not_portfolio", detail: "no_portfolio_words" };
   const person = personName(p.title, p.ogTitle, p.h1, p.text.slice(0, 600));
   if (!person && !workLink) return { reason: "not_portfolio", detail: "no_person_signal" };
-  return { reason: null, page: p, jsShell, template: templateOf(p, { hosts: [new URL(url).hostname, finalHost], readme, context }) };
+  return { reason: null, page: p, jsShell, template: templateOf(p, { hosts: [new URL(url).hostname, finalHost], addresses: [url, finalUrl], readme, context }) };
 }
 
 /** Words that say a page is someone's portfolio, in any field of technical work (scope.mjs WORK_WORDS). */
@@ -308,13 +308,15 @@ export const looksLikePortfolio = (text) => PORTFOLIO_WORDS.test(String(text ?? 
 
 /**
  * The template a page was built from, as a short note, or null: a credit or
- * demo text on the page ("page:html5 up"), the repo README's fork or theme
- * credit ("readme"), or "template" in the repo's description or topics
- * ("repo").
+ * demo text on the page ("page:html5 up"), "template" in the address
+ * ("address": a template's own demo, portfolio-template.someone.dev), the
+ * repo README's fork or theme credit ("readme"), or "template" in the
+ * repo's description or topics ("repo").
  */
-export function templateOf(p, { hosts, readme = null, context = null }) {
+export function templateOf(p, { hosts, addresses = [], readme = null, context = null }) {
   const markers = templateMarkers(p, hosts);
   if (markers.length) return `page:${markers[0]}`;
+  if (addresses.some((a) => /template/i.test(String(a)))) return "address";
   if (readmeTemplate(readme)) return "readme";
   if (/\btemplate\b/i.test(`${context?.description ?? ""} ${(context?.topics ?? []).join(" ")}`)) return "repo";
   return null;
