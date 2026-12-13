@@ -277,7 +277,7 @@ export function ClaimPanel({ url, domain, can, steps, recheck }: { url: string; 
     body = (
       <>
         <Head icon={<BadgeCheck aria-hidden />} tone="up" title="You own this portfolio" />
-        <p className={r.shareP}>Verified with {methodName(claim.method)}. You can take the code down now.</p>
+        <p className={r.shareP}>{proofLine(claim.method)}</p>
         <ul className={c.tools}>
           {recheck && (
             <li>
@@ -421,8 +421,12 @@ function stateName(session: ReturnType<typeof useClientSession>, phase: Phase, c
   return claim.status;
 }
 
-function methodName(method: string | null): string {
-  return method === "github_pages" ? "your GitHub Pages account" : method === "file" ? "the file" : method === "meta" ? "the meta tag" : "a review";
+/** How the claim was proven, in the owner's words. */
+function proofLine(method: string | null): string {
+  if (method === "github_pages") return "GitHub says this site belongs to your account, so there was nothing to add.";
+  if (method === "file") return "Verified with the file. You can take it down now.";
+  if (method === "meta") return "Verified with the meta tag. You can take it down now.";
+  return "Verified by a review.";
 }
 
 function Intro({ title, can, steps, children }: { title: string; can: string; steps: string; children: React.ReactNode }) {

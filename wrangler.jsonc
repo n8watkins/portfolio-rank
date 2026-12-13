@@ -125,7 +125,7 @@
     // The Kit form sign-ups join: "Newsletter site". Set because the account has
     // more than one active form, so "the only active form" cannot pick it.
     "KIT_FORM_ID": "10184153",
-    // Games, badges, claims, live stats and report downloads (lib/games):
+    // Games, badges, live stats, re-grades and report downloads (lib/games):
     // every one of their routes answers 404 until this is "true", which
     // happens with the redesign.
     "GAMES_V2": "false",
