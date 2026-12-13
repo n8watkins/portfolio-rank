@@ -163,7 +163,7 @@ A `GEMINI_BUDGET` key for a stage that no longer exists (the production one stil
 | Order | Stage | Works on | Default cap a day | Time cap | State today |
 | ---: | --- | --- | ---: | ---: | --- |
 | 1 | Grade new sites (`grade_new`) | listed, captured, healthy, not yet graded; and re-grades people asked for | 300 | 60 min | Paused |
-| 2 | AI ranking comparisons (`compare`) | nothing: no AI comparison ranks a site (your decision, 2026-12-08); it has its own switch, `RANKING_AI_COMPARE`, which is set nowhere | 200 | 45 min | Off (code only) and Paused |
+| 2 | AI ranking comparisons (`compare`) | nothing: no AI comparison ranks a site (your decision, 2026-12-08); it has its own switch, `RANKING_AI_COMPARE`, which is set nowhere | 200 | 45 min | Off (no AI comparison) and Paused |
 | 3 | Content (`content`) | poll writing, then blog picks and drafts | 100 | 30 min | Paused |
 | 4 | Image library (`library`) | nothing at night | 40 | 25 min | Off at night, see the hourly task 10 |
 | 5 | Experiments (`experiment`) | nothing scheduled | 50 | 15 min | Off |
