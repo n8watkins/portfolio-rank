@@ -26,7 +26,7 @@ Measured in production's Workers Logs, 2026-11-06 to 2026-11-13 (sampled, so cou
 | Edge miss, ISR copy still fresh (under 5 minutes old) | about 30 ms (median of `/p/` 200s was 32 ms) | 0 | 1 Class B read (often absorbed by the regional cache) | 2 |
 | Edge miss, ISR copy stale (the usual case for a crawler) | about 300 to 400 ms (`CachedPages` misses: median 197 to 329 ms; Amazonbot's averaged 392 ms) | about 8 | 1 Class B read, 1 Class A write, 1 Durable Object queue request | 2 |
 | The page's screenshot (`/shots/<key>/hero.jpg?v=`) | a few ms on a miss | 0 | 1 Class B read on a miss; cached a year at the edge after that | 1 |
-| The browser's `/api/inspect` and `/api/psi` calls (DetailDiagnostics, Socials) | 10 to 50 ms each | about 4 each | 0 | 1 each |
+| A direct `/api/inspect` or `/api/psi` call (measured while the old profile's browser code made them; the profile now only reads stored results) | 10 to 50 ms each | about 4 each | 0 | 1 each |
 
 Notes:
 
