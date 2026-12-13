@@ -4,7 +4,7 @@ import feed from "@/data/feed.json";
 import { ClaimFlow } from "@/components/claim/ClaimFlow";
 import { VerifyFlow } from "@/components/claim/VerifyFlow";
 import { toolsEnabled } from "@/lib/tools/server";
-import { codeClaimsEnabled } from "@/lib/claims/flag";
+import { codeClaimsEnabled } from "@/lib/claims/flag.mjs";
 import { loadProfile } from "@/lib/profile";
 import { normalizeGradeUrl } from "@/lib/grader/url.mjs";
 import { btnPrimary } from "@/components/ui/styles";
@@ -52,7 +52,7 @@ async function findAdded(input: string): Promise<{ name: string; url: string } |
 export default async function ClaimPage({ searchParams }: { searchParams: Promise<{ url?: string }> }) {
   const asked = (await searchParams).url;
   const tools = toolsEnabled();
-  // Claims by code you deploy: with the claims on the profile (CLAIMS_ENABLED) or with "Add your portfolio" (lib/claims/flag.ts).
+  // Claims by code you deploy: with the claims on the profile (CLAIMS_ENABLED) or with "Add your portfolio" (lib/claims/flag.mjs).
   const code = codeClaimsEnabled();
   const found = typeof asked === "string" && asked.trim() ? find(asked.slice(0, 500)) : undefined;
   const site = found && isKnownPortfolio(found.url) ? found : tools && typeof asked === "string" && asked.trim() ? await findAdded(asked.slice(0, 500)) : undefined;

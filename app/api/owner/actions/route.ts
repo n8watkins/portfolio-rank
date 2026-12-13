@@ -6,7 +6,7 @@ import { isKnownPortfolio } from "@/lib/roster";
 import { PROOF_ERRORS, controlProof, ownerAction } from "@/lib/games/claims.mjs";
 import { clearPoolCache } from "@/lib/games/pool.mjs";
 import { toolsEnabled } from "@/lib/tools/server";
-import { codeClaimsEnabled } from "@/lib/claims/flag";
+import { codeClaimsEnabled } from "@/lib/claims/flag.mjs";
 import { loadProfile } from "@/lib/profile";
 import { purgeProfile } from "@/lib/edge-purge";
 import { PRIVATE, fail, forgetPool, gamesEnabled, off, overLimit, rateLimited } from "@/lib/games/server";
@@ -62,7 +62,7 @@ export async function POST(req: Request) {
   if (action === "regrade" && !gamesEnabled()) return off();
   if (action === "remove" && body.confirm !== true) return fail("confirm_required", 400);
   await ensureSchema();
-  // With claims by code on (it, or CLAIMS_ENABLED; lib/claims/flag.ts), a re-grade too needs proof only the
+  // With claims by code on (it, or CLAIMS_ENABLED; lib/claims/flag.mjs), a re-grade too needs proof only the
   // site's owner can give (the verification file, the meta tag, GitHub Pages or a review;
   // lib/ownership/verify.mjs), not a link from the page to a GitHub profile.
   // Hiding, removing and cancelling a removal always do (ownerAction: hide_needs_meta, remove_needs_meta, cancel_needs_meta).

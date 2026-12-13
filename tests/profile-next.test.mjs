@@ -18,6 +18,7 @@ import path from "node:path";
 import { HEAVY_BYTES, HEAVY_REQUESTS, MAIN_BY_MS, conditionChips, dayOf, failuresFirst, fixPrompt, metricState, pageSpeedUrl, profileReport, scoreState, shareImageUrl } from "../lib/profile-next/report.mjs";
 import { fixPrompt as promptAlone } from "../lib/profile-next/prompt.mjs";
 import { claimCopy, claimIntro } from "../lib/profile-next/claim-copy.mjs";
+import { claimsEnabled, codeClaimsEnabled } from "../lib/claims/flag.mjs";
 import { RANK_BANDS, rankBand } from "../lib/profile-next/rank-band.mjs";
 import { MIN_PROJECT_LINKS, projectLinksPass } from "../pipeline/facts.mjs";
 import { STALE_FOOTER_YEARS } from "../pipeline/rubric.mjs";
@@ -334,6 +335,32 @@ test("the claim card says only what /claim offers in the running configuration",
   assert.ok(!page.includes("First prove it's yours"), "not copied");
   assert.match(page, /const code = codeClaimsEnabled\(\);/);
   assert.match(page, /if \(code\) return <VerifyFlow/);
+});
+
+test("CLAIMS_ENABLED gates claims alone: on, claims by code and the re-check open too; GAMES_V2 has no say", () => {
+  assert.equal(claimsEnabled({}), false, "off unless set");
+  assert.equal(claimsEnabled({ CLAIMS_ENABLED: "false" }), false);
+  assert.equal(claimsEnabled({ CLAIMS_ENABLED: "true" }), true);
+  assert.equal(claimsEnabled({ CLAIMS_ENABLED: "TRUE" }), true);
+  assert.equal(claimsEnabled({ CLAIMS_ENABLED: "1" }), false, "only the word true");
+  assert.equal(claimsEnabled({ GAMES_V2: "true" }), false, "the games don't turn claims on");
+  // Claims by code you deploy: with the claims, or with "Add your portfolio" (whose added sites are claimed the same way).
+  assert.equal(codeClaimsEnabled({}), false);
+  assert.equal(codeClaimsEnabled({ CLAIMS_ENABLED: "true" }), true);
+  assert.equal(codeClaimsEnabled({ TOOLS_ENABLED: "true" }), true);
+  assert.equal(codeClaimsEnabled({ GAMES_V2: "true" }), false);
+  // Production ships it off, as its own variable beside GAMES_V2, and the build reads it like the other launch switches.
+  const root = path.join(import.meta.dirname, "..");
+  const wrangler = fs.readFileSync(path.join(root, "wrangler.jsonc"), "utf8");
+  assert.match(wrangler, /"CLAIMS_ENABLED": "false"/);
+  assert.match(wrangler, /"GAMES_V2": "false"/);
+  assert.match(fs.readFileSync(path.join(root, "next.config.ts"), "utf8"), /\["GAMES_V2", "RANKING_V2", "TOOLS_ENABLED", "CLAIMS_ENABLED"\]/);
+  // Every claim route and screen asks the flag, never GAMES_V2 (only the re-grade does).
+  for (const f of ["app/api/owner/verify/route.ts", "app/api/recheck/route.ts", "app/claim/page.tsx", "lib/profile-next/load.ts"]) {
+    const src = fs.readFileSync(path.join(root, f), "utf8");
+    assert.match(src, /@\/lib\/claims\/flag\.mjs/, `${f} reads the flag`);
+    assert.ok(!/gamesEnabled\(\)/.test(src) || f === "app/claim/page.tsx", `${f} doesn't ask the games`);
+  }
 });
 
 test("the hourly check of a site that stops working asks the one profile, and the app drops that page's cached copies", () => {

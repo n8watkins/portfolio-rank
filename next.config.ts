@@ -19,7 +19,7 @@ function launchSwitch(name: "GRADER_ENABLED" | "GAMES_V2" | "RANKING_V2" | "TOOL
   }
 }
 // GAMES_V2, RANKING_V2, TOOLS_ENABLED and CLAIMS_ENABLED are read on the server (lib/games/server.ts,
-// lib/leaderboard.ts, lib/home.ts, lib/tools/server.ts, lib/claims/flag.ts), from process.env: setting them here
+// lib/leaderboard.ts, lib/home.ts, lib/tools/server.ts, lib/claims/flag.mjs), from process.env: setting them here
 // reaches the build's prerender, and the Worker sets the same values at run
 // time. "Grade my portfolio" is also read in the browser (lib/nav.ts
 // ROUTES.grade), so it is inlined as NEXT_PUBLIC_GRADER_ENABLED below, and

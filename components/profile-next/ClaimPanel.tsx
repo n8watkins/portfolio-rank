@@ -10,7 +10,7 @@ import s from "./profile-next.module.css";
 import r from "./report.module.css";
 import c from "./claim.module.css";
 
-// The claim on the profile itself (CLAIMS_ENABLED, lib/claims/flag.ts), in
+// The claim on the profile itself (CLAIMS_ENABLED, lib/claims/flag.mjs), in
 // place of the link to /claim: sign in with GitHub, prove the site is yours
 // with code you deploy (POST /api/owner/verify: a file at the site's root or
 // a meta tag, or at once for your own GitHub Pages site), then the owner's

@@ -8,11 +8,11 @@ import { controlProof } from "@/lib/games/claims.mjs";
 import { siteKeyOf } from "@/lib/grader/url.mjs";
 import { networkOf } from "@/lib/grader/caps.mjs";
 import { clientIp } from "@/lib/polls/server";
-import { codeClaimsEnabled } from "@/lib/claims/flag";
+import { codeClaimsEnabled } from "@/lib/claims/flag.mjs";
 import { reservePage, runAllChecks } from "@/lib/tools/run";
 import { profilePath } from "@/lib/profile";
 
-// "Re-check my site" on a portfolio's profile (with claims by code on, lib/claims/flag.ts): the verified owner (signed in,
+// "Re-check my site" on a portfolio's profile (with claims by code on, lib/claims/flag.mjs): the verified owner (signed in,
 // proven by POST /api/owner/verify, lib/games/claims.mjs) runs every check again, at most once an hour
 // per portfolio, within the tools' daily caps (lib/tools/caps.mjs). The
 // results replace the saved ones, so the profile's fix list updates. The

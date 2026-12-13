@@ -51,7 +51,7 @@ export GRADER_ENABLED=true
 export E2E_GRADER_MOCK_PORT="${E2E_GRADER_MOCK_PORT:-$FREE_GRADER}"
 # The free tools (tests/tools-api.test.mjs), with PageSpeed from the stand-in above.
 export TOOLS_ENABLED=true
-# Claims on the profile (lib/claims/flag.ts; tests/claim-panel-e2e.test.mjs also
+# Claims on the profile (lib/claims/flag.mjs; tests/claim-panel-e2e.test.mjs also
 # starts servers with it alone and with it off).
 export CLAIMS_ENABLED=true
 # Email sign-in (tests/signin-email.test.mjs), off in production (lib/signin/flag.ts).

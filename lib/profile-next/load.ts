@@ -11,7 +11,7 @@ import { rankBand, type RankBand } from "./rank-band.mjs";
 import { TIER_LADDER, tierLabel } from "@/lib/tiers.mjs";
 import { fullPagePreview, heroOf, mobileOf, mshotsUrl, shotBases } from "@/lib/shots";
 import { hasPhoneFrame } from "@/lib/shot-url";
-import { claimsEnabled, codeClaimsEnabled } from "@/lib/claims/flag";
+import { claimsEnabled, codeClaimsEnabled } from "@/lib/claims/flag.mjs";
 import { psiKey } from "@/lib/tools/keys";
 import { profileReport, shareImageUrl } from "./report.mjs";
 import { claimCopy } from "./claim-copy.mjs";

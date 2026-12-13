@@ -8,12 +8,12 @@ import { PRIVATE, fail, overLimit, rateLimited } from "@/lib/games/server";
 import { VERIFY_TIMEOUT_MS, VERIFY_TRIES_PER_HOUR, checkProof, verificationFileUrl, verificationPath, verificationTag } from "@/lib/ownership/verify.mjs";
 import { siteHop } from "@/lib/ownership/hop";
 import { loadProfile } from "@/lib/profile";
-import { codeClaimsEnabled } from "@/lib/claims/flag";
+import { codeClaimsEnabled } from "@/lib/claims/flag.mjs";
 import { accountTooNew, guardConfig } from "@/lib/rater";
 
 // Prove you own a portfolio with code you deploy (lib/ownership/verify.mjs),
 // while claims on the profile (CLAIMS_ENABLED) or "Add your portfolio"
-// (TOOLS_ENABLED) are on (lib/claims/flag.ts; 404 otherwise). For a listed
+// (TOOLS_ENABLED) are on (lib/claims/flag.mjs; 404 otherwise). For a listed
 // portfolio or one added through /add. Signed in with GitHub.
 //
 // GET  /api/owner/verify?url=<address>
