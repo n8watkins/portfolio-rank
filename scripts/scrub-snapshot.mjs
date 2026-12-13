@@ -108,7 +108,10 @@ export const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A
 const CELL_PATTERNS = [
   ["an email address", EMAIL_RE],
   ["a GitHub or email-account id (gh:123, em:123)", /\b(?:gh|em):\d+/],
-  ["a session token", /eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}|\b(?:pr_session|pr_anon)\b|session-token/i],
+  // A token's value, not a cookie's name: the cookie check stores the names
+  // of the cookies a portfolio sets (a site on Auth.js sets one called
+  // "__Secure-next-auth.session-token"), and a name alone is no secret.
+  ["a session token", /eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}|\b(?:pr_session|pr_anon|session-token)=[^;\s"',]+/i],
 ];
 const COLUMN_PATTERN = /(^|_)(email|oauth|github_id|gh_id|login|rater_id|rater|session|token|password|secret|owner)(_|$)/i;
 
