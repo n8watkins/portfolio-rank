@@ -6,6 +6,8 @@ import { loadProfileTier } from "@/lib/tiers-view";
 import { familyOf, tierLabel } from "@/lib/tiers.mjs";
 import { readGradeShot } from "@/lib/grader/server";
 import { SITE_HOST } from "@/lib/site";
+import { safeFetch } from "@/lib/safefetch";
+import { shareImageUrl } from "@/lib/profile-next/report.mjs";
 
 // A profile's share card (1200 by 630, lib/og-card.tsx, the grid every
 // n8builds card uses), at /p/<address>/card: the portfolio's name and role
@@ -31,6 +33,44 @@ async function heroShot(url: string): Promise<Uint8Array | null> {
   return res?.ok ? new Uint8Array(await res.arrayBuffer()) : null;
 }
 
+/** The most of a site's own share image the card reads. */
+const MAX_SHARE_IMAGE_BYTES = 2_000_000;
+
+/**
+ * Before a site's first capture (a site added through /add): its own share image, as its polish check found it
+ * loading (cache inspect:<url>), PNG or JPEG only (what the card's renderer draws), fetched with safeFetch.
+ */
+async function ownShareImage(url: string): Promise<{ bytes: Uint8Array; type: string } | null> {
+  const row = (await db().execute({ sql: "SELECT v FROM cache WHERE k = ?", args: [`inspect:${url}`] })).rows[0];
+  if (!row) return null;
+  const ins = JSON.parse(String(row.v)) as { ok?: boolean; ogImage?: string | null; ogImageLoads?: boolean; finalUrl?: string };
+  const src = ins.ok && ins.ogImageLoads ? shareImageUrl(ins.ogImage, ins.finalUrl ?? url) : null;
+  if (!src) return null;
+  const got = await safeFetch(src, { timeoutMs: 6_000 });
+  const type = got?.res.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? "";
+  if (!got?.res.ok || !got.res.body || !/^image\/(png|jpeg)$/.test(type)) return null;
+  const reader = got.res.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_SHARE_IMAGE_BYTES) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    parts.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) {
+    bytes.set(p, at);
+    at += p.byteLength;
+  }
+  return { bytes, type };
+}
+
 export async function GET(_req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const url = decodeURIComponent((await params).slug);
   const p = await loadPublicProfile(url);
@@ -41,7 +81,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
     readPublicFile("/og/pr-logo.svg"),
     readPublicFile("/og/n8-icon.png"),
     p.listed ? loadProfileTier(url, null, p.hideGrade).catch(() => null) : null,
-    heroShot(url).catch(() => null),
+    heroShot(url)
+      .then((b) => (b ? { bytes: b, type: "image/jpeg" } : ownShareImage(url)))
+      .catch(() => null),
   ]);
   const letter = t?.shown ? tierLabel(t.shown) : null;
   const family = t?.shown ? (familyOf(t.shown) ?? "C") : null;
@@ -74,11 +116,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
         {shot ? (
           // eslint-disable-next-line @next/next/no-img-element -- rendered by Satori, not the browser
           <img
-            src={dataUrl(shot.buffer.slice(shot.byteOffset, shot.byteOffset + shot.byteLength) as ArrayBuffer, "image/jpeg")}
+            src={dataUrl(shot.bytes.buffer.slice(shot.bytes.byteOffset, shot.bytes.byteOffset + shot.bytes.byteLength) as ArrayBuffer, shot.type)}
             width={640}
             height={400}
             alt=""
-            style={{ borderRadius: 18, border: "1.5px solid #26262b", boxShadow: "0 30px 70px rgba(0,0,0,0.55)", objectFit: "cover", objectPosition: "top" }}
+            style={{ borderRadius: 18, border: "1.5px solid #26262b", boxShadow: "0 30px 70px rgba(0,0,0,0.55)", objectFit: "cover", objectPosition: "left top" }}
           />
         ) : (
           <div style={{ display: "flex", width: 640, height: 400, borderRadius: 18, border: "1.5px solid #26262b", background: "#121215" }} />

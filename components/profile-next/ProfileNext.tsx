@@ -1183,7 +1183,7 @@ function ShareAndClaim({
             <h2 className={r.shareH}>Have a portfolio of your own?</h2>
             <p className={r.shareP}>Add it for free: the same checks, a page like this one, and a place in the face-offs.</p>
           </div>
-          <a className={s.ctaClaim} href={ROUTES.add}>
+          <a className={s.ctaShare} href={ROUTES.add}>
             <Plus aria-hidden />
             Add yours
           </a>
