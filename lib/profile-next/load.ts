@@ -15,6 +15,7 @@ import { toolsEnabled } from "@/lib/tools/server";
 import { psiKey } from "@/lib/tools/keys";
 import { profileReport, shareImageUrl } from "./report.mjs";
 import { claimCopy } from "./claim-copy.mjs";
+import { addedState, type AddedState } from "./added.mjs";
 
 // Everything the profile (app/p/[slug]) shows, read once per
 // render (React cache: the page and its metadata share one load): the profile
@@ -69,6 +70,8 @@ export type NextProfile = {
   report: ReturnType<typeof profileReport> | null;
   claim: ReturnType<typeof claimCopy>;
   recheck: boolean;
+  /** A site added through "Add your portfolio" and not listed: how far it is (./added.mjs); null for a listed site. */
+  added: AddedState | null;
 };
 
 /** What the code score is out of (lib/check-points.mjs CHECK_POINTS add up to it). */
@@ -143,9 +146,17 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
     : profileReport({ url, inspect: inspect.v, facts, psi: psi.v, psiDesktop: psiDesktop.v, firstFive, design, inspectAt: inspect.at, psiAt: psi.at, psiDesktopAt: psiDesktop.at, picturesBase });
 
   const base = bases.get(url);
+  const ins = inspect.v?.ok === true ? inspect.v : null;
+  const ownImage = ins?.ogImageLoads === true ? shareImageUrl(ins.ogImage, ins.finalUrl ?? url) : null;
+  // Before its first capture (an added site), the site's own share image when it loads, as a posted link shows it;
+  // else mShots' picture of the page.
   const desktop: ShotView = full
     ? { src: full.desktop.src, width: full.desktop.width, height: full.desktop.height, tall: full.desktop.height > full.desktop.topHeight }
-    : { src: base ? heroOf(base) : mshotsUrl(url, 1200), width: 1440, height: 900, tall: false };
+    : base
+      ? { src: heroOf(base), width: 1440, height: 900, tall: false }
+      : ownImage
+        ? { src: ownImage, width: 1200, height: 630, tall: false }
+        : { src: mshotsUrl(url, 1200), width: 1440, height: 900, tall: false };
   // A capture whose phone view was missing has no phone picture (lib/shot-url.ts): the laptop alone, never a broken image.
   const phone: ShotView | null = full
     ? full.phone
@@ -156,7 +167,14 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
       : null;
 
   const ladder = t?.shown ? TIER_LADDER.find((x) => x.tier === t.shown) : null;
-  const ins = inspect.v?.ok === true ? inspect.v : null;
+  const checkedAt = Math.max(0, ...[p.saved.quick?.at, inspect.at, psi.at].map((n) => (Number.isFinite(n) ? Number(n) : 0)));
+  const added = addedState({
+    listed: Boolean(p.listed),
+    captured: Boolean(row?.shot_key || row?.facts),
+    jobStatus: p.job?.status ?? null,
+    addedAt: p.addedAt,
+    checkedAt: checkedAt || null,
+  });
   return {
     p,
     tier: {
@@ -176,12 +194,13 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
     socials: ins ? { github: httpsLink(ins.githubUrl), linkedin: httpsLink(ins.linkedinUrl), x: httpsLink(ins.xUrl) } : { github: null, linkedin: null, x: null },
     // The site's own share card, as a posted link to it shows: its share image (only one that loads, over https) and its title.
     own: {
-      image: ins?.ogImageLoads === true ? shareImageUrl(ins.ogImage, ins.finalUrl ?? url) : null,
+      image: ownImage,
       title: [ins?.ogTitle, ins?.title].map((v) => (typeof v === "string" ? v.trim() : "")).find(Boolean) ?? p.name,
     },
     report,
     claim: claimCopy({ tools: toolsEnabled() }),
     // "Check again" is the verified owner's re-check (app/api/recheck), which exists only with the tools on.
     recheck: toolsEnabled(),
+    added,
   };
 });

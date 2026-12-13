@@ -301,7 +301,10 @@ test("a site added through the tools and not in the face-offs shows \"?\", as to
   assert.equal(res.status, 200);
   const main = mainOf(html);
   assert.ok(main.includes("Not ranked yet"), "not ranked");
-  assert.ok(main.includes("It joins the face-offs once it&#x27;s graded."));
+  assert.ok(main.includes("Its code score comes with its first measure, and then it joins the face-offs."));
+  // Its steps: checked, then its capture (a job is queued for it here), then the face-offs; and who can see the page.
+  assert.ok(main.includes('data-added-stage="measuring"') && main.includes("Being measured"), "its capture is waiting");
+  assert.ok(main.includes("anyone with the link can open it"), "unlisted, not private");
   assert.ok(!main.includes("votes so far") && !main.includes(">ELO<"), "no ELO for a site not in the face-offs");
   // Nothing measured: no report and no table of contents, but the share cards and Claim.
   assert.ok(main.includes("No measurements of this site are saved yet.") && !main.includes("ways to improve") && !main.includes('aria-label="On this page"'));
