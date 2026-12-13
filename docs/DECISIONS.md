@@ -788,7 +788,7 @@ The owner's overall rule (2026-11-10): keep it simple, don't overbuild.
   Why: Kit owns consent, deliverability and unsubscribes, which a side project should not rebuild, and two switches let the owner stop it without a deploy.
 - **All email goes through one shared gate with hard caps** (owner, 2026-11-10). Status: building (#81, `lib/email/gate.mjs`; the games' report links use it too).
   Newsletter, queued grade reports, the games' report links and owner updates all pass one module that counts every send and stops at a daily cap.
-  The caps (agent): 100 emails a day in all, 80 grade reports, 40 report links, 20 owner alerts and 3 to any one address; a refused or failed send counts too, and the log keeps a keyed hash, never the address (`EMAIL_CAPS` changes them).
+  The caps (agent; the day total is 300 and sign-in links have their own 200 since 2026-12-13, below): 100 emails a day in all, 80 grade reports, 40 report links, 20 owner alerts and 3 to any one address; a refused or failed send counts too, and the log keeps a keyed hash, never the address (`EMAIL_CAPS` changes them).
   Why: the same hard-cap pattern as Wren's demo budget; no bug or abuse can send unbounded email.
 - **All email goes through Cloudflare Email Service** (owner, 2026-11-10). Status: building (#81): the Worker's `send_email` binding, from `portfoliorank@n8builds.dev`; owner alerts go to `OWNER_EMAIL` once the owner sets it.
   Newsletter, queued grade reports, report links and owner alerts all send through Cloudflare Email Service, still behind the one gate with hard caps.
@@ -803,6 +803,16 @@ The owner's overall rule (2026-11-10): keep it simple, don't overbuild.
 - **Queue and email past the daily cap** (owner, 2026-11-10). Status: building (#81): a request past the day's share waits for a later day, and one Gemini 3.5 can't answer waits in the people queue; both are emailed when ready.
   Every "grade my portfolio" request goes through a queue; with quota left it runs at once and the person watches, past the cap it waits and the report is emailed when ready (on the Batch API at half price once billing is on).
   Why: an email costs about 1/50 of a grade, so the queue lets free quota and Batch carry the load instead of refusing people.
+- **Sign-in emails: 200 a day** (owner, 2026-12-13). Status: built (#381), off with `EMAIL_SIGNIN_ENABLED`.
+  The sign-in kind's daily cap rose from 40 to 200, with 40 of the day's emails kept for it; the day's total rose from 100 to 300 to hold it.
+  Why: 40 a day would lock everyone out of sign-in after a few dozen requests.
+- **An email account and a GitHub account with the same verified address become one account** (owner, 2026-12-13: "if it's the same email the accounts should be linked automatically"). Status: built (#381), off with `EMAIL_SIGNIN_ENABLED`.
+  An address links only when GitHub reports it as verified for the account signing in (`GET /user/emails`, `verified: true`, with the `user:email` scope the sign-in already asks for); a public or unverified address never links, and neither does an address already verified by a different GitHub account.
+  It works in both orders: an email account that exists when the GitHub account signs in is merged into it, and a GitHub account that signed in first makes the first email sign-in for its verified address that account.
+  The account that goes on is the GitHub one (`gh:<id>`), so claims and everything else that needs GitHub keep working; the admin's GitHub account is never linked, so the admin pages stay behind a GitHub sign-in.
+  A merge keeps both accounts' votes, likes, lists, quiz plays, visits, watched gems, badges and poll votes under the GitHub account; where both have the same row the GitHub one stays, so a pair voted on by both counts once; game counters are added; the email account's matchup draw and badge check are dropped.
+  Deleting the GitHub account deletes the merged email account and the address records with it.
+  Why: one person should not have two accounts, two sets of votes and two lists because they signed in two ways.
 
 ## Infrastructure
 
