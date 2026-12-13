@@ -230,7 +230,7 @@ test("concurrent claims can't convert more than the lifetime allowance", async (
   assert.ok(Number(rows.rows[0].n) <= 10, `${rows.rows[0].n} claimed rows`);
 });
 
-test("votes from GitHub accounts younger than 30 days don't count, nor do their claimed practice votes", async () => {
+test("votes from new GitHub accounts count from the first day, and so do their claimed practice votes", async () => {
   for (const ageDays of [3, null]) {
     // null: a session from before the account date was recorded.
     const me = await signedIn({ ageDays });
@@ -238,18 +238,16 @@ test("votes from GitHub accounts younger than 30 days don't count, nor do their 
     const s = await call(j, "GET", "/api/rank");
     const w0 = await elo(s.body.a.url);
     const v = await call(j, "POST", "/api/rank", { winner: s.body.a.url, loser: s.body.b.url, token: s.body.token });
-    assert.equal(v.status, 403, JSON.stringify(v.body));
-    assert.equal(v.body.error, "account_too_new");
-    assert.deepEqual(await elo(s.body.a.url), w0);
+    assert.equal(v.status, 200, JSON.stringify(v.body));
+    assert.notDeepEqual(await elo(s.body.a.url), w0);
   }
-  // Practice votes wait for the account to be old enough.
   const anon = jar();
   const s = await call(anon, "GET", "/api/rank");
   assert.equal((await call(anon, "POST", "/api/rank", { winner: s.body.a.url, loser: s.body.b.url, token: s.body.token })).status, 200);
   const young = await signedIn({ ageDays: 29 });
   const c = await call(jar(`${young.cookie}; ${anon.header()}`), "POST", "/api/claim");
-  assert.equal(c.body.error, "account_too_new");
-  assert.equal(c.body.claimed, 0);
+  assert.equal(c.body.error, undefined, JSON.stringify(c.body));
+  assert.equal(c.body.claimed, 1);
 });
 
 test("cookie-authenticated writes refuse another site's Origin, or none", async () => {

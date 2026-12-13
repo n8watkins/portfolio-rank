@@ -385,6 +385,9 @@ AI grading was paused in production until these rules were built ([lib/reviews/d
 
 ## Ranking
 
+- **A new GitHub account's votes count from the first day** (owner, 2026-12-13: "yeah we can drop the 30 day wait"). Status: building.
+  `MIN_GITHUB_ACCOUNT_AGE_DAYS` (30) no longer gates face-off votes or claimed practice votes; it still holds a new account's portfolio claim for review and keeps it from removing or hiding a portfolio.
+  Why: email accounts already voted from the first day, and an email address is easier to make than a GitHub account, so the wait guarded little; the per-network and per-account vote limits apply to every account.
 - **Ranking starts from code checks; people's votes refine it** (owner, 2026-12-08: "It's code-only ranking at the start. And eventually people can vote... That's the whole point of the website."). Status: building.
   A site's first place and tier letter come from code checks of the page, its speed and its share card, and people's face-off votes move it from there ([RANKING.md](../RANKING.md)).
   What is out is AI: no AI model grades a page, no AI comparison runs, and no Gemini letter moves a rank.
