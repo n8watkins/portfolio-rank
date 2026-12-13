@@ -64,7 +64,7 @@ async function freshPage(width = 1440, height = 900) {
 // build sees the empty test database: what the e2e run can see is the empty
 // board, which must still lead somewhere. The rows are checked by hand
 // against seeded data (the PR's screenshots).
-test("leaderboard: the empty board leads to Play, and there are no views while RANKING_V2 is off", async () => {
+test("leaderboard: the empty board leads to Play, and the old comparison views are gone", async () => {
   const { page, context, errors } = await freshPage();
   await page.goto(BASE + "/top");
   await page.getByRole("heading", { level: 1, name: "Leaderboard" }).waitFor();
@@ -77,7 +77,7 @@ test("leaderboard: the empty board leads to Play, and there are no views while R
     assert.match(await page.getByRole("main").locator("ol li a").first().getAttribute("href"), /^\/p\//);
   }
   assert.equal(await page.getByRole("navigation", { name: "Leaderboard view" }).count(), 0);
-  assert.equal((await fetch(BASE + "/top/ai")).status, 404);
+  for (const view of ["ai", "people"]) assert.equal((await fetch(`${BASE}/top/${view}`)).status, 404);
   assert.deepEqual(errors, []);
   await context.close();
 });

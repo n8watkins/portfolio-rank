@@ -341,14 +341,14 @@ export async function votePatterns(db, { now }) {
 }
 
 // ---------------------------------------------------------------------------
-// "Leaderboard movement" (ranking v2's weekly snapshots)
+// "Leaderboard movement" (the AI comparison boards' weekly snapshots)
 // ---------------------------------------------------------------------------
-export async function leaderboardMovement(db, { now, view = "merged", rankingV2 = false }) {
+export async function leaderboardMovement(db, { now, view = "merged", aiBoards = false }) {
   const kind = "leaderboard-movement";
-  // The snapshots are written only by the comparison stage (or a hand-run
-  // script), and the board they describe is hidden while RANKING_V2 is off:
-  // a post about it would describe a board the public cannot see.
-  if (!rankingV2) return notReady(kind, 'the new leaderboard is off (RANKING_V2 is not "true"), so there is nothing public to write about');
+  // The snapshots are written only by the AI comparison stage (or a hand-run
+  // script), which is off: no AI comparison ranks a site (RANKING.md): no page
+  // shows those boards, so a post about them would describe nothing public.
+  if (!aiBoards) return notReady(kind, 'no AI comparison ranks a site (RANKING_AI_COMPARE is not "true"): the comparison boards are not built, so there is nothing public to write about');
   let weeks;
   try {
     weeks = (await db.execute({ sql: "SELECT DISTINCT week FROM rank_history WHERE view = ? ORDER BY week DESC LIMIT 2", args: [view] })).rows.map((r) => String(r.week));
@@ -433,11 +433,11 @@ export const KIND_LABELS = {
 };
 
 /** Story ideas from the data (stage 1, Find): every builder that is ready. */
-export async function findIdeas(db, { now, rankingV2 = false, builders = BUILDERS }) {
+export async function findIdeas(db, { now, aiBoards = false, builders = BUILDERS }) {
   const ideas = [];
   const waiting = [];
   for (const [kind, build] of Object.entries(builders ?? BUILDERS)) {
-    const s = await build(db, { now, rankingV2 });
+    const s = await build(db, { now, aiBoards });
     if (s.ready) ideas.push({ kind, headline: s.headline, angle: s.angle, facts: s.facts.length });
     else waiting.push({ kind, reason: s.reason });
   }

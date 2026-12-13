@@ -9,7 +9,6 @@ import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
 import feed from "../data/feed.json" with { type: "json" };
 import { migrate } from "../lib/schema.mjs";
-import { assignShownRanks, ensureRankingSchema } from "../lib/ranking/store.mjs";
 import { runHealthCheck } from "../pipeline/health.mjs";
 import { runRecheck } from "../pipeline/recheck.mjs";
 import { sessionCookie } from "./helpers/session.mjs";
@@ -25,7 +24,6 @@ before(async () => {
     try {
       await fetch(BASE + "/");
       await migrate(db);
-      await ensureRankingSchema(db);
       return;
     } catch {}
     await new Promise((r) => setTimeout(r, 1000));
@@ -76,7 +74,7 @@ async function purgeUntilSettled() {
 let n = 0;
 /** The board as a visitor's request reads it (a new limit each time, so no cached answer is reused). */
 const board = async () => {
-  const res = await fetch(`${BASE}/api/leaderboard?view=ai&limit=${400 + ++n}`);
+  const res = await fetch(`${BASE}/api/leaderboard?limit=${400 + ++n}`);
   assert.equal(res.status, 200);
   return (await res.json()).rows.map((r) => r.url);
 };
@@ -88,13 +86,11 @@ test("a site that stopped working: its profile is the not-found page and the lea
     args: [target.url, target.name, rubric],
   });
   await db.execute({ sql: "DELETE FROM health_marks WHERE url = ?", args: [target.url] });
+  // On the leaderboard (the ELO board, tiers not shown in this build): a site with counted votes.
   await db.execute({
-    sql: `INSERT INTO site_ratings (view, url, rank, mu, sigma, confidence, comparisons, wins, losses, tier) VALUES ('ai', ?, 0, 40, 2, 'confident', 9, 9, 0, 'S')
-          ON CONFLICT(view, url) DO UPDATE SET rank = 0, mu = 40`,
+    sql: "INSERT INTO ratings (url, elo, votes, updated_at) VALUES (?, 1900, 9, datetime('now')) ON CONFLICT(url) DO UPDATE SET elo = 1900, votes = 9",
     args: [target.url],
   });
-  // The board as the nightly recompute leaves it: the shown sites numbered.
-  await assignShownRanks(db);
   const site = [{ url: target.url, name: target.name }];
   // Live: the nightly check passes; the board shows it, and the profile is rendered once, so the app keeps a
   // cached copy of it (5 minutes), as on the site.
@@ -141,4 +137,5 @@ test("a site that stopped working: its profile is the not-found page and the lea
   await purgeUntilSettled();
   for (const n of [1, 2]) assert.equal((await fetch(BASE + pathOf(target.url))).status, 200, `request ${n} after it came back`);
   assert.equal(String((await db.execute({ sql: "SELECT ai_rubric FROM portfolios WHERE url = ?", args: [target.url] })).rows[0].ai_rubric), rubric, "its grade is as it was");
+  await db.execute({ sql: "DELETE FROM ratings WHERE url = ?", args: [target.url] });
 });

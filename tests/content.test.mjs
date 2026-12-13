@@ -118,7 +118,7 @@ test("fact builders: leaderboard movement names climbers and leaders, never a fa
   for (const [week, list] of [["2026-11-02", prev], ["2026-11-09", now]]) {
     for (let i = 0; i < list.length; i++) await db.execute({ sql: "INSERT INTO rank_history (view, week, url, rank, mu, sigma) VALUES ('merged', ?, ?, ?, 25, 3)", args: [week, list[i], i + 1] });
   }
-  const s = await leaderboardMovement(db, { now: MONDAY, rankingV2: true });
+  const s = await leaderboardMovement(db, { now: MONDAY, aiBoards: true });
   assert.equal(s.ready, true, s.reason);
   assertNoBadNames(s);
   assert.ok(s.names.some((n) => n.url === "https://top-24.dev"), "the biggest climber is named");

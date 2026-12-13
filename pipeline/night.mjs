@@ -10,7 +10,7 @@
 //
 //   ctx = { db, apiKey, plan, quota, rpm, now() -> ms, sleep(ms), log(line),
 //           fetchImpl, image(shotKey) -> inline image part | "missing" | null,
-//           flags: { rankingV2, ranking (lib/ranking/config),
+//           flags: { ranking (lib/ranking/config; its aiCompare turns the comparisons on),
 //                    contentMode },
 //           content: { env, keys, ai, store } (pipeline/content/engine.mjs),
 //           runId }
@@ -34,7 +34,7 @@
 //   1. Grade new sites: listed, captured, ungraded, with page text and facts.
 //      A site is graded once and never re-graded automatically (owner,
 //      2026-11-21).
-//   2. AI ranking comparisons (ranking v2, only when RANKING_V2 is on), then
+//   2. AI ranking comparisons (only when RANKING_AI_COMPARE is on; off, no AI comparison ranks a site), then
 //      the boards are rebuilt. Human face-off votes use no Gemini and are
 //      never scheduled.
 //   3. Content: the weekly polls (pipeline/polls.mjs), at most one request a
@@ -286,7 +286,8 @@ const handlers = {
   // sites: each item is a site (its id the URL), logged per request and listed in the summary.
   grade_new: { ...queues.grade_new, parkable: true, sites: true, run: (ctx, g, item) => gradeItem(ctx, g, item) },
   compare: {
-    off: (ctx) => (ctx.flags.rankingV2 ? null : 'off: RANKING_V2 is not "true"'),
+    // No AI comparison ranks a site (RANKING.md): the comparisons have a switch of their own, apart from the one that shows tiers.
+    off: (ctx) => (ctx.flags.ranking?.aiCompare ? null : 'off: no AI comparison ranks a site (RANKING_AI_COMPARE is not "true")'),
     count: async (ctx) => {
       const done = await comparisonsToday(ctx.db, { now: new Date(ctx.now()), model: PRIMARY_MODEL });
       return Math.max(0, ctx.flags.ranking.budget.one_on_one - done.one_on_one) + Math.max(0, ctx.flags.ranking.budget.batched - done.batched);

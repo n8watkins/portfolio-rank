@@ -122,11 +122,12 @@ export function engine(env: NightEnv, runId: string) {
       contentDraftsPerWeek: env.CONTENT_DRAFTS_PER_WEEK,
       // Gemini poll generation's own switch (pipeline/polls.mjs pollGenerationOn), off unless "true".
       pollGeneration: env.POLL_GENERATION_ENABLED,
-      rankingV2: /^true$/i.test(String(env.RANKING_V2 ?? "")),
       // The door's automatic removal of a Gemini "not a portfolio" shares the review queue's switch (lib/reviews/door.mjs).
       reviewAutoApply: reviewAutoApplyEnabled(env),
       ranking: rankingConfig({
         RANKING_V2: env.RANKING_V2,
+        // Not in wrangler.jsonc: AI comparisons stay off unless the owner adds it (RANKING.md).
+        RANKING_AI_COMPARE: (env as { RANKING_AI_COMPARE?: string }).RANKING_AI_COMPARE,
         RANKING_BUDGET: env.RANKING_BUDGET,
         RANKING_BATCHED_COUNTS: env.RANKING_BATCHED_COUNTS,
         RANKING_AI_WEIGHT: env.RANKING_AI_WEIGHT,

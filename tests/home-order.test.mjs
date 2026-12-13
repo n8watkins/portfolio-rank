@@ -1,6 +1,6 @@
 // The home page reads the same order /top shows (lib/home.ts boardOrder,
-// topTen): with RANKING_V2 off, the people's ELO board (lib/leaderboard.ts
-// eloOrder, which loadLeaderboard("elo") renders), never Gemini's order, and
+// topTen): with RANKING_V2 off, the ELO board of face-off votes (lib/leaderboard.ts
+// eloOrder, which loadLeaderboard renders), never Gemini's order, and
 // a database error is not hidden as an empty board. Offline: a throwaway
 // SQLite file, lib/*.ts loaded the way Next does.
 import { before, test } from "node:test";
@@ -55,7 +55,7 @@ test("with RANKING_V2 off, the home order is the ELO board /top renders, place f
     await db().execute({ sql: "INSERT OR REPLACE INTO portfolios (url, status, ai_rubric) VALUES (?, 'live', ?)", args: [url, JSON.stringify({ tier: i === 13 ? "S" : "C", is_portfolio: true })] });
   }
   const order = (await eloOrder(100)).map((r) => r.url);
-  const board = (await loadLeaderboard("elo", 100)).rows;
+  const board = (await loadLeaderboard(100)).rows;
   assert.deepEqual(order, board.map((r) => r.url), "the same sites in the same order");
   assert.deepEqual(board.map((r) => r.rank), order.map((_, i) => i + 1), "the same places");
   assert.equal(order.length, 14);

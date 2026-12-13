@@ -1,21 +1,22 @@
 import { db } from "@/lib/db";
-import { rankingViewsEnabled } from "@/lib/leaderboard";
+import { rankingConfig } from "@/lib/ranking/config.mjs";
 import { peekTierMeta, readSiteRow, readTierMeta, standingOf } from "@/lib/tiers-db.mjs";
 import { isPublicTier } from "@/lib/tiers.mjs";
 import { formatPoints, pointFixes, unpackCheck } from "@/lib/check-points.mjs";
 import { checkSources, pointsOf } from "@/lib/tiers-store.mjs";
 
-// What a page shows of tiers by ELO (lib/tiers.mjs), and only while
-// RANKING_V2 is on: with it off the letters and the ranked board stay
-// hidden. The tier ratings are still kept in the background
-// (lib/tiers-db.mjs), so switching the flag on shows them at once.
+// What a page shows of tiers (lib/tiers.mjs), and only while RANKING_V2 is
+// on: with it off the letters and the ranked board stay hidden. The tier
+// ratings are still kept in the background (lib/tiers-db.mjs), so switching
+// the flag on shows them at once. The switch only shows what code measured
+// and stored: it starts no AI request (RANKING.md).
 //
 // The Code checks score (lib/check-points.mjs, 100 points) is shown either
 // way (loadCodeChecks): it is the one number a site's checks have, on the
 // profile, its report card and the printable report.
 
-/** Tiers by ELO are shown (RANKING_V2, wrangler.jsonc vars). */
-export const tiersShown = () => rankingViewsEnabled();
+/** Tier letters and the ranked board are shown (RANKING_V2, wrangler.jsonc vars). */
+export const tiersShown = () => rankingConfig(process.env).enabled;
 
 type Check = NonNullable<ReturnType<typeof unpackCheck>>;
 
@@ -32,7 +33,7 @@ export type ProfileTier = {
   /** The site has a Tier at all (a library member, graded by Gemini or measured by code, not hidden). */
   hasTier: boolean;
   elo: number;
-  /** Real face-offs (people's votes and AI comparisons), each counted once. */
+  /** Face-offs that counted (people's votes and the old AI judge's), each counted once. */
   votes: number;
   /** Face-offs, weighted (an AI one counts a quarter), and whether that settles the rank (lib/tiers.mjs SETTLED_FACEOFFS). */
   faceoffs: number;

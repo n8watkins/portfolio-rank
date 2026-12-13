@@ -154,7 +154,7 @@ Only PortfolioRank's own tables, read-only, plus the two outside searches above.
 
 | Source | Tables | Story kinds | Ready? |
 | --- | --- | --- | --- |
-| Rankings | `rank_history` (ranking v2) | trends across the leaderboard: top sites and biggest climbers (`leaderboard-movement`) | after `RANKING_V2` is switched on ([RANKING.md](../RANKING.md)) |
+| Rankings | `rank_history` (ranking v2) | trends across the leaderboard: top sites and biggest climbers (`leaderboard-movement`) | never while no AI comparison runs: it reads the retired AI comparison boards, which only `RANKING_AI_COMPARE` would build ([RANKING.md](../RANKING.md)) |
 | Grades | `portfolios` (rubric, capture measurements) | what the AI grader rewards and penalizes (`top-grades`), dark mode, motion, phones and page weight (`page-craft`) | now |
 | People's votes | `votes` with both sites' grades and measurements | what people vote for and against (`vote-patterns`) | once 40 votes between graded portfolios exist |
 | Polls | closed polls with totals, winner and margin (`pollResults` in [lib/polls/store.mjs](../lib/polls/store.mjs)) | "Developers voted: does a portfolio need a resume?" | back end built (#76); votes once the poll card ships |

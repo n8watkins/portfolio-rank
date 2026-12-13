@@ -45,10 +45,12 @@ let hiddenCache: { at: number; urls: Promise<Set<string>> } | null = null;
  *   spelling of the site (lib/ownership/same-site.mjs), until the weekly
  *   exclusions pull request takes them off the list for good.
  * The rule itself is lib/hidden.mjs, shared with the ranking recompute.
+ * `fresh` reads it now instead of using the kept copy, for an answer that is
+ * itself kept elsewhere (the leaderboard API, cached at the edge).
  */
-export async function hiddenUrls(): Promise<Set<string>> {
+export async function hiddenUrls({ fresh = false } = {}): Promise<Set<string>> {
   const now = Date.now();
-  if (hiddenCache && now - hiddenCache.at < HIDDEN_TTL_MS) return hiddenCache.urls;
+  if (!fresh && hiddenCache && now - hiddenCache.at < HIDDEN_TTL_MS) return hiddenCache.urls;
   const urls = (async () => {
     await ensureSchema();
     const [res, removed] = await Promise.all([db().execute(`SELECT url FROM portfolios WHERE ${HIDDEN_WHERE}`), ownerRemovedUrls()]);

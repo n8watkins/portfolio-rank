@@ -19,7 +19,7 @@ import { starBalance } from "@/lib/stats";
 import { sameOrigin } from "@/lib/polls/server";
 import { shotBases } from "@/lib/shots";
 import type { Portfolio } from "@/app/page";
-import { rankingViewsEnabled } from "@/lib/leaderboard";
+import { tiersShown } from "@/lib/tiers-view";
 import { MIN_FACEOFFS } from "@/lib/tiers.mjs";
 import { drawCandidates } from "@/lib/play/draw.mjs";
 import { applyFaceoff, ensureTierSchema } from "@/lib/tiers-db.mjs";
@@ -67,7 +67,7 @@ export async function GET() {
   // Sample a handful of distinct entries, then face off the two least-voted
   // so every vote goes where the rating is most uncertain.
   let candidates: Portfolio[];
-  if (rankingViewsEnabled()) {
+  if (tiersShown()) {
     // Tiers by ELO (RANKING_V2): mostly portfolios that still need face-offs (lib/play/draw.mjs).
     candidates = drawCandidates(pool, await settledUrls()) as Portfolio[];
   } else {
