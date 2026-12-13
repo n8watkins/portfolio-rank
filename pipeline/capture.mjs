@@ -112,6 +112,7 @@ import {
 import { designOf, pageBgNow, readDesign, watchReveals, withDesign } from "./design.mjs";
 import { paletteOf } from "./design-palette.mjs";
 import { readWriting, withWriting, writingOf } from "./writing.mjs";
+import { ADDED_PER_NIGHT, addedQueue, markAdded, queueAddedReviews } from "./added.mjs";
 
 /** Now as SQLite's datetime('now') writes it ("YYYY-MM-DD HH:MM:SS", UTC), like portfolios.captured_at. */
 const sqliteNow = () => new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -1300,14 +1301,26 @@ async function main() {
     for (const u of due) queue.push({ ...listed.get(u), refresh: true });
     console.log(`refresh: re-capturing ${due.length} site(s) that were asked for or are 90 days old`);
   }
+  // Sites added through /add (./added.mjs): measured like a listed site, kept off the list until the owner OKs them.
+  const listedUrls = new Set(feed.map((p) => p.url));
+  const added = !ONLY && !RECAPTURE && !args.includes("--no-added") ? await addedQueue(db, { listed: listedUrls, limit: Math.min(ADDED_PER_NIGHT, LIMIT) }) : [];
+  if (added.length) console.log(`added: capturing ${added.length} site(s) added through /add`);
+  queue.push(...added);
   console.log(`capturing ${queue.length} site(s), concurrency ${CONCURRENCY}, R2 ${s3 ? "on" : "off (local only)"}`);
 
-  const { ok, skipped } = await captureQueue(queue, {
-    concurrency: CONCURRENCY,
-    capture: (browser, entry) => captureSite(browser, entry, { refresh: Boolean(entry.refresh), db, s3 }),
-    recordCrash: (entry) => recordBrowserCrash(db, entry),
-  });
-  console.log(`done: ${ok} captured, ${skipped} gated out`);
+  let result;
+  try {
+    result = await captureQueue(queue, {
+      concurrency: CONCURRENCY,
+      capture: (browser, entry) => captureSite(browser, entry, { refresh: Boolean(entry.refresh), db, s3 }),
+      recordCrash: (entry) => recordBrowserCrash(db, entry),
+    });
+  } finally {
+    // Every row an added site's capture wrote, good or failed, stays off the list (even when the run ends early).
+    if (added.length) await markAdded(db, added.map((e) => e.url), { listed: listedUrls });
+  }
+  if (added.length) console.log(`added: ${await queueAddedReviews(db)} new site(s) waiting for your OK on /admin/review`);
+  console.log(`done: ${result.ok} captured, ${result.skipped} gated out`);
 }
 
 /** The failure recorded for a site that took the browser down even when captured alone (captureQueue). */
