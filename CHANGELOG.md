@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.3 - 2026-12-13
+
+### Fixed
+
+- Pictures on a site's profile no longer break for a while after the site is re-measured.
+
 ## 0.22.2 - 2026-12-13
 
 ### Fixed

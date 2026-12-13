@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.22.3",
+      "tag": "v0.22.3",
+      "date": "2026-12-13",
+      "time": "2026-12-13T22:01:00Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.22.3",
+      "previous": "v0.22.2",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "profile",
+          "text": "Pictures on a site's profile no longer break for a while after the site is re-measured.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "4508bf90227eff0023fedcd1501e52e36d4680d4",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/4508bf90227eff0023fedcd1501e52e36d4680d4"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.22.2",
       "tag": "v0.22.2",
       "date": "2026-12-13",
