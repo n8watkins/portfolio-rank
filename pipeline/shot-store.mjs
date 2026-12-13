@@ -12,9 +12,9 @@
 //       them; the same rules as below.
 //       versioned and immutable: uploaded with a year-long Cache-Control,
 //       served straight from R2 with no Worker in between. A new version
-//       is uploaded first, the row is pointed at it, and only then is the
-//       old one deleted (a failure in between leaves the row's images
-//       standing; at worst an unused old version stays). Nothing else lives
+//       is uploaded first and the row is pointed at it; the old one is kept
+//       for RETAIN_DAYS, longer than any cache that can still name it, then
+//       swept (pipeline/old-images.mjs). Nothing else lives
 //       in this bucket, so making it public exposes nothing private (the
 //       SHOTS bucket also holds private grade reports and draft media).
 //       Until the bucket exists (R2_IMAGES_BUCKET unset) nothing is stored
@@ -57,23 +57,22 @@ export const imageKey = (shotKey, v, file) => `${shotKey}/${v}/${file}`;
 const SHOT_KEY = /^[0-9a-f]{16}$/;
 
 /**
- * Uploads one version's four AVIF files, then deletes the previous
- * version's (when `prevV` is given and differs). `send` is an S3 client's
- * send; `commands` holds PutObjectCommand and DeleteObjectsCommand (passed
- * in, so tests need no SDK). Returns the number of writes.
+ * Uploads one version's AVIF files. `send` is an S3 client's send;
+ * `commands` holds PutObjectCommand (passed in, so tests need no SDK).
+ * Returns the number of writes.
  *
- * A caller that records the version in the database afterwards (the nightly
- * capture) passes no `prevV` and calls deleteVersion only once the row points
- * at the new version: until then the row's images must stay.
+ * The previous version is never deleted here or by the capture: profile
+ * pages cached at the edge and by ISR still name it for up to RETAIN_DAYS,
+ * and pipeline/old-images.mjs sweeps it after that. Only a capture that was
+ * not stored removes its own new version (deleteVersion).
  */
-export async function storeVersion({ send, commands, bucket, shotKey, v, files, prevV }) {
+export async function storeVersion({ send, commands, bucket, shotKey, v, files }) {
   if (!SHOT_KEY.test(shotKey)) throw new Error(`not a shot key: ${shotKey}`);
   let writes = 0;
   for (const [file, body] of Object.entries(files)) {
     await send(new commands.PutObjectCommand({ Bucket: bucket, Key: imageKey(shotKey, v, file), Body: body, ContentType: "image/avif", CacheControl: IMMUTABLE }));
     writes++;
   }
-  if (prevV && prevV !== v) await deleteVersion({ send, commands, bucket, shotKey, v: prevV });
   return writes;
 }
 
