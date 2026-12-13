@@ -69,11 +69,11 @@ test("admin quota API: today's and the last 30 days' use by job and model, the a
   assert.equal(peopleToday.label, "Grade my portfolio (people)");
   assert.ok(peopleToday.requests >= 3);
   const yesterday = body.days[1].jobs.find((j) => j.job === "compare");
-  assert.equal(yesterday.label, "AI ranking comparisons");
+  assert.equal(yesterday.label, "AI ranking comparisons (removed)", "the retired job keeps a name in the history");
   assert.ok(yesterday.requests >= 1 && yesterday.ok === 0);
   assert.deepEqual(
     body.now.background.map((s) => s.label),
-    ["Grade new sites", "AI ranking comparisons", "Content", "Image library", "Experiments"]
+    ["Grade new sites", "Content", "Image library", "Experiments"]
   );
   assert.equal(typeof body.now.people, "number");
   assert.ok(Array.isArray(body.nights) && Array.isArray(body.parked) && Array.isArray(body.alerts));

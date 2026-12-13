@@ -5,9 +5,8 @@
 // newer AI Studio keys ("AQ." style) are rejected as a ?key= query parameter,
 // and a URL key also leaks into proxy and error logs.
 //
-// Model policy (owner decision 2026-11-10, revised the same day): grades and
-// ranking comparisons are made by 3.5 Flash-Lite only, never by a lower
-// model. The default model list is [PRIMARY_MODEL] alone:
+// Model policy (owner decision 2026-11-10, revised the same day): grades
+// are made by 3.5 Flash-Lite only, never by a lower model. The default model list is [PRIMARY_MODEL] alone:
 //   - 503/5xx, timeouts and network errors: retry the SAME model after
 //     10s, 30s and 60s (jittered). If the last retry still fails, the call
 //     fails (GeminiUnavailableError) and the item waits for the next run.

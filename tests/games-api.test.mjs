@@ -10,7 +10,6 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createClient } from "@libsql/client";
 import { ADMIN_ID, sessionCookie } from "./helpers/session.mjs";
-import { ensureRankingSchema } from "../lib/ranking/store.mjs";
 import { applyDueRemovals, autoProof } from "../lib/games/claims.mjs";
 import feed from "../data/feed.json" with { type: "json" };
 import { listen } from "./helpers/listen.mjs";
@@ -88,6 +87,23 @@ const grade = JSON.stringify({
   is_portfolio: true,
 });
 
+/** What the twenty sites' rows held before this file changed them. */
+let before_ = new Map();
+async function savedRows() {
+  const marks = SITES.map(() => "?").join(",");
+  const [portfolios, ratings] = await db.batch(
+    [
+      { sql: `SELECT url, ai_rubric FROM portfolios WHERE url IN (${marks})`, args: SITES },
+      { sql: `SELECT url, elo, votes FROM ratings WHERE url IN (${marks})`, args: SITES },
+    ],
+    "read"
+  );
+  const saved = new Map(SITES.map((u) => [u, { portfolio: null, rating: null }]));
+  for (const r of portfolios.rows) saved.get(String(r.url)).portfolio = { ai_rubric: r.ai_rubric };
+  for (const r of ratings.rows) saved.get(String(r.url)).rating = { elo: Number(r.elo), votes: Number(r.votes) };
+  return saved;
+}
+
 before(async () => {
   for (let i = 0; i < 60; i++) {
     try {
@@ -96,15 +112,18 @@ before(async () => {
     await sleep(1000);
   }
   await listen(gh, GH_PORT);
-  await ensureRankingSchema(db);
-  const stmts = [{ sql: `DELETE FROM site_ratings WHERE url IN (${SITES.map(() => "?").join(",")})`, args: SITES }];
+  // The quiz pool is the graded sites, best grade first, with people's view from the ELO board
+  // (lib/games/pool.mjs): twenty graded sites people have voted on, each a little below the one before.
+  before_ = await savedRows();
+  const stmts = [];
   SITES.forEach((url, i) => {
-    for (const [view, rank] of [["merged", i + 1], ["ai", SITES.length - i], ["people", i + 1]]) {
-      stmts.push({
-        sql: "INSERT INTO site_ratings (view, url, rank, shown_rank, mu, sigma, confidence, tier) VALUES (?, ?, ?, ?, 25, 3, 'confident', 'B')",
-        args: [view, url, rank, rank],
-      });
-    }
+    stmts.push(
+      {
+        sql: "INSERT INTO portfolios (url, status, ai_rubric) VALUES (?, 'live', ?) ON CONFLICT(url) DO UPDATE SET ai_rubric = excluded.ai_rubric",
+        args: [url, JSON.stringify({ ...JSON.parse(grade), tier: "B", quality_score: 4.05 - 0.05 * i })],
+      },
+      { sql: "INSERT OR REPLACE INTO ratings (url, elo, votes) VALUES (?, ?, 3)", args: [url, 1600 - 10 * i] }
+    );
   });
   stmts.push(
     { sql: "INSERT INTO portfolios (url, status, ai_rubric) VALUES (?, 'live', ?) ON CONFLICT(url) DO UPDATE SET ai_rubric = excluded.ai_rubric", args: [REPORT, grade] },
@@ -116,12 +135,28 @@ before(async () => {
 });
 
 after(async () => {
-  await db.execute({ sql: `DELETE FROM site_ratings WHERE url IN (${SITES.map(() => "?").join(",")})`, args: SITES });
+  // Put the twenty sites back as they were: their grade, and their place on the ELO board.
+  const stmts = [];
+  for (const url of SITES) {
+    const was = before_.get(url);
+    if (was?.portfolio) stmts.push({ sql: "UPDATE portfolios SET ai_rubric = ? WHERE url = ?", args: [was.portfolio.ai_rubric, url] });
+    else stmts.push({ sql: "DELETE FROM portfolios WHERE url = ?", args: [url] });
+    if (was?.rating) stmts.push({ sql: "INSERT OR REPLACE INTO ratings (url, elo, votes) VALUES (?, ?, ?)", args: [url, was.rating.elo, was.rating.votes] });
+    else stmts.push({ sql: "DELETE FROM ratings WHERE url = ?", args: [url] });
+  }
+  await db.batch(stmts, "write");
   await db.execute("DELETE FROM cache WHERE k = 'games:pool'");
   gh.close();
 });
 
 const PERCENT_KEYS = /"(merged|ai|people)"\s*:\s*\d/;
+
+/** The pool the server is answering from (its cache row), so a site another test graded is counted as the server counts it. */
+async function serverPool() {
+  const row = (await db.execute("SELECT v FROM cache WHERE k = 'games:pool'")).rows[0];
+  assert.ok(row, "the server has built its pool");
+  return JSON.parse(String(row.v));
+}
 
 test("Daily 5: the same five for everyone, and no percentile before the guess", async () => {
   const a = await call(jar(), "GET", "/api/games/quiz");
@@ -131,7 +166,10 @@ test("Daily 5: the same five for everyone, and no percentile before the guess", 
   assert.match(quiz.id, /^daily-\d{4}-\d{2}-\d{2}$/);
   assert.equal(quiz.kind, "daily");
   assert.equal(quiz.rounds.length, 5);
-  assert.ok(quiz.rounds.every((r) => SITES.includes(r.url) && r.name && r.path.startsWith("/p/")));
+  const pool = await serverPool();
+  assert.equal(pool.source, "grades");
+  for (const url of SITES) assert.ok(pool.sites.some((x) => x.u === url && x.p != null), `${url} is in the pool, with people's view`);
+  assert.ok(quiz.rounds.every((r) => pool.sites.some((x) => x.u === r.url) && r.name && r.path.startsWith("/p/")));
   assert.doesNotMatch(a.text, PERCENT_KEYS);
   const b = await call(jar(), "GET", "/api/games/quiz");
   assert.deepEqual(b.body.quiz.rounds.map((r) => r.url), quiz.rounds.map((r) => r.url));
@@ -140,7 +178,8 @@ test("Daily 5: the same five for everyone, and no percentile before the guess", 
 test("guesses: scored on the server, once a round; the fifth finishes and earns First quiz", async () => {
   const j = jar();
   const { quiz } = (await call(j, "GET", "/api/games/quiz")).body;
-  const pctOf = (url) => Math.max(1, Math.ceil(((SITES.indexOf(url) + 1) / SITES.length) * 100));
+  const pool = await serverPool();
+  const pctOf = (url) => Math.max(1, Math.min(100, Math.ceil((pool.sites.find((x) => x.u === url).m / pool.totals.merged) * 100)));
   let last;
   for (const r of quiz.rounds) {
     last = await call(j, "POST", `/api/games/quiz/${quiz.id}/guess`, { index: r.index, guess: pctOf(r.url) });
@@ -217,7 +256,10 @@ test("badges: earned and locked with progress, told once; events are checked", a
 
   const eye = await call(j, "GET", "/api/games/eye");
   assert.equal(eye.status, 200);
-  assert.equal(eye.body.eye.guesses.crowd.of, 5);
+  // People's view counts for each guessed site people have voted on.
+  const pool = await serverPool();
+  assert.ok(eye.body.eye.guesses.crowd.of >= 1 && eye.body.eye.guesses.crowd.of <= 5, JSON.stringify(eye.body.eye));
+  assert.ok(pool.totals.people >= SITES.length);
 });
 
 test("sign-in moves a guest's quizzes and badges to the account", async () => {

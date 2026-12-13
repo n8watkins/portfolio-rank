@@ -158,7 +158,7 @@ test("next week: new Flash-Lite, 3.5's shutdown date, a model gone and a new rel
   const keys = r.conditions.map((c) => c.key).sort();
   assert.deepEqual(keys, ["model-watch:in-use:gemini-3.5-flash-lite", "model-watch:report"]);
   const text = reportText(report);
-  assert.match(text, /gemini-3\.5-flash-lite \(grades and ranking comparisons\): .*shutdown 2027-01-20 at the earliest.*ACTION: plan a move/);
+  assert.match(text, /gemini-3\.5-flash-lite \(grades\): .*shutdown 2027-01-20 at the earliest.*ACTION: plan a move/);
   assert.match(text, /New models:\n- gemini-3\.9-flash-lite/);
   assert.doesNotMatch(text, /\u2014/, "no em dashes");
 });

@@ -153,7 +153,7 @@ test("a background stage gets min(its cap, quota left minus the reserve)", async
     { job: "people-grade", at: "2026-11-10T20:00:00.000Z", n: 100 }, // noon: people
     { job: "rubric", at: "2026-11-10T21:00:00.000Z", n: 50 }, // the old name counts as new grades
     { job: "grade-new", at: "2026-11-11T04:00:00.000Z", n: 30 },
-    { job: "compare", at: "2026-11-11T04:30:00.000Z", n: 10, model: BACKUP_MODEL }, // another model's quota
+    { job: "content", at: "2026-11-11T04:30:00.000Z", n: 10, model: BACKUP_MODEL }, // another model's quota
   ]);
   const usage = await usageToday(db, { now });
   assert.equal(usage.day, "2026-11-10");
@@ -163,10 +163,10 @@ test("a background stage gets min(its cap, quota left minus the reserve)", async
   const g = backgroundAllowance("grade_new", usage, { quota });
   // Cap 300 - 80 = 220; quota 500 - 180 - 25 = 295.
   assert.deepEqual([g.allowed, g.remaining, g.reserve, g.used, g.cap], [220, 320, 25, 80, 300]);
-  const c = backgroundAllowance("compare", usage, { quota });
-  assert.equal(c.allowed, 200, "3.1 requests never count against 3.5's quota");
+  const c = backgroundAllowance("content", usage, { quota });
+  assert.equal(c.allowed, DEFAULT_PLAN.stages.content.cap, "3.1 requests never count against 3.5's quota");
   // A tight quota: the reserve is never touched.
-  const tight = backgroundAllowance("compare", usage, { quota: { [PRIMARY_MODEL]: 200 } });
+  const tight = backgroundAllowance("content", usage, { quota: { [PRIMARY_MODEL]: 200 } });
   assert.deepEqual([tight.allowed, tight.limitedBy], [0, "quota"]);
   const capped = backgroundAllowance("grade_new", usage, { quota, plan: budgetPlan(JSON.stringify({ stages: { grade_new: { cap: 80 } } })) });
   assert.deepEqual([capped.allowed, capped.limitedBy], [0, "cap"]);
@@ -208,12 +208,12 @@ test("re-grade requests: once a week, or at once when the page changed after the
 });
 
 test("GEMINI_BUDGET overrides merge over the defaults; a broken value keeps the defaults", () => {
-  const p = budgetPlan(JSON.stringify({ reserve: 40, stages: { compare: { cap: 50 } } }));
+  const p = budgetPlan(JSON.stringify({ reserve: 40, stages: { content: { cap: 50 } } }));
   assert.equal(p.reserve, 40);
-  assert.deepEqual(p.stages.compare, { cap: 50, minutes: 45 });
+  assert.deepEqual(p.stages.content, { cap: 50, minutes: DEFAULT_PLAN.stages.content.minutes });
   assert.deepEqual(p.stages.grade_new, DEFAULT_PLAN.stages.grade_new);
   assert.deepEqual(budgetPlan("{not json"), DEFAULT_PLAN);
-  assert.deepEqual(STAGES.map((s) => s.label), ["Grade new sites", "AI ranking comparisons", "Content", "Image library", "Experiments"]);
+  assert.deepEqual(STAGES.map((s) => s.label), ["Grade new sites", "Content", "Image library", "Experiments"]);
 });
 
 test("GEMINI_BUDGET keys for stages that no longer exist are ignored, and the stages that exist still read theirs", () => {
@@ -222,7 +222,8 @@ test("GEMINI_BUDGET keys for stages that no longer exist are ignored, and the st
   const p = budgetPlan(prod);
   assert.deepEqual(Object.keys(p.stages).sort(), STAGES.map((s) => s.key).sort());
   for (const s of STAGES) assert.equal(p.stages[s.key].cap, 0, s.key);
-  assert.deepEqual(p.stages.compare, { cap: 0, minutes: 45 });
+  assert.equal(p.stages.compare, undefined, "the retired comparison stage is not planned");
+  assert.throws(() => backgroundAllowance("compare", { byModel: {}, byJob: {} }), /unknown stage compare/);
   // A removed stage turned on does not come back, and a stage name nobody knows does not fail.
   const q = budgetPlan(JSON.stringify({ stages: { regrade: { cap: 300 }, grade_changed: { cap: 100 }, someday: { cap: 5 }, grade_new: { cap: 7 } } }));
   assert.deepEqual(Object.keys(q.stages).sort(), STAGES.map((s) => s.key).sort());
@@ -248,7 +249,7 @@ test("usage history: 30 Pacific days, per job and model, newest first, for the a
   assert.deepEqual(h.today.total, { [PRIMARY_MODEL]: 6 });
   assert.deepEqual(
     h.today.jobs.map((j) => [j.job, j.label, j.requests]),
-    [["grade-new", "Grade new sites", 4], ["compare", "AI ranking comparisons", 2]]
+    [["grade-new", "Grade new sites", 4], ["compare", "AI ranking comparisons (removed)", 2]]
   );
   assert.deepEqual(h.days[1].jobs, [{ job: "people-grade", label: "Grade my portfolio (people)", model: PRIMARY_MODEL, requests: 3, ok: 0 }]);
   assert.equal(h.days.at(-1).day, "2026-10-12");

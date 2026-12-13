@@ -10,14 +10,14 @@ import { REGRADE_COOLDOWN_DAYS } from "@/pipeline/budget.mjs";
 import { tiersShown } from "@/lib/tiers-view";
 import { EloGrading } from "@/components/tiers/EloGrading";
 import { BASE_ELO } from "@/lib/elo";
-import { ELO_AI_VOTES_NOTE } from "@/lib/tiers-copy";
+import { PEOPLE_VOTES_NOTE } from "@/lib/tiers-copy";
 
 // How grading works while RANKING_V2 is off, kept short and true for what a
 // visitor sees with the switch off: the Code checks score (lib/check-points.mjs)
 // each profile shows, what "top X%" means, what is checked (the AI check is
 // switched off, components/tiers/GeminiQuestions.tsx), and the leaderboard of
 // face-off votes (lib/leaderboard.ts loadLeaderboard: everyone starts at
-// BASE_ELO; the old AI judge's votes are still in it). The tiers from the
+// BASE_ELO; only people's votes move it). The tiers from the
 // code checks are explained on the RANKING_V2 page
 // (components/tiers/EloGrading.tsx), where they are shown.
 
@@ -153,7 +153,7 @@ export default function GradingPage() {
           </ol>
           <ul className="mt-4 grid gap-1.5 text-sm text-mute">
             <li>Only a signed-in person&apos;s vote counts; a practice vote moves nothing.</li>
-            <li>{ELO_AI_VOTES_NOTE}</li>
+            <li>{PEOPLE_VOTES_NOTE}</li>
             <li>Beating a higher-ranked portfolio moves you more.</li>
             <li>Your report&apos;s Top X% uses grades only. Re-grade after {REGRADE_COOLDOWN_DAYS} days.</li>
           </ul>

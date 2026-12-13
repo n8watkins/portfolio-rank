@@ -31,7 +31,6 @@ import { DEFAULT_RPM } from "../pipeline/gemini.mjs";
 import { dispatchWorkflow, workflowRun } from "../pipeline/github-dispatch.mjs";
 import { finishNight, planNight, runBatch, startNight } from "../pipeline/night.mjs";
 import { withGateway } from "../lib/ai-gateway.mjs";
-import { rankingConfig } from "../lib/ranking/config.mjs";
 import { addressBrakeConditions, dispatchTokenConditions, emailSender, nightConditions, reconcileAlerts, tractionConditions, tractionLevels } from "../pipeline/alerts.mjs";
 import { isModelWatchAlert } from "../pipeline/model-watch.mjs";
 import { isRemovalAlert } from "../lib/games/claims.mjs";
@@ -53,9 +52,6 @@ export type NightEnv = CloudflareEnv & {
   // Optional vars: the defaults in code apply when they are absent.
   GEMINI_BUDGET?: string;
   GEMINI_DAILY_QUOTA?: string;
-  RANKING_BUDGET?: string;
-  RANKING_BATCHED_COUNTS?: string;
-  RANKING_AI_WEIGHT?: string;
   ALERT_TRACTION?: string;
   // Where owner alerts go: the owner's verified address (free sends).
   OWNER_EMAIL?: string;
@@ -124,14 +120,6 @@ export function engine(env: NightEnv, runId: string) {
       pollGeneration: env.POLL_GENERATION_ENABLED,
       // The door's automatic removal of a Gemini "not a portfolio" shares the review queue's switch (lib/reviews/door.mjs).
       reviewAutoApply: reviewAutoApplyEnabled(env),
-      ranking: rankingConfig({
-        RANKING_V2: env.RANKING_V2,
-        // Not in wrangler.jsonc: AI comparisons stay off unless the owner adds it (RANKING.md).
-        RANKING_AI_COMPARE: (env as { RANKING_AI_COMPARE?: string }).RANKING_AI_COMPARE,
-        RANKING_BUDGET: env.RANKING_BUDGET,
-        RANKING_BATCHED_COUNTS: env.RANKING_BATCHED_COUNTS,
-        RANKING_AI_WEIGHT: env.RANKING_AI_WEIGHT,
-      }),
     },
     // Owner alerts through the shared email gate (pipeline/alerts.mjs
     // emailSender); null until the send_email binding and OWNER_EMAIL exist.

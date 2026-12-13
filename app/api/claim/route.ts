@@ -124,7 +124,7 @@ export async function POST(req: Request) {
       await tx.execute({ sql: upsert, args: [winner, updated.winner, w.votes + 1] });
       await tx.execute({ sql: upsert, args: [loser, updated.loser, l.votes + 1] });
       // A claimed practice vote now counts: the tier rating of the two moves (lib/tiers-db.mjs).
-      await applyFaceoff(tx, { winner, loser, rater: "human", voteId });
+      await applyFaceoff(tx, { winner, loser, voteId });
       await tx.commit();
       claimed++;
     } catch (e) {

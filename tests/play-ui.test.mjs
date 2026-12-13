@@ -8,14 +8,14 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { createClient } from "@libsql/client";
-import { ensureRankingSchema } from "../lib/ranking/store.mjs";
 import feed from "../data/feed.json" with { type: "json" };
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 const DB_URL = process.env.E2E_DB_URL ?? `file:${process.cwd()}/data/portfoliorank.db`;
 const db = createClient({ url: DB_URL, timeout: 10000 });
-// Ten sites on all three boards, so the quiz has a pool of its own.
+// Ten graded sites, so the quiz has a pool (lib/games/pool.mjs: the graded sites, best grade first).
 const SITES = feed.slice(200, 210).map((p) => p.url);
+const gradesBefore = new Map();
 let browser;
 
 before(async () => {
@@ -25,15 +25,14 @@ before(async () => {
     } catch {}
     await new Promise((r) => setTimeout(r, 1000));
   }
-  await ensureRankingSchema(db);
-  const stmts = [{ sql: `DELETE FROM site_ratings WHERE url IN (${SITES.map(() => "?").join(",")})`, args: SITES }];
+  const marks = SITES.map(() => "?").join(",");
+  for (const r of (await db.execute({ sql: `SELECT url, ai_rubric FROM portfolios WHERE url IN (${marks})`, args: SITES })).rows) gradesBefore.set(String(r.url), r.ai_rubric);
+  const stmts = [];
   SITES.forEach((url, i) => {
-    for (const view of ["merged", "ai", "people"]) {
-      stmts.push({
-        sql: "INSERT INTO site_ratings (view, url, rank, shown_rank, mu, sigma, confidence, tier) VALUES (?, ?, ?, ?, 25, 3, 'confident', 'B')",
-        args: [view, url, 1000 + i, 1000 + i],
-      });
-    }
+    stmts.push({
+      sql: "INSERT INTO portfolios (url, status, ai_rubric) VALUES (?, 'live', ?) ON CONFLICT(url) DO UPDATE SET ai_rubric = excluded.ai_rubric",
+      args: [url, JSON.stringify({ tier: "C", quality_score: 2.9 - 0.02 * i, is_portfolio: true, rubric_version: 2, model: "gemini-3.5-flash-lite", judged_at: new Date().toISOString() })],
+    });
     // On today's board, so /top has rows.
     stmts.push({ sql: "INSERT OR REPLACE INTO ratings (url, elo, votes) VALUES (?, ?, 3)", args: [url, 1700 - i * 10] });
   });
@@ -46,7 +45,13 @@ before(async () => {
 });
 
 after(async () => {
-  await db.execute({ sql: `DELETE FROM site_ratings WHERE url IN (${SITES.map(() => "?").join(",")})`, args: SITES });
+  // The ten sites get back the grade they had (none, for a site this file added).
+  await db.batch(
+    SITES.map((url) =>
+      gradesBefore.has(url) ? { sql: "UPDATE portfolios SET ai_rubric = ? WHERE url = ?", args: [gradesBefore.get(url), url] } : { sql: "DELETE FROM portfolios WHERE url = ?", args: [url] }
+    ),
+    "write"
+  );
   await db.execute("DELETE FROM cache WHERE k = 'games:pool'");
   await browser?.close();
 });

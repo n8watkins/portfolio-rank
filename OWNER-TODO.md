@@ -49,7 +49,7 @@ New values go into pass-env with `pass-env set <entry>` in your own terminal; ag
 - [ ] Staging is gone from the repository (2026-11-22); what it still owns outside it (the `portfolio-rank-staging` Worker, its Turso database, cache bucket, secrets and the `staging` label) is deleted one item at a time on your word.
 
 - [ ] Restore test: restore last night's backup into a scratch database and compare counts (steps in `docs/ASSUMPTIONS.md`, section G, once merged).
-- [ ] Ratings recompute, when the new leaderboard switches on: `pass-env run -e TURSO_DATABASE_URL=portfolio-rank/TURSO_DATABASE_URL -e TURSO_AUTH_TOKEN=portfolio-rank/TURSO_AUTH_TOKEN -- node scripts/recompute-ratings.mjs --read-only`, then without `--read-only`.
+- [ ] Retire the AI votes and the old tables, once the release that removes the AI comparison job is live: the two commands in `RANKING.md`, section "Retiring the AI votes and the old tables" (a dry run, then `--apply`, which takes a backup first).
 - [x] Turn on the full re-grade (`RUBRIC_REGRADE=true`) after the 3.5-only nightly runs look clean (done 2026-11-11: night 2026-11-10 ran 403 of 418 requests, 0 failed, nothing parked).
 - [ ] Re-read the Gemini free-tier limits for this project in AI Studio (the 500 a day per model isn't in Google's public docs).
 

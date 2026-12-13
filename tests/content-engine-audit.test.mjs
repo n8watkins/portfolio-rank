@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { MONDAY, REVIEW_OK, contentCtx, fakeGemini, fixture, sheetAndRoster, topGrades } from "./helpers/content-fixture.mjs";
-import { BUILDERS, KIND_LABELS, findIdeas, leaderboardMovement, votePatterns } from "../pipeline/content/facts.mjs";
+import { BUILDERS, KIND_LABELS, findIdeas, votePatterns } from "../pipeline/content/facts.mjs";
 import { KIND_TOPIC } from "../pipeline/content/topic.mjs";
 import { mockAnswer } from "../pipeline/content/mock-writer.mjs";
 import { assemble, blocksToFix } from "../pipeline/content/compose.mjs";
@@ -135,34 +135,21 @@ test("B: only the human votes are counted, beside AI and practice votes", async 
 // ---------------------------------------------------------------------------
 // C. Kinds with no data source
 // ---------------------------------------------------------------------------
-const seedHistory = async (db) => {
-  for (const week of ["2026-W45", "2026-W46"]) {
-    for (let i = 1; i <= 30; i++) await db.execute({ sql: "INSERT INTO rank_history (view, week, url, rank, mu, sigma) VALUES ('merged', ?, ?, ?, 0, 0)", args: [week, `https://top-${i}.dev`, week === "2026-W46" ? 31 - i : i] });
-  }
-};
-
 test("C: regrade-changes can no longer be picked or written", async () => {
   assert.ok(!("regrade-changes" in BUILDERS));
   assert.ok(!("regrade-changes" in KIND_LABELS));
   assert.ok(!("regrade-changes" in KIND_TOPIC));
 });
 
-test("C: leaderboard-movement is not ready while no AI comparison runs (the comparison boards are off), and is with them on", async () => {
+test("C: leaderboard-movement went with the AI comparison boards: it can no longer be found, picked or written", async () => {
+  for (const map of [BUILDERS, KIND_LABELS, KIND_TOPIC]) assert.ok(!("leaderboard-movement" in map));
   const db = await fixture();
-  await seedHistory(db);
-  const off = await leaderboardMovement(db, { now: MONDAY });
-  assert.equal(off.ready, false);
-  assert.match(off.reason, /no AI comparison ranks a site \(RANKING_AI_COMPARE/);
-  const on = await leaderboardMovement(db, { now: MONDAY, aiBoards: true });
-  assert.equal(on.ready, true, on.reason);
-  // The idea finder, the manual picker and the writer all go through the flag.
   assert.ok(!(await findIdeas(db, { now: MONDAY })).ideas.some((i) => i.kind === "leaderboard-movement"));
-  assert.ok((await findIdeas(db, { now: MONDAY, aiBoards: true })).ideas.some((i) => i.kind === "leaderboard-movement"));
-  assert.match((await chooseKind(db, { kind: "leaderboard-movement", now: MONDAY })).error, /RANKING_AI_COMPARE/);
-  assert.equal((await chooseKind(db, { kind: "leaderboard-movement", now: MONDAY, aiBoards: true })).kind, "leaderboard-movement");
+  // A job queued with the old kind falls through to the kinds that are left.
+  assert.notEqual((await chooseKind(db, { kind: "leaderboard-movement", now: MONDAY })).kind, "leaderboard-movement");
   const g = fakeGemini({ review: REVIEW_OK });
   const { ctx } = contentCtx(db);
-  assert.equal((await runDraft(ctx, g, { ...NIGHT, kind: "leaderboard-movement" })).status, "skipped", "the writer refuses it with the flag off");
+  assert.equal((await runDraft(ctx, g, { ...NIGHT, kind: "leaderboard-movement" })).status, "skipped", "the writer skips a kind that is gone");
   assert.equal(g.calls.length, 0);
 });
 

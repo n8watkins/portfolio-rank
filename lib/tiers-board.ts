@@ -23,7 +23,7 @@ export type RankedSite = {
   /** The tier by ELO (every letter; a page shows only the public ones, lib/tiers.mjs isPublicTier). */
   tier: string;
   elo: number;
-  /** Face-offs that counted (people's votes and the old AI judge's), each counted once. */
+  /** Face-offs that counted (people's votes), each counted once. */
   votes: number;
   top: number | null;
   rank: number;

@@ -18,7 +18,7 @@
 //
 // The report: new models, retired or deprecated ones (with dates), changes
 // to Flash-Lite models, new release notes, and the status of the models in
-// use (PRIMARY_MODEL for grades and comparisons, BACKUP_MODEL for labelled
+// use (PRIMARY_MODEL for grades, BACKUP_MODEL for labelled
 // experiments). It goes to the owner through the owner alerts
 // (pipeline/alerts.mjs), keys "model-watch:*", and to the admin quota API.
 import { MODEL_WATCH_TABLES, applyTables } from "../lib/pipeline-schema.mjs";
@@ -30,7 +30,7 @@ export const CHANGELOG_URL = "https://aistudio.google.com/docs/changelog";
 
 /** The models PortfolioRank uses, and what for. */
 export const IN_USE = [
-  { model: PRIMARY_MODEL, role: "grades and ranking comparisons" },
+  { model: PRIMARY_MODEL, role: "grades" },
   { model: BACKUP_MODEL, role: "labelled experiments only" },
 ];
 

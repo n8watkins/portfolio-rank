@@ -4,10 +4,11 @@ How PortfolioRank ranks portfolios and gives them a tier letter.
 The owner's rule (2026-12-08): "It's code-only ranking at the start. And eventually people can vote... That's the whole point of the website."
 Every portfolio starts from its Code checks score: code checks of the page, its speed and its share card set its first place and its letter.
 People's face-off votes refine that place from there.
-What is out is AI: no AI model grades a page, no AI comparison runs, and no Gemini letter moves a rank.
+What is out is AI: no AI model grades a page, no AI comparison runs, no AI vote counts, and no Gemini letter moves a rank.
 
 This file replaces the earlier "Ranking v2: OpenSkill leaderboards" description.
-That system (People, AI and Merged boards from AI comparisons) was built and never shown; what is left of it is in "AI comparisons (off)" at the end.
+That system (People, AI and Merged boards from AI comparisons) was built and never shown, and its code was removed on 2026-12-13 (the owner: "I do think we should retire it").
+What is left to do in the database is in "Retiring the AI votes and the old tables" at the end.
 
 ## Status
 
@@ -66,18 +67,17 @@ This is what the code does today, said plainly.
 - **A practice vote** (not signed in) moves nothing.
   It is stored, and it becomes a real vote if that visitor signs in and claims it.
 - **Undo** takes a person's vote back in both places.
-- **No AI vote is cast any more.**
+- **No AI vote is cast, and none counts.**
   The AI judge that voted in face-offs last voted on 2026-11-10 and was removed on 2026-11-21.
-  The AI comparison job is off and has its own switch, which is set nowhere (see "AI comparisons (off)").
-- **The AI judge's old votes still count.**
-  They are in the vote log, so a full rebuild replays them: each counts a quarter of a person's vote in the tier rating (`AI_VOTE_WEIGHT` 0.25 in [lib/tiers.mjs](lib/tiers.mjs)) and fully in the older ELO board.
-- **S is earned with votes**: 3 face-off wins while in the top 1% of the order (an old AI win counts a quarter).
+  The AI comparison job that followed it never ran in production and was removed on 2026-12-13.
+  Only a signed-in person's vote is replayed by a rebuild, of the tier rating ([lib/ranking/vote-log.mjs](lib/ranking/vote-log.mjs) `readVoteComparisons`, [lib/tiers-rating.mjs](lib/tiers-rating.mjs) `rateFaceoffs`) and of the ELO board ([lib/elo-rebuild.mjs](lib/elo-rebuild.mjs)).
+  The AI judge's 75 old rows in the vote log count for nothing, whether or not they have been deleted yet.
+- **S is earned with votes**: 3 face-off wins while in the top 1% of the order.
   Nobody has it today.
 - **D is reserved** for portfolios failing the must-haves; the hook (`failsMustHaves`) is switched off, so nobody is D.
 
 How much a vote moves a place: a lot, because the order goes by a cautious rating (the rating minus twice its uncertainty) and a member with no votes is very uncertain.
 In a library of 2,081, one person's vote between the members at places 1000 and 1001 puts the winner near place 590 and the loser near 1270.
-One old AI judge vote between the same two puts the winner near 900 and the loser near 1070.
 
 Production on 2026-12-08 (read-only count):
 
@@ -91,8 +91,8 @@ Production on 2026-12-08 (read-only count):
 | Members whose place a vote has moved | 170 |
 
 So 1,911 of 2,081 members sit exactly where their Code checks points put them, waiting for people's votes, and 170 were moved, mostly by the old AI judge's votes.
-Taking AI out of the places completely would take one more owner decision: set `AI_VOTE_WEIGHT` to 0 and run the full rebuild, which stops counting the AI judge's old votes and keeps people's.
-That changes places, so it is not part of the change that wrote this file.
+Those places were written while an AI judge vote still counted a quarter of a person's vote.
+They stay as stored until the full rebuild runs, which now replays people's votes only: the owner's cleanup at the end of this file runs it.
 
 ## When it updates
 
@@ -116,7 +116,7 @@ With it `"true"`, visitors see:
 - `GET /api/leaderboard` answers with the ranked board (`board: "ranked"`) instead of the ELO board (`board: "elo"`).
 - Face-off pairs are drawn mostly from portfolios with few face-offs ([lib/play/draw.mjs](lib/play/draw.mjs)).
 
-It does not start AI comparisons, and it does not rebuild or read the old comparison boards.
+It starts no AI request: there is no AI comparison job to start.
 [tests/tiers-on-e2e.test.mjs](tests/tiers-on-e2e.test.mjs) builds the site with the switch on and checks this end to end.
 
 ## Running it
@@ -127,6 +127,7 @@ It does not start AI comparisons, and it does not rebuild or read the old compar
 | `node scripts/refresh-tiers.mjs --daily` | the daily step by hand |
 | `node scripts/refresh-tiers.mjs` | the full rebuild: points, places, every vote replayed, cutoffs, letters |
 | `node scripts/settling.mjs` | read-only: how many face-offs the library is short of "settled" |
+| `node scripts/retire-ai-ranking.mjs` | the owner's one-time cleanup, a dry run by default (see "Retiring the AI votes and the old tables") |
 | `GET /api/leaderboard?limit=100` | the board `/top` shows, as JSON |
 
 Against the production database, run through `pass-env run -- <command>`, and start with `--read-only`.
@@ -141,7 +142,6 @@ A change takes effect at the next daily run or rebuild.
 | `RANKING_V2` (Worker variable) | `"false"` | `"true"` shows tiers and the ranked board |
 | `SEED_SPREAD` | 8 | how far the first and last starting ratings are from 25 |
 | `RATING_CAUTION` | 2 | the order goes by the rating minus this many times its uncertainty |
-| `AI_VOTE_WEIGHT` | 0.25 | what an old AI judge vote counts, as a share of a person's vote |
 | `SETTLED_FACEOFFS` | 10 | face-offs after which a place is called settled; an indicator, not a gate |
 | `S_MIN_WINS`, `S_TOP_PCT` | 3, 1 | S needs this many wins inside this top share (percent) |
 | `D_FOR_MUST_HAVES` | off | D for portfolios failing the must-haves |
@@ -152,39 +152,67 @@ A place is called settled after 10 face-offs.
 With 10 people's votes ever, no member is settled, and the page does not gate anything on it.
 `node scripts/settling.mjs` projects how many votes it would take (read-only; `--json`, `--people 100,500`).
 
-## Old tables
+## Retiring the AI votes and the old tables
 
-The vote path does not use any of these tables: a vote writes `votes`, `ratings`, `tier_ratings` and `tier_undo`, and the full rebuild replays the vote log.
-The rebuild also reads `comparisons` for stored AI comparisons, finds none, and treats a missing table as none.
-The comparison boards' tables are in the schema ([lib/ranking/schema.mjs](lib/ranking/schema.mjs)) and in production.
-No page and no API reads them, and nothing was deleted.
-Production on 2026-12-08:
+The owner's decision (2026-12-13): retire the AI comparison job, remove the old AI votes, and drop the old tables.
+The code half is done: nothing creates, reads or writes the old tables, the night has no comparison stage, and no rebuild counts an AI vote.
+The database half is one script the owner runs once, [scripts/retire-ai-ranking.mjs](scripts/retire-ai-ranking.mjs).
 
-| Table | Rows | What it held |
+What it does, in this order:
+
+1. Deletes the AI judge's rows from `votes` (`rater_type` `ai`, rater `ai:flash-lite`; 75 in production).
+   People's votes and practice votes stay, row for row.
+2. Rebuilds the ELO board (`ratings`) from people's votes, replayed in the order they were cast ([lib/elo-rebuild.mjs](lib/elo-rebuild.mjs)).
+   A site only the AI judge voted on leaves that board.
+   Each person's vote gets the ELO change the replay gave it (`votes.delta`), which is what Undo reads back.
+3. Rebuilds the tier ranking with the same full rebuild as `node scripts/refresh-tiers.mjs` ([lib/tiers-store.mjs](lib/tiers-store.mjs) `refreshTiers`): fresh Code checks points, places, people's votes replayed, cutoffs and letters.
+4. Drops the six old tables with `DROP TABLE IF EXISTS`.
+
+| Table | Rows (2026-12-08) | What it held |
 | --- | ---: | --- |
 | `site_ratings` | 0 | the People, AI and Merged boards |
 | `rank_history` | 0 | weekly rank snapshots of those boards |
 | `ranking_runs` | 0 | one row per rebuild of those boards |
 | `comparisons` | 0 | AI comparisons and a mirror of the vote log |
-| `rating_resets` | 865 | uncertainty resets from the removed change detection |
-| `site_fingerprints` | 2,371 | page fingerprints from the removed change detection |
+| `rating_resets` | 865 | "this page changed, be less sure of its rating" marks, written by the nightly change detection removed on 2026-11-22 and read only by the old boards |
+| `site_fingerprints` | 2,371 | the last fingerprint of each page, kept by the same change detection to tell whether a page had changed; nothing read it after that |
 
-Still in use and not part of this list: `votes` (the vote log), `ratings` (the ELO board), `tier_ratings`, `tier_hist`, `tier_meta` and `tier_undo` (the tier ranking).
-Dropping the old tables is the owner's call.
-Code that still names them, and would need to go first: the AI comparison machinery below, `pipeline/health.mjs` (renumbers `site_ratings` after a site is hidden), `pipeline/archive-return.mjs` (counts `comparisons`), the quiz pool ([lib/games/pool.mjs](lib/games/pool.mjs), behind `GAMES_V2`, off) and the "leaderboard movement" blog facts ([pipeline/content/facts.mjs](pipeline/content/facts.mjs), off).
+It never drops or empties `votes`, `ratings`, `tier_ratings`, `tier_hist`, `tier_meta` or `tier_undo`.
 
-## AI comparisons (off)
+How to run it, from a checkout of the released version, after that release is live (the version before it creates the old tables again every night):
 
-The machinery of the earlier design is kept in the code, off, in case the owner wants an AI judge again.
-It is not part of how anything is ranked or shown.
+```sh
+# 1. The dry run: prints the counts; writes nothing.
+pass-env run -e TURSO_DATABASE_URL=portfolio-rank/TURSO_DATABASE_URL -e TURSO_AUTH_TOKEN=portfolio-rank/TURSO_AUTH_TOKEN -- node scripts/retire-ai-ranking.mjs
 
-- What it is: Gemini compares pairs (and batches of 5) of portfolios, each answer is stored in `comparisons`, and three boards (People, AI, Merged) are rebuilt into `site_ratings` with OpenSkill ([lib/ranking/](lib/ranking/), [pipeline/compare.mjs](pipeline/compare.mjs), [scripts/recompute-ratings.mjs](scripts/recompute-ratings.mjs)).
-- Its switch is `RANKING_AI_COMPARE`, `"true"` to run: a Worker variable for the end-of-day run ([pipeline/night.mjs](pipeline/night.mjs) stage "AI ranking comparisons"), a repository variable for the manual `judge-vote.yml`.
-  It is set nowhere, so the stage reports "off: no AI comparison ranks a site".
-  `RANKING_V2` does not start it.
-- Its budget would be `RANKING_BUDGET` (100 one-on-one and 100 batched a day) inside the night's cap for the stage (`GEMINI_BUDGET`, 200 requests by default in [pipeline/budget.mjs](pipeline/budget.mjs)).
-- Do not run `scripts/recompute-ratings.mjs` as a step towards showing tiers.
-  It rebuilds the old boards, seeding every site from the letter of an old Gemini grade, and nothing shows them.
+# 2. The same command with --apply: takes a backup first, then writes.
+pass-env run -e TURSO_DATABASE_URL=portfolio-rank/TURSO_DATABASE_URL -e TURSO_AUTH_TOKEN=portfolio-rank/TURSO_AUTH_TOKEN -- node scripts/retire-ai-ranking.mjs --apply
+```
+
+- The dry run is the default; only `--apply` writes.
+- `--apply` never writes without a good backup.
+  With no `--backup`, it takes one itself first (the same snapshot the nightly backup makes) into `data/backups/before-retire-ai-ranking-<time>.json.gz`, prints where, checks it, and only then writes.
+  That folder is git-ignored: the file holds every vote with its rater id. Keep it until the change is checked.
+- `--backup FILE` uses a snapshot you made with `node scripts/backup-db.mjs --out FILE` instead; it must be at most 60 minutes old and hold every AI vote row and every row of every old table that is still there, or `--apply` refuses.
+  Given to the dry run, it checks that file without writing.
+- It is safe to run twice: a second run finds nothing left, deletes nothing and changes no row of `votes` or `ratings`.
+- The nightly backup works before and after: it lists the tables that are there ([scripts/lib/snapshot.mjs](scripts/lib/snapshot.mjs)).
+- To put a dropped table back, read it out of the backup file; `scripts/restore-db.mjs` restores a whole snapshot into an empty database.
+
+What changes for visitors when it is applied:
+
+- The ELO board (`/top` while `RANKING_V2` is `"false"`) lists only sites with a person's vote, so the sites that were on it only through the AI judge's votes leave it.
+- The count of votes cast drops by the 75 deleted rows.
+- Tier places move: the AI judge's quarter-votes stop counting, and every member takes its newest Code checks points.
+
+## What was removed on 2026-12-13
+
+- The AI comparison job: `pipeline/compare.mjs`, `pipeline/compare-prompts.mjs`, the night's "AI ranking comparisons" stage and its rebuild of the boards, the manual workflow `judge-vote.yml`, and the switch `RANKING_AI_COMPARE` with its budget settings (`RANKING_BUDGET`, `RANKING_BATCHED_COUNTS`, `RANKING_AI_WEIGHT`).
+- The People, AI and Merged boards: their store, views, matchmaking, analytics, simulation and schema under `lib/ranking/`, and `scripts/recompute-ratings.mjs` and `scripts/simulate-ranking.mjs`.
+- `AI_VOTE_WEIGHT`: an AI vote counts for nothing.
+- The blog's "leaderboard movement" story kind, which read the old boards' history.
+- What is kept in `lib/ranking/`: the rating settings and the OpenSkill update the tier rating uses (`config.mjs`, `engine.mjs`), the vote log reader (`vote-log.mjs`), and two small helpers other features use (`places.mjs`, `prng.mjs`).
+- The quiz pool (behind `GAMES_V2`, off) now ranks by the stored grades, with the ELO board as people's view ([lib/games/pool.mjs](lib/games/pool.mjs)); it should move to the tier ranking before the quiz is switched on.
 - The boards' own description (the seeding table, the three views, matchmaking, the stability analytics and the simulation of 2026-11-10) is in this file's history before 2026-12-08.
 
 ## Tests
@@ -192,4 +220,5 @@ It is not part of how anything is ranked or shown.
 - [tests/tiers-on-e2e.test.mjs](tests/tiers-on-e2e.test.mjs): the site built with tiers on: places from code checks, then a person's vote moving two of them.
 - [tests/tiers-flag-off.test.mjs](tests/tiers-flag-off.test.mjs): nothing of tiers shows with the switch off.
 - [tests/rank-from-code.test.mjs](tests/rank-from-code.test.mjs), [tests/tiers.test.mjs](tests/tiers.test.mjs), [tests/tiers-incremental.test.mjs](tests/tiers-incremental.test.mjs): the points, the places, the letters and what a vote does.
-- [tests/night.test.mjs](tests/night.test.mjs): the AI comparison stage stays off with `RANKING_V2` on.
+- [tests/night.test.mjs](tests/night.test.mjs): the night has no AI stage, leaves `tier_ratings` as people's votes made it, and AI rows in `votes` move nothing.
+- [tests/retire-ai-ranking.test.mjs](tests/retire-ai-ranking.test.mjs): the owner's cleanup end to end on a local database: backup, dry run, refusals, apply, and a second apply.

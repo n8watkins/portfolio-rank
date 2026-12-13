@@ -6,7 +6,7 @@ import { ScreenshotFrame } from "@/components/ui/ScreenshotFrame";
 import { btnPrimary } from "@/components/ui/styles";
 import { BASE_ELO } from "@/lib/elo";
 import { ROUTES } from "@/lib/nav";
-import { ELO_AI_VOTES_NOTE } from "@/lib/tiers-copy";
+import { PEOPLE_VOTES_NOTE } from "@/lib/tiers-copy";
 import type { Entry, Leaderboard as Board, Why } from "@/lib/leaderboard";
 
 // The leaderboard while tiers are not shown (RANKING_V2 off; with it on, /top
@@ -52,7 +52,7 @@ export function Leaderboard({ board }: { board: Board }) {
               <strong className="font-semibold text-ink">ELO</strong> everyone starts at {BASE_ELO}; a signed-in vote moves the two portfolios it compares
             </li>
             <li>Practice votes don&apos;t count, and a portfolio is listed after its first counted vote.</li>
-            <li>{ELO_AI_VOTES_NOTE}</li>
+            <li>{PEOPLE_VOTES_NOTE}</li>
           </ul>
 
           <BoardCard

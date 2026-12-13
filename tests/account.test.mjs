@@ -7,7 +7,6 @@ import os from "node:os";
 import path from "node:path";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
-import { ensureRankingSchema } from "../lib/ranking/store.mjs";
 import { accountData, deleteAccount, gradeShotKeys } from "../lib/account.mjs";
 import { ensurePeopleSchema } from "../pipeline/people.mjs";
 
@@ -18,7 +17,6 @@ async function seeded() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "account-"));
   const db = createClient({ url: `file:${path.join(dir, "db.sqlite")}` });
   await migrate(db);
-  await ensureRankingSchema(db);
   const now = new Date().toISOString();
   for (const who of [ME, YOU]) {
     await db.batch(

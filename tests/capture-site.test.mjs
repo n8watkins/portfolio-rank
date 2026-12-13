@@ -26,8 +26,6 @@ import { ensureGeminiLog } from "../pipeline/gemini-log.mjs";
 import { DEFAULT_PLAN } from "../pipeline/budget.mjs";
 import { PRIMARY_MODEL, BACKUP_MODEL } from "../pipeline/gemini.mjs";
 import { planNight, startNight } from "../pipeline/night.mjs";
-import { ensureRankingSchema } from "../lib/ranking/store.mjs";
-import { rankingConfig } from "../lib/ranking/config.mjs";
 import { ensureTierSchema, readSiteRow, writeTierMeta } from "../lib/tiers-db.mjs";
 
 const SITE = `<main style="font:18px system-ui;max-width:800px;margin:40px auto">
@@ -221,7 +219,6 @@ test("a refresh that comes back blocked keeps the good capture, and so does a fo
 
 test("only the capture that shows the site reaches the grading queue", async () => {
   await ensureGeminiLog(db);
-  await ensureRankingSchema(db);
   await db.execute(`CREATE TABLE IF NOT EXISTS votes (id INTEGER PRIMARY KEY AUTOINCREMENT, winner TEXT NOT NULL, loser TEXT NOT NULL,
        pair_key TEXT, rater_type TEXT NOT NULL DEFAULT 'anon', rater_id TEXT NOT NULL,
        created_at TEXT NOT NULL DEFAULT (datetime('now')), delta INTEGER, starred INTEGER NOT NULL DEFAULT 0, model TEXT)`);
@@ -235,7 +232,7 @@ test("only the capture that shows the site reaches the grading queue", async () 
     now: () => Date.parse("2026-11-17T04:30:00Z"),
     sleep: async () => {},
     log: () => {},
-    flags: { rankingV2: false,ranking: rankingConfig({}) },
+    flags: { rankingV2: false },
     runId: "test",
   };
   const state = await planNight(ctx, await startNight(ctx));

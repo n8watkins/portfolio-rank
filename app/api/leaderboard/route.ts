@@ -15,8 +15,8 @@ import { ownerMarks } from "@/lib/ownership/same-site.mjs";
 //                   rankedSites), each row with its public letter
 //   board "elo"     otherwise: the ELO board from face-off votes
 //                   (lib/leaderboard.ts eloOrder), no letter
-// It used to serve the People, AI and Merged comparison boards
-// (site_ratings); nothing reads those any more. The board changes once a day
+// The People, AI and Merged comparison boards it once served were retired
+// on 2026-12-13 (docs/DECISIONS.md). The board changes once a day
 // or with a vote, so each answer is kept at the edge for 5 minutes
 // (lib/edge-cache.ts), keyed by the board and the limit.
 export const dynamic = "force-dynamic";

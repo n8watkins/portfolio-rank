@@ -35,10 +35,14 @@ test("a fresh database has every table any module creates", async () => {
   for (const f of ["lib", "pipeline", "worker", "app", "scripts"].flatMap(files)) {
     for (const m of readFileSync(f, "utf8").matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)) created.add(m[1]);
   }
-  for (const t of ["night_runs", "night_item_failures", "owner_alerts", "gemini_daily", "rubric_history", "comparisons"]) assert.ok(created.has(t), t);
+  for (const t of ["night_runs", "night_item_failures", "owner_alerts", "gemini_daily", "rubric_history"]) assert.ok(created.has(t), t);
+  // The retired AI comparison boards' tables and the removed change detection's are created nowhere (2026-12-13).
+  for (const t of ["site_ratings", "rank_history", "ranking_runs", "comparisons", "rating_resets", "site_fingerprints"]) {
+    assert.ok(!created.has(t), `${t} is created nowhere`);
+    assert.ok(!tables.has(t), `${t} is not in a fresh database`);
+  }
   assert.deepEqual([...created].filter((t) => !tables.has(t)), []);
   for (const c of ["page_text", "facts", "facts_at"]) assert.ok((await columns(db, "portfolios")).includes(c), c);
-  assert.ok((await columns(db, "site_ratings")).includes("shown_rank"));
   for (const c of ["thoughts_tokens", "finish_reason", "detail"]) assert.ok((await columns(db, "gemini_requests")).includes(c), c);
 });
 

@@ -100,7 +100,6 @@ before(async () => {
 
   const port = await freePort();
   const env = { ...process.env, RANKING_V2: "true", NEXT_DIST_DIR: DIST, LOCAL_DB_FILE: file, PORT: String(port) };
-  delete env.RANKING_AI_COMPARE;
   delete env.GEMINI_API_KEY;
   await run(["build"], env);
   server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(port)], { env, stdio: "ignore", detached: true });
@@ -135,7 +134,7 @@ const mainOf = (html) => html.slice(html.indexOf("<main"), html.indexOf("</main>
 const listed = (html) => [...mainOf(html).matchAll(/<li[^>]*><a href="\/p\/([^"]+)"/g)].map((m) => decodeURIComponent(m[1]));
 
 /** What the old system said; none of it may be on a page any more. */
-const OLD_PROMISES = [/AI comparison counts/i, /an AI comparison (a quarter|half)/i, /AI's comparisons/i, /crowd's and an AI's view/i, /Merged/, /Ranked by ELO from face-off votes/, /face-offs set your tier/, /lean on the AI grade/, /No AI model decides anything/];
+const OLD_PROMISES = [/AI comparison counts/i, /an AI comparison (a quarter|half)/i, /AI's comparisons/i, /crowd's and an AI's view/i, /Merged/, /Ranked by ELO from face-off votes/, /face-offs set your tier/, /lean on the AI grade/, /No AI model decides anything/, /AI judge (also voted|cast until)/, /still count/];
 
 test("the rebuild ranks measured sites by their Code checks points alone", { skip }, () => {
   assert.equal(expected.length, SITES.length);
@@ -159,7 +158,7 @@ test("/top is the ranked board in the code checks order, with letters, and says 
     "Your tier comes from your place.",
     "a place from the Code checks score, out of 100",
     "people's face-off votes move it from there; sign in for yours to count",
-    "No AI comparison runs.",
+    "No AI vote counts and no AI comparison runs: only people",
     "It is not a verdict on the developer.",
   ]) {
     assert.ok(main.replace(/\s+/g, " ").includes(text), `/top says "${text}"`);
@@ -200,7 +199,7 @@ test("How grading works and the home page say a tier starts from code checks and
     "Your tier is your place in the ranking",
     "People's face-off votes refine it from there: a signed-in vote moves the two portfolios it compares, the winner up and the loser down.",
     "A practice vote moves nothing.",
-    "No AI comparison runs.",
+    "No AI vote counts and no AI comparison runs: only people",
     "Votes are what move a place after its start.",
     "Points from automated checks",
     "From code checks to a tier",
@@ -217,12 +216,10 @@ test("How grading works and the home page say a tier starts from code checks and
   for (const old of OLD_PROMISES) assert.doesNotMatch(mainOf(home.html), old);
 });
 
-test("showing tiers fills no comparison table and asks no AI", { skip }, async () => {
+test("showing tiers creates no comparison table and asks no AI", { skip }, async () => {
   const tables = new Set((await db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")).rows.map((r) => String(r.name)));
-  for (const t of ["site_ratings", "rank_history", "ranking_runs", "comparisons"]) {
-    if (!tables.has(t)) continue;
-    assert.equal(Number((await db.execute(`SELECT COUNT(*) AS n FROM ${t}`)).rows[0].n), 0, `${t} stays empty`);
-  }
+  // The retired comparison boards' tables and the removed change detection's are not created any more.
+  for (const t of ["site_ratings", "rank_history", "ranking_runs", "comparisons", "rating_resets", "site_fingerprints"]) assert.ok(!tables.has(t), `${t} is not created`);
   // Every place came from the points: no face-off counted for anyone.
   const t = (await db.execute("SELECT COUNT(*) AS n, SUM(seeded) AS seeded, SUM(faceoffs) AS faceoffs, SUM(votes) AS votes FROM tier_ratings WHERE member = 1")).rows[0];
   assert.deepEqual([Number(t.n), Number(t.seeded), Number(t.faceoffs), Number(t.votes)], [SITES.length, SITES.length, 0, 0]);
@@ -232,14 +229,13 @@ test("showing tiers fills no comparison table and asks no AI", { skip }, async (
 // Last, because it changes the order: people's votes are what refine a place after its start.
 test("a person's face-off vote refines the order: the winner passes the site it beat", { skip }, async () => {
   const [above, below] = [expected[9], expected[10]];
-  assert.ok(await applyFaceoff(db, { winner: below.url, loser: above.url, rater: "human", at: new Date(NOW).toISOString() }));
+  assert.ok(await applyFaceoff(db, { winner: below.url, loser: above.url, at: new Date(NOW).toISOString() }));
   const rows = (await (await fetch(`${base}/api/leaderboard`)).json()).rows;
   const place = (url) => rows.find((r) => r.url === url);
   assert.ok(place(below.url).rank < place(above.url).rank, "the winner is now above the loser");
   assert.ok(place(below.url).rank < 11, "the winner moved up");
   assert.ok(place(above.url).rank > 10, "the loser moved down");
   assert.deepEqual([place(below.url).votes, place(above.url).votes], [1, 1]);
-  // Nobody else's vote count changed, and the vote wrote nothing to the retired comparison tables.
+  // Nobody else's vote count changed.
   assert.equal(rows.filter((r) => r.votes > 0).length, 2);
-  assert.equal(Number((await db.execute("SELECT COUNT(*) AS n FROM comparisons")).rows[0].n), 0);
 });

@@ -26,8 +26,7 @@
 //     purge deletes the row and its screenshots), votes (winner, loser and
 //     pair_key; the star counts follow through their trigger), tier_ratings
 //     (out of the library), tier_undo, ratings (the old ELO board),
-//     site_ratings, rank_history, rating_resets, site_fingerprints,
-//     comparisons (the address inside its ranking), likes, list_items (lists
+//     likes, list_items (lists
 //     show only listed sites, so it drops out of them), claim_log,
 //     status_reviews (the owner's and the rules' decisions on the old site; a
 //     waiting row is closed first), rubric_history, capture_changes,
@@ -59,10 +58,6 @@ export const RETIRE_RENAME = [
   ["tier_undo", "w"],
   ["tier_undo", "l"],
   ["ratings", "url"],
-  ["site_ratings", "url"],
-  ["rank_history", "url"],
-  ["rating_resets", "url"],
-  ["site_fingerprints", "url"],
   ["likes", "url"],
   ["list_items", "url"],
   ["claim_log", "url"],
@@ -152,18 +147,6 @@ export async function retireArchivedSite(db, url, { now = new Date(), dryRun = f
         sql: "UPDATE votes SET pair_key = CASE WHEN winner < loser THEN winner || char(10) || loser ELSE loser || char(10) || winner END WHERE winner = ? OR loser = ?",
         args: [to, to],
       });
-    }
-    // The address inside the stored rankings (JSON text) of the ranking job's comparisons.
-    if ((await cols("comparisons")).has("ranking")) {
-      const quoted = JSON.stringify(u);
-      const n = Number((await db.execute({ sql: "SELECT COUNT(*) AS n FROM comparisons WHERE instr(ranking, ?) > 0 OR instr(COALESCE(shown, ''), ?) > 0", args: [quoted, quoted] })).rows[0].n);
-      if (n) {
-        moved["comparisons.ranking"] = (moved["comparisons.ranking"] ?? 0) + n;
-        stmts.push({
-          sql: "UPDATE comparisons SET ranking = replace(ranking, ?1, ?2), shown = replace(shown, ?1, ?2) WHERE instr(ranking, ?1) > 0 OR instr(COALESCE(shown, ''), ?1) > 0",
-          args: [quoted, JSON.stringify(to)],
-        });
-      }
     }
     for (const [t, c] of RETIRE_DELETE) {
       if (!(await cols(t)).has(c)) continue;

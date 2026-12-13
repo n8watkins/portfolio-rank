@@ -24,7 +24,6 @@ import { prewarmQueue } from "../scripts/lib/prewarm.mjs";
 import { ensureTierSchema } from "../lib/tiers-db.mjs";
 import { PORTFOLIO_HTML, T0, answer, col, context, drive, freshDb, site } from "./helpers/door-night.mjs";
 import { ensureReviewSchema, planConfirm } from "../lib/reviews/store.mjs";
-import { assignShownRanks } from "../lib/ranking/store.mjs";
 import { isHiddenRow } from "../lib/hidden.mjs";
 
 const quiet = () => {};
@@ -687,11 +686,11 @@ test("one shared definition: no background job writes its own health condition",
   });
   // Where a health condition may be spelled out: the shared definitions themselves, the tier trigger and the
   // ranking input (both "on the list, not down", as LISTED_NOT_DOWN), and the health check's own writes.
-  const allowed = new Set(["pipeline/roster.mjs", "lib/hidden.mjs", "lib/tiers-db.mjs", "lib/ranking/store.mjs", "pipeline/not-working.mjs", "pipeline/exclusions.mjs", "pipeline/recheck.mjs", "pipeline/health.mjs"]);
+  const allowed = new Set(["pipeline/roster.mjs", "lib/hidden.mjs", "lib/tiers-db.mjs", "pipeline/not-working.mjs", "pipeline/exclusions.mjs", "pipeline/recheck.mjs", "pipeline/health.mjs"]);
   const spelled = files.filter((f) => !allowed.has(f) && /COALESCE\(\s*[\w.]*health\s*,\s*''\s*\)\s*(!=|=|IN|NOT IN)/.test(fs.readFileSync(f, "utf8")));
   assert.deepEqual(spelled, []);
   // Every query that picks sites for the AI uses AI_WORK, and never ACTIVE.
-  for (const f of ["pipeline/night.mjs", "pipeline/judge.mjs", "pipeline/compare.mjs", "pipeline/polls.mjs", "pipeline/content/facts.mjs", "scripts/eval-rubric.mjs", "scripts/regrade-not-portfolio.mjs"]) {
+  for (const f of ["pipeline/night.mjs", "pipeline/judge.mjs", "pipeline/polls.mjs", "pipeline/content/facts.mjs", "scripts/eval-rubric.mjs", "scripts/regrade-not-portfolio.mjs"]) {
     const src = fs.readFileSync(f, "utf8");
     assert.match(src, /\$\{AI_WORK\(/, f);
     assert.doesNotMatch(src, /\$\{ACTIVE\(/, f);
@@ -864,30 +863,6 @@ test("review 6: a profile the check takes away is marked for the edge purge when
   const worker = fs.readFileSync("worker/index.ts", "utf8");
   assert.match(worker, /purgeGoneProfiles\(database\(\)/);
   assert.doesNotMatch(worker, /health_checked_at > \?/);
-});
-
-test("review 7: the boards' shown ranks follow any change of the hidden rule, a failed capture's first failed check included", async () => {
-  const shown = "https://board-a.example";
-  const capt = "https://board-b.example";
-  const { db, w } = await setup([shown, capt]);
-  const feed = [shown, capt].map((url) => ({ url, name: "Ann Lee" }));
-  // On the board: a failed capture whose health check passed (status error, health live: shown).
-  await db.execute({ sql: "UPDATE portfolios SET status = 'error', reason = 'HTTP 500', health = 'live' WHERE url = ?", args: [capt] });
-  for (const [i, url] of [shown, capt].entries()) {
-    await db.execute({ sql: "INSERT INTO site_ratings (view, url, rank, mu, sigma, confidence) VALUES ('merged', ?, ?, 30, 2, 'confident')", args: [url, i + 1] });
-  }
-  await assignShownRanks(db);
-  const ranks = async () => Object.fromEntries((await db.execute("SELECT url, shown_rank FROM site_ratings WHERE view = 'merged'")).rows.map((r) => [String(r.url), r.shown_rank == null ? null : Number(r.shown_rank)]));
-  assert.deepEqual(await ranks(), { [shown]: 1, [capt]: 2 });
-  // Its first failed check (suspect) hides it (status error, health not live): the board closes up at once.
-  w.mode.set(capt, "paused");
-  await health.runHealthCheck({ db, feed, fetchImpl: w.fetchImpl, render: w.render, now: at(T0), log: quiet });
-  assert.equal(await col(db, capt, "health"), "suspect");
-  assert.deepEqual(await ranks(), { [shown]: 1, [capt]: null });
-  // It passes: shown again, at once.
-  w.mode.set(capt, "ok");
-  await runRecheck({ db, fetchImpl: w.fetchImpl, render: w.render, now: at(T0 + H), controls: 0, log: quiet });
-  assert.deepEqual(await ranks(), { [shown]: 1, [capt]: 2 });
 });
 
 test("review 8: an export planned on Monday is in Tuesday's files too, until it lands; only then is it done", async () => {

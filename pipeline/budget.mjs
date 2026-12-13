@@ -35,7 +35,6 @@ export { QUOTA_TZ, pacificParts, previousDay, quotaDay } from "./quota-day.mjs";
  */
 export const STAGES = [
   { key: "grade_new", job: "grade-new", label: "Grade new sites" },
-  { key: "compare", job: "compare", label: "AI ranking comparisons" },
   { key: "content", job: "content", label: "Content" },
   { key: "library", job: "library", label: "Image library" },
   { key: "experiment", job: "experiment", label: "Experiments" },
@@ -45,8 +44,11 @@ export const STAGES = [
 // (2026-11-21: a site is graded once and never re-graded automatically) and
 // discovery's AI screen (2026-11-22: Gemini is asked about a site once, when
 // it is graded). Their requests stay in gemini_requests under these job
-// names, so the admin's history still names them.
+// names, so the admin's history still names them. The AI ranking
+// comparisons were retired on 2026-12-13 (docs/DECISIONS.md); the ELO-era AI
+// votes ("pairwise") are counted with them.
 const RETIRED_JOBS = {
+  compare: "AI ranking comparisons (removed)",
   "grade-changed": "Grade changed sites (removed)",
   regrade: "Re-grades (removed)",
   "discovery-screen": "Discovery screen (removed)",
@@ -99,7 +101,7 @@ export const DEFAULT_PLAN = {
   // after this many minutes of wall clock (audit F9, 2026-11-16).
   batchMinutes: 10,
   // A single-site grade request gives up after this many seconds (the
-  // client's default is 120); comparisons and posts keep the client's own.
+  // client's default is 120); posts keep the client's own.
   requestTimeoutSeconds: 60,
   // Per stage: a request cap (counted over the whole quota day, retries
   // included) and a wall-clock cap in minutes. Caps add up to more than
@@ -108,7 +110,6 @@ export const DEFAULT_PLAN = {
   // automatically (owner, 2026-11-16 and 2026-11-21; docs/DECISIONS.md).
   stages: {
     grade_new: { cap: 300, minutes: 60 },
-    compare: { cap: 200, minutes: 45 },
     content: { cap: 100, minutes: 30 },
     // One Gemini check per library image (pipeline/content/library-stage.mjs).
     library: { cap: 40, minutes: 25 },

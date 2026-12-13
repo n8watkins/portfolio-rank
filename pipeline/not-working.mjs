@@ -15,7 +15,7 @@
 // emailed about it and nothing goes to the owner's review queue.
 //
 //   live --first failed check--> failing (health 'suspect', stage 1):
-//        out of grading, AI comparisons, polls and blog facts
+//        out of grading, polls and blog facts
 //        (pipeline/roster.mjs AI_WORK) and of captures (ACTIVE, while these
 //        marks hold); still shown
 //   stage 1 --re-check about RECHECK_AFTER_MS later fails--> stage 2

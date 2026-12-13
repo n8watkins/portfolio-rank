@@ -17,8 +17,7 @@ import { budgetPlan } from "../pipeline/budget.mjs";
 import { BACKUP_MODEL, PRIMARY_MODEL } from "../pipeline/gemini.mjs";
 import { finishNight, planNight, runBatch, startNight } from "../pipeline/night.mjs";
 import { pollsContent } from "../pipeline/polls.mjs";
-import { rankingConfig } from "../lib/ranking/config.mjs";
-import { BUILDERS, KIND_LABELS, NamingRuleError, assertNamingRule, leaderboardMovement, pageCraft, topGrades as liveTopGrades, votePatterns } from "../pipeline/content/facts.mjs";
+import { BUILDERS, KIND_LABELS, NamingRuleError, assertNamingRule, pageCraft, topGrades as liveTopGrades, votePatterns } from "../pipeline/content/facts.mjs";
 import { renderChart } from "../pipeline/content/charts.mjs";
 import { CTA, LENGTHS, assembleBody, fill, normalizeDraft, sheetForWriter } from "../pipeline/content/writer.mjs";
 import { WRITE_SYSTEM, assemble, buildWriteRequests, parseBlocks, reflow, cutBadSentences } from "../pipeline/content/compose.mjs";
@@ -107,25 +106,6 @@ test("fact builders: not ready without enough data, and say why", async () => {
     assert.equal(s.ready, false, kind);
     assert.ok(s.reason, kind);
   }
-});
-
-test("fact builders: leaderboard movement names climbers and leaders, never a faller or a removed site", async () => {
-  const db = await fixture();
-  const sites = Array.from({ length: 24 }, (_, i) => `https://top-${i + 1}.dev`);
-  const prev = ["https://low-1.dev", ...sites.slice(0, 19), "https://removed-star.dev", ...sites.slice(19)];
-  // This week: low-1 falls from #1 to last; top-24 climbs from last to #2; removed-star climbs too.
-  const now = ["https://removed-star.dev", "https://top-24.dev", ...sites.slice(0, 23), "https://low-1.dev"];
-  for (const [week, list] of [["2026-11-02", prev], ["2026-11-09", now]]) {
-    for (let i = 0; i < list.length; i++) await db.execute({ sql: "INSERT INTO rank_history (view, week, url, rank, mu, sigma) VALUES ('merged', ?, ?, ?, 25, 3)", args: [week, list[i], i + 1] });
-  }
-  const s = await leaderboardMovement(db, { now: MONDAY, aiBoards: true });
-  assert.equal(s.ready, true, s.reason);
-  assertNoBadNames(s);
-  assert.ok(s.names.some((n) => n.url === "https://top-24.dev"), "the biggest climber is named");
-  const climb = s.facts.find((f) => f.about === "https://top-24.dev" && /climbed/.test(f.label));
-  assert.equal(climb.display, "24", "ranks count visible sites only");
-  assert.equal(s.facts.find((f) => f.label === "Portfolios that moved down").about, null);
-  assert.ok(!s.names.some((n) => n.url === "https://low-1.dev"));
 });
 
 test("fact builders: people's votes, who wins when grades differ and which traits win; favourites named, never a loser", async () => {
@@ -535,7 +515,7 @@ test("topic filter: the deny list drops politics, crime, disasters, lawsuits and
 });
 
 test("owner direction: no dev-meta story kinds; every kind is about portfolios and has a topic", () => {
-  assert.deepEqual(Object.keys(BUILDERS).sort(), ["leaderboard-movement", "page-craft", "top-grades", "vote-patterns"]);
+  assert.deepEqual(Object.keys(BUILDERS).sort(), ["page-craft", "top-grades", "vote-patterns"]);
   for (const k of Object.keys(BUILDERS)) {
     assert.ok(KIND_LABELS[k], k);
     assert.ok(TOPICS.includes(KIND_TOPIC[k]), k);
@@ -890,7 +870,7 @@ async function nightRun(db, { mode, now, fetchImpl }) {
     log: (l) => lines.push(l),
     fetchImpl,
     image: async () => null,
-    flags: { contentMode: mode, rankingV2: false,pollGeneration: "true", ranking: rankingConfig({}) },
+    flags: { contentMode: mode, rankingV2: false, pollGeneration: "true" },
     content: { env: "test", keys: {}, ai: null, store: async (k) => k },
     runId: "test",
     builders: BUILDERS_FOR_TESTS,

@@ -63,7 +63,6 @@ import { replaceGradeStatements } from "./rubric-history.mjs";
 import { atTheDoor } from "../lib/reviews/door.mjs";
 import { APPLIED, OPEN_CASE_SQL, ensureReviewSchema } from "../lib/reviews/store.mjs";
 import { rankForWrite, rankFromCode } from "../lib/tiers-store.mjs";
-import { assignShownRanks } from "../lib/ranking/store.mjs";
 import { activeAlerts, reconcileAlerts } from "./alerts.mjs";
 import {
   LADDER_UNKNOWN_SQL,
@@ -1193,16 +1192,6 @@ export async function runHealthCheck({
       else if (out) summary.settledAtDoor.push({ url, outcome: out.outcome });
     } catch (e) {
       log(`door: ${url} - left for the next run: ${String(e?.message ?? e).slice(0, 160)}`);
-    }
-  }
-  // The boards' shown ranks (lib/ranking/store.mjs assignShownRanks) follow what the check hid or showed
-  // now, not at the next recompute: a hidden site leaves its place and the ranks close up.
-  const shownChanged = plans.some((p, i) => written[i] && p.hiddenBefore !== p.hiddenAfter);
-  if (shownChanged) {
-    try {
-      await assignShownRanks(db);
-    } catch (e) {
-      if (!/no such table/i.test(String(e?.message ?? e))) log(`shown ranks: not updated (${String(e?.message ?? e).slice(0, 160)}); the next recompute does it`);
     }
   }
   // The owner's alert (/admin/alerts): sites the check has not been able to judge for weeks. The nightly

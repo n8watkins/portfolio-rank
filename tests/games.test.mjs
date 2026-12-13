@@ -11,7 +11,6 @@ import path from "node:path";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
 import { ensureRosterSchema } from "../pipeline/roster.mjs";
-import { ensureRankingSchema } from "../lib/ranking/store.mjs";
 import { buildPool, percentilesOf, pickFive, points, topPct } from "../lib/games/pool.mjs";
 import { dailyId, dailyQuiz, getQuiz, progress, randomQuiz, recordGuess } from "../lib/games/quiz.mjs";
 import { BADGES, checkBadges, listBadges, longestRun, recordEvent, VISIT_CAP } from "../lib/games/badges.mjs";
@@ -57,7 +56,6 @@ async function freshDb() {
   const db = createClient({ url: `file:${path.join(dir, "db.sqlite")}` });
   await migrate(db);
   await ensureRosterSchema(db);
-  await ensureRankingSchema(db);
   return db;
 }
 
@@ -66,17 +64,21 @@ const T0 = new Date("2026-11-10T20:00:00Z");
 const site = (i) => `https://site${String(i).padStart(2, "0")}.example`;
 const TIERS = ["S", "A", "A", "B", "B", "B", "C", "C", "D", "D"];
 
-/** 20 sites on all three boards: merged rank i+1, AI reversed in pairs, People = merged. */
+const QUALITY_CENTER = { S: 4.8, A: 4.45, B: 3.6, C: 2.7, D: 1.55 };
+
+/**
+ * 20 graded sites, best first: site(i) is rank i + 1 in the pool (lib/games/pool.mjs ranks by the grade),
+ * and people have voted on every one, in the same order (the ELO board).
+ */
 async function seedRatings(db, n = 20) {
   const stmts = [];
+  const seen = {};
   for (let i = 0; i < n; i++) {
     const tier = TIERS[Math.floor((i * TIERS.length) / n)];
-    for (const [view, rank] of [["merged", i + 1], ["ai", i % 2 ? i : i + 2 > n ? n : i + 2], ["people", i + 1]]) {
-      stmts.push({
-        sql: "INSERT INTO site_ratings (view, url, rank, shown_rank, mu, sigma, confidence, tier) VALUES (?, ?, ?, ?, 25, 3, 'confident', ?)",
-        args: [view, site(i), rank, rank, tier],
-      });
-    }
+    // Within a tier, each next site scores a little lower, so no two share a rank.
+    const quality = Math.round((QUALITY_CENTER[tier] + 0.5 - 0.1 * (seen[tier] = (seen[tier] ?? -1) + 1)) * 100) / 100;
+    stmts.push({ sql: "INSERT INTO portfolios (url, status, ai_rubric) VALUES (?, 'live', ?)", args: [site(i), grade(tier, quality)] });
+    stmts.push({ sql: "INSERT INTO ratings (url, elo, votes) VALUES (?, ?, 3)", args: [site(i), 1500 - 10 * i] });
   }
   await db.batch(stmts, "write");
 }
@@ -96,22 +98,34 @@ test("percentiles: top X% from a rank, points 100 minus 2.5 a point, never below
   assert.equal(points(1, 100), 20);
 });
 
-test("pool: ranks from the boards, graded sites only, owner-hidden sites left out", async () => {
+test("pool: ranks from the grades, graded sites only, owner-hidden sites left out", async () => {
   const db = await freshDb();
   await seedRatings(db);
-  // An ungraded site on the board counts in the totals but is never quizzed.
-  await db.execute("INSERT INTO site_ratings (view, url, rank, shown_rank, mu, sigma, confidence, tier) VALUES ('merged', 'https://ungraded.example', 21, 21, 1, 8, 'unsure', NULL)");
+  // An ungraded site is never quizzed and counts in no total.
+  await db.execute("INSERT INTO portfolios (url, status) VALUES ('https://ungraded.example', 'live')");
   await db.execute({ sql: "INSERT INTO portfolio_owner (url, hide_grade, updated_at) VALUES (?, 1, ?)", args: [site(3), T0.toISOString()] });
   const pool = await buildPool(db);
-  assert.equal(pool.source, "ratings");
-  assert.equal(pool.totals.merged, 21);
+  assert.equal(pool.source, "grades");
+  assert.equal(pool.totals.merged, 19);
   assert.equal(pool.sites.length, 19);
   assert.ok(!pool.sites.some((s) => s.u === site(3) || s.u === "https://ungraded.example"));
-  assert.deepEqual(percentilesOf(pool, site(0)), { merged: 5, ai: 10, people: 5, tier: "S" });
+  assert.deepEqual(pool.sites.slice(0, 3).map((s) => [s.u, s.m]), [[site(0), 1], [site(1), 2], [site(2), 3]]);
+  assert.equal(pool.totals.people, 19);
+  assert.deepEqual(percentilesOf(pool, site(0)), { merged: 6, ai: 6, people: 6, tier: "S" });
+  // People's view is the ELO board among the pool's sites: site 4 is fourth there, as by its grade (site 3 is hidden).
+  assert.deepEqual(pool.sites.slice(3, 5).map((s) => [s.u, s.m, s.p]), [[site(4), 4, 4], [site(5), 5, 5]]);
+  // A site with a place on the ELO board but no vote counted has no People percentile.
+  await db.execute({ sql: "UPDATE ratings SET votes = 0 WHERE url = ?", args: [site(0)] });
+  assert.equal(percentilesOf(await buildPool(db), site(0)).people, null);
+  await db.execute({ sql: "UPDATE ratings SET votes = 3 WHERE url = ?", args: [site(0)] });
   assert.equal(percentilesOf(pool, "https://nope.example"), null);
+  // The retired comparison boards are never read: a database that still has the old table gives the same pool.
+  await db.execute("CREATE TABLE site_ratings (view TEXT, url TEXT, shown_rank INTEGER, tier TEXT)");
+  await db.execute({ sql: "INSERT INTO site_ratings (view, url, shown_rank, tier) VALUES ('merged', ?, 1, 'S')", args: [site(19)] });
+  assert.deepEqual(await buildPool(db), pool);
 });
 
-test("pool: before any recompute, every view falls back to the AI grade; People has none", async () => {
+test("pool: equal grades share a rank; a site that is not a portfolio, not graded or down is left out; People has none", async () => {
   const db = await freshDb();
   const rows = [
     [site(0), grade("S", 4.8)],

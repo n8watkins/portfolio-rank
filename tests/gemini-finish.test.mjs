@@ -14,7 +14,6 @@ import { createGemini, errorDetail, finishReasonOf, GeminiIncompleteError, Gemin
 import { createRequestLog, dailyTotals, ensureGeminiLog, runSummary } from "../pipeline/gemini-log.mjs";
 import { ensureRosterSchema } from "../pipeline/roster.mjs";
 import { MAX_OUTPUT_TOKENS as RUBRIC_CAP } from "../pipeline/rubric.mjs";
-import { MAX_OUTPUT_TOKENS as COMPARE_CAP } from "../pipeline/compare-prompts.mjs";
 import feed from "../data/feed.json" with { type: "json" };
 
 const KEY = "AIzaSyTESTKEY0123456789abcdefghijklmn";
@@ -103,7 +102,6 @@ test("errorDetail removes the client's key and anything key-like, and caps the l
 
 test("the answer caps leave room for thinking tokens (maxOutputTokens counts them)", () => {
   assert.ok(RUBRIC_CAP >= 2048, `rubric cap ${RUBRIC_CAP}`);
-  assert.ok(COMPARE_CAP >= 1024, `comparison cap ${COMPARE_CAP}`);
 });
 
 test("judge rubric: a MAX_TOKENS answer is not stored as a grade", async () => {

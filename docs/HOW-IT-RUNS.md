@@ -156,19 +156,18 @@ Whether the key is set is not confirmed.
 
 ### The AI stages
 
-The five stages are in `pipeline/budget.mjs` `STAGES`.
+The four stages are in `pipeline/budget.mjs` `STAGES`.
 The caps and time caps are in `DEFAULT_PLAN`.
 Today every cap is 0 in production, so every stage closes as "off: its cap is 0".
 A site is graded once and never re-graded automatically: the only grade a graded site gets again is one a person asked for (the owner's "Re-grade"), done by stage 1 once the site has been captured again after the request, ahead of new sites and inside the same cap.
-A `GEMINI_BUDGET` key for a stage that no longer exists (the production one still names `grade_changed` and `regrade`) is ignored.
+A `GEMINI_BUDGET` key for a stage that no longer exists (the production one still names `grade_changed`, `regrade` and `compare`) is ignored.
 
 | Order | Stage | Works on | Default cap a day | Time cap | State today |
 | ---: | --- | --- | ---: | ---: | --- |
 | 1 | Grade new sites (`grade_new`) | listed, captured, healthy, not yet graded; and re-grades people asked for | 300 | 60 min | Paused |
-| 2 | AI ranking comparisons (`compare`) | nothing: no AI comparison ranks a site (your decision, 2026-12-08); it has its own switch, `RANKING_AI_COMPARE`, which is set nowhere | 200 | 45 min | Off (no AI comparison) and Paused |
-| 3 | Content (`content`) | poll writing, then blog picks and drafts | 100 | 30 min | Paused |
-| 4 | Image library (`library`) | nothing at night | 40 | 25 min | Off at night, see the hourly task 10 |
-| 5 | Experiments (`experiment`) | nothing scheduled | 50 | 15 min | Off |
+| 2 | Content (`content`) | poll writing, then blog picks and drafts | 100 | 30 min | Paused |
+| 3 | Image library (`library`) | nothing at night | 40 | 25 min | Off at night, see the hourly task 10 |
+| 4 | Experiments (`experiment`) | nothing scheduled | 50 | 15 min | Off |
 
 The run begins at 20:30, the AI stages get going after the free checks (by 21:15 at the latest), and nothing starts after 23:30.
 People always come first: the reserve for visitors is at least 25 requests and grows with demand, and the run pauses 5 minutes whenever a visitor asked for a grade in the last 10 minutes.
@@ -510,10 +509,11 @@ Every place that shows the Code checks score shows each item and the total to on
    An anonymous practice vote is stored but moves nothing.
    A starred vote counts twice.
    Running.
-2. **AI comparisons** (night stage 2).
-   Off: no AI comparison ranks a site (your decision, 2026-12-08), and no AI comparison runs.
-   The 75 votes the old AI judge cast until 2026-11-10 are still in the vote log and still count, each as a quarter of a person's vote (`lib/tiers.mjs` `AI_VOTE_WEIGHT`); setting that to 0 and running the full rebuild would stop counting them.
-   The stage has its own switch (`RANKING_AI_COMPARE`, set nowhere); `RANKING_V2` does not start it.
+2. **AI comparisons**: removed.
+   No AI compares sites and no AI vote counts (your decision, 2026-12-13: "I do think we should retire it"); the night stage, the job and its boards are gone from the code.
+   The 75 votes the old AI judge cast until 2026-11-10 count for nothing in any rebuild.
+   Their rows are still in the vote log, and the six old tables are still in the database, until you run the one-time cleanup (`scripts/retire-ai-ranking.mjs`, a dry run and then `--apply`, which takes a backup first; the two commands are in `RANKING.md`, "Retiring the AI votes and the old tables"): it deletes those rows, rebuilds the ELO board and the tier ranking from people's votes, and drops the tables.
+   Waiting for you.
 3. **Tiers** (hourly task 8).
    Once a day the cutoffs are found: sites are put in one order and cut into bands, SSS and S at the top (earned: 3 wins and the top 1%), then A, B and C.
    D is reserved and nobody is D yet.
@@ -544,13 +544,13 @@ To do before it is turned on: the capture (`pipeline/grade-capture.mjs`) still o
 1. **Poll scheduling** (night plan step, `pipeline/polls.mjs`).
    Free and made by code: this week's poll exists, and so does next week's when it starts before tomorrow's run.
    It depends on the night running at all.
-2. **Poll writing** (night stage 3, `content`).
+2. **Poll writing** (night stage 2, `content`).
    Gemini writes 4 candidate questions when fewer than 2 future weeks have a poll.
    Off: `POLL_GENERATION_ENABLED` is false (per `wrangler.jsonc`), and the stage is Paused.
-3. **Topic pick** (night stage 3, Sunday night).
+3. **Topic pick** (night stage 2, Sunday night).
    Chooses the week's post ideas from the site's own data.
    Paused.
-4. **Draft** (night stage 3, Monday and Wednesday nights by default, set in the admin blog page).
+4. **Draft** (night stage 2, Monday and Wednesday nights by default, set in the admin blog page).
    Gemini writes a post and outside claims are checked or cut.
    Paused.
    `CONTENT_MODE` is `dry-run` (per `wrangler.jsonc`), which allows drafts for review only, so nothing publishes without you.
@@ -593,7 +593,7 @@ Each one watches the jobs above.
 
 | When | What | State |
 | --- | --- | --- |
-| a failed run | The jobs with their own failure notice file or update a GitHub issue: `sync-upstream.yml`, `health.yml`, `recheck.yml`, `backup.yml`, `limits.yml`, `prewarm.yml`, `judge-vote.yml`, `discover.yml`. | Running |
+| a failed run | The jobs with their own failure notice file or update a GitHub issue: `sync-upstream.yml`, `health.yml`, `recheck.yml`, `backup.yml`, `limits.yml`, `prewarm.yml`, `discover.yml`. | Running |
 | a failed run | The others file nothing: `grade.yml`, `security.yml`, `regrade-not-portfolio.yml`. | Running |
 | hourly | Night watch: an alert when last night's run never started or died. | Running |
 | hourly | Email caps: an alert at 80% of a cap. | Running |
@@ -615,7 +615,6 @@ Each one watches the jobs above.
 | `health.yml` (Nightly health check + cleanup) | started by the night; fallback 12:00 UTC; manual | health check, owner removals, weekly exclusions, purge | Running |
 | `recheck.yml` (Hourly re-check of sites that stopped working) | started by the hourly task when due; fallback :40; manual | re-checks failing sites | Running |
 | `grade.yml` (Grade my portfolio) | started by the Worker per request | captures visitor requests | Off |
-| `judge-vote.yml` (AI comparisons, manual fallback) | manual only | the AI comparisons and their boards rebuilt, only when the repository variable `RANKING_AI_COMPARE` is `true` | Off (no AI comparison ranks a site; that variable is not set, so a manual run does nothing) |
 | `regrade-not-portfolio.yml` (Re-check not-a-portfolio grades) | manual only | a one-off re-check tool | Off |
 | `remeasure-all.yml` (Re-capture and re-measure the whole list) | manual only | re-captures every listed site in parallel shards after the measuring code changed, no AI | Off |
 | `discover.yml` (Discover portfolios) | daily 22:00 UTC, gated; manual | finds new sites | Off |
@@ -669,7 +668,9 @@ Other settings, per `wrangler.jsonc`: `RANKING_V2` false, `GAMES_V2` false, `TOO
 Nothing decided is still waiting in code.
 
 Already removed: the monthly report to the community list; on 2026-11-22, the nightly "Record page changes" step, the weekly comparison of two Gemini versions (`grade-compare.yml`), the older AI votes in `judge-vote.yml`, the "grade changed sites" and "re-grades" night stages, and discovery's AI screen; and, also on 2026-11-22, the hourly change fingerprints (the `freshness` task and its `FRESHNESS_ENABLED` switch, which was never on in production).
-Their tables stay, with what they hold: `rating_resets` and `site_fingerprints` are no longer written, and `site_freshness` keeps only `forced_at` in use (its fingerprint columns are no longer written or read).
+On 2026-12-13: the AI comparison job (the night's "AI ranking comparisons" stage, `pipeline/compare.mjs`, `judge-vote.yml` and the switch `RANKING_AI_COMPARE`), the People, AI and Merged boards it fed, and the quarter-vote the old AI judge's votes still counted for.
+`site_freshness` keeps only `forced_at` in use (its fingerprint columns are no longer written or read).
+`rating_resets` and `site_fingerprints` (the removed change detection's tables) and the four tables of the old boards are no longer created, read or written; they stay in the production database until you run the one-time cleanup (`RANKING.md`, "Retiring the AI votes and the old tables").
 Scheduled jobs run released code, so these stop in production only with the next release.
 
 ## 8. How to keep this page true

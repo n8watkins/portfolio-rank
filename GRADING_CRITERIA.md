@@ -164,16 +164,17 @@ The free tier counts requests, not tokens, so a grade is still one request; the 
 A grade made again (a person's re-grade request, its one fresh grade after the owner's review, or a manual tool) moves the old grade to `rubric_history`.
 
 **Pairwise pass:** removed on 2026-11-22.
-It was one call for two sites, "which is better overall?", cast as a vote in the same ELO system as humans (`rater_type='ai'`); the votes it cast stay.
-No AI comparison runs: no AI comparison ranks a site ([RANKING.md](RANKING.md)).
+It was one call for two sites, "which is better overall?", cast as a vote in the same ELO system as humans (`rater_type='ai'`).
+The 75 votes it cast count for nothing since 2026-12-13, and the owner's cleanup deletes them ([RANKING.md](RANKING.md) "Retiring the AI votes and the old tables").
+No AI comparison runs: the AI comparison job was removed on 2026-12-13, and only people's votes move a place.
 
 ## 7. Human ELO (the master design ranking)
 
 - Pairwise votes from the site; one vote per user per pair; GitHub sign-in for official votes.
-- Human and AI votes share the ELO pool with the same weight (K = 32); a human "Superstar" vote counts double (K = 64).
-  Votes are tagged by rater type, so either ranking can be recomputed from the raw vote log, and human votes could be weighted higher later; that weighting is not built.
+- Only a signed-in person's vote moves the ELO (K = 32); a "Superstar" vote counts double (K = 64).
+  Votes are tagged by rater type, and the board can be rebuilt from the vote log, people's votes only ([lib/elo-rebuild.mjs](lib/elo-rebuild.mjs)).
 - The leaderboard (`/top`) lists sites with at least 1 vote.
-  No AI vote is cast any more (the pairwise pass was removed on 2026-11-22); the 75 it cast still count here.
+  No AI vote is cast any more (the pairwise pass was removed on 2026-11-22), and the 75 it cast count for nothing: the board's numbers still carry them only until the owner's cleanup rebuilds it from people's votes ([RANKING.md](RANKING.md)).
 - The tier ranking is separate: a site's place and letter start from its Code checks score and people's votes refine them, with no AI ([RANKING.md](RANKING.md)); `/top` shows that ranking instead once `RANKING_V2` is on.
 
 ## 8. Bonus badges (GitHub API, only when a GitHub link exists)

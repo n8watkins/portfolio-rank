@@ -8,6 +8,8 @@ next-env.d.ts
 data/ratings.json
 data/votes.jsonl
 data/portfoliorank.db*
+# Snapshots scripts/retire-ai-ranking.mjs takes before it writes: every vote with its rater id.
+data/backups/
 .vercel
 captures/
 capture-batch.log

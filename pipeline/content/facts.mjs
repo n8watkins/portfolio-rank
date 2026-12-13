@@ -29,8 +29,6 @@ import { IN_LIBRARY_SQL, addressNotPortfolio } from "../../lib/tiers-store.mjs";
 export const SITE_URL = "https://portfoliorank.dev";
 /** The smallest group a share or average is computed over. */
 export const MIN_GROUP = 20;
-/** Places a site must climb to be named as a climber. */
-export const MIN_CLIMB = 3;
 
 const nf = new Intl.NumberFormat("en-US");
 export const fmt = {
@@ -291,9 +289,8 @@ export async function votePatterns(db, { now }) {
   const kind = "vote-patterns";
   const graded = new Map((await gradedRows(db)).map((r) => [r.url, r]));
   // People's votes only, the ones that count on the board (rater_type 'human', as
-  // lib/ranking/store.mjs readVoteComparisons): never the retired AI voter's
-  // ('ai') or the practice votes of the face-off ('anon'), whose rows stay in
-  // this table. Between two graded, visible portfolios.
+  // lib/ranking/vote-log.mjs readVoteComparisons): never the retired AI voter's
+  // ('ai') or the practice votes of the face-off ('anon'). Between two graded, visible portfolios.
   const votes = (await db.execute("SELECT winner, loser FROM votes WHERE rater_type = 'human'")).rows
     .map((v) => ({ w: graded.get(String(v.winner)), l: graded.get(String(v.loser)) }))
     .filter((v) => v.w && v.l);
@@ -340,84 +337,15 @@ export async function votePatterns(db, { now }) {
   return b.done();
 }
 
-// ---------------------------------------------------------------------------
-// "Leaderboard movement" (the AI comparison boards' weekly snapshots)
-// ---------------------------------------------------------------------------
-export async function leaderboardMovement(db, { now, view = "merged", aiBoards = false }) {
-  const kind = "leaderboard-movement";
-  // The snapshots are written only by the AI comparison stage (or a hand-run
-  // script), which is off: no AI comparison ranks a site (RANKING.md): no page
-  // shows those boards, so a post about them would describe nothing public.
-  if (!aiBoards) return notReady(kind, 'no AI comparison ranks a site (RANKING_AI_COMPARE is not "true"): the comparison boards are not built, so there is nothing public to write about');
-  let weeks;
-  try {
-    weeks = (await db.execute({ sql: "SELECT DISTINCT week FROM rank_history WHERE view = ? ORDER BY week DESC LIMIT 2", args: [view] })).rows.map((r) => String(r.week));
-  } catch (e) {
-    if (/no such table/i.test(String(e?.message))) return notReady(kind, "ranking v2 has no weekly snapshots yet (rank_history does not exist)");
-    throw e;
-  }
-  if (weeks.length < 2) return notReady(kind, `${weeks.length} weekly snapshot(s); 2 needed`);
-  const removed = await removedUrls(db);
-  const visible = new Map(
-    (await db.execute(`SELECT p.url, p.name, p.shot_key FROM portfolios p WHERE ${VISIBLE}`)).rows
-      .filter((r) => !removed.has(String(r.url)))
-      .map((r) => [String(r.url), { url: String(r.url), name: r.name == null ? null : String(r.name), shotKey: r.shot_key == null ? null : String(r.shot_key) }])
-  );
-  // Ranks among the sites the board shows, so a hidden site never counts as a place.
-  const board = async (week) => {
-    const rows = (await db.execute({ sql: "SELECT url, rank FROM rank_history WHERE view = ? AND week = ? ORDER BY rank, url", args: [view, week] })).rows.filter((r) => visible.has(String(r.url)));
-    return new Map(rows.map((r, i) => [String(r.url), i + 1]));
-  };
-  const [latest, previous] = [await board(weeks[0]), await board(weeks[1])];
-  const both = [...latest.keys()].filter((u) => previous.has(u));
-  if (both.length < MIN_GROUP) return notReady(kind, `${both.length} sites ranked in both weeks; ${MIN_GROUP} needed`);
-  const b = sheet(kind, {
-    now,
-    headline: "Who climbed the PortfolioRank leaderboard this week",
-    angle: "The week's biggest climbers and the top of the board, with what their portfolios do well; drops only as a count.",
-    dataLink: `${SITE_URL}/top`,
-    query: `rank_history (view ${view}): weeks ${weeks[1]} and ${weeks[0]}, ranks among visible portfolios`,
-  });
-  b.fact("Portfolios on the board this week", latest.size, fmt.int(latest.size));
-  const moves = both.map((u) => ({ url: u, gain: previous.get(u) - latest.get(u) }));
-  const up = moves.filter((m) => m.gain > 0).length;
-  const down = moves.filter((m) => m.gain < 0).length;
-  b.fact("Portfolios that moved up", up, fmt.int(up));
-  b.fact("Portfolios that moved down", down, fmt.int(down), { tone: "negative" });
-  const newTop10 = [...latest.entries()].filter(([u, r]) => r <= 10 && !(previous.get(u) <= 10)).length;
-  b.fact("New entries in the top 10", newTop10, fmt.int(newTop10));
-  const leaders = [...latest.entries()].sort((x, y) => x[1] - y[1]).slice(0, 3);
-  for (const [u, r] of leaders) {
-    const row = visible.get(u);
-    if (!row?.name) continue;
-    b.name(row, `number ${r} on the leaderboard`);
-    b.fact(`${row.name} (${domainOf(u)}) is at number`, r, `#${r}`, { tone: "positive", about: u });
-  }
-  const climbers = moves
-    .filter((m) => m.gain >= MIN_CLIMB && visible.get(m.url)?.name)
-    .sort((x, y) => y.gain - x.gain || x.url.localeCompare(y.url))
-    .slice(0, 5);
-  const ids = [];
-  for (const m of climbers) {
-    const row = visible.get(m.url);
-    b.name(row, `climbed ${m.gain} places this week`);
-    ids.push(b.fact(`${row.name} (${domainOf(m.url)}) climbed, in places`, m.gain, fmt.int(m.gain), { tone: "positive", about: m.url }));
-    b.fact(`${row.name}'s rank this week`, latest.get(m.url), `#${latest.get(m.url)}`, { tone: "positive", about: m.url });
-  }
-  if (ids.length) {
-    b.chart({ title: "This week's biggest climbers, places gained", unit: "", categories: climbers.map((m) => visible.get(m.url).name), series: [{ name: "Places gained", facts: ids }], alt: "Bar chart of the places each of this week's biggest climbers gained." });
-  }
-  return b.done();
-}
-
 /** Every fact builder, by story kind. */
 // Owner direction (2026-11-11): every story is about portfolios, never about
 // building PortfolioRank. The model comparison (3.1 vs 3.5) and any
-// build-in-public, cost or pipeline story are not story kinds.
+// build-in-public, cost or pipeline story are not story kinds. "Leaderboard
+// movement" read the AI comparison boards' weekly snapshots and went with
+// them on 2026-12-13 (docs/DECISIONS.md).
 export const BUILDERS = {
   "top-grades": topGrades,
   "vote-patterns": votePatterns,
-  "leaderboard-movement": leaderboardMovement,
   "page-craft": pageCraft,
 };
 
@@ -428,16 +356,15 @@ export const BUILDERS = {
 export const KIND_LABELS = {
   "top-grades": "What the AI grader rewards and penalizes",
   "vote-patterns": "What people vote for and against",
-  "leaderboard-movement": "Trends across the leaderboard",
   "page-craft": "Dark mode, motion, phones and page weight",
 };
 
 /** Story ideas from the data (stage 1, Find): every builder that is ready. */
-export async function findIdeas(db, { now, aiBoards = false, builders = BUILDERS }) {
+export async function findIdeas(db, { now, builders = BUILDERS }) {
   const ideas = [];
   const waiting = [];
   for (const [kind, build] of Object.entries(builders ?? BUILDERS)) {
-    const s = await build(db, { now, aiBoards });
+    const s = await build(db, { now });
     if (s.ready) ideas.push({ kind, headline: s.headline, angle: s.angle, facts: s.facts.length });
     else waiting.push({ kind, reason: s.reason });
   }

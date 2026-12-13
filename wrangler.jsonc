@@ -72,7 +72,7 @@
     // it only lets a sender add events to this one project.
     "SENTRY_DSN": "https://524f3d71051d8ad12f3dafce965d0ed4@o4507767562371072.ingest.us.sentry.io/4512375298523136",
     // The end-of-day run (worker/night.ts, AUTOMATION.md "End of day").
-    // Ranking v2's AI comparisons run only when this is "true" (RANKING.md).
+    // "true" shows the tier letters and the ranked board (RANKING.md). It starts no AI request.
     "RANKING_V2": "false",
     // Gemini requests a minute, for the whole run.
     "GEMINI_RPM": "8",
@@ -162,7 +162,7 @@
     "LIBRARY_RUN_HOUR_UTC": "23",
     "LIBRARY_MODEL": "schnell"
     // Optional, JSON: GEMINI_BUDGET (caps, reserve, batch; pipeline/budget.mjs),
-    // GEMINI_DAILY_QUOTA, RANKING_BUDGET, RANKING_BATCHED_COUNTS, RANKING_AI_WEIGHT,
+    // GEMINI_DAILY_QUOTA,
     // GRADER_CAPS (lib/grader/caps.mjs), TOOLS_CAPS (lib/tools/caps.mjs, can only lower them), EMAIL_CAPS (lib/email/gate.mjs).
     // Optional: TURNSTILE_SITE_KEY (the public key of the Turnstile widget the
     // pages render; the secret is TURNSTILE_SECRET_KEY).

@@ -25,8 +25,6 @@ import { SIGNAL_NAMES } from "../pipeline/portfolio-guard.mjs";
 import { finishNight, planNight, runBatch, startNight } from "../pipeline/night.mjs";
 import { runHealthCheck } from "../pipeline/health.mjs";
 import { ensureRubricHistory } from "../pipeline/rubric-history.mjs";
-import { ensureRankingSchema } from "../lib/ranking/store.mjs";
-import { rankingConfig } from "../lib/ranking/config.mjs";
 import {
   DOOR_RULE_ACTOR,
   OWNER_KIND,
@@ -68,7 +66,6 @@ async function freshDb() {
   const db = createClient({ url: `file:${path.join(dir, "db.sqlite")}` });
   await ensureRosterSchema(db);
   await ensureGeminiLog(db);
-  await ensureRankingSchema(db);
   await ensureRubricHistory(db);
   await db.execute(`CREATE TABLE votes (id INTEGER PRIMARY KEY AUTOINCREMENT, winner TEXT NOT NULL, loser TEXT NOT NULL,
        pair_key TEXT, rater_type TEXT NOT NULL DEFAULT 'anon', rater_id TEXT NOT NULL,
@@ -136,7 +133,7 @@ function context(db, { gemini, autoApply = true, budget = {}, missing = new Set(
       log: (l) => lines.push(l),
       fetchImpl: gemini.fetchImpl,
       image: async (key) => (missing.has(key) ? "missing" : { inline_data: { mime_type: "image/jpeg", data: "AAAA" } }),
-      flags: { rankingV2: false,reviewAutoApply: autoApply, ranking: rankingConfig({}) },
+      flags: { rankingV2: false,reviewAutoApply: autoApply },
       runId: "test",
     },
   };

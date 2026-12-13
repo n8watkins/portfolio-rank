@@ -7,7 +7,7 @@ import { ROUTES } from "@/lib/nav";
 import { CODE_CRITERIA } from "@/pipeline/rubric.mjs";
 import { REGRADE_COOLDOWN_DAYS } from "@/pipeline/budget.mjs";
 import { BELOW_TOP_TIERS, FAMILIES, SETTLED_FACEOFFS, S_MIN_WINS, TIER_LADDER, familyOf, tierCounts } from "@/lib/tiers.mjs";
-import { AI_VOTES_NOTE } from "@/lib/tiers-copy";
+import { PEOPLE_VOTES_NOTE } from "@/lib/tiers-copy";
 import { readTierMeta } from "@/lib/tiers-db.mjs";
 import { db, ensureSchema } from "@/lib/db";
 import { CHECK_ITEMS, CHECK_POINTS } from "@/lib/check-points.mjs";
@@ -17,8 +17,7 @@ import { CHECK_ITEMS, CHECK_POINTS } from "@/lib/check-points.mjs";
 // with today's counts, the points from code checks, the fine print, how to
 // climb, what is checked and what a face-off vote does. A tier starts from
 // code checks and people's votes refine it (RANKING.md); no AI model grades a
-// page and no AI comparison runs; what the old AI judge's votes still count is said from
-// AI_VOTE_WEIGHT (lib/tiers-copy.ts). The criteria come from the rubric
+// page, no AI comparison runs and no AI vote counts (lib/tiers-copy.ts). The criteria come from the rubric
 // (pipeline/rubric.mjs) and the tier settings from lib/tiers.mjs, so this
 // page follows them when they change.
 
@@ -87,7 +86,7 @@ export async function EloGrading() {
             </li>
             <li>
               People&apos;s face-off votes refine it from there: a signed-in vote moves the two portfolios it compares, the winner up and
-              the loser down. The starting place is held loosely, so votes move it fast. A practice vote moves nothing. {AI_VOTES_NOTE}
+              the loser down. The starting place is held loosely, so votes move it fast. A practice vote moves nothing. {PEOPLE_VOTES_NOTE}
             </li>
             <li>
               Your place among all ranked portfolios sets your tier from day one: A is the top 30%, B the next 40%, C the rest.
@@ -178,7 +177,7 @@ export async function EloGrading() {
             <div className="card p-5">
               <dt className="font-bold">No AI grading</dt>
               <dd className="mt-2 text-sm text-mute text-pretty">
-                No AI answer sets your grade or your tier. The AI check that asks whether a page is a portfolio is switched off. {AI_VOTES_NOTE}
+                No AI answer sets your grade or your tier. The AI check that asks whether a page is a portfolio is switched off. {PEOPLE_VOTES_NOTE}
               </dd>
             </div>
           </dl>
