@@ -13,6 +13,7 @@ import * as commands from "@aws-sdk/client-s3";
 import { pipelineDb, purgeDelisted } from "./roster.mjs";
 import { deleteAllShots, imagesBucket } from "./shot-store.mjs";
 import { readList } from "./list-util.mjs";
+import { RETAIN_DAYS, sweepOldImages, sweepRows } from "./old-images.mjs";
 
 const ROOT = path.join(import.meta.dirname, "..");
 const DRY = process.argv.includes("--dry-run");
@@ -38,8 +39,24 @@ const deleteShots = async (key) => {
 };
 
 const excluded = readList(path.join(ROOT, "data", "excluded.json"));
-const result = await purgeDelisted(pipelineDb(ROOT), { excluded, deleteShots, dryRun: DRY });
-const md = `### Purge\n\n${result.due} row(s) we removed delisted for 30+ days: ${result.purged} purged, ${result.failed} failed${DRY ? " (dry run)" : ""}. ${result.notOurs} delisted row(s) kept: not removed by us.\n`;
+const db = pipelineDb(ROOT);
+const result = await purgeDelisted(db, { excluded, deleteShots, dryRun: DRY });
+let md = `### Purge\n\n${result.due} row(s) we removed delisted for 30+ days: ${result.purged} purged, ${result.failed} failed${DRY ? " (dry run)" : ""}. ${result.notOurs} delisted row(s) kept: not removed by us.\n`;
+
+// After the purge: the old image versions no row names that are older than the
+// longest cache life (pipeline/old-images.mjs). A capture never deletes them,
+// so a cached profile page never points at a missing picture.
+let sweepFailed = false;
+const images = imagesBucket();
+if (images && !DRY) {
+  try {
+    const swept = await sweepOldImages({ send: (c) => s3.send(c), commands, bucket: images, rows: await sweepRows(db) });
+    md += `\nOld image versions (older than ${RETAIN_DAYS} days, named by no row): ${swept.deleted} file(s) deleted, ${swept.kept} kept as too young, ${swept.listed} listed.\n`;
+  } catch (e) {
+    sweepFailed = true;
+    md += `\nOld image versions: sweep failed (${String(e?.message ?? e).slice(0, 120)}); the next night tries again.\n`;
+  }
+}
 console.log(md);
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md}\n`);
-process.exit(result.failed ? 1 : 0);
+process.exit(result.failed || sweepFailed ? 1 : 0);

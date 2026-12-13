@@ -305,17 +305,11 @@ test("R2 writes: four immutable AVIF files under the version, then the old versi
     return {};
   };
   const files = Object.fromEntries(Object.values(IMAGE_FILES).flatMap((f) => [[f.tall, Buffer.from("t")], [f.thumb, Buffer.from("s")]]));
-  assert.equal(await storeVersion({ send, commands, bucket: "b", shotKey: "0123456789abcdef", v: "new1", prevV: "old1", files }), 4);
+  assert.equal(await storeVersion({ send, commands, bucket: "b", shotKey: "0123456789abcdef", v: "new1", files }), 4);
   const puts = sent.filter((c) => c.name === "put");
   assert.deepEqual(puts.map((c) => c.input.Key).sort(), ["desktop-thumb.avif", "desktop.avif", "phone-thumb.avif", "phone.avif"].map((f) => imageKey("0123456789abcdef", "new1", f)));
   for (const p of puts) assert.deepEqual([p.input.ContentType, p.input.CacheControl], ["image/avif", IMMUTABLE]);
-  const del = sent.find((c) => c.name === "delete");
-  assert.deepEqual(del.input.Delete.Objects.map((o) => o.Key).sort(), ["desktop-thumb.avif", "desktop.avif", "phone-thumb.avif", "phone.avif"].map((f) => `0123456789abcdef/old1/${f}`));
-  assert.ok(sent.indexOf(del) > sent.indexOf(puts.at(-1)), "the old version goes only after the new one is up");
-
-  sent.length = 0;
-  await storeVersion({ send, commands, bucket: "b", shotKey: "0123456789abcdef", v: "new1", prevV: undefined, files });
-  assert.equal(sent.some((c) => c.name === "delete"), false, "nothing to delete without an older version");
+  assert.equal(sent.some((c) => c.name === "delete"), false, "storing a version never deletes the old one (cached pages still name it; pipeline/old-images.mjs sweeps it)");
   await assert.rejects(storeVersion({ send, commands, bucket: "b", shotKey: "private/grades/x", v: "1", files }), /not a shot key/);
 
   sent.length = 0;
