@@ -14,6 +14,7 @@ export const ADMIN_PAGES = [
   { href: "/admin/review", label: "Review" },
   { href: "/admin/capture-problems", label: "Capture problems" },
   { href: "/admin/health-pool", label: "Health pool" },
+  { href: "/admin/discovery", label: "Discovery" },
 ] as const;
 
 /**
