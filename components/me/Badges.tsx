@@ -61,8 +61,7 @@ export function Badges({ defs, expanded = false }: { defs: BadgeDef[]; expanded?
                 {b.new && <span className="pop-in shrink-0 rounded-full bg-fill px-1.5 text-[10px] font-bold uppercase text-on-fill">New</span>}
               </span>
               <span className="block text-xs text-mute">{b.how}</span>
-              {/* A grade level is reached at once, never counted up to. */}
-              {!b.earned && b.target > 1 && b.counter !== "gradeLevel" && (
+              {!b.earned && b.target > 1 && (
                 <span className="mt-1 block text-[11px] tabular-nums text-mute">
                   {b.progress.toLocaleString("en-US")} / {b.target.toLocaleString("en-US")}
                 </span>

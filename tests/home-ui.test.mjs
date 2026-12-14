@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
+const games = process.env.GAMES_V2 === "true";
 let browser;
 
 before(async () => {
@@ -142,6 +143,21 @@ test("/me stays the visitor's page, with no old-grade parts", async () => {
   assert.match(html, /Add your portfolio to see it here/);
   assert.match(html, /href="\/add"/);
   assert.doesNotMatch(html, /on the AI grade alone|What Gemini saw|re-grade/i);
+  // The badges live on Play; /me only links to them (with the games on, as in production).
+  if (games) assert.match(html, /href="\/play\?mode=badges"/);
+  else assert.doesNotMatch(html, /mode=badges/);
+});
+
+test("/me links to the Badges tab with how many are earned", { skip: !games }, async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await context.newPage();
+  await p.goto(BASE + "/me");
+  const link = p.getByRole("link", { name: /^Your badges/ });
+  await link.getByText(/^\d+ of 18$/).waitFor();
+  await link.click();
+  await p.waitForURL(/\/play\?mode=badges$/);
+  await p.getByRole("heading", { name: "Badges" }).waitFor();
+  await context.close();
 });
 
 test("the retired grader's pages redirect to /add while it is on", async () => {

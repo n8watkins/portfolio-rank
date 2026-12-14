@@ -254,7 +254,6 @@ test("badges: counters from votes, quizzes, polls and lists; awarded once; told 
   const id = Number(list.rows[0].id);
   for (let i = 0; i < 10; i++) await db.execute({ sql: "INSERT INTO list_items (list_id, url) VALUES (?, ?)", args: [id, site(i + 5)] });
   await recordEvent(db, me, "share");
-  await recordEvent(db, me, "grade");
 
   const first = await checkBadges(db, me, { pool, now: T0, signedIn: true, earlyUntil: "2026-12-31" });
   const c = first.counters;
@@ -269,10 +268,9 @@ test("badges: counters from votes, quizzes, polls and lists; awarded once; told 
   assert.equal(c.lists, 1);
   assert.equal(c.biggestList, 10);
   assert.equal(c.shares, 1);
-  assert.equal(c.grades, 1);
   assert.equal(c.early, 1);
   assert.deepEqual(first.eye.votes.crowd, { agree: 10, of: 10, pct: 100 });
-  for (const b of ["vote", "votes10", "quiz", "perfect", "daily3", "streak7", "grade", "list", "list10", "share", "crowd10", "poll", "pollstreak", "owl", "early"]) {
+  for (const b of ["vote", "votes10", "quiz", "perfect", "daily3", "streak7", "list", "list10", "share", "crowd10", "poll", "pollstreak", "owl", "early"]) {
     assert.ok(first.awarded.includes(b), `awarded ${b}`);
   }
   assert.ok(!first.awarded.includes("votes100") && !first.awarded.includes("visit50") && !first.awarded.includes("gem"));
@@ -326,19 +324,11 @@ test("badge events: visits are distinct and stop at the Explorer target; unknown
   await assert.rejects(recordEvent(db, "anon:v", "vote"));
 });
 
-test("badge events: a grade level keeps the best one and earns every badge up to it", async () => {
+test("badges: the retired grade badges are no longer listed, and their events are unknown", async () => {
   const db = await freshDb();
-  const pool = { totals: { merged: 0, ai: 0, people: 0 }, sites: [] };
-  assert.equal(await recordEvent(db, "anon:l", "level", { level: 0 }), false);
-  assert.equal(await recordEvent(db, "anon:l", "level", { level: 9 }), false);
-  assert.equal(await recordEvent(db, "anon:l", "level", { level: 3 }), true);
-  assert.equal(await recordEvent(db, "anon:l", "level", { level: 2 }), false, "a lower level never replaces a higher one");
-  const out = await checkBadges(db, "anon:l", { pool, now: T0, force: true, signedIn: false });
-  assert.equal(out.counters.gradeLevel, 3);
-  assert.deepEqual(out.awarded.filter((id) => ["top25", "top10", "top5", "stier"].includes(id)).sort(), ["top10", "top25"]);
-  assert.equal(await recordEvent(db, "anon:l", "level", { level: 5 }), true);
-  const s = await checkBadges(db, "anon:l", { pool, now: T0, force: true, signedIn: false });
-  assert.deepEqual(s.awarded.sort(), ["stier", "top5"]);
+  for (const id of ["grade", "grade10", "top25", "top10", "top5", "stier"]) assert.ok(!BADGES.some((b) => b.id === id), id);
+  await assert.rejects(recordEvent(db, "anon:l", "level", { level: 3 }));
+  await assert.rejects(recordEvent(db, "anon:l", "grade"));
 });
 
 test("a guest's quizzes, badges and counters move to the account at sign-in; the account's own play wins", async () => {

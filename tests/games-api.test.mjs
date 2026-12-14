@@ -236,7 +236,7 @@ test("badges: earned and locked with progress, told once; events are checked", a
   const j = jar();
   const anon = await call(j, "GET", "/api/badges");
   assert.equal(anon.body.signedIn, false);
-  assert.ok(anon.body.badges.length >= 20 && anon.body.badges.every((b) => !b.earned));
+  assert.ok(anon.body.badges.length >= 18 && anon.body.badges.every((b) => !b.earned));
 
   const { quiz } = (await call(j, "GET", "/api/games/quiz")).body;
   for (const r of quiz.rounds) await call(j, "POST", `/api/games/quiz/${quiz.id}/guess`, { index: r.index, guess: 50 });

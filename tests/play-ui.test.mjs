@@ -195,7 +195,7 @@ test("badges tab: any player, signed out too, sees every badge and what it takes
     assert.equal(await nav.getByRole("link", { name: /Badges/ }).getAttribute("aria-current"), "page");
     await page.getByRole("heading", { name: "Badges" }).waitFor();
     // All of them at once on this tab, earned or not, each with how to earn it.
-    assert.equal(await page.locator("section[aria-labelledby=badges] li").count(), 24);
+    assert.equal(await page.locator("section[aria-labelledby=badges] li").count(), 18);
     await page.getByText("Vote in a face-off.").waitFor();
     await page.getByText("Saved in this browser. Sign in to keep your badges.").waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), w);
