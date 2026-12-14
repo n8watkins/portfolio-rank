@@ -661,16 +661,22 @@ async function wholePage(p, name, width) {
   await p.evaluate(() => window.scrollTo(0, 0));
   await shot(p, name);
 }
-/** Every picture on the page loaded (lazy ones too): scroll through it, then wait for them. */
+/**
+ * Every picture on the page loaded, the lazy ones too, before anything is measured. A lazy picture starts only once
+ * the browser draws a frame with it near the window; this used to scroll through the page 30 ms a step, and on a busy
+ * CI runner no frame was drawn at the last steps, so the share cards and the maker's icon at the bottom never started
+ * and the wait for them never ended (the test's 300 s, then the browser kept the run alive until the job's time
+ * limit). Each lazy picture is now asked for at once, and the wait is bounded: one that does not answer fails by name.
+ */
 async function settle(p) {
-  await p.evaluate(async () => {
-    for (let y = 0; y < document.documentElement.scrollHeight; y += 600) {
-      window.scrollTo(0, y);
-      await new Promise((r) => setTimeout(r, 30));
-    }
-    window.scrollTo(0, 0);
-    await Promise.all([...document.images].map((img) => (img.complete ? null : new Promise((r) => ((img.onload = r), (img.onerror = r))))));
+  const left = await p.evaluate(async () => {
+    const pending = [...document.images].filter((img) => !img.complete);
+    const done = pending.map((img) => new Promise((r) => (img.addEventListener("load", r, { once: true }), img.addEventListener("error", r, { once: true }))));
+    for (const img of pending) img.loading = "eager";
+    await Promise.race([Promise.all(done), new Promise((r) => setTimeout(r, 20_000))]);
+    return [...document.images].filter((img) => !img.complete).map((img) => img.src);
   });
+  assert.deepEqual(left, [], "every picture on the page loaded within 20 s");
 }
 
 test("the layout on a phone and a desktop: the table of contents on its own side a third of the way down and the hero as wide as the report on wide screens, nothing on a phone, the maker's card beside the report only on a very wide screen, no sideways scroll", { skip }, async () => {
