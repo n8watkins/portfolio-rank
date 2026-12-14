@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.0 - 2026-12-13
+
+### New
+
+- Download your portfolio's full report card from its profile, with every check and how to fix it, ready to print.
+- Play now has a Badges tab with 18 badges to earn from face-offs and the quiz, and My page shows how many you have.
+
 ## 0.24.0 - 2026-12-13
 
 ### New

@@ -4,6 +4,42 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.25.0",
+      "tag": "v0.25.0",
+      "date": "2026-12-13",
+      "time": "2026-12-14T04:31:05Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.25.0",
+      "previous": "v0.24.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "report",
+          "text": "Download your portfolio's full report card from its profile, with every check and how to fix it, ready to print.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "4be247f264659e1c47ba727e94a9aee347d10c10",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/4be247f264659e1c47ba727e94a9aee347d10c10"
+        },
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "play",
+          "text": "Play now has a Badges tab with 18 badges to earn from face-offs and the quiz, and My page shows how many you have.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "1ca302a300b210e7676147dbfd1b9167f1d69db6",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/1ca302a300b210e7676147dbfd1b9167f1d69db6"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.24.0",
       "tag": "v0.24.0",
       "date": "2026-12-13",
