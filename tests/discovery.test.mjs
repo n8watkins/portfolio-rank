@@ -202,7 +202,10 @@ test("code checks: dead, parked, empty and non-portfolio pages are dropped with 
   assert.equal(j({}).reason, null);
   assert.equal(j({}).template, null);
   assert.deepEqual(j({ status: 404 }), { reason: "dead", detail: "http_404" });
-  assert.deepEqual(j({ status: 403, html: "<title>Just a moment...</title>" }), { reason: "blocked", detail: "bot_challenge" });
+  // A bot checkpoint hides the page from code: it goes to the owner, who can open it.
+  assert.deepEqual(j({ status: 403, html: "<title>Just a moment...</title>" }), { reason: null, checkpoint: true });
+  assert.deepEqual(j({ status: 429, html: "<title>Vercel Security Checkpoint</title>We're verifying your browser" }), { reason: null, checkpoint: true });
+  assert.deepEqual(j({ status: 429, html: "Too many requests" }), { reason: "blocked", detail: "http_429" });
   assert.equal(j({ finalUrl: "https://www.linkedin.com/in/jane" }).detail, "redirects_to_platform");
   assert.equal(j({ html: page("This domain is for sale", "<title>jane.dev - domain for sale</title>") }).reason, "parked");
   assert.equal(j({ html: page("Hi") }).reason, "empty");

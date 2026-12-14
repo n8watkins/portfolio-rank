@@ -86,6 +86,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # A real browser for the pages a plain fetch can't read (pages built by JavaScript): check.mjs needsBrowser.
+      - run: npx playwright install --with-deps chromium
       - name: Discover (${{ env.TARGET }})
         env:
           SOURCES: ${{ inputs.sources || 'all' }}
