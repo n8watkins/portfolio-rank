@@ -60,7 +60,7 @@ test("one seen-set row per site, whatever the spelling", async () => {
   await assert.rejects(addPending(db, { url: "https://x.dev/", source: "somewhere" }));
 });
 
-test("a permanent drop forgets the address; a rechecked one keeps it with a date", async () => {
+test("a drop keeps the address (owner, 2026-12-14); a rechecked one also gets a date", async () => {
   const db = await fresh();
   const url = (s) => `https://${s}.dev/`;
   for (const s of ["tmpl", "dead"]) await addPending(db, { url: url(s), source: "tools" });
@@ -69,7 +69,7 @@ test("a permanent drop forgets the address; a rechecked one keeps it with a date
   const rows = (await db.execute("SELECT status, reason, url, recheck_at, tries FROM discovery_sites ORDER BY reason")).rows;
   assert.deepEqual(rows.map((r) => [r.status, r.reason, r.url, r.recheck_at, Number(r.tries)]), [
     ["dropped", "dead", url("dead"), "2027-02-12T00:00:00.000Z", 1],
-    ["dropped", "template", null, null, 1],
+    ["dropped", "template", url("tmpl"), null, 1],
   ]);
   // A dropped site stays dropped when a tool sees it again.
   assert.deepEqual(await addPending(db, { url: url("tmpl"), source: "tools" }), { status: "dropped", added: false });
