@@ -11,7 +11,7 @@ import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
 import { applyFaceoff, bucketOf, computeCutoffs, dailyTiers, ensureTierSchema, readSiteRow, readTierMeta, standingOf, undoFaceoff, writeTierMeta } from "../lib/tiers-db.mjs";
 import { seedNewcomers } from "../lib/tiers-store.mjs";
-import { cautious, orderLibrary, rankLibrary, seedRating, tierForRating } from "../lib/tiers.mjs";
+import { orderLibrary, placingRating, rankLibrary, seedFromScore, tierForRating } from "../lib/tiers.mjs";
 
 async function db() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tiers-inc-"));
@@ -23,15 +23,20 @@ async function db() {
 
 const url = (i) => `https://m${String(i).padStart(5, "0")}.dev/`;
 
-/** `n` members with starting ranks by place, plus a graded grade each, so the daily run can write the letter. */
-async function library(client, n) {
+/**
+ * `n` members with starting ratings from their code scores, plus a graded grade each, so the daily run can write
+ * the letter. Scores come in steps of a tenth, `tie` sites to a step, so sites with the same score tie.
+ */
+async function library(client, n, tie = 1) {
   const rows = [];
+  const points = (i) => Math.round((100 - Math.floor(i / tie) * 0.1) * 10) / 10;
+  const range = { lo: points(n - 1), hi: points(0) };
   for (let i = 0; i < n; i++) {
-    const s = seedRating(i + 1, n);
-    const rating = cautious(s);
+    const s = seedFromScore(points(i), range);
+    const rating = placingRating({ ...s, seed: s.mu, votes: 0 });
     rows.push({
-      sql: "INSERT INTO tier_ratings (url, mu, sigma, rating, bucket, member, seeded, points) VALUES (?, ?, ?, ?, ?, 1, 1, ?)",
-      args: [url(i), s.mu, s.sigma, rating, bucketOf(rating), 100 - i / n],
+      sql: "INSERT INTO tier_ratings (url, mu, sigma, rating, bucket, member, seeded, points, seed) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?)",
+      args: [url(i), s.mu, s.sigma, rating, bucketOf(rating), points(i), s.mu],
     });
     rows.push({ sql: "INSERT INTO portfolios (url, status, ai_rubric) VALUES (?, 'live', ?)", args: [url(i), JSON.stringify({ tier: "B", is_portfolio: true, rank: { tier: "B" } })] });
   }
@@ -80,19 +85,35 @@ test("a vote moves its two portfolios at once and marks them; Undo takes it back
   await histMatches(client);
 });
 
-test("the cutoffs give every member the same tier as the full ranking", async () => {
-  const client = await db();
-  await library(client, 1500);
-  // Some votes, so the ratings are not just the seeds.
-  for (let k = 0; k < 60; k++) await applyFaceoff(client, { winner: url(1400 + k), loser: url(k * 7) });
-  const { n, cutoffs } = await computeCutoffs(client);
-  assert.equal(n, 1500);
-  const rows = (await client.execute("SELECT url, mu, sigma FROM tier_ratings WHERE member = 1")).rows;
-  const full = rankLibrary(orderLibrary(rows.map((r) => ({ url: String(r.url), mu: Number(r.mu), sigma: Number(r.sigma), seeded: true }))));
-  let same = 0;
-  for (const r of rows) if (tierForRating(cautious({ mu: Number(r.mu), sigma: Number(r.sigma) }), cutoffs) === full.get(String(r.url)).tier) same++;
-  assert.equal(same, rows.length);
-});
+for (const tie of [1, 7, 60]) {
+  test(`the cutoffs give every member the same tier as the full ranking (ties of ${tie})`, async () => {
+    const client = await db();
+    await library(client, 1500, tie);
+    // Some votes, so the ratings are not just the seeds: ten sites from far down get 6 each (past the provisional 5).
+    for (let k = 0; k < 60; k++) await applyFaceoff(client, { winner: url(1400 + (k % 10)), loser: url(k * 7) });
+    const { n, cutoffs } = await computeCutoffs(client);
+    assert.equal(n, 1500);
+    const rows = (await client.execute("SELECT url, mu, sigma, votes, seed, points FROM tier_ratings WHERE member = 1")).rows.map((r) => ({
+      url: String(r.url),
+      mu: Number(r.mu),
+      sigma: Number(r.sigma),
+      votes: Number(r.votes),
+      seed: Number(r.seed),
+      points: Number(r.points),
+      seeded: true,
+    }));
+    const full = rankLibrary(orderLibrary(rows));
+    const wrong = rows.filter((r) => tierForRating(placingRating(r), cutoffs, r.points) !== full.get(r.url).tier).map((r) => [r.url, full.get(r.url).tier]);
+    assert.deepEqual(wrong, []);
+    // A tie never splits: every site with the same rating and score has the same letter.
+    const letters = new Map();
+    for (const r of rows) {
+      const k = `${placingRating(r)}:${r.points}`;
+      letters.set(k, new Set([...(letters.get(k) ?? []), full.get(r.url).tier]));
+    }
+    assert.ok([...letters.values()].every((t) => t.size === 1));
+  });
+}
 
 /** Counts the rows each statement returns plus the rows an OFFSET skips: what a row-billed database reads. */
 function counting(client) {
@@ -130,8 +151,8 @@ test("the daily run reads a few rows, rewrites only changed letters, and never s
   assert.equal(first.n, 2000);
   assert.ok(first.changed > 1000, "the first run writes the letters that differ from the stored B");
   const meta = await readTierMeta(client);
-  // A day of votes: 30 face-offs among the lowest-ranked.
-  for (let k = 0; k < 30; k++) await applyFaceoff(client, { winner: url(1999 - k), loser: url(1500 + k) });
+  // A day of votes: 30 face-offs among the lowest-ranked, five each for six of them (past the provisional 5).
+  for (let k = 0; k < 30; k++) await applyFaceoff(client, { winner: url(1999 - (k % 6)), loser: url(1500 + k) });
   const { db: counted, stats } = counting(client);
   // The schema is already there for this client; the counting wrapper is a new object, so mark it ready by running once.
   const second = await dailyTiers(counted, { purge: async (urls) => (counted.purged = urls) });
@@ -139,9 +160,9 @@ test("the daily run reads a few rows, rewrites only changed letters, and never s
   assert.ok(stats.reads < 1000, `read ${stats.reads} rows`);
   // Every letter now matches the cutoffs; the profiles that changed were purged.
   const after = await readTierMeta(client);
-  const rows = (await client.execute("SELECT url, mu, sigma, faceoffs, votes, member, seeded, points, tier FROM tier_ratings WHERE member = 1")).rows;
+  const rows = (await client.execute("SELECT url, mu, sigma, faceoffs, votes, member, seeded, points, seed, tier FROM tier_ratings WHERE member = 1")).rows;
   for (const r of rows) {
-    const s = standingOf({ mu: Number(r.mu), sigma: Number(r.sigma), faceoffs: Number(r.faceoffs), votes: Number(r.votes), member: 1, seeded: 1, points: null }, after);
+    const s = standingOf({ mu: Number(r.mu), sigma: Number(r.sigma), faceoffs: Number(r.faceoffs), votes: Number(r.votes), member: 1, seeded: 1, points: Number(r.points), seed: Number(r.seed) }, after);
     assert.equal(String(r.tier), s.tier, String(r.url));
   }
   assert.equal((counted.purged ?? []).length, second.changed);
@@ -204,8 +225,8 @@ test("the daily run purges exactly the profiles whose letter changed, by their t
   await library(client, 3000);
   await dailyTiers(client);
   const before = new Map((await client.execute("SELECT url, tier FROM tier_ratings")).rows.map((r) => [String(r.url), String(r.tier)]));
-  // Enough votes that well over 100 letters change.
-  for (let k = 0; k < 400; k++) await applyFaceoff(client, { winner: url(2999 - k), loser: url(k) });
+  // Enough votes that well over 100 letters change: 80 sites from the bottom win 5 each (past the provisional 5).
+  for (let k = 0; k < 400; k++) await applyFaceoff(client, { winner: url(2999 - (k % 80)), loser: url(k) });
   const calls = [];
   const fake = async (tags) => (calls.push(tags), true);
   let changedUrls = [];
@@ -223,6 +244,41 @@ test("the daily run purges exactly the profiles whose letter changed, by their t
   assert.equal(calls.length, 0);
   assert.equal(await purgeProfilesOf([url(1)], async () => { throw new Error("down"); }, profileTag), 0);
   assert.equal(await purgeProfilesOf([url(1)], undefined, profileTag), 0);
+});
+
+test("one win never carries a site into the top 10 (owner, 2026-12-13), whatever its opponent; five votes let them count", async () => {
+  const client = await db();
+  // 400 sites, the best 50 tied on the top score, as the real library has 315 tied at the top.
+  await library(client, 400, 1);
+  await client.execute({ sql: "UPDATE tier_ratings SET points = 100, mu = 37, seed = 37, rating = 37 - 2 * sigma, bucket = CAST((37 - 2 * sigma) * 4 AS INTEGER) WHERE url IN (SELECT url FROM tier_ratings ORDER BY rating DESC LIMIT 50)" });
+  const placeOf = async (u) => {
+    const me = (await client.execute({ sql: "SELECT rating, points FROM tier_ratings WHERE url = ?", args: [u] })).rows[0];
+    const r = await client.execute({ sql: "SELECT COUNT(*) AS n FROM tier_ratings WHERE member = 1 AND (rating > ? OR (rating = ? AND points > ?))", args: [me.rating, me.rating, me.points] });
+    return 1 + Number(r.rows[0].n);
+  };
+  assert.equal(await placeOf(url(0)), 1);
+  assert.equal(await placeOf(url(49)), 1, "the 50 tied share the first place");
+  assert.equal(await placeOf(url(50)), 51);
+  const sites = [url(0), url(25), url(50), url(60), url(200), url(399)];
+  let voteId = 1;
+  for (const me of sites) {
+    const before = await placeOf(me);
+    for (const op of sites) {
+      if (op === me) continue;
+      await applyFaceoff(client, { winner: me, loser: op, voteId });
+      const after = await placeOf(me);
+      assert.equal(after, before, `${me} beat ${op}: from ${before} to ${after}`);
+      if (before > 10) assert.ok(after > 10);
+      await undoFaceoff(client, { voteId: voteId++, winner: me, loser: op });
+    }
+  }
+  // The votes still count: at its fifth, a mid-table site that won them all moves up, past the tie at the top.
+  const mid = url(200);
+  const start = await placeOf(mid);
+  for (let k = 0; k < 4; k++) await applyFaceoff(client, { winner: mid, loser: url(10 + k) });
+  assert.equal(await placeOf(mid), start, "four wins: still placed by its code score");
+  await applyFaceoff(client, { winner: mid, loser: url(14) });
+  assert.ok((await placeOf(mid)) < start, "the fifth vote: all five count");
 });
 
 test("the daily run promotes to S on 3 wins in the top 1%, and takes it away when the site falls out", async () => {

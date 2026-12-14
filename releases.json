@@ -4,6 +4,42 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.24.0",
+      "tag": "v0.24.0",
+      "date": "2026-12-13",
+      "time": "2026-12-14T04:01:57Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.24.0",
+      "previous": "v0.23.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "profile",
+          "text": "Own a portfolio on PortfolioRank? Claim it right on its profile, then check it again after a fix, hide its report or remove it.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "8f00691f4dd0147915f71dcdc37b9df1d76f9e65",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/8f00691f4dd0147915f71dcdc37b9df1d76f9e65"
+        },
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "ranking",
+          "text": "The leaderboard now ranks every portfolio by tier: it starts from what the code checks and people's votes move it, with shared places for true ties and the old votes-only board at its own page.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "c0824e94f7df0d179b685b83984645a995fd320c",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/c0824e94f7df0d179b685b83984645a995fd320c"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.23.0",
       "tag": "v0.23.0",
       "date": "2026-12-13",

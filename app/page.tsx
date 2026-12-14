@@ -1,5 +1,5 @@
 import { Swords, Trophy } from "lucide-react";
-import { AboutCard, LiveCard, PastPolls, PlayBand, PortfolioOfTheDay, RecentlyGraded, TopTen } from "@/components/home/HomeCards";
+import { AboutCard, LiveCard, PastPolls, PlayBand, PortfolioOfTheDay, RecentlyMeasured, TopTen } from "@/components/home/HomeCards";
 import { BrowseRedirect } from "@/components/home/BrowseRedirect";
 import { PollCard } from "@/components/home/PollCard";
 import { NextPollCard } from "@/components/polls/NextPollCard";
@@ -38,7 +38,8 @@ export default async function Home() {
           <section aria-labelledby="hero" className="grid grid-cols-1 items-center gap-10 py-14 sm:py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-14 lg:py-24">
             <div className="text-center lg:text-left">
               <p className="rise mb-5 inline-flex items-center gap-2 rounded-full border border-edge bg-card px-3 py-1 text-xs font-medium text-balance text-mute shadow-[var(--card-hi)]">
-                <span className="attn-dot" aria-hidden /> {total} portfolios ranked by code checks and votes
+                {/* With tiers shown, the number /top states; a listed site joins the ranking once it is measured. */}
+                <span className="attn-dot" aria-hidden /> {(data.ranked ?? data.total).toLocaleString("en-US")} portfolios ranked by code checks and votes
               </p>
               <h1 id="hero" className="rise text-4xl font-bold tracking-tight text-balance sm:text-6xl" style={d(60)}>
                 The best developer portfolios,{" "}
@@ -76,7 +77,7 @@ export default async function Home() {
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
             <TopTen top={data.top} className="rise" />
             <div className="flex flex-col gap-5">
-              <RecentlyGraded items={data.recent} now={data.at} className="reveal flex flex-1 flex-col" />
+              <RecentlyMeasured items={data.recent} now={data.at} className="reveal flex flex-1 flex-col" />
               <LiveCard stats={data.stats} className="reveal" />
             </div>
           </div>
