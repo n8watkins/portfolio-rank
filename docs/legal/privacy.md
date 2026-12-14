@@ -62,7 +62,8 @@ If the comparison log is ever published, it will show which kind of voter cast e
 
 ## If your portfolio is listed
 
-PortfolioRank lists portfolios from the public community list [emmabostian/developer-portfolios](https://github.com/emmabostian/developer-portfolios), plus sites people submit.
+PortfolioRank lists portfolios from the public community list [emmabostian/developer-portfolios](https://github.com/emmabostian/developer-portfolios), plus sites people submit and public portfolios the site finds on its own.
+A site it finds is listed when it clearly is a portfolio; anything unclear waits for a person to check it.
 For each listed site I store:
 
 - the name and address from the list;

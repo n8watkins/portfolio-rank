@@ -11,8 +11,8 @@
 import { techHits } from "./scope.mjs";
 import { BLOG_TITLE, NOT_PORTFOLIO } from "./filter.mjs";
 
-/** Sites listed by the rule a day. The nightly capture takes new sites before its 150 re-captures, and the speed check warms 400 a day; 50 more a day lists the pilot's clear sites over about two months. */
-export const AUTO_LIST_PER_DAY = 50;
+/** Sites listed by the rule a day. The nightly capture takes new sites before its 150 re-captures, and the speed check warms 400 a day; 150 more a day lists the pilot's clear sites in about two and a half weeks (owner, 2026-12-13). */
+export const AUTO_LIST_PER_DAY = 150;
 /** Discovery rows waiting for the owner on /admin/review at once: more wait in discovery until he has decided some. */
 export const REVIEW_WAITING_MAX = 25;
 /** Fewer characters of page text than this is a thin page. */

@@ -186,7 +186,7 @@ Each chain is a list of steps in the order they happen.
    Their review is the first gate.
 2. **The owner's confirmed relists go in first** (`sync-upstream.yml`, `pipeline/review-additions.mjs`).
    Sites you confirmed as portfolios on the review page that had left the list are added to `data/additions.json`.
-   Then the sites discovery cleared are added (`pipeline/discovery/list.mjs`): the ones you confirmed on the review page, and up to 50 a day that its code rule found clearly portfolios, oldest first (see "Discovery" below).
+   Then the sites discovery cleared are added (`pipeline/discovery/list.mjs`): the ones you confirmed on the review page, and up to 150 a day that its code rule found clearly portfolios, oldest first (see "Discovery" below).
    While discovery is off there are none.
 3. **Our list is rebuilt** (`sync-upstream.yml`, `pipeline/generate_feed.py`).
    It is the community list, minus our exclusions, plus our additions, plus every site already on our list that the community list dropped (see "The community list drops a site" below).
@@ -625,7 +625,7 @@ Off: nothing it finds reaches the list until the owner turns it on.
    Anything unclear goes to the owner's review page with the reasons, at most 25 waiting at once; "Add to the list" clears it, "Leave it off" drops it for good.
    A site its owner removed from PortfolioRank is dropped for good.
 5. **Listing** (`sync-upstream.yml`, `pipeline/discovery/list.mjs`, in the daily sync; see "A new site" step 2).
-   Cleared sites go into `data/additions.json`: the owner's at once, the rule's at most 50 a day, oldest first.
+   Cleared sites go into `data/additions.json`: the owner's at once, the rule's at most 150 a day, oldest first.
    From there a found site is like any listed site: captured and measured that night, ranked from its code score, then moved by people's votes.
 
 ## 6. Keeping watch

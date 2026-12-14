@@ -38,13 +38,13 @@ The condition is code, in `pipeline/discovery/confidence.mjs`, with its threshol
 - **Anything else** gets a row on the owner's review page (`status_reviews`, batch `discovery`, group "Found by discovery, not clearly a portfolio") with the reasons it was unsure, at most `REVIEW_WAITING_MAX` waiting at once; the rest stay `pending` until he has decided some.
   "Add to the list" makes it `approved`, decided by him; "Leave it off" drops it as `not_portfolio`, and discovery never suggests it again.
 - **Listing** (`list.mjs`, in `sync-upstream.yml` after the owner's relists): every `approved` site goes into `data/additions.json` as `{ name, url, source: "discovery" }` and into `feed.json`, and its row becomes `listed` with the time.
-  The sites the owner confirmed go first and are not capped; the rule's are listed oldest first, at most `AUTO_LIST_PER_DAY` (50) a Pacific day.
+  The sites the owner confirmed go first and are not capped; the rule's are listed oldest first, at most `AUTO_LIST_PER_DAY` (150) a Pacific day.
   From there it is like any listed site: the roster sync adds it, the nightly capture measures it, and its place starts from its code score; people's votes move it from there.
   A site an exclusion keeps out (`data/excluded.json`) is never listed and is dropped as `excluded`; one already on the list is marked `listed` without a new entry and uses no place in the day's pace.
   A `listed` site whose entry is missing from `additions.json` (a data pull request that never merged) is written again on the next run.
 
-The pace: the nightly capture takes new sites first and re-captures 150 more, and the speed check warms 400 a day, so 50 new sites a day keeps both well inside what they do now.
-At 50 a day the pilot's clear sites (about 2,300 of its 4,780, see "The pilot") take about seven weeks to list, oldest first.
+The pace: the nightly capture takes new sites first and re-captures 150 more, and the speed check warms 400 a day, so 150 new sites a day (owner, 2026-12-13) stays inside what they do now; the whole list was re-measured in one go on 2026-12-09.
+At 150 a day the pilot's clear sites (about 2,300 of its 4,780, see "The pilot") take about two and a half weeks to list, oldest first.
 
 ## The trial
 
@@ -144,7 +144,7 @@ A key that is not a cap (the removed `screenRequests`, for one) is ignored.
 | `recheck` | 200 | Rechecks reopened a run |
 | `reviewWaiting` | 25 (`REVIEW_WAITING_MAX`) | Discovery rows waiting for the owner on `/admin/review` at once |
 
-The day's pace of listing, `AUTO_LIST_PER_DAY` (50), is a constant in `confidence.mjs`, not a cap: the listing runs in the daily sync, not in this job.
+The day's pace of listing, `AUTO_LIST_PER_DAY` (150), is a constant in `confidence.mjs`, not a cap: the listing runs in the daily sync, not in this job.
 The retired hand-off's caps (`handoffPerDay`, `handoffWaiting`, `handoffReserve`) are ignored if an old `DISCOVERY_CAPS` still has them.
 
 ## Switches and target

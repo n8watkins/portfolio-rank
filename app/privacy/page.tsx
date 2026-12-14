@@ -128,7 +128,8 @@ export default function PrivacyPage() {
           <a href="https://github.com/emmabostian/developer-portfolios" className={linkClass}>
             emmabostian/developer-portfolios
           </a>
-          , plus sites people submit. For each listed site I store:
+          , plus sites people submit and public portfolios the site finds on its own. A site it finds is listed when it clearly is a portfolio;
+          anything unclear waits for a person to check it. For each listed site I store:
         </p>
         <Bullets
           items={[

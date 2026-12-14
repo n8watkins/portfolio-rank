@@ -67,7 +67,7 @@ test("confidence: clear only with a person, a role, shown work and a way to cont
   assert.deepEqual(why({ template: "page:html5 up" }), []);
   assert.equal(unsureText(["person", "thin"]), "no person's name; very thin page");
   // The pace and the queue's size are named constants.
-  assert.equal(AUTO_LIST_PER_DAY, 50);
+  assert.equal(AUTO_LIST_PER_DAY, 150);
   assert.equal(REVIEW_WAITING_MAX, 25);
 });
 

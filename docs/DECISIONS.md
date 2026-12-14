@@ -155,9 +155,9 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
   A listed found site is measured nightly like the rest and starts from its code score; people's votes move it from there.
   This replaces the grader hand-off, which never ran.
   Why: a person checks only the doubtful ones, and code decides the rest the same way every time.
-- **At most 50 found sites join the list a day, oldest first** (agent, 2026-12-13, under the owner's "automatic"). Status: building (#387).
+- **At most 150 found sites join the list a day, oldest first** (owner, 2026-12-13; the agent first proposed 50). Status: building (#387).
   The owner's own confirmations are not capped.
-  Why: the nightly capture takes new sites before its 150 re-captures and the speed check warms 400 a day, so 50 a day stays well inside both, and the pilot's clear sites (about 2,300) trickle in over about seven weeks instead of in one night.
+  Why: the nightly capture takes new sites before its 150 re-captures and the speed check warms 400 a day, and the whole list was re-measured in one go on 2026-12-09, so 150 a day stays inside what they do, and the pilot's clear sites (about 2,300) come in over about two and a half weeks instead of in one night.
 
 ## Grading
 
