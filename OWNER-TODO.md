@@ -7,8 +7,8 @@ Decisions and their reasons live in `docs/DECISIONS.md`; the plan in `docs/ROADM
 ## Decide now
 
 - [ ] **Wave A**: start the back-end lanes the assumptions review doesn't affect (polls back end, content-engine design doc, model watch). Recommended: yes.
-- [ ] **Grade my portfolio**: wait for the assumptions review. It found that a public grader needs Gemini's paid tier (EU, Switzerland and UK users; personal data on the free tier) and that capturing visitors' sites on GitHub's runners may break GitHub's terms.
-  The Gemini part is decided (2026-11-10): free tier everywhere, no region blocking, a clear notice and a bring-your-own-key option (docs/DECISIONS.md); the GitHub runners question is still open.
+- [x] **Grade my portfolio**: retired (2026-12-13); /add is the one report path and there is no own-key option (docs/DECISIONS.md).
+- [ ] **Old grader data**: approve a cleanup of the retired grader's tables and rows (`grade_jobs`, `grade_emails`, `people_requests`, `grade_links` rows of scope `grade-link`, R2 `private/grades/`), and remove the now unused `GRADER_CAPS` and `DISCOVERY_HANDOFF` repository variables if they are set.
 - [ ] **Redesign preview** at http://localhost:7690 (branch `preview/redesign`): approve, or send changes.
 - [ ] Guess the rank scoring (100 points for exact, zero at 4x off, "close" within 2x) and whether players guess the merged rank only or pick a view.
 - [ ] Polls in the main nav. Recommended: no, footer and the phone "More" menu.
@@ -42,7 +42,7 @@ New values go into pass-env with `pass-env set <entry>` in your own terminal; ag
 - [ ] Content engine dry run: switch `CONTENT_MODE` to `dry-run` in `wrangler.jsonc` when you want the week of private drafts to start, review them at `/api/admin/content`, then switch to `publish` by hand (docs/CONTENT-ENGINE.md).
 - [ ] Optional: `SENTRY_AUTH_TOKEN` secret and `SENTRY_ORG` / `SENTRY_PROJECT` variables for readable error traces.
 - [x] Turnstile widget `PortfolioRank`: created, and `TURNSTILE_SECRET_KEY` is on the Worker.
-  The site key `0x4AAAAAAF8GDSY7kmBfRpoD` goes into `wrangler.jsonc` with the redesign (`DEPLOY.md`, "Grade my portfolio: owner steps", step 1).
+  The site key `0x4AAAAAAF8GDSY7kmBfRpoD` goes into `wrangler.jsonc` with the redesign (`DEPLOY.md`, "Forms and email: owner steps", step 1).
 
 ## Commands to run once
 

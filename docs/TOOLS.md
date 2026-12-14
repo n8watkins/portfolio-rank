@@ -64,7 +64,7 @@ Then a limit against spam: 25 adds a day per account, or 5 per address when sign
 Then one GET ([lib/tools/exists.mjs](../lib/tools/exists.mjs), 8 seconds, at most 3 redirects on the same site): it must answer 200 with HTML that isn't a parked, for-sale, expired or default server page, else 422 with why (`parked`, `not_ok`, `not_html`, `redirects_away`, ...) and nothing is saved.
 Only then do the checks run: the basics, the link preview, the polish check and Lighthouse on a phone and a laptop ([lib/tools/run.ts](../lib/tools/run.ts)).
 Nothing on this path calls an AI.
-/add is the one way a visitor gets a report on a site (owner, 2026-12-13): it no longer starts the old visitor grade (`GRADER_ENABLED`, below).
+/add is the one way a visitor gets a report on a site (owner, 2026-12-13); the old visitor grader is retired (below).
 
 ## What happens to an added site
 
@@ -79,11 +79,12 @@ The chain, in [pipeline/added.mjs](../pipeline/added.mjs) (owner, 2026-12-13):
    Confirm lists it the way every relist is listed (`pipeline/review-additions.mjs`: `data/additions.json`, then the roster sync), and from there its code score seeds its tier and people's votes move it.
    Reject leaves it unlisted, and its profile says so.
 
-## The old visitor grade (GRADER_ENABLED)
+## The old visitor grader (retired)
 
-"Grade my portfolio" graded a visitor's site with Gemini; it is off, and tied to the retired AI grade.
-/add no longer starts it, and the discovery hand-off no longer hands /add's sites to it.
-What is left of it, for a later retirement once the owner agrees: `app/grade`, `app/api/grade/*`, `components/grade`, `lib/grader/start.ts` and its caps, the grade report and its links, `worker/grader.ts`, `.github/workflows/grade.yml`, `pipeline/grade-capture.mjs`, `pipeline/people.mjs`, `pipeline/discovery/handoff.mjs`, and the `GRADER_ENABLED` and `DISCOVERY_HANDOFF` switches.
+"Grade my portfolio" graded a visitor's site with Gemini, with an option to use the visitor's own Gemini key.
+It is retired (owner, 2026-12-13, [DECISIONS.md](DECISIONS.md) "No own-key grading; one report path through /add"): its pages, API, queue, capture workflow, Worker tick and the discovery hand-off are removed.
+`/grade`, `/me` and `/api/grade/link` redirect (308) to `/add`; an old report address, `/grade/<id>`, redirects to its site's profile, or to `/add` when the id is unknown ([app/grade/[id]/route.ts](../app/grade/%5Bid%5D/route.ts)).
+What stays from it: the free checks (`lib/grader/quick.ts`), the address helpers (`lib/grader/url.mjs`), the network keys (`lib/grader/caps.mjs`), the report-link scope (`lib/grader/links.mjs`), the report builder (`lib/grader/report.mjs`) and its tables, whose old rows wait for a cleanup the owner approves.
 
 ## Claiming a site: proof with code the owner deploys
 
@@ -111,8 +112,7 @@ The free tools and the discovery pipeline ([DISCOVERY.md](DISCOVERY.md): GitHub 
   A permanent drop (not a portfolio, a template, not English) keeps only the hash, the reason and the dates.
 - Never public, never counted from a page.
 
-The discovery pipeline's own pending rows are handed to the grader's queue at a capped pace, once the owner switches the hand-off on (`DISCOVERY_HANDOFF`); until then they wait.
-Rows the tools added are never handed off.
+The discovery pipeline's own pending rows wait; the hand-off to the old grader's queue is retired with it.
 
 ## Tests
 

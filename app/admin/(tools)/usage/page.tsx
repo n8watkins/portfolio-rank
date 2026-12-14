@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { Bot, Clock, Gauge, ImageIcon, Search, TriangleAlert } from "lucide-react";
+import { Bot, Gauge, ImageIcon, Search, TriangleAlert } from "lucide-react";
 import { AdminHeader } from "@/components/admin/AdminHeader";
 import { requireAdmin } from "@/lib/admin";
 import { adminUsage, type UsageDay } from "@/lib/admin/usage";
@@ -101,9 +101,6 @@ export default async function AdminUsagePage() {
   const u = await adminUsage({ days: 30 });
   const models = [...new Set([u.model, ...Object.keys(u.quota), ...Object.keys(u.now.used)])];
   const todayJobs = u.today?.jobs ?? [];
-  const peopleToday = todayJobs.filter((j) => j.job in PEOPLE_JOBS).reduce((a, j) => a + j.requests, 0);
-  const queued = Object.values(u.gradeJobs).reduce((a, b) => a + b, 0);
-  const peopleWaiting = u.peopleQueue.queued ?? 0;
   const ai = u.aiImages as null | { images: number; maxImages: number; neurons: number; ceiling: number; lastHour: number; perHour: number; problem: string | null; monthImages: number };
   const tavily = u.tavily as { used: number; cap: number };
   const pexels = u.pexels as { used: number; cap: number };
@@ -138,29 +135,6 @@ export default async function AdminUsagePage() {
               />
             ))}
           </div>
-        </Card>
-
-        <Card id="queue" icon={<Clock className="h-4 w-4" aria-hidden />} title="Grades on their way" note="People's grade requests that haven't finished yet.">
-          <dl className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {[
-              ["Queued for Gemini", peopleWaiting, "wait for the hourly drain"],
-              ["Still in progress", queued, "capturing, grading or waiting"],
-              ["People's requests today", peopleToday, "Gemini requests"],
-            ].map(([label, value, hint]) => (
-              <div key={String(label)} className="rounded-lg border border-edge bg-raised px-3 py-2">
-                <dt className="text-xs font-semibold text-mute">{label}</dt>
-                <dd className="mt-0.5 text-xl font-bold tabular-nums">{n(Number(value))}</dd>
-                <dd className="text-xs text-mute">{hint}</dd>
-              </div>
-            ))}
-          </dl>
-          {Object.keys(u.gradeJobs).length > 0 && (
-            <p className="mt-3 text-xs text-mute">
-              {Object.entries(u.gradeJobs)
-                .map(([s, c]) => `${n(c)} ${s.replace("_", " ")}`)
-                .join(", ")}
-            </p>
-          )}
         </Card>
 
         <Card id="jobs" icon={<Gauge className="h-4 w-4" aria-hidden />} title="Gemini by job today" note={`${modelName(u.model)}: each job's daily cap, and what it may still spend now.`}>

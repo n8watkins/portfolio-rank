@@ -28,9 +28,6 @@ async function orEmpty<T>(read: () => Promise<T>, empty: T): Promise<T> {
   }
 }
 
-const countBy = async (sql: string) =>
-  Object.fromEntries((await db().execute(sql)).rows.map((r) => [String(r.status), Number(r.n)])) as Record<string, number>;
-
 export async function adminUsage({ days = 30, now = new Date() }: { days?: number; now?: Date } = {}) {
   await ensureSchema();
   const plan = budgetPlan(process.env.GEMINI_BUDGET);
@@ -39,15 +36,12 @@ export async function adminUsage({ days = 30, now = new Date() }: { days?: numbe
   const emptyUsage = { day: "", start: "", end: "", byModel: {}, byJob: {}, peopleLastHour: 0, peopleRecent: 0 };
   const tavilyCap = monthlyCap(process.env.TAVILY_MONTHLY_CREDITS);
   const pexelsMax = pexelsCap(process.env.PEXELS_MONTHLY_SEARCHES);
-  const [history, usage, nights, parked, alerts, peopleQueue, gradeJobs, modelWatch, tavily, pexels, aiImages, library] = await Promise.all([
+  const [history, usage, nights, parked, alerts, modelWatch, tavily, pexels, aiImages, library] = await Promise.all([
     orEmpty(() => usageHistory(client, { now, days, quota }), null),
     orEmpty(() => usageToday(client, { now, plan }), emptyUsage),
     orEmpty(() => recentNights(client, { limit: 14 }), []),
     orEmpty(() => parkedItems(client), []),
     orEmpty(() => activeAlerts(client), []),
-    orEmpty(() => countBy("SELECT status, COUNT(*) AS n FROM people_requests GROUP BY status"), {}),
-    // The grader's jobs still on their way (lib/grader/jobs.mjs ACTIVE_STATES).
-    orEmpty(() => countBy("SELECT status, COUNT(*) AS n FROM grade_jobs WHERE status IN ('capturing', 'waiting', 'grading', 'queued', 'awaiting_key') GROUP BY status"), {}),
     orEmpty(() => modelWatchSummary(client), { latest: null, runs: [] }),
     // Tavily credits used this month against the cap (200 of the shared 1,000).
     orEmpty(() => creditUsage(client, { cap: tavilyCap, now }), { month: "", used: 0, cap: tavilyCap }),
@@ -87,8 +81,6 @@ export async function adminUsage({ days = 30, now = new Date() }: { days?: numbe
     nights,
     parked,
     alerts,
-    peopleQueue,
-    gradeJobs,
     modelWatch,
     tavily,
     pexels,

@@ -6,7 +6,6 @@ import { btnPrimary, btnSecondary } from "@/components/ui/styles";
 import { ROUTES } from "@/lib/nav";
 import { CODE_CRITERIA } from "@/pipeline/rubric.mjs";
 import { GeminiQuestions } from "@/components/tiers/GeminiQuestions";
-import { REGRADE_COOLDOWN_DAYS } from "@/pipeline/budget.mjs";
 import { tiersShown } from "@/lib/tiers-view";
 import { EloGrading } from "@/components/tiers/EloGrading";
 import { BASE_ELO } from "@/lib/elo";
@@ -155,14 +154,13 @@ export default function GradingPage() {
             <li>Only a signed-in person&apos;s vote counts; a practice vote moves nothing.</li>
             <li>{PEOPLE_VOTES_NOTE}</li>
             <li>Beating a higher-ranked portfolio moves you more.</li>
-            <li>Your report&apos;s Top X% uses grades only. Re-grade after {REGRADE_COOLDOWN_DAYS} days.</li>
           </ul>
         </section>
 
         <div className="mt-14 flex flex-wrap items-center justify-center gap-3">
-          {ROUTES.grade && (
-            <a href={ROUTES.grade} className={btnPrimary}>
-              Grade your portfolio <ArrowRight className="nudge h-4 w-4" aria-hidden />
+          {ROUTES.add && (
+            <a href={ROUTES.add} className={btnPrimary}>
+              Add your portfolio <ArrowRight className="nudge h-4 w-4" aria-hidden />
             </a>
           )}
           {ROUTES.faceoff && (

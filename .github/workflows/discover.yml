@@ -3,13 +3,12 @@ name: Discover portfolios
 # The discovery pipeline (docs/DISCOVERY.md, pipeline/discovery/run.mjs):
 # reads each source that is due from its watermark (GitHub topics and Hacker
 # News weekly, the "Share your personal site" threads monthly,
-# personalsit.es and uses.tech when they change), checks the new sites for
-# free with code, and, when switched on, hands the ones that pass to the
-# grader's queue at a capped pace. No AI screen: Gemini is asked about a site
-# once, when it is graded (owner, 2026-11-22).
+# personalsit.es and uses.tech when they change) and checks the new sites for
+# free with code; the ones that pass wait as `pending`. No AI screen. (The
+# hand-off to the old visitor grader is retired with it, owner 2026-12-13.)
 #
-# Daily, so the hand-off keeps an even pace inside its daily cap; each source
-# is still read only when its interval is due.
+# Daily, so the checks keep an even pace; each source is still read only when
+# its interval is due.
 # 22:00 UTC is the Pacific afternoon, clear of the 20:30 to 21:15 Pacific
 # nightly window.
 #
@@ -20,9 +19,8 @@ name: Discover portfolios
 # Target: the production database, and only when the repository variable
 # DISCOVERY_TARGET is "production" (the owner's word); without it every run
 # stops at its first step and writes nothing. There is no other database since
-# staging was removed (docs/DECISIONS.md, 2026-11-22). Switch (a repository
-# variable, off until the owner turns it on): DISCOVERY_HANDOFF=on (grading). DISCOVERY_CAPS (JSON) lowers or raises the
-# caps in pipeline/discovery/run.mjs.
+# staging was removed (docs/DECISIONS.md, 2026-11-22). DISCOVERY_CAPS (JSON, a
+# repository variable) lowers or raises the caps in pipeline/discovery/run.mjs.
 on:
   workflow_dispatch:
     inputs:
@@ -62,9 +60,7 @@ jobs:
       TURSO_AUTH_TOKEN: ${{ vars.DISCOVERY_TARGET == 'production' && secrets.TURSO_AUTH_TOKEN || '' }}
       # GitHub search (30 a minute) and the owners' profiles (GraphQL).
       GITHUB_TOKEN: ${{ github.token }}
-      DISCOVERY_HANDOFF: ${{ vars.DISCOVERY_HANDOFF || 'off' }}
       DISCOVERY_CAPS: ${{ inputs.caps || vars.DISCOVERY_CAPS }}
-      GRADER_CAPS: ${{ vars.GRADER_CAPS }}
     steps:
       - name: Check the target
         run: |

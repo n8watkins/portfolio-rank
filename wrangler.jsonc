@@ -46,7 +46,7 @@
     // address a day, with sign-in links kept a share of the day.
     { "binding": "MAILROOM", "service": "mailroom", "entrypoint": "Mailroom", "props": { "app": "portfoliorank" } }
   ],
-  // Email (grade reports, owner alerts) goes through Cloudflare Email Service
+  // Email (report links, owner alerts) goes through Cloudflare Email Service
   // from EMAIL_FROM, an address on n8builds.dev, which is onboarded for
   // sending; every send passes the shared gate's caps (lib/email/gate.mjs).
   "send_email": [{ "name": "SEND_EMAIL" }],
@@ -86,9 +86,6 @@
     // lists, but their votes don't count, their claims wait for a review and
     // they can't remove or hide a portfolio (lib/rater.ts accountTooNew).
     "MIN_GITHUB_ACCOUNT_AGE_DAYS": "30",
-    // "Grade my portfolio" (lib/grader, AUTOMATION.md): its API and crons do
-    // nothing until this is "true", which waits for the redesign's UI.
-    "GRADER_ENABLED": "false",
     // The free tools (/tools, lib/tools, docs/TOOLS.md): their pages and
     // APIs answer 404 until this is "true".
     "TOOLS_ENABLED": "false",
@@ -163,32 +160,28 @@
     "LIBRARY_MODEL": "schnell"
     // Optional, JSON: GEMINI_BUDGET (caps, reserve, batch; pipeline/budget.mjs),
     // GEMINI_DAILY_QUOTA,
-    // GRADER_CAPS (lib/grader/caps.mjs), TOOLS_CAPS (lib/tools/caps.mjs, can only lower them), EMAIL_CAPS (lib/email/gate.mjs).
+    // TOOLS_CAPS (lib/tools/caps.mjs, can only lower them), EMAIL_CAPS (lib/email/gate.mjs).
     // Optional: TURNSTILE_SITE_KEY (the public key of the Turnstile widget the
     // pages render; the secret is TURNSTILE_SECRET_KEY).
   },
   // Secrets (`wrangler secret put <NAME>`, never in this file): AUTH_SECRET,
   // AUTH_GITHUB_ID, AUTH_GITHUB_SECRET, TURSO_DATABASE_URL, TURSO_AUTH_TOKEN,
-  // PSI_API_KEY, GEMINI_API_KEY (the end-of-day run and people's queued
-  // grades), GITHUB_DISPATCH_TOKEN (starts the nightly checks and the
-  // grader's captures on GitHub Actions; a fine-grained token for
-  // n8watkins/portfolio-rank with Actions read and write only) and
-  // TURNSTILE_SECRET_KEY (poll votes and grade requests; both Workers
-  // refuse them without it) and OWNER_EMAIL (owner alerts go there, the
-  // owner's verified address). See DEPLOY.md.
+  // PSI_API_KEY, GEMINI_API_KEY (the end-of-day run), GITHUB_DISPATCH_TOKEN
+  // (starts the nightly checks, the re-check and the speed refresh on GitHub
+  // Actions; a fine-grained token for n8watkins/portfolio-rank with Actions
+  // read and write only) and TURNSTILE_SECRET_KEY (poll votes and the other
+  // forms that ask for it; the Worker refuses them without it) and
+  // OWNER_EMAIL (owner alerts go there, the owner's verified address). See DEPLOY.md.
   // The end-of-day run: Cloudflare's clock instead of GitHub's schedule,
   // which starts jobs hours late. Cron Triggers run in UTC; 03:30 is 20:30
   // in Los Angeles under daylight time and 04:30 under standard time, and
   // the handler starts the run only from the one that is 20:30 there
   // (pipeline/budget.mjs nightCrons, isNightStart).
-  // "15 * * * *" finishes people's grade requests that waited for Gemini 3.5
-  // (pipeline/people.mjs; none exist until "grade my portfolio" ships).
+  // "15 * * * *" runs the hourly tasks (worker/crons.ts "hourly").
   // "0 16 * * MON" is the weekly model watch, Mondays (worker/model-watch.ts).
   // Cloudflare counts weekdays 1 = Sunday to 7 = Saturday, so "1" would fire
   // on Sunday: always write the day as a name.
-  // "*/5 * * * *" is the grader's tick (worker/grader.ts): report emails,
-  // captures that didn't start, requests waiting for a later day, cleanup;
-  // it returns at once while GRADER_ENABLED is not "true".
+  // "*/5 * * * *" is the blog newsletter's tick (worker/newsletter.ts).
   "triggers": { "crons": ["30 3 * * *", "30 4 * * *", "15 * * * *", "0 16 * * MON", "*/5 * * * *"] },
   // One instance a night ("night-<Pacific date>"), one step per batch; and
   // the owner's "Write a draft now", one instance a draft (worker/draft.ts).

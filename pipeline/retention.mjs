@@ -19,8 +19,10 @@
 //                    days after the owner marks them handled (open ones
 //                    stay; the visitor's hash is cleared on handling).
 //   grade_links      one-time links (lib/grader/links.mjs) are deleted once
-//                    they expire, whichever feature is on (the grader's
-//                    tick does the same hourly while it runs).
+//                    they expire, whichever feature is on.
+//   grade_caps       the free tools' daily cap counters (lib/tools/caps.mjs)
+//                    of days before today; only today's are ever read. (The
+//                    retired grader's five-minute tick used to prune them.)
 //   badge_checks     a player's last badge check (a 15-second reuse) is
 //                    deleted after a day; the next check rebuilds it.
 //   email_sends      the email gate's log (lib/email/gate.mjs) is kept
@@ -37,6 +39,7 @@ import { GEMINI_DAILY_TABLES, applyTables } from "../lib/pipeline-schema.mjs";
 import { quotaDay } from "./quota-day.mjs";
 import { WEEK_ROW_KEEP_MS } from "../lib/content/tavily-credits.mjs";
 import { pruneLinks } from "../lib/grader/links.mjs";
+import { pruneCaps } from "../lib/grader/caps.mjs";
 
 export const GEMINI_RAW_DAYS = 90;
 export const NIGHT_RUN_DAYS = 180;
@@ -140,6 +143,9 @@ export async function pruneLogs(db, { now = new Date() } = {}) {
   }
   if (await tableExists(db, "grade_links")) {
     out.links = await pruneLinks(db, { now: now.getTime() });
+  }
+  if (await tableExists(db, "grade_caps")) {
+    out.caps = await pruneCaps(db, { day: quotaDay(now).day });
   }
   if (await tableExists(db, "email_signin_tokens")) {
     out.signinTokens = await pruneTokens(db, { now: now.getTime() });

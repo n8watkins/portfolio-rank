@@ -61,19 +61,10 @@ Stops the current 30 AI votes a day in the shared ELO pool once it lands.
 
 Depends on: can start alongside phase 2; the leaderboard tabs fill in when ranking lands.
 
-## Phase 4: Grade my portfolio
+## Phase 4: Grade my portfolio (retired)
 
-| Step | Status |
-| --- | --- |
-| Back end, behind `GRADER_ENABLED` (off): `POST /api/grade` with the free checks at once from the Worker, then `grade.yml` on GitHub Actions dispatched on demand for the screenshot and the v2 grade on 3.5 (Browser Rendering parked) | building (#81) |
-| Queue with live progress (`GET /api/grade/<id>`); past the daily share or with 3.5 unavailable, it waits and "we'll email your report" | building (#81) |
-| Report data: facts and AI judgment apart, strengths, three fixes, estimated rank, similar portfolios, who does your weakest axes better; unlisted, shareable by link, deletable by its owner | building (#81) |
-| Report page, progress page and settings in the redesign; share image; "add me to the leaderboard" request | building (Wave B, `feat/redesign-grade`): `/grade`, `/grade/<id>` (progress, then the report), its share image, print view and owner delete, and `/claim` for listed sites; "add me to the leaderboard" opens the community list's submission form until question 8 is decided |
-| Guardrails: Turnstile, per-visitor, per-network and site-wide caps reserved atomically, strict address checks, free checks cached by address, private screenshots, untrusted page text, re-grade cooldown | building (#81); Turnstile switches on with its secret (needs owner) |
-| Security: cost abuse, SSRF through redirects and the browser (filtering proxy on the runner), report privacy, public Actions logs | building (#81, with tests); a full security review before `GRADER_ENABLED` goes on |
-| Cloudflare Email Service wired as the sender (binding, sender address), behind the shared email gate with caps under the beta daily limit; owner alerts to the verified address | building (#81); `OWNER_EMAIL` needs owner |
-| Free-tier notice where a visitor starts AI work (in the redesign) and a bring-your-own-key option for the grade (DECISIONS.md, "Free tier everywhere") | own-key back end building (#81); the notice is in the redesign preview |
-| Switch it on: `GRADER_ENABLED` to `"true"` once the redesign's grade pages ship. To do first: `pipeline/grade-capture.mjs` still opens the site a second time at 390 px (owner, 2026-11-29: fix it when the grader is turned on) | needs owner, after the redesign |
+Retired on 2026-12-13 (owner, [DECISIONS.md](DECISIONS.md) "No own-key grading; one report path through /add"): /add is the one way to get a report on a new site, and there is no own-key option.
+The steps this phase built are removed, apart from what /add, the profile report and the email gate use ([AUTOMATION.md](../AUTOMATION.md) "Grade my portfolio (retired)").
 
 Depends on: phases 1 and 3; uses phase 2 for "you'd rank about #340".
 
@@ -136,11 +127,7 @@ Decisions only the owner can make, oldest first.
 4. **Full re-grade on rubric v2**: turn on `RUBRIC_REGRADE` once the backlog is graded (about 2,000 grades, 4-5 days of 3.5's budget)?
 5. **Redesign preview**: approve the shell, adaptive home, leaderboard tabs and grade report when the preview is ready.
 6. **Favourite drafts**: pick which first drafts go out first, and anything to change in the voice.
-7. **Grade my portfolio: the caps** (built with agent numbers, #81; change them with `GRADER_CAPS`):
-   3 a day per visitor, 6 per network, 100 site-wide, Turnstile on every request;
-   reports are shareable by link, not listed, and deletable by their owner (decided);
-   screenshots on GitHub Actions (decided), Browser Rendering parked.
-   Still open: should graded sites join the leaderboard only by an opt-in request the owner approves (question 8)?
+7. **Grade my portfolio: the caps**: settled by retiring the old grader (2026-12-13); /add has its own limits (docs/TOOLS.md).
 8. **Leaderboard requests**: since publishing is fully automatic, should "add me to the leaderboard" requests also be automatic, or wait for the owner?
 9. **Required checks**: add the Worker build and browser tests to the required checks on `main` (a GitHub setting).
 10. **Minimum GitHub account age for votes** (`MIN_GITHUB_ACCOUNT_AGE_DAYS`, 30 days since 2026-11-11, for votes, claims and owner actions) and a limit for anonymous visitors (Turnstile or a firewall rule).

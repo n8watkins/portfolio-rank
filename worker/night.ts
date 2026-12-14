@@ -35,7 +35,6 @@ import { addressBrakeConditions, dispatchTokenConditions, emailSender, nightCond
 import { isModelWatchAlert } from "../pipeline/model-watch.mjs";
 import { isRemovalAlert } from "../lib/games/claims.mjs";
 import { isEmailCapAlert } from "../lib/email/gate.mjs";
-import { drainPeopleQueue } from "../pipeline/people.mjs";
 import { contentMode } from "../lib/content/store.mjs";
 import { reviewAutoApplyEnabled } from "../lib/reviews/flag";
 import { contentSummaryConditions } from "../pipeline/content/engine.mjs";
@@ -73,8 +72,8 @@ type NightParams = { trigger: "cron" | "manual"; scheduledTime?: number };
 type NightState = { skip?: boolean; reason?: string; done?: boolean; night: string; timeline: ReturnType<typeof nightTimeline>; checks: unknown } & Record<string, unknown>;
 
 const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
-/** The hourly Cron Trigger that finishes queued people's requests (wrangler.jsonc). */
-export const PEOPLE_QUEUE_CRON = "15 * * * *";
+/** The hourly Cron Trigger (wrangler.jsonc): the tasks in ./crons.ts "hourly", run by ./index.ts. */
+export const HOURLY_CRON = "15 * * * *";
 const CHECKS_POLL = "1 minute";
 
 const log = (event: string, data: Record<string, unknown> = {}) => console.log(JSON.stringify({ event, ...data }));
@@ -286,18 +285,6 @@ export class EndOfDayWorkflow extends WorkflowEntrypoint<NightEnv, NightParams> 
     log("night.done", { night: state.night, status: done.status, stopped: done.stopped, requests: done.requests, estimate: done.estimate });
     return { status: done.status, stopped: done.stopped, requests: done.requests, estimate: done.estimate };
   }
-}
-
-/**
- * The hourly cron: finishes people's grade requests that waited for 3.5
- * (busy, or the quota was spent), while there is quota for people.
- */
-export async function drainPeople(env: NightEnv) {
-  if (!env.GEMINI_API_KEY) return { done: 0, queued: 0, failed: 0 };
-  const ctx = engine(env, "people-queue");
-  const r = await drainPeopleQueue(ctx, { limit: 10 });
-  if (r.done || r.failed || r.queued) log("people.queue", r);
-  return r;
 }
 
 /**
