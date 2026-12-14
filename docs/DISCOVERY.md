@@ -189,6 +189,7 @@ Discovery runs for one week at a time, set in `lib/discovery/trial-week.mjs` (`D
 After its last day a production run writes nothing (`pipeline/discovery/run.mjs`), whatever the switches say.
 From 00:00 UTC on the second day after it, the hourly Worker task "discovery week end" (`worker/discovery-trial.ts`, `pipeline/discovery/trial-end.mjs`) emails the owner once that discovery is switched off, with every site of the week in four lists (added: listed on its own or approved by him; removed: rejected by him; dropped, by reason; still waiting for his review) and the same as a CSV attachment; `discovery_week_reports` records that it went out.
 To run discovery again, set a new week there and release.
+The owner follows the week day by day at `/admin/discovery` (`lib/discovery/week-days.mjs`): each run's sites, listed, dropped or sent to review, with his answers and whether each listed site is on the site yet.
 `scripts/discovery-decisions.mjs` lists them for a window (`--since`, `--until`, `--json FILE`), the latest decision per site, so the owner can check them after the trial week (owner, 2026-12-14); `confirmed` holds his later verdict.
 The site as it was before discovery first ran in production is the nightly backup of 2026-12-13 (`backups/portfoliorank-2026-12-13.json.gz` in the backup bucket).
 ## The pilot
