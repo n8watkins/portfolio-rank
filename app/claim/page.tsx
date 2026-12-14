@@ -4,6 +4,7 @@ import feed from "@/data/feed.json";
 import { ClaimFlow } from "@/components/claim/ClaimFlow";
 import { VerifyFlow } from "@/components/claim/VerifyFlow";
 import { toolsEnabled } from "@/lib/tools/server";
+import { codeClaimsEnabled } from "@/lib/claims/flag.mjs";
 import { loadProfile } from "@/lib/profile";
 import { normalizeGradeUrl } from "@/lib/grader/url.mjs";
 import { btnPrimary } from "@/components/ui/styles";
@@ -51,6 +52,8 @@ async function findAdded(input: string): Promise<{ name: string; url: string } |
 export default async function ClaimPage({ searchParams }: { searchParams: Promise<{ url?: string }> }) {
   const asked = (await searchParams).url;
   const tools = toolsEnabled();
+  // Claims by code you deploy: with the claims on the profile (CLAIMS_ENABLED) or with "Add your portfolio" (lib/claims/flag.mjs).
+  const code = codeClaimsEnabled();
   const found = typeof asked === "string" && asked.trim() ? find(asked.slice(0, 500)) : undefined;
   const site = found && isKnownPortfolio(found.url) ? found : tools && typeof asked === "string" && asked.trim() ? await findAdded(asked.slice(0, 500)) : undefined;
   if (!site) {
@@ -64,7 +67,7 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
             Remove or manage your portfolio
           </h1>
           <p className="mt-2 text-sm text-mute">
-            {claimIntro(tools)}
+            {claimIntro(code)}
           </p>
           <form method="get" className="mt-5 flex flex-col gap-2 sm:flex-row">
             <label className="sr-only" htmlFor="claim-url">
@@ -95,7 +98,7 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
   const url = site.url;
   const domain = hostOf(url) || url;
   const shots = await shotBases([url]);
-  // With "Add your portfolio" on, ownership is proven with code the owner deploys (components/claim/VerifyFlow.tsx).
-  if (tools) return <VerifyFlow url={url} name={site.name ?? domain} domain={domain} hero={shots.has(url) ? heroOf(shots.get(url)!) : null} />;
+  // With claims by code on, ownership is proven with code the owner deploys (components/claim/VerifyFlow.tsx).
+  if (code) return <VerifyFlow url={url} name={site.name ?? domain} domain={domain} hero={shots.has(url) ? heroOf(shots.get(url)!) : null} />;
   return <ClaimFlow url={url} name={site.name ?? domain} domain={domain} hero={shots.has(url) ? heroOf(shots.get(url)!) : null} regrade={gamesEnabled()} />;
 }

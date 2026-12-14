@@ -10,7 +10,6 @@ import {
   MAX_DRAWS_PER_HOUR,
   STAR_BANK_CAP,
   STAR_PER_VOTES,
-  accountTooNew,
   getRater,
   guardConfig,
 } from "@/lib/rater";
@@ -208,13 +207,9 @@ export async function POST(req: Request) {
   if (!verifyMatchupToken(body?.token, rater.id, winner, loser)) {
     return NextResponse.json({ error: "stale_matchup" }, { status: 403 });
   }
-  // MIN_GITHUB_ACCOUNT_AGE_DAYS (off unless the owner sets it).
-  if (accountTooNew(rater)) {
-    return NextResponse.json(
-      { error: "account_too_new", minAccountAgeDays: guardConfig().minAccountAgeDays },
-      { status: 403 }
-    );
-  }
+  // A GitHub account's age does not gate votes (owner, 2026-12-13): votes
+  // from a new account count from the first day, as email accounts' do.
+  // MIN_GITHUB_ACCOUNT_AGE_DAYS still gates the owner's actions.
 
   // Everything - the limit checks, the vote insert, and the ELO update - runs
   // in one write transaction. libSQL serializes write transactions, so the

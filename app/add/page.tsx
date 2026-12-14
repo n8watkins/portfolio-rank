@@ -21,7 +21,7 @@ const d = (ms: number) => ({ "--d": `${ms}ms` }) as React.CSSProperties;
 
 const WHAT = [
   { Icon: ListChecks, title: "A fix list, right away", body: "Speed on phones and desktops, how your link looks when shared, and the basics hiring managers look for, each with how to fix it." },
-  { Icon: Trophy, title: "A rank", body: `Face-offs against ${PORTFOLIO_COUNT_LABEL} developer portfolios set your letter, from S to D.` },
+  { Icon: Trophy, title: "A rank", body: `It starts where its code score puts it among ${PORTFOLIO_COUNT_LABEL} developer portfolios, and people's votes in face-offs move it.` },
 ];
 
 export default async function AddPage({ searchParams }: { searchParams: Promise<{ url?: string }> }) {

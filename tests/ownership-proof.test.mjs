@@ -29,6 +29,7 @@ import {
   controlProof,
   isRemovalAlert,
   openClaim,
+  otherControlOwner,
   ownerAction,
   ownerState,
   proofLevel,
@@ -278,6 +279,25 @@ test("b: proofLevel reads a claim as none, link or control", async () => {
   const levels = {};
   for (const owner of ["gh:1", "gh:2", "gh:3", "gh:4", "gh:5", "gh:6"]) levels[owner] = await proofLevel(db, { url: URL, owner });
   assert.deepEqual(levels, { "gh:1": "control", "gh:2": "link", "gh:3": "control", "gh:4": "none", "gh:5": "none", "gh:6": "none" });
+});
+
+test("the profile's someone-else's state: another account with control proof, never a link, a pending claim or a review in waiting", async () => {
+  const db = await freshDb();
+  const other = (owner) => otherControlOwner(db, { url: URL, owner });
+  assert.equal(await other("gh:9"), false, "nobody has claimed it");
+  await openClaim(db, { url: URL, owner: "gh:1", login: "pending", token: "tok_pending_aaaaaaaa", now: T0 });
+  await verified(db, { owner: "gh:2", login: "collab", method: "github_link" });
+  const held = await openClaim(db, { url: URL, owner: "gh:3", login: "newbie", token: "tok_newbie_aaaaaaaa", now: T0 });
+  await setClaimStatus(db, { claim: held, status: "review", method: "file", note: "proof file; the GitHub account is younger than 30 days", actor: "gh:3", now: T0 });
+  assert.equal(await other("gh:9"), false, "a pending claim, a link and a held review prove nothing to others");
+  await verified(db, { owner: "gh:4", login: "owner", method: "file" });
+  assert.equal(await other("gh:9"), true);
+  assert.equal(await other("gh:4"), false, "the owner's own claim is not someone else's");
+  assert.equal(await otherControlOwner(db, { url: "https://another.example", owner: "gh:9" }), false, "only this site");
+  // A claim the site owner reviewed counts too (an "admin:" actor in the log).
+  const db2 = await freshDb();
+  await verified(db2, { owner: "gh:5", login: "reviewed", method: "manual", actor: "admin:n8" });
+  assert.equal(await otherControlOwner(db2, { url: URL, owner: "gh:9" }), true);
 });
 
 test("b: the claim page offers cancelling a held removal only to an account that can, and proving control leads back to it", () => {
