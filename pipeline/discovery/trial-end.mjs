@@ -10,14 +10,12 @@
 // (worker/discovery-trial.ts); a send that failed is tried the next hour, and once it went
 // out the week never emails again (discovery_week_reports).
 import { decisionsIn } from "../../lib/discovery/decisions.mjs";
+import { DISCOVERY_TABLES } from "../../lib/discovery/sites.mjs";
 import { DISCOVERY_WEEK, weekReportAt } from "../../lib/discovery/trial-week.mjs";
 import { ensureReviewSchema } from "../../lib/reviews/store.mjs";
 
-export const WEEK_REPORT_TABLE = `CREATE TABLE IF NOT EXISTS discovery_week_reports (
-  week TEXT PRIMARY KEY,
-  sent_at TEXT NOT NULL,
-  counts TEXT NOT NULL
-)`;
+/** The week-report table, from the discovery tables (lib/discovery/sites.mjs), so migrate() creates it too. */
+export const WEEK_REPORT_TABLE = DISCOVERY_TABLES.find((sql) => sql.includes("discovery_week_reports"));
 
 const DROP_WORDS = {
   not_portfolio: "not a portfolio",
