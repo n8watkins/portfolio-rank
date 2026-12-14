@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { BASE_ELO, eloUpdate, pairKey } from "@/lib/elo";
 import { db, ensureSchema } from "@/lib/db";
 import { readAnonId } from "@/lib/matchup";
-import { ANON_COOKIE, ANON_VOTE_LIMIT, DAILY_VOTE_LIMIT, accountTooNew, getRater } from "@/lib/rater";
+import { ANON_COOKIE, ANON_VOTE_LIMIT, DAILY_VOTE_LIMIT, getRater } from "@/lib/rater";
 import { mergeGuest } from "@/lib/games/merge.mjs";
 import { gamesEnabled } from "@/lib/games/server";
 import { sameOrigin } from "@/lib/polls/server";
@@ -21,7 +21,8 @@ import { applyFaceoff, ensureTierSchema } from "@/lib/tiers-db.mjs";
 //   and claiming counts against the same daily cap as live voting - both
 //   re-checked inside each conversion's transaction, so concurrent claims
 //   can't overspend,
-// - accounts younger than MIN_GITHUB_ACCOUNT_AGE_DAYS (when set) claim nothing,
+// - an account's age does not matter (owner, 2026-12-13: a new GitHub
+//   account's votes count from the first day, as an email account's do),
 // - each converted vote stores the delta it applied and the time it was
 //   claimed, so undo reverts it exactly.
 // Idempotent: converted votes stop matching rater_type='anon', and the spent
@@ -42,11 +43,6 @@ export async function POST(req: Request) {
   if (gamesEnabled()) {
     const guest = readAnonId((await cookies()).get(ANON_COOKIE)?.value);
     if (guest) await mergeGuest(db(), { guest: `anon:${guest}`, account: rater.id });
-  }
-
-  // Leaves the practice votes (and the cookie) for when the account is old enough.
-  if (accountTooNew(rater)) {
-    return NextResponse.json({ claimed: 0, dropped: 0, error: "account_too_new" });
   }
 
   const jar = await cookies();

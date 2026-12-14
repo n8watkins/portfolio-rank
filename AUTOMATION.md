@@ -600,7 +600,7 @@ While it is off the sign-in dialog and Settings offer GitHub only, `/signin/emai
   A used, expired or unknown link says which, and offers a new one.
 - **The account** (`email_accounts`): created at the first sign-in, one per address (a keyed hash is unique); the rater id is `em:<random id>`, which says nothing about the address; the session's `login` is the address, shown only to its owner.
 - **What needs GitHub:** claiming a portfolio and the owner's actions (the proof is a link to the GitHub profile or a meta tag tied to it; an email account sees a note and continues with GitHub), and the admin pages (`ADMIN_GITHUB_ID`).
-  `MIN_GITHUB_ACCOUNT_AGE_DAYS` applies to GitHub accounts only, so email accounts' votes count from the first day; the grader's trusted share (`TRUSTED_ACCOUNT_DAYS`) stays GitHub-only.
+  Votes from any account count from the first day (owner, 2026-12-13); `MIN_GITHUB_ACCOUNT_AGE_DAYS` gates only a GitHub account's claims and owner actions; the grader's trusted share (`TRUSTED_ACCOUNT_DAYS`) stays GitHub-only.
   Settings shows "Email" and the address; deleting the account asks for the address instead of a username, and deletes `email_accounts` and pending links with everything else.
 - **Linking** ([lib/signin/link.mjs](lib/signin/link.mjs), decision 2026-12-13): an email account and a GitHub account with the same address become one, the GitHub one (`gh:<id>`).
   Only an address GitHub reports as verified counts: at a GitHub sign-in (while email sign-in is on) the site asks `GET /user/emails` with the account's own token (the `user:email` scope is already requested) and keeps a keyed hash of each verified address in `github_emails`; a public or unverified address, or one another GitHub account verified first, never links.
