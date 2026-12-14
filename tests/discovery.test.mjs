@@ -1,19 +1,18 @@
 // The discovery pipeline (pipeline/discovery, docs/DISCOVERY.md) on a
 // throwaway in-memory database, with stand-ins for every source and every
-// page: normalize, the seen-check, the filter, the watermark, the hand-off
-// and one whole run. No network, and no Gemini.
+// page: normalize, the seen-check, the filter, the watermark and one whole
+// run. No network, and no Gemini. The route, the listing and the trial are
+// in tests/discovery-listing.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
 import { DISCOVERY_TABLES, addFound, ensureDiscoveryTables, queue, reopenDue, seenKey, seenMany, seenNotes, settle } from "../lib/discovery/sites.mjs";
-import { GRADER_TABLES } from "../lib/grader/schema.mjs";
-import { countWaiting, createJob, waitingJobs } from "../lib/grader/jobs.mjs";
 import { extractLinks, normalizeCandidate } from "../pipeline/discovery/normalize.mjs";
 import { filterPage, noteLabels, notesOf, pageLanguage } from "../pipeline/discovery/filter.mjs";
 import { fieldOf, techHits } from "../pipeline/discovery/scope.mjs";
 import { isDue, moveWatermark, readWatermark } from "../pipeline/discovery/watermark.mjs";
 import { englishVersion, judgePage, readmeTemplate, robotsBlocksRoot } from "../pipeline/discovery/check.mjs";
-import { handoff, handoffRoom } from "../pipeline/discovery/handoff.mjs";
+import { route } from "../pipeline/discovery/route.mjs";
 import { plan } from "../pipeline/discovery/sources/github.mjs";
 import { postLinks } from "../pipeline/discovery/sources/hn.mjs";
 import { dataJsUrls, yamlUrl } from "../pipeline/discovery/sources/lists.mjs";
@@ -22,7 +21,7 @@ import { checkReason, pilotVerdict, sourceOf } from "../scripts/discovery-import
 
 const fresh = async () => {
   const db = createClient({ url: ":memory:" });
-  await db.batch([...GRADER_TABLES, ...DISCOVERY_TABLES], "write");
+  await db.batch(DISCOVERY_TABLES, "write");
   return db;
 };
 const NOW = new Date("2026-11-13T22:00:00Z");
@@ -134,7 +133,7 @@ test("filter: technical portfolios of every field pass with their field; templat
     assert.equal(f.keep, true, `${e.title}: ${f.detail}`);
     return f;
   };
-  assert.deepEqual(keep({ ...FIX.dev, lang: "en" }), { keep: true, priority: "normal", field: "software", notes: {} });
+  assert.deepEqual(keep({ ...FIX.dev, lang: "en" }), { keep: true, priority: "normal", field: "software", notes: {}, trialRules: [] });
   // A video editor or a designer is not marked down for having no GitHub: their Vimeo or Dribbble counts.
   assert.equal(keep(FIX.videoEditor).field, "video");
   assert.equal(keep({ ...FIX.videoEditor, description: "", text: "Reel", title: "Sam Ortiz" }).field, "other");
@@ -285,10 +284,10 @@ test("watermark: a source is due after its interval, and the cursor round-trips"
 
 // ---------------------------------------------------------------- the old screen queue
 
-test("old screen rows stay inert: readable, never handed off, never written again", async () => {
+test("old screen rows stay inert: readable, never routed, never written again", async () => {
   const db = await fresh();
   for (const s of ["old1", "old2", "kept"]) await addFound(db, [{ url: `https://${s}.dev/`, source: "github" }], { now: NOW });
-  // Two rows the removed AI screen never got to, as the old code left them, and one waiting for the hand-off.
+  // Two rows the removed AI screen never got to, as the old code left them, and one waiting to be routed.
   for (const s of ["old1", "old2"]) {
     const id = BigInt(seenKey(`https://${s}.dev/`));
     await db.batch([
@@ -299,43 +298,15 @@ test("old screen rows stay inert: readable, never handed off, never written agai
   await settle(db, [{ key: seenKey("https://kept.dev/"), status: "pending", work: { evidence: { title: "kept" } } }], { now: NOW });
   // A whole run leaves them where they are.
   const s = await runDiscovery({ db, io: { fetchPage: async () => new Response("", { status: 404 }) }, caps: discoveryCaps('{"found": 0}'), sources: [], now: NOW, log: () => {} });
-  assert.deepEqual(s.queues, { found: 0, pending: 1, queued: 0 });
-  // The hand-off takes only the pending row.
-  const out = await handoff(db, { perDay: 10, waiting: 10, reserve: 0, now: NOW });
-  assert.equal(out.handed, 1);
-  assert.deepEqual((await db.execute("SELECT url FROM grade_jobs")).rows.map((r) => r.url), ["https://kept.dev/"]);
+  assert.deepEqual(s.queues, { found: 0, pending: 1, approved: 0, review: 0 });
+  // The route takes only the pending row (too little evidence to be clear: it goes to the owner).
+  const out = await route(db, { now: NOW });
+  assert.equal(out.review, 1);
+  assert.deepEqual((await db.execute("SELECT url FROM status_reviews")).rows.map((r) => r.url), ["https://kept.dev/"]);
   // Still readable, with their evidence.
   assert.deepEqual((await queue(db, "screen", 10)).map((r) => r.work.evidence.title).sort(), ["old1", "old2"]);
   // Nothing can settle a row into `screen` again.
   await assert.rejects(settle(db, [{ key: seenKey("https://kept.dev/"), status: "screen" }], { now: NOW }), /no longer written/);
-});
-
-// ---------------------------------------------------------------- hand-off
-
-test("hand-off: capped per day, by the waiting line and by people's reserve; people start first", async () => {
-  assert.equal(handoffRoom({ perDay: 10, handedToday: 4, waitingNow: 0, waitingCap: 10, shareLeft: 100, reserve: 40 }), 6);
-  assert.equal(handoffRoom({ perDay: 10, handedToday: 0, waitingNow: 8, waitingCap: 10, shareLeft: 100, reserve: 40 }), 2);
-  assert.equal(handoffRoom({ perDay: 10, handedToday: 0, waitingNow: 0, waitingCap: 10, shareLeft: 45, reserve: 40 }), 5);
-  assert.equal(handoffRoom({ perDay: 10, handedToday: 0, waitingNow: 0, waitingCap: 10, shareLeft: 20, reserve: 40 }), 0);
-
-  const db = await fresh();
-  for (const [i, s] of ["p1", "p2", "p3"].entries()) await addFound(db, [{ url: `https://${s}.dev/`, source: "github" }], { now: new Date(NOW.getTime() - (3 - i) * 1000) });
-  await settle(db, ["p1", "p2", "p3"].map((s) => ({ key: seenKey(`https://${s}.dev/`), status: "pending", work: { evidence: { title: "p" } } })), { now: NOW });
-  const first = await handoff(db, { perDay: 2, waiting: 10, reserve: 40, now: NOW });
-  assert.equal(first.handed, 2);
-  assert.equal((await handoff(db, { perDay: 2, waiting: 10, reserve: 40, now: NOW })).handed, 0);
-  const jobs = (await db.execute("SELECT id, url, status, visitor FROM grade_jobs ORDER BY url")).rows;
-  assert.deepEqual(jobs.map((j) => [j.url, j.status, j.visitor]), [["https://p1.dev/", "waiting", "discovery"], ["https://p2.dev/", "waiting", "discovery"]]);
-  assert.equal((await queue(db, "queued", 10)).length, 2);
-  // A person who waits later still starts first, and discovery doesn't fill people's waiting line.
-  const person = await createJob(db, { url: "https://me.dev/", siteKey: "me.dev", status: "waiting", visitor: "v1", now: NOW.getTime() + 60000 });
-  assert.equal((await waitingJobs(db))[0], person);
-  assert.equal(await countWaiting(db), 1);
-  // Finished grades are recorded: done -> graded, "not a portfolio" -> dropped.
-  await db.execute({ sql: "UPDATE grade_jobs SET status = 'done', result = ? WHERE url = ?", args: [JSON.stringify({ is_portfolio: true }), "https://p1.dev/"] });
-  await db.execute({ sql: "UPDATE grade_jobs SET status = 'done', result = ? WHERE url = ?", args: [JSON.stringify({ is_portfolio: false }), "https://p2.dev/"] });
-  const next = await handoff(db, { perDay: 2, waiting: 10, reserve: 40, now: new Date("2026-11-14T22:00:00Z") });
-  assert.deepEqual([next.graded, next.notPortfolio, next.handed], [1, 1, 1]);
 });
 
 // ---------------------------------------------------------------- the pilot import
@@ -369,19 +340,16 @@ test("pilot import: each pilot site is judged again under the current rules", ()
 
 // ---------------------------------------------------------------- the seen-set and the new rules
 
-test("seen-set: notes stay with a kept site through the hand-off; a drop clears them; retired reasons are refused", async () => {
+test("seen-set: notes stay with a kept site through the route; a drop clears them; retired reasons are refused", async () => {
   const db = await fresh();
   await addFound(db, [{ url: "https://maria.dev/", source: "github" }, { url: "https://gone.dev/", source: "github" }], { now: NOW });
   const notes = { language: "es", englishVersion: null, template: "readme" };
   await settle(db, [{ key: seenKey("https://maria.dev/"), status: "pending", work: { evidence: { title: "María" }, notes } }], { now: NOW });
   assert.deepEqual(await seenNotes(db, "https://maria.dev/"), notes);
-  // Handed off: the working data goes, the notes stay.
-  await handoff(db, { perDay: 10, waiting: 10, reserve: 0, now: NOW });
-  assert.equal((await seenMany(db, ["https://maria.dev/"])).get(seenKey("https://maria.dev/")), "queued");
+  // Routed (to the owner: too little evidence): the notes stay.
+  await route(db, { now: NOW });
+  assert.equal((await seenMany(db, ["https://maria.dev/"])).get(seenKey("https://maria.dev/")), "review");
   assert.deepEqual(await seenNotes(db, "https://maria.dev/"), notes);
-  assert.equal(Number((await db.execute("SELECT COUNT(*) AS n FROM discovery_work")).rows[0].n), 0);
-  // The grade job carries no notes in its public text.
-  assert.doesNotMatch(String((await db.execute("SELECT reason FROM grade_jobs")).rows[0].reason), /English|template/);
   await settle(db, [{ key: seenKey("https://maria.dev/"), status: "dropped", reason: "not_portfolio" }], { now: NOW });
   assert.equal(await seenNotes(db, "https://maria.dev/"), null);
   for (const reason of ["template", "not_english"]) {
@@ -437,7 +405,8 @@ test("a whole run: sources, seen-check, fetch once, checks, filter, straight to 
   assert.match(JSON.stringify(pending.find((r) => r.url === "https://jane.dev/").work.evidence), /Jane Rivera/);
   assert.deepEqual(await seenNotes(db, "https://joao.dev/"), { language: "pt", englishVersion: null });
   assert.equal(await seenNotes(db, "https://jane.dev/"), null);
-  assert.deepEqual(s.queues, { found: 0, pending: 2, queued: 0 });
+  assert.deepEqual(s.queues, { found: 0, pending: 2, approved: 0, review: 0 });
+  assert.match(markdownSummary(s), /Route: off/);
   assert.doesNotMatch(markdownSummary(s), /AI screen/);
   assert.match(markdownSummary(s), /note: not_english \| 1/);
   // A second run the same day: the source isn't due, nothing is fetched again.
@@ -456,5 +425,7 @@ test("caps: DISCOVERY_CAPS overrides the defaults, junk is ignored", () => {
   assert.equal(discoveryCaps('{"recheck": -3}').recheck, 0);
   // The removed AI screen's cap, still in an old DISCOVERY_CAPS, is ignored.
   assert.equal("screenRequests" in discoveryCaps('{"screenRequests": 25}'), false);
-  assert.equal(discoveryCaps("nope").handoffPerDay, 10);
+  assert.equal(discoveryCaps("nope").reviewWaiting, 25);
+  // The retired grader hand-off's caps, still in an old DISCOVERY_CAPS, are ignored.
+  assert.equal("handoffPerDay" in discoveryCaps('{"handoffPerDay": 5}'), false);
 });

@@ -84,13 +84,13 @@ With `TOOLS_ENABLED` off, `/claim` is unchanged.
 The free tools and the discovery pipeline ([DISCOVERY.md](DISCOVERY.md): GitHub topics, Hacker News, community lists) write to the same table, so a site found twice is judged once.
 
 - One row per normalized address (host without `www`, path without the trailing slash, lower case, no query or fragment), keyed by the first 64 bits of its SHA-256 as SQLite's rowid, so a seen-check is one primary-key read.
-- `status`: a site the tools add is `pending` (waiting to be graded); the pipeline's own stages are `found`, `screen`, `queued` and `graded`, and `dropped` means left out, with a `reason` ([DISCOVERY.md](DISCOVERY.md) "The seen-set").
+- `status`: a site the tools add is `pending` (the pipeline's code checks look at it first); the pipeline's own stages are `found`, `review`, `approved`, `listed` and `held` (`screen`, `queued` and `graded` only in old rows), and `dropped` means left out, with a `reason` ([DISCOVERY.md](DISCOVERY.md) "The seen-set").
 - `source` (`tools`, `github`, `hn`, ...), `first_seen`, `checked_at`, `recheck_at` and `tries`.
-- The address is kept only while the row is in a queue, graded, or dropped as dead, empty, parked, blocked or unsure.
-  A permanent drop (not a portfolio, a template, not English) keeps only the hash, the reason and the dates.
+- The address is kept unless the row is dropped for good.
+  A permanent drop (not a portfolio, a duplicate, removed by its owner) keeps only the hash, the reason and the dates.
 - Never public, never counted from a page.
 
-Pending rows are handed to the grader's queue by the discovery pipeline at a capped pace, once the owner switches the hand-off on (`DISCOVERY_HANDOFF`); until then they wait.
+Pending rows are routed by the discovery pipeline once the owner switches it on (`DISCOVERY_HANDOFF`): a clear portfolio is listed at a capped pace, anything unclear goes to the owner's review page ([DISCOVERY.md](DISCOVERY.md) "Joining the list"); until then they wait.
 
 ## Tests
 

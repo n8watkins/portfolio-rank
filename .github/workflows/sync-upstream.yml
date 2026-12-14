@@ -165,6 +165,13 @@ jobs:
       - name: Add owner-confirmed relists
         run: node pipeline/review-additions.mjs
 
+      # 0b) Sites discovery cleared (clearly a portfolio, or confirmed by the
+      #     owner on /admin/review) go into data/additions.json, at most 50 the
+      #     rule cleared a day, oldest first (pipeline/discovery/list.mjs). Does
+      #     nothing while discovery is off.
+      - name: Add sites discovery cleared
+        run: node pipeline/discovery/list.mjs
+
       # 1) Rebuild feed.json from upstream's merged (accepted) README. A site
       #    already listed that upstream dropped stays, and the build records it
       #    in data/additions.json (committed below with feed.json).

@@ -9,7 +9,8 @@
 // (candidates.jsonl), hands them to runDiscovery as one stand-in source, and
 // lets the real stages do the rest: the list and seen-set checks, one
 // guarded fetch per page (robots.txt first), the code checks and the
-// filter, and the writes to the local seen-set. The hand-off stays off.
+// filter, the route (clear -> approved, unsure -> a local review row), and
+// the writes to the local file. Nothing is listed: that is list.mjs.
 // Run it again on the same file and the seen-set skips every address the
 // first run checked.
 //
@@ -75,7 +76,9 @@ async function main() {
     io,
     caps: discoveryCaps(JSON.stringify({ found: items.length })),
     sources,
-    handoffOn: false,
+    // Route too, so the run shows which kept sites the code finds clearly portfolios and which would wait
+    // for the owner (in this local file only; nothing is listed: that is list.mjs, in the daily sync).
+    routeOn: true,
     listed: listedKeys(path.join(process.cwd(), "data")),
     log: () => {},
   });

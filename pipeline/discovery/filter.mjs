@@ -30,7 +30,7 @@ const NONLATIN = /[Ͱ-ϿЀ-ӿ֐-ۿऀ-෿฀-໿ᄀ-ᇿ぀-ヿ㄰-㆏一-鿿가-
 
 const TITLE_PRODUCT = /\b(free|tool|checker|analy[sz]er|templates?|design assets|marketplace|agency|coaching|studio os|lab|fleet management|create the best|builder|platform|sale)\b/i;
 const PLACEHOLDER = /(street address|your name|lorem ipsum|city, state, zip|your custom text)/i;
-const NOT_PORTFOLIO = [
+export const NOT_PORTFOLIO = [
   ["product", /\b(pricing|free trial|sign up free|get started free|book a demo|our (team|clients|services|platform|product)|we (help|build|are a)|agency|startup|saas|customers|request a demo)\b/i],
   ["docs", /\b(documentation|docs|api reference|reference manual|getting started guide|changelog)\b/i],
   ["investing", /\b(stocks?|trading|investor|investment|crypto ?portfolio|asset allocation|dividends?)\b/i],
@@ -40,8 +40,8 @@ const TITLE_PERSON_ROLE = /\b(portfolio|developer|engineer|designer|editor|anima
 // Work that is not technical: kept out unless the page also names technical work.
 const NOT_TECHNICAL = /\b(photographer|photography|wedding|tattoo|makeup|painter|fashion|model portfolio|architecture firm|interior design|real estate|lawyer|attorney|dentist)\b/i;
 // A blog on its own is not a portfolio (owner, 2026-12-13): a blog title on a page that shows no work.
-const BLOG_TITLE = /\b(blog|newsletter|digital garden|my notes|til|writings?|articles?|musings|thoughts)\b/i;
-const SHOWS_WORK = /\b(portfolio|projects?|my work|case stud(y|ies)|hire me|resume|résumé|cv|experience|showreel|reel)\b/i;
+export const BLOG_TITLE = /\b(blog|newsletter|digital garden|my notes|til|writings?|articles?|musings|thoughts)\b/i;
+export const SHOWS_WORK = /\b(portfolio|projects?|my work|case stud(y|ies)|hire me|resume|résumé|cv|experience|showreel|reel)\b/i;
 const HARDWARE = /\b(embedded|firmware|hardware|fpga|pcb|robotics|electronics)\b/i;
 const SOFTWARE = /\b(software|web|full[- ]?stack|front[- ]?end|back[- ]?end)\b/i;
 
@@ -97,7 +97,7 @@ export function noteLabels(notes) {
 
 /**
  * The filter's verdict on a page's evidence (pipeline/discovery/check.mjs
- * evidenceOf): { keep: true, priority, field, notes } or
+ * evidenceOf): { keep: true, priority, field, notes, trialRules } or
  * { keep: false, reason, detail }. Reasons are the seen-set's codes:
  * not_portfolio (final), or empty for a page whose text is still the
  * placeholder (looked at again later: it may get finished).
@@ -116,10 +116,38 @@ export function filterPage(e) {
   if (BLOG_TITLE.test(title) && !SHOWS_WORK.test(t)) return { keep: false, reason: "not_portfolio", detail: "blog_only" };
   if (NOT_TECHNICAL.test(t) && hits === 0) return { keep: false, reason: "not_portfolio", detail: "not_technical" };
   if (hits === 0 && !workLink) return { keep: false, reason: "not_portfolio", detail: "no_tech_signal" };
+  const field = fieldOf(full) ?? (e.linksGithub ? "software" : "other");
+  const admitted = [...(e.admittedBy ?? []), ...(hits === 0 && !e.linksGithub ? ["work-link"] : [])];
   return {
     keep: true,
     priority: HARDWARE.test(t) && !SOFTWARE.test(t) ? "low" : "normal",
-    field: fieldOf(full) ?? (e.linksGithub ? "software" : "other"),
+    field,
     notes: notesOf(e),
+    trialRules: trialRules(field, admitted),
   };
+}
+
+/** The trial of the rules of 2026-12-13 (owner: "a trial for the data that we can clean up later"). */
+export { TRIAL } from "../../lib/discovery/sites.mjs";
+
+/**
+ * Which of the new rules a kept site needed, or [] when the rules before
+ * 2026-12-13 would have kept it too (owner, 2026-12-13: the wider field and
+ * the "no GitHub" change are a trial to compare and clean up later):
+ *   field:<name>   its field is not software (design, management, video,
+ *                  motion_3d, data, qa, other);
+ *   work-link      it got through on a work link (Behance, Vimeo, ...) with
+ *                  no GitHub or LinkedIn;
+ *   wider-words    the page showed it is a portfolio only in the new work
+ *                  words (showreel, case studies, a role like video editor).
+ * Not English and a template are notes, never trial reasons: the owner made
+ * them notes outright, not a trial.
+ * @param {string} field
+ * @param {string[]} admitted the check's and filter's admittedBy
+ */
+export function trialRules(field, admitted = []) {
+  const rules = [];
+  if (field && field !== "software") rules.push(`field:${field}`);
+  for (const a of ["work-link", "wider-words"]) if (admitted.includes(a)) rules.push(a);
+  return rules;
 }

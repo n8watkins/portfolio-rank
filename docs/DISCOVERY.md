@@ -1,6 +1,6 @@
 # Discovery
 
-How PortfolioRank finds portfolios that are not on the community list yet, checks them for free, and hands the good ones to the grader.
+How PortfolioRank finds portfolios that are not on the community list yet, checks them for free, and lists the ones that clearly are portfolios, with anything unclear waiting for the owner.
 The code is `pipeline/discovery/`, the memory is `lib/discovery/sites.mjs`, and the job is `.github/workflows/discover.yml`.
 The design, the trial run and the open decisions are in [audits/discovery-pipeline.md](audits/discovery-pipeline.md).
 
@@ -9,19 +9,65 @@ The design, the trial run and the open decisions are in [audits/discovery-pipeli
 `node pipeline/discovery/run.mjs` runs four stages.
 Each stage reads only its own queue in `discovery_sites`, so a run can stop anywhere and the next one carries on.
 There is no AI screen: the owner removed it on 2026-11-22, so Gemini is asked about a site once, when it is graded, and the code check and filter come first.
-Rows an earlier run left in the old `screen` status stay there, inert: they were never screened, so they must not go ahead of sites people add, and nothing hands them off or writes that status again.
-To put them through this pipeline's code checks and filter by hand, set them back to `found` (`UPDATE discovery_sites SET status = 'found' WHERE status = 'screen'`, they still have their address); the next runs fetch each once, at `found` a run, and the ones that pass wait for the hand-off like any new site.
+Rows an earlier run left in the old `screen` status stay there, inert: they were never screened, so they must not go ahead of sites people add, and nothing routes them or writes that status again.
+To put them through this pipeline's code checks and filter by hand, set them back to `found` (`UPDATE discovery_sites SET status = 'found' WHERE status = 'screen'`, they still have their address); the next runs fetch each once, at `found` a run, and the ones that pass are routed like any new site.
 
 1. **Sources.** Each source that is due reads from its watermark.
    Every address is normalized (`normalize.mjs`), checked against the list (`data/feed.json`, `additions.json`, `excluded.json`) and the seen-set (one primary-key read each), and new ones are written as `found`.
    Only then does the watermark move, so a crash never skips anything.
 2. **Recheck.** Dropped rows whose recheck date has come go back to `found`.
 3. **Check.** Up to `found` rows a run are fetched once (robots.txt first, private addresses refused), run through the code checks (`check.mjs`) and the topic filter (`filter.mjs`), under the rules in "What counts" below.
-   Each becomes `dropped` with a reason, or `pending` with its evidence (title, description, headings, 1,200 characters of text, link counts), its field of work and its notes.
-4. **Hand-off** (`handoff.mjs`, off unless `DISCOVERY_HANDOFF=on`).
-   `pending` rows become waiting jobs in the grader's queue (`grade_jobs`, visitor `discovery`), at most `handoffPerDay` a day, at most `handoffWaiting` waiting at once, and never while today's grading share has fewer than `handoffReserve` places left.
-   People's waiting requests always start first, and discovery's jobs don't count against people's waiting line.
-   Finished grades come back as `graded`, or `dropped` when the grade says it is not a portfolio.
+   Each becomes `dropped` with a reason, or `pending` with its evidence (title, description, headings, 1,200 characters of text, link counts, the person's name, a way to contact), its field of work, its notes and its trial rules.
+4. **Route** (`route.mjs`, off unless `DISCOVERY_HANDOFF=on`).
+   Each `pending` row goes where "Joining the list" below says: clearly a portfolio becomes `approved`, anything unsure becomes `review` with a row on `/admin/review`.
+   A site its verified owner removed is dropped for good (`owner_removed`); one whose removal is only held stays `pending`, since the owner may still cancel.
+   A `pending` row with no evidence (added by the free tools) goes back to `found`, so the code checks look at it first.
+
+The listing itself is not part of the run: the daily upstream sync runs `pipeline/discovery/list.mjs`, which writes the cleared sites into `data/additions.json` with its data pull request.
+The grader hand-off this replaced (2026-12-13) never ran in production; its `queued` and `graded` statuses are only read now.
+
+## Joining the list
+
+Owner, 2026-12-13: "discovery should just be automatic unless there's a question that it's a portfolio, which you can have some condition for; then it goes to me for review."
+The condition is code, in `pipeline/discovery/confidence.mjs`, with its thresholds as named constants (no AI decides).
+
+- **Clearly a portfolio** when the page has all four of: a person's name, a role or technical words (`MIN_ROLE_WORDS`), work shown (at least `MIN_WORK_LINKS` project, demo or work link, a projects or work heading, or a resume), and a way to contact (an email link, a contact page or form, LinkedIn, a booking link, or contact words).
+  And none of: product or company words, a blog title, a template's own demo address, an unclear field (`other`), or a thin page (fewer than `MIN_TEXT_CHARS` characters of text, or a page built only by scripts).
+  The site becomes `approved`, decided by `rule:discovery-clear`.
+- **Anything else** gets a row on the owner's review page (`status_reviews`, batch `discovery`, group "Found by discovery, not clearly a portfolio") with the reasons it was unsure, at most `REVIEW_WAITING_MAX` waiting at once; the rest stay `pending` until he has decided some.
+  "Add to the list" makes it `approved`, decided by him; "Leave it off" drops it as `not_portfolio`, and discovery never suggests it again.
+- **Listing** (`list.mjs`, in `sync-upstream.yml` after the owner's relists): every `approved` site goes into `data/additions.json` as `{ name, url, source: "discovery" }` and into `feed.json`, and its row becomes `listed` with the time.
+  The sites the owner confirmed go first and are not capped; the rule's are listed oldest first, at most `AUTO_LIST_PER_DAY` (50) a Pacific day.
+  From there it is like any listed site: the roster sync adds it, the nightly capture measures it, and its place starts from its code score; people's votes move it from there.
+  A site an exclusion keeps out (`data/excluded.json`) is never listed and is dropped as `excluded`; one already on the list is marked `listed` without a new entry and uses no place in the day's pace.
+  A `listed` site whose entry is missing from `additions.json` (a data pull request that never merged) is written again on the next run.
+
+The pace: the nightly capture takes new sites first and re-captures 150 more, and the speed check warms 400 a day, so 50 new sites a day keeps both well inside what they do now.
+At 50 a day the pilot's clear sites (about 2,300 of its 4,780, see "The pilot") take about seven weeks to list, oldest first.
+
+## The trial
+
+Owner, 2026-12-13: the wider technical field and the "no GitHub" change are "a specific change to the database ... a trial for the data that we can clean up later if the examples are poor".
+Every kept site that needed one of that day's new rules carries a tag on its seen-set row: `trial = 'scope-2026-12'` and `trial_rules`, a JSON list of the rules that let it in (`filter.mjs` `trialRules`):
+
+- `field:<name>`: its field is not software (design, management, video, motion_3d, data, qa or other);
+- `work-link`: it passed on a work link (Behance, Vimeo, Dribbble and the like) with no GitHub or LinkedIn;
+- `wider-words`: the page showed it is a portfolio only in the new work words (showreel, case studies, a role such as video editor).
+
+A software site the earlier rules would have kept is not a trial site.
+Not English and a template are never trial reasons: the owner made them notes outright, not part of the trial.
+Trial sites join the list by the same rule as the rest and keep their tag.
+
+The tag stays in the database for good, with the site's address, through every status (`pending`, `review`, `approved`, `listed`, `held`), so a listed trial site can always be found; only a drop clears it.
+It is private: never on a public page, the share card or the public data files (`additions.json` says only `source: "discovery"`).
+It shows on the owner's review page (the reason of a trial site's review row names its rules) and in the data copy for collaborators (`scripts/scrub-snapshot.mjs` keeps `trial` and `trial_rules`).
+
+- **Report**: `node scripts/discovery-trial-report.mjs [--json]` compares the listed trial sites, by field, with the regular sites discovery listed: how many, code score (quartiles), tiers, people's votes and win rate, and how many went dead or were taken off; the whole list is the last row, for scale.
+- **Cleanup**: `node scripts/discovery-trial-cleanup.mjs [--field video]` is a dry run that lists what it would do; `--write` does it, and never deletes anything.
+  A listed trial site gets a "remove" row on `/admin/review` (batch `discovery-trial-cleanup`, group "Discovery trial site, cleaned up") applied at once through the same path as the owner's "Take off the list", so each has Undo there, and the weekly health run moves it to `excluded.json`.
+  A trial site not listed yet (`pending`, `review`, `approved`) becomes `held`, and a waiting review row is closed.
+  A site whose listing has not reached the database yet is reported and left alone; run it again after the next sync.
+  `--restore --write` undoes the removals and puts held sites back to `approved`.
 
 ## What counts
 
@@ -40,8 +86,8 @@ The owner's rules of 2026-12-13, all in code (no AI decides):
   The template credit on the page (`page:<name>`), "template" in the address (`address`, a template's own demo site), the repo README's fork or theme credit (`readme`), or "template" in the repo's description or topics (`repo`) is kept as the note.
   Demo text left in (lorem ipsum, "John Doe", "your name here") is an unfinished page, dropped as `empty` and looked at again later.
 
-The notes are kept on the site's seen-set row (`notes`, JSON) while the site is waiting, handed off or graded, and cleared when it is dropped.
-They are private: nothing public shows them yet, and the grade job's public text does not carry them.
+The notes are kept on the site's seen-set row (`notes`, JSON) while the site is waiting, cleared or listed, and cleared when it is dropped.
+They are private: nothing public shows them yet.
 
 ## Sources
 
@@ -66,18 +112,22 @@ One row per normalized address, keyed by the first 64 bits of its SHA-256 (see `
 |---|---|---|
 | `found` | Collected, waiting for the fetch | Yes |
 | `screen` | Only in old rows: waited for the removed AI screen; inert, never handed off, never written again (see above) | Yes |
-| `pending` | Waiting to be graded (passed the free checks, or added by the free tools) | Yes |
-| `queued` | Handed to the grader | Yes |
-| `graded` | Graded | Yes |
+| `pending` | Passed the free checks (or added by the free tools), waiting for the route | Yes |
+| `review` | Waiting for the owner on `/admin/review` | Yes |
+| `approved` | Cleared, by the rule or the owner, waiting for its day's place on the list | Yes |
+| `listed` | In `data/additions.json` | Yes, for good |
+| `held` | Held back from the list by the trial's cleanup; `--restore` clears it again | Yes |
+| `queued`, `graded` | Only in old rows of the retired grader hand-off | Yes |
 | `dropped` | Left out, with a reason | Only for `dead`, `empty`, `parked`, `blocked`, `unsure` |
 
 This is how discovery remembers what it checked: a site found again by any source, or by the free tools, is one primary-key read and is never fetched again, unless its reason is one that is rechecked.
 A rechecked reason comes back after 90 days (dead, empty, parked), 30 (blocked) or 180 (unsure), each wait longer than the last, and its third failure forgets the address.
-`not_portfolio`, `duplicate` and `owner_removed` keep only the hash, the reason and the dates.
+`not_portfolio`, `duplicate`, `owner_removed` and `excluded` keep only the hash, the reason and the dates.
 `template` and `not_english` are retired reasons: since 2026-12-13 they are notes on a kept site, `settle` refuses to write them, and rows dropped for them earlier keep only their hash.
-A kept site's notes (see "What counts") are in the row's `notes` column, added by `lib/schema.mjs` at deploy and by `ensureDiscoveryTables` before a run or an import.
-`discovery_work` holds a row's working data (its repo, then its evidence; older rows may also hold the removed screen's answer) and is deleted when the row leaves the queues.
-`discovery_sources` holds one watermark per source, and the hand-off's count for the day.
+A kept site's notes (see "What counts") are in the row's `notes` column; its trial tag in `trial` and `trial_rules`; the page's name in `name`; who cleared it in `decided_by` (`rule:discovery-clear` or the owner); and when it was listed in `listed_at`.
+These columns are added by `lib/schema.mjs` at deploy and by `ensureDiscoveryTables` before a run, a listing or an import.
+`discovery_work` holds a row's working data (its repo, then its evidence; older rows may also hold the removed screen's answer) and is deleted when the row is dropped.
+`discovery_sources` holds one watermark per source.
 
 ## Caps
 
@@ -91,21 +141,23 @@ A key that is not a cap (the removed `screenRequests`, for one) is ignored.
 | `backMonths` | 2 | Older GitHub months a topic reads a run |
 | `hnBackThreads`, `hnShareThreads` | 1, 1 | Older Hacker News threads a run |
 | `recheck` | 200 | Rechecks reopened a run |
-| `handoffPerDay` | 10 | Sites handed to the grader a quota day |
-| `handoffWaiting` | 10 | Discovery jobs waiting in the grader's queue at once |
-| `handoffReserve` | 40 | Places in today's grading share always left for people |
+| `reviewWaiting` | 25 (`REVIEW_WAITING_MAX`) | Discovery rows waiting for the owner on `/admin/review` at once |
+
+The day's pace of listing, `AUTO_LIST_PER_DAY` (50), is a constant in `confidence.mjs`, not a cap: the listing runs in the daily sync, not in this job.
+The retired hand-off's caps (`handoffPerDay`, `handoffWaiting`, `handoffReserve`) are ignored if an old `DISCOVERY_CAPS` still has them.
 
 ## Switches and target
 
 - `DISCOVERY_SCHEDULE`: `on` lets the daily schedule (22:00 UTC) run. Off until the owner turns it on: until then nothing runs unless someone starts the workflow by hand.
 - `DISCOVERY_TARGET`: `production` points the job at the production database; without it (the default) the job stops at its first step and writes nothing, since staging was removed on 2026-11-22.
-- `DISCOVERY_HANDOFF`: `on` hands sites to the grader. Off until the owner turns it on.
+- `DISCOVERY_HANDOFF`: `on` routes the sites that pass: clear ones are cleared for the list, unsure ones go to the owner's review page. Off until the owner turns it on; while it is off nothing is cleared, so the daily sync's listing step has nothing to list.
 
 ## The pilot
 
 `scripts/discovery-import.mjs <pilot folder>` imports the pilot of 2026-11-12 once: its 10,000 checked sites and the GitHub rows that did not fit its cap (as `found`).
-Each checked site is judged again under "What counts" (`pilotVerdict`), from what the pilot kept of its page, with the pipeline's own filter: a site the rules keep is `found`, so this pipeline fetches and checks it once more before it can wait for grading, and the rest are dropped with their reason.
+Each checked site is judged again under "What counts" (`pilotVerdict`), from what the pilot kept of its page, with the pipeline's own filter: a site the rules keep is `found`, so this pipeline fetches and checks it once more before it is routed, and the rest are dropped with their reason.
 On the pilot's 10,000 checked sites that gives 4,780 `found` (the recount of 2026-12-13 counted 4,784), plus the GitHub rows the pilot never checked; run it with `--dry-run` to see the counts without writing.
+Of those 4,780, the joining rule would list about 2,300 (48%) by itself and send about 2,470 to the owner, by an estimate from the 300 characters of text the pilot kept; the most common question is no way to contact found in that text (1,749), which the full page usually answers, so the real share listed by itself is higher (see the dry run below).
 An import made before 2026-11-22 wrote the pilot's kept sites as `screen`, which stay inert.
 It sets `github:portfolio` and `hn:comments` to where the pilot stopped.
 The import has not been run against production; that waits for the owner.
@@ -113,9 +165,13 @@ The import has not been run against production; that waits for the owner.
 ## A dry run on a local database
 
 `scripts/discovery-dry-run.mjs <pilot folder> --db <file> [--sample N]` checks a sample of the pilot's sites against a local SQLite file, never production: it refuses to start when `TURSO_DATABASE_URL` is set.
-It fetches each page for real, runs the code checks and the filter, writes the outcomes to the local seen-set, and prints the counts by outcome, field and note.
+It fetches each page for real, runs the code checks, the filter and the route, writes the outcomes to the local file, and prints the counts by outcome, field and note, and how many would be listed by the rule and how many would wait for the owner.
+It never lists anything: listing is `list.mjs`, in the daily sync.
 Run it twice on the same file: the second run reads the same addresses and the seen-set skips every one it checked (only rechecked reasons come back, and only once their date has come).
 
 ## Tests
 
-`tests/discovery.test.mjs`: normalize, the seen-check, settle and rechecks, the filter on fixtures for each field (developer, video editor, motion designer, project manager, designer, data analyst, QA, a Spanish page, a blog, a photographer), the code checks (templates as notes, a video editor with only a Vimeo, the English-version signals), the notes kept through the hand-off and the retired reasons refused, the notes column added to an older table, the sources' planning, the watermark, old screen rows staying inert, the hand-off, the pilot import's verdicts, and one whole run with stand-ins for every source and page.
+`tests/discovery.test.mjs`: normalize, the seen-check, settle and rechecks, the filter on fixtures for each field (developer, video editor, motion designer, project manager, designer, data analyst, QA, a Spanish page, a blog, a photographer), the code checks (templates as notes, a video editor with only a Vimeo, the English-version signals), the notes kept through the route and the retired reasons refused, the notes column added to an older table, the sources' planning, the watermark, old screen rows staying inert, the pilot import's verdicts, and one whole run with stand-ins for every source and page.
+
+`tests/discovery-listing.test.mjs`: the joining rule (each signal on its own), the trial tag (which sites get it, and that it survives the route and the listing and stays out of the public files), the route (clear, unsure with reasons, the review queue's size, the owner's decisions, rows from the free tools), the listing (the owner's first, the day's pace, oldest first, exclusions, a lost entry written again), the review page's words for a discovery row, the trial report, and the cleanup (dry run, removal through the review queue with Undo, held rows, restore).
+`tests/owner-same-site.test.mjs` checks that the route drops a site its owner removed and waits on a held one.

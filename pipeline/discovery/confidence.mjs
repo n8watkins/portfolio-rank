@@ -1,0 +1,77 @@
+// Is a kept site clearly a portfolio? The code-only rule that decides how a
+// site discovery found joins the list (owner, 2026-12-13: "discovery should
+// just be automatic unless there's a question that it's a portfolio ...
+// then it goes to me for review"). No AI decides.
+//
+// A site that is clearly a portfolio is listed by itself (at most
+// AUTO_LIST_PER_DAY a day, oldest first: pipeline/discovery/list.mjs),
+// measured nightly like every listed site and starts from its code score.
+// Anything with a question goes to the owner's review queue (/admin/review)
+// with the reasons it was unsure.
+import { techHits } from "./scope.mjs";
+import { BLOG_TITLE, NOT_PORTFOLIO } from "./filter.mjs";
+
+/** Sites listed by the rule a day. The nightly capture takes new sites before its 150 re-captures, and the speed check warms 400 a day; 50 more a day lists the pilot's clear sites over about two months. */
+export const AUTO_LIST_PER_DAY = 50;
+/** Discovery rows waiting for the owner on /admin/review at once: more wait in discovery until he has decided some. */
+export const REVIEW_WAITING_MAX = 25;
+/** Fewer characters of page text than this is a thin page. */
+export const MIN_TEXT_CHARS = 600;
+/** Role or technical words a page needs to say what the person does. */
+export const MIN_ROLE_WORDS = 1;
+/** Project, demo or work links a page needs to show work, when no heading names it. */
+export const MIN_WORK_LINKS = 1;
+
+const WORK_HEADING = /\b(projects?|portfolio|work|case stud(y|ies)|showreel|reel|selected|experience|publications|demos?)\b/i;
+
+/**
+ * The signals the rule weighs, from a kept page's evidence (check.mjs
+ * evidenceOf) and the filter's verdict (filter.mjs filterPage).
+ * @param {any} e evidence
+ * @param {{ field?: string }} [f]
+ */
+export function signalsOf(e, f = {}) {
+  const t = `${e.title ?? ""} ${e.description ?? ""} ${e.text ?? ""}`;
+  const head = `${e.title ?? ""} ${e.description ?? ""} ${String(e.text ?? "").slice(0, 300)}`;
+  const links = Number(e.repoLinks ?? 0) + Number(e.liveLinks ?? 0) + (e.workLinks ?? []).length;
+  return {
+    person: Boolean(e.person),
+    role: techHits(t) >= MIN_ROLE_WORDS,
+    work: links >= MIN_WORK_LINKS || (e.headings ?? []).some((h) => WORK_HEADING.test(h)) || Boolean(e.resume),
+    contact: Boolean(e.contact),
+    product: NOT_PORTFOLIO.some(([name, rx]) => name !== "docs" && rx.test(head)),
+    blog: BLOG_TITLE.test(String(e.title ?? "")),
+    demo: e.template === "address",
+    unclearField: (f.field ?? "other") === "other",
+    thin: Number(e.textChars ?? String(e.text ?? "").length) < MIN_TEXT_CHARS || Boolean(e.jsShell),
+  };
+}
+
+/** Why the rule was unsure, one code each, in the order the owner reads them. */
+export const UNSURE = {
+  person: "no person's name",
+  role: "no role or technical words",
+  work: "no projects or work shown",
+  contact: "no way to contact",
+  product: "product or company words",
+  blog: "a blog title",
+  demo: "a template's own demo address",
+  unclearField: "unclear field of work",
+  thin: "very thin page",
+};
+
+/**
+ * The rule: clearly a portfolio when it has a person, a role, shown work and
+ * a way to contact, and no product, blog, demo, unclear-field or thin-page
+ * signal. Returns { auto, why } with `why` the UNSURE codes that failed.
+ * @param {ReturnType<typeof signalsOf>} s
+ */
+export function confidence(s) {
+  const why = [];
+  for (const k of ["person", "role", "work", "contact"]) if (!s[k]) why.push(k);
+  for (const k of ["product", "blog", "demo", "unclearField", "thin"]) if (s[k]) why.push(k);
+  return { auto: why.length === 0, why };
+}
+
+/** The reasons as the owner reads them on /admin/review. */
+export const unsureText = (why) => why.map((k) => UNSURE[k] ?? k).join("; ");

@@ -163,6 +163,11 @@ export function parsePage(html, base) {
     text,
     linksGithub: hrefs.some((h) => /github\.com\/[^/\s"']+/i.test(h)),
     linksLinkedin: hrefs.some((h) => /linkedin\.com\/in\//i.test(h)),
+    // A way to reach the person: an email link, a contact page or form, a LinkedIn, or contact words.
+    contact:
+      hrefs.some((h) => /^mailto:|\/contact\b|linkedin\.com\/in\/|calendly\.com|cal\.com\//i.test(h)) ||
+      /<form\b/i.test(html) ||
+      /\b(contact|get in touch|email me|hire me|let'?s talk|say hello)\b/i.test(text),
     repoLinks,
     liveLinks,
     socials,
@@ -295,12 +300,26 @@ export function judgePage({ status, type, html, url, finalUrl, context = null, r
   if (PLACEHOLDER.test(p.text.slice(0, 3000)) || PLACEHOLDER_HEAD.test(`${p.title} ${p.h1}`)) return { reason: "empty", detail: "placeholder_name" };
   const shown = `${p.title} ${p.description} ${p.text.slice(0, 5000)}`;
   // A designer's Behance or an editor's Vimeo counts like a developer's GitHub.
-  const workLink = p.linksGithub || p.linksLinkedin || p.workLinks.length > 0;
+  const oldLink = p.linksGithub || p.linksLinkedin;
+  const workLink = oldLink || p.workLinks.length > 0;
   const titlePerson = personName(p.title, p.ogTitle, p.h1);
-  if (!looksLikePortfolio(shown) && !(titlePerson && workLink)) return { reason: "not_portfolio", detail: "no_portfolio_words" };
+  const oldWords = PORTFOLIO_WORDS.test(shown);
+  if (!oldWords && !WORK_WORDS.test(shown) && !(titlePerson && workLink)) return { reason: "not_portfolio", detail: "no_portfolio_words" };
   const person = personName(p.title, p.ogTitle, p.h1, p.text.slice(0, 600));
   if (!person && !workLink) return { reason: "not_portfolio", detail: "no_person_signal" };
-  return { reason: null, page: p, jsShell, template: templateOf(p, { hosts: [new URL(url).hostname, finalHost], addresses: [url, finalUrl], readme, context }) };
+  // Which of the rules of 2026-12-13 let the page through, when the rules before them would not have
+  // (the trial, docs/DISCOVERY.md): the wider work words, or a work link that is not GitHub or LinkedIn.
+  const admittedBy = [];
+  if (!oldWords && !(titlePerson && oldLink)) admittedBy.push(WORK_WORDS.test(shown) ? "wider-words" : "work-link");
+  if (!person && !oldLink) admittedBy.push("work-link");
+  return {
+    reason: null,
+    page: p,
+    jsShell,
+    person,
+    admittedBy: [...new Set(admittedBy)],
+    template: templateOf(p, { hosts: [new URL(url).hostname, finalHost], addresses: [url, finalUrl], readme, context }),
+  };
 }
 
 /** Words that say a page is someone's portfolio, in any field of technical work (scope.mjs WORK_WORDS). */
@@ -323,10 +342,14 @@ export function templateOf(p, { hosts, addresses = [], readme = null, context = 
 }
 
 /** The evidence kept from a page that passed: small, and never more than grading needs. */
-export function evidenceOf(p, { url, finalUrl, context = null, jsShell = false, template = null }) {
+export function evidenceOf(p, { url, finalUrl, context = null, jsShell = false, template = null, person = null, admittedBy = [] }) {
   return {
     url,
     finalUrl,
+    person,
+    contact: p.contact,
+    textChars: p.text.length,
+    admittedBy,
     lang: p.lang,
     englishVersion: p.englishVersion,
     template,
@@ -382,5 +405,5 @@ export async function checkPage(row, { fetchPage, fetchText = async () => null }
   const readme = row.context?.repo ? await fetchText(`https://raw.githubusercontent.com/${row.context.repo}/HEAD/README.md`).catch(() => null) : null;
   const j = judgePage({ status: res.status, type: res.headers.get("content-type") ?? "", html, url: row.url, finalUrl, context: row.context, readme });
   if (j.reason) return { status: "dropped", reason: j.reason, detail: j.detail };
-  return { status: "passed", finalKey: siteKeyOf(finalUrl), finalUrl, evidence: evidenceOf(j.page, { url: row.url, finalUrl, context: row.context, jsShell: j.jsShell, template: j.template }) };
+  return { status: "passed", finalKey: siteKeyOf(finalUrl), finalUrl, evidence: evidenceOf(j.page, { url: row.url, finalUrl, context: row.context, jsShell: j.jsShell, template: j.template, person: j.person, admittedBy: j.admittedBy }) };
 }
