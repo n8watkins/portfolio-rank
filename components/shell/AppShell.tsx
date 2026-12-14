@@ -3,6 +3,7 @@ import { MobileTabBar } from "@/components/shell/MobileTabBar";
 import { SiteFooter } from "@/components/shell/SiteFooter";
 import { SiteHeader } from "@/components/shell/SiteHeader";
 import { RevealObserver } from "@/components/ui/RevealObserver";
+import { EventSession } from "@/components/events/EventSession";
 import { BlogLiveProvider } from "@/components/shell/useBlogLive";
 import { blogLiveAtRender } from "@/lib/blog-live";
 
@@ -32,6 +33,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
         <MobileTabBar action={action} />
       </div>
       <RevealObserver />
+      <EventSession />
     </div>
     </BlogLiveProvider>
   );

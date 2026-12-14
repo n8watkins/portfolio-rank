@@ -22,6 +22,7 @@ import { tiersShown } from "@/lib/tiers-view";
 import { MIN_FACEOFFS } from "@/lib/tiers.mjs";
 import { drawCandidates } from "@/lib/play/draw.mjs";
 import { applyFaceoff, ensureTierSchema } from "@/lib/tiers-db.mjs";
+import { contextOf, track } from "@/lib/events/server";
 
 /** Portfolios with MIN_FACEOFFS or more people's face-offs (ratings.votes): drawn less, so the rest catch up. */
 async function settledUrls(): Promise<Set<string>> {
@@ -275,11 +276,12 @@ export async function POST(req: Request) {
 
     // A vote - official or practice - must be for the pair most recently
     // served to this rater, and spends it: the next vote needs a fresh draw.
+    // RETURNING when the pair was served: the time to decide, for the battle_completed event.
     const m = await tx.execute({
-      sql: "UPDATE matchups SET pair_key = NULL WHERE rater_id = ? AND pair_key = ? AND issued_at > ?",
+      sql: "UPDATE matchups SET pair_key = NULL WHERE rater_id = ? AND pair_key = ? AND issued_at > ? RETURNING issued_at",
       args: [rater.id, key, Date.now() - MATCHUP_TTL_MS],
     });
-    if (m.rowsAffected === 0) {
+    if (m.rows.length === 0) {
       await tx.rollback();
       return NextResponse.json({ error: "stale_matchup" }, { status: 403 });
     }
@@ -323,6 +325,16 @@ export async function POST(req: Request) {
     }
 
     await tx.commit();
+
+    // One face-off decided (lib/events): keyed by the vote's row, so it is counted once.
+    const servedAt = Number(m.rows[0].issued_at);
+    await track(contextOf(req), {
+      name: "battle_completed",
+      key: ["vote", Number(inserted.lastInsertRowid)],
+      actor: rater.id,
+      stage: rater.type === "human" ? "official" : "practice",
+      durationMs: Number.isFinite(servedAt) && servedAt > 0 ? Math.max(0, Date.now() - servedAt) : null,
+    });
 
     const anonVotesUsed =
       rater.type === "anon" ? await countVotes(rater.id) : null;

@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { Turnstile, prefetchTurnstile, type TurnstileHandle } from "@/components/ui/Turnstile";
+import { eventHeaders } from "@/lib/events/client";
 
 export type ToolOutcome<T> = { ok: true; data: T } | { ok: false; error: string; message: string };
 
@@ -55,7 +56,7 @@ export function useToolRequest(action = "tools") {
       try {
         res = await fetch(path, {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { "content-type": "application/json", ...eventHeaders() },
           body: JSON.stringify({ ...body, ...(turnstileToken ? { turnstileToken } : {}) }),
         });
       } catch {

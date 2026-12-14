@@ -9,6 +9,7 @@ import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
 import { accountData, deleteAccount, gradeShotKeys } from "../lib/account.mjs";
 import { PEOPLE_TABLES, applyTables } from "../lib/pipeline-schema.mjs";
+import { recordEvent } from "../lib/events/core.mjs";
 
 const ME = "gh:101";
 const YOU = "gh:202";
@@ -35,6 +36,10 @@ async function seeded() {
     );
   }
   await db.execute("INSERT OR REPLACE INTO vote_totals (k, n) VALUES ('all', 2)");
+  // A measurement event each, named only by a keyed hash of the account (lib/events).
+  for (const who of [ME, YOU]) {
+    await recordEvent(db, { name: "battle_completed", key: ["vote", who], actor: who, stage: "official", ua: "Mozilla/5.0 Chrome/131" }, { log: () => {} });
+  }
   return db;
 }
 
@@ -44,7 +49,7 @@ test("download: everything held about the account, nobody else's", async () => {
   const db = await seeded();
   const data = await accountData(db, ME, { login: "me" });
   assert.equal(data.account.id, ME);
-  for (const t of ["votes", "likes", "lists", "list_items", "matchups", "badges", "player_counters", "claims", "claim_log"]) assert.equal(data.tables[t]?.length, 1, t);
+  for (const t of ["votes", "likes", "lists", "list_items", "matchups", "badges", "player_counters", "claims", "claim_log", "events"]) assert.equal(data.tables[t]?.length, 1, t);
   assert.ok(!JSON.stringify(data).includes(YOU));
 });
 
@@ -67,6 +72,8 @@ test("delete: the account's rows are gone in one go; others stay; audit rows los
     assert.equal(await count(db, `SELECT COUNT(*) AS n FROM ${table} WHERE ${col} = ?`, [YOU]), 1, `${table} (someone else)`);
   }
   assert.equal(await count(db, "SELECT COUNT(*) AS n FROM list_items", []), 1, "only the other list's item");
+  assert.equal(deleted.events, 1);
+  assert.equal(await count(db, "SELECT COUNT(*) AS n FROM events", []), 1, "only the other account's event");
   assert.equal(await count(db, "SELECT COUNT(*) AS n FROM claim_log WHERE actor = 'deleted-account'", []), 1);
   // The running vote count follows the log (a trigger), so it drops the deleted vote.
   assert.equal(await count(db, "SELECT n FROM vote_totals WHERE k = 'all'", []), Number(totals.rows.find((r) => r.k === "all").n) - 1);

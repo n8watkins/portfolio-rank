@@ -1,5 +1,6 @@
 import { randomBytes } from "crypto";
 import { NextResponse } from "next/server";
+import { contextOf } from "@/lib/events/server";
 import { auth } from "@/auth";
 import { db, ensureSchema } from "@/lib/db";
 import { sameOrigin } from "@/lib/polls/server";
@@ -91,7 +92,7 @@ export async function POST(req: Request) {
   if (claim.status === "verified" && method === "meta" && claim.method !== "meta") {
     const page = await fetchPage(url);
     if (!metaProof({ url, page, token: claim.token })) return NextResponse.json({ claim: await shape(claim), reason: page ? "no_proof" : "unreachable" }, { headers: PRIVATE });
-    claim = (await setClaimStatus(db(), { claim, status: "verified", method: "meta", note: null, actor: me.id, now })) as Claim;
+    claim = (await setClaimStatus(db(), { claim, status: "verified", method: "meta", note: null, actor: me.id, now, event: contextOf(req) })) as Claim;
     return NextResponse.json({ claim: await shape(claim) }, { headers: PRIVATE });
   }
   if (claim.status === "verified" || claim.status === "rejected") return NextResponse.json({ claim: await shape(claim) }, { headers: PRIVATE });
@@ -124,6 +125,7 @@ export async function POST(req: Request) {
     note: hold,
     actor: me.id,
     now,
+    event: contextOf(req),
   })) as Claim;
   return NextResponse.json({ claim: await shape(claim) }, { headers: PRIVATE });
 }

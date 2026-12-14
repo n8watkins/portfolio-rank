@@ -283,7 +283,7 @@ export default function SettingsPage() {
                 </div>
               ))}
             </dl>
-            <p className="mt-2 text-mute">A few notes last only while the tab is open, such as whether the sign-in reminder was shown.</p>
+            <p className="mt-2 text-mute">A few notes last only while the tab is open, such as whether the sign-in reminder was shown, and a random id for the tab with how it arrived, for the usage counts (see the privacy page); it is gone when you close the tab.</p>
             <p className="mt-2 text-mute">The bot check on some forms (Cloudflare Turnstile) sets no cookies on this site.</p>
           </details>
           {/* Only while the newsletter is live (useNewsletterOn). */}

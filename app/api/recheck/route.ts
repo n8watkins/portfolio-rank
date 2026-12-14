@@ -11,6 +11,9 @@ import { clientIp } from "@/lib/polls/server";
 import { codeClaimsEnabled } from "@/lib/claims/flag.mjs";
 import { reservePage, runAllChecks } from "@/lib/tools/run";
 import { profilePath } from "@/lib/profile";
+import { quickKey } from "@/lib/tools/keys";
+import { contextOf, track } from "@/lib/events/server";
+import { RUBRIC_VERSION } from "@/pipeline/rubric.mjs";
 
 // "Re-check my site" on a portfolio's profile (with claims by code on, lib/claims/flag.mjs): the verified owner (signed in,
 // proven by POST /api/owner/verify, lib/games/claims.mjs) runs every check again, at most once an hour
@@ -23,6 +26,12 @@ import { profilePath } from "@/lib/profile";
 // runs a device, and the speed numbers update within a day.
 //
 // GET  /api/recheck?url=<listed address>  { owner, nextAt }
+// Measurement (lib/events): each re-check records portfolio_rechecked, and
+// fix_verified once for every code check that failed in the saved results
+// before it (the ones the profile's fix list is built from) and passes now.
+// A site with no saved results before has nothing to compare, so no
+// fix_verified.
+//
 // POST /api/recheck { url }  200 { ok, nextAt } | 403 not_owner | 429 too_soon { nextAt } | daily_limit
 export const dynamic = "force-dynamic";
 
@@ -43,6 +52,18 @@ async function nextAt(url: string): Promise<string | null> {
   const r = (await db().execute({ sql: "SELECT at FROM cache WHERE k = ?", args: [lastKey(url)] })).rows[0];
   const at = r ? Number(r.at) + HOUR : 0;
   return at > Date.now() ? new Date(at).toISOString() : null;
+}
+
+/** The code checks in the site's saved results (lib/tools/run.ts saves them; the profile's fix list reads them), or null. */
+async function savedChecks(siteKey: string): Promise<Record<string, boolean | null> | null> {
+  const row = (await db().execute({ sql: "SELECT v FROM cache WHERE k = ?", args: [quickKey(siteKey)] })).rows[0];
+  if (!row) return null;
+  try {
+    const v = JSON.parse(String(row.v)) as { ok?: boolean; checks?: Record<string, boolean | null> | null };
+    return v.ok && v.checks ? v.checks : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function GET(req: Request) {
@@ -73,7 +94,19 @@ export async function POST(req: Request) {
   const who = { visitor: keyed("visitor", owner), network: net ? keyed("network", net) : "", network48: "" };
   const page = await reservePage(who);
   if (!page.ok) return fail("daily_limit", 429, { scope: page.scope, resetAt: page.resetAt, message: "Today's checks are used up. They reset at midnight Pacific time." });
-  await runAllChecks({ url, siteKey: siteKeyOf(url) }, who);
+  const siteKey = siteKeyOf(url);
+  const before = await savedChecks(siteKey);
+  const run = await runAllChecks({ url, siteKey }, who);
+  // Keyed by the re-check's own lease time: one re-check, one event each.
+  const ctx = contextOf(req);
+  const event = { actor: owner, site: url, rubric: RUBRIC_VERSION };
+  await track(ctx, { ...event, name: "portfolio_rechecked", key: ["recheck", siteKey, now], durationMs: Date.now() - now });
+  const after = run.quick.ok ? run.quick.checks ?? null : null;
+  if (before && after) {
+    for (const [check, passed] of Object.entries(after)) {
+      if (passed === true && before[check] === false) await track(ctx, { ...event, name: "fix_verified", key: ["recheck", siteKey, now, check], reason: check });
+    }
+  }
   // Lighthouse (and the other checks that follow the same rule) is due again for the next daily run, first in its queue.
   await markForced(db(), url);
   revalidatePath(profilePath(url));

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import r from "./report.module.css";
+import { eventHeaders } from "@/lib/events/client";
 
 // "Check again", beside "How we check". Checking a site again is the verified
 // owner's re-check (app/api/recheck: every check again, at most once an
@@ -77,7 +78,7 @@ export function CheckAgain({ url, enabled, claimHref }: { url: string; enabled: 
         onClick={async () => {
           setBusy(true);
           setSaid("");
-          const res = await fetch("/api/recheck", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) }).catch(() => null);
+          const res = await fetch("/api/recheck", { method: "POST", headers: { "content-type": "application/json", ...eventHeaders() }, body: JSON.stringify({ url }) }).catch(() => null);
           const body = (await res?.json().catch(() => ({}))) as { message?: string; nextAt?: string };
           if (res?.ok) {
             rememberRecheckNotice(url, body?.message);

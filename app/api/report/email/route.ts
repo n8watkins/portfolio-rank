@@ -7,6 +7,7 @@ import { verifyTurnstile } from "@/lib/turnstile";
 import { createOneTimeLink } from "@/lib/grader/links.mjs";
 import { networkOf } from "@/lib/grader/caps.mjs";
 import { authSecret, emailGate, readJsonBody, siteBase } from "@/lib/grader/server";
+import { contextOf, track } from "@/lib/events/server";
 import { PRIVATE, currentPlayer, fail, gamesEnabled, off, overLimit, portfolioName, rateLimited } from "@/lib/games/server";
 
 // POST /api/report/email { url, email, turnstileToken? } (GAMES_V2)
@@ -78,5 +79,7 @@ export async function POST(req: Request) {
     const reason = res.reason === "no_transport" ? "unavailable" : String(res.reason).startsWith("cap:") ? "capped" : "failed";
     return fail("email_unavailable", 503, { reason });
   }
+  // A report link sent by email (lib/events): one per link.
+  await track(contextOf(req), { name: "report_shared", key: ["email", token], actor: player.id, site: url, stage: "email" });
   return NextResponse.json({ sent: true }, { status: 202, headers: PRIVATE });
 }
