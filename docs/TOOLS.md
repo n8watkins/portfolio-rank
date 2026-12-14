@@ -64,7 +64,7 @@ Then a limit against spam: 25 adds a day per account, or 5 per address when sign
 Then one GET ([lib/tools/exists.mjs](../lib/tools/exists.mjs), 8 seconds, at most 3 redirects on the same site): it must answer 200 with HTML that isn't a parked, for-sale, expired or default server page, else 422 with why (`parked`, `not_ok`, `not_html`, `redirects_away`, ...) and nothing is saved.
 Only then do the checks run: the basics, the link preview, the polish check and Lighthouse on a phone and a laptop ([lib/tools/run.ts](../lib/tools/run.ts)).
 Nothing on this path calls an AI.
-/add is the one way a visitor gets a report on a site (owner, 2026-12-13): it no longer starts the old visitor grade (`GRADER_ENABLED`, below).
+/add is the one way a visitor gets a report on a site (owner, 2026-12-13); the old visitor grader is retired (below).
 
 ## What happens to an added site
 
@@ -72,18 +72,23 @@ The chain, in [pipeline/added.mjs](../pipeline/added.mjs) (owner, 2026-12-13):
 
 1. **Added.** Its checks are saved and its profile opens at once, unlisted, with its steps under the hero and its code score marked "Estimated" (items only a capture measures count at the listed sites' typical value).
 2. **Measured that night.** The nightly capture (`pipeline/capture.mjs`, in sync-upstream) takes up to 100 added sites a night, oldest first, after the list's own work: pictures, page text, facts, the first five seconds and the design reading, exactly as for a listed site.
-   Its `portfolios` row is marked `added_at` and kept delisted, so the roster sync never counts it as a site leaving the list and the list's jobs (`ACTIVE`) leave it alone; the purge never deletes it (only our own removals are purged).
+   Its `portfolios` row is marked `added_at` and kept delisted in the capture's own write, so a run killed mid-queue never leaves it looking listed: the roster sync never counts it as a site leaving the list and the list's jobs (`ACTIVE`) leave it alone.
+   A row an older capture left unmarked is marked at the start of the next run (`healAdded`), and the review rows are queued every night /add is on, so a killed run's sites still reach the owner.
+   The purge deletes only our own removals, and never an added site while it waits for the owner's review.
    A failed capture is retried on the usual backoff.
+   A site PortfolioRank took off its list (`data/excluded.json`: down, gone, a duplicate, not a portfolio, an owner's request) is never added: /add refuses it with the reason (409 `excluded`), the free tools don't add it, and the nightly capture never takes it.
 3. **Measured daily for speed.** The daily Lighthouse refresh (`scripts/prewarm-metrics.mjs`) takes added rows too, without the polish lookup, which `/api/inspect` answers only for the list (the add saved it).
 4. **The owner's OK.** Each captured added site gets one row on `/admin/review` (group "Added through /add, measured", proposed "List and rank it", not pre-ticked, no model verdicts, so no rule applies it).
    Confirm lists it the way every relist is listed (`pipeline/review-additions.mjs`: `data/additions.json`, then the roster sync), and from there its code score seeds its tier and people's votes move it.
    Reject leaves it unlisted, and its profile says so.
 
-## The old visitor grade (GRADER_ENABLED)
+## The old visitor grader (retired)
 
-"Grade my portfolio" graded a visitor's site with Gemini; it is off, and tied to the retired AI grade.
-/add no longer starts it, and the discovery hand-off no longer hands /add's sites to it.
-What is left of it, for a later retirement once the owner agrees: `app/grade`, `app/api/grade/*`, `components/grade`, `lib/grader/start.ts` and its caps, the grade report and its links, `worker/grader.ts`, `.github/workflows/grade.yml`, `pipeline/grade-capture.mjs`, `pipeline/people.mjs`, `pipeline/discovery/handoff.mjs`, and the `GRADER_ENABLED` and `DISCOVERY_HANDOFF` switches.
+"Grade my portfolio" graded a visitor's site with Gemini, with an option to use the visitor's own Gemini key.
+It is retired (owner, 2026-12-13, [DECISIONS.md](DECISIONS.md) "No own-key grading; one report path through /add"): its pages, API, queue, capture workflow, Worker tick and the discovery hand-off are removed.
+`/grade` and `/api/grade/link` redirect to `/add` (308), or home (307) while `TOOLS_ENABLED` is off, so never into a 404 ([lib/retired-grader.mjs](../lib/retired-grader.mjs)); an old report address, `/grade/<id>`, redirects to its site's profile, or by the same rule when the id is unknown.
+`/me` stays the visitor's own page, without the old report parts ([app/grade/[id]/route.ts](../app/grade/%5Bid%5D/route.ts)).
+What stays from it: the free checks (`lib/grader/quick.ts`), the address helpers (`lib/grader/url.mjs`), the network keys (`lib/grader/caps.mjs`), the report-link scope (`lib/grader/links.mjs`), the report builder (`lib/grader/report.mjs`) and its tables, whose old rows wait for a cleanup the owner approves.
 
 ## Claiming a site: proof with code the owner deploys
 

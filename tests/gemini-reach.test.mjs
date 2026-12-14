@@ -4,11 +4,9 @@
 // Gemini (createGemini or Google's API address). Anything outside the
 // allowed list fails, so a new path has to be looked at.
 //
-// The one Gemini call a visitor may cause is on their own key
-// (lib/grader/own-key.mjs: checking it, or grading on it), so that module is
-// a leaf the walk does not count or follow. A visitor who asks for the free
-// tier only joins the people queue (lib/grader/queue.mjs), and the Worker's
-// hourly drain grades it (fresh-eyes audit H3).
+// No visitor action calls Gemini on any key: the old visitor grader, with its
+// "use your own Gemini key" option and its people queue, is retired (owner,
+// 2026-12-13), and /add runs code checks only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -35,9 +33,6 @@ function imports(file) {
   return importsOf.get(file);
 }
 
-/** The visitor's own key: checked or graded on their key, never ours. */
-const OWN_KEY = join(ROOT, "lib/grader/own-key.mjs");
-
 /** Files that call Gemini themselves (the client's definition excluded). */
 const callsGemini = (file) => {
   if (file.endsWith("pipeline/gemini.mjs")) return false;
@@ -45,13 +40,13 @@ const callsGemini = (file) => {
   return /\bcreateGemini\s*\(/.test(src) || /generativelanguage\.googleapis\.com/.test(src);
 };
 
-/** Every file `entry` imports, directly or not, stopping at the own-key module. */
+/** Every file `entry` imports, directly or not. */
 function reachable(entry) {
   const seen = new Set();
   const stack = [entry];
   while (stack.length) {
     const f = stack.pop();
-    if (seen.has(f) || f === OWN_KEY) continue;
+    if (seen.has(f)) continue;
     seen.add(f);
     stack.push(...imports(f));
   }
@@ -81,11 +76,8 @@ test("only the admin and the scheduled jobs can reach Gemini on our key", () => 
   if (process.env.GEMINI_REACH_LIST) console.log(reaching.map(([e, v]) => `${e} -> ${v}`).join("\n"));
 });
 
-test("the free tier only enqueues: the finish route reaches the people queue's table, never its grader", () => {
-  const files = [...reachable(join(ROOT, "app/api/grade/[id]/finish/route.ts"))].map((f) => relative(ROOT, f));
-  assert.ok(files.includes("lib/grader/queue.mjs"), files.join("\n"));
-  assert.ok(files.includes("pipeline/people-store.mjs"), files.join("\n"));
-  for (const grader of ["pipeline/people.mjs", "lib/grader/free-grade.mjs", "pipeline/night.mjs"]) {
-    assert.ok(!files.includes(grader), `${grader} is reachable from the finish route`);
+test("the retired grader's routes, its own-key module and its people queue are gone", () => {
+  for (const f of ["app/api/grade/route.ts", "app/api/grade/[id]/finish/route.ts", "lib/grader/own-key.mjs", "lib/grader/queue.mjs", "pipeline/people.mjs"]) {
+    assert.throws(() => statSync(join(ROOT, f)), { code: "ENOENT" }, f);
   }
 });

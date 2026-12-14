@@ -9,22 +9,32 @@ import { ROUTES } from "@/lib/nav";
 import { PEOPLE_VOTES_NOTE } from "@/lib/tiers-copy";
 import type { Entry, Leaderboard as Board, Why } from "@/lib/leaderboard";
 
-// The leaderboard while tiers are not shown (RANKING_V2 off; with it on, /top
-// is components/tiers/RankedBoard.tsx): the ELO board from face-off votes
-// (lib/leaderboard.ts). Gold, silver and bronze trophies for the top 3, a big
-// screenshot on every row and the basics its code checks found as chips.
+// The ELO board from face-off votes (lib/leaderboard.ts): /top while tiers are
+// not shown (RANKING_V2 off), and "Votes only" at /top/votes while they are
+// (owner, 2026-12-13), beside the ranked board (components/tiers/RankedBoard.tsx).
+// Gold, silver and bronze trophies for the top 3, a big screenshot on every
+// row and the basics its code checks found as chips.
 
 const FIRST_PAGE = 50;
 
-export function Leaderboard({ board }: { board: Board }) {
+/** `votesOnly`: shown at /top/votes beside the ranked board, so it says what it leaves out and links back. */
+export function Leaderboard({ board, votesOnly = false }: { board: Board; votesOnly?: boolean }) {
   const { rows } = board;
   return (
     <div className="wrap py-8 sm:py-10">
       <div className="rise min-w-0">
-        <h1 className="text-3xl font-bold tracking-tight">Leaderboard</h1>
+        {votesOnly && (
+          <a href="/top" className="text-sm font-medium text-accent underline-offset-4 hover:underline">
+            &larr; Leaderboard
+          </a>
+        )}
+        <h1 className={`text-3xl font-bold tracking-tight ${votesOnly ? "mt-2" : ""}`}>{votesOnly ? "Votes only" : "Leaderboard"}</h1>
         <p className="mt-1.5 text-sm text-mute">
-          Ranked by ELO from head-to-head face-off votes. {board.totalVotes.toLocaleString("en-US")} votes cast.{" "}
-          <a href={ROUTES.about ?? "/how"} className="font-medium text-accent underline-offset-4 hover:underline">
+          {votesOnly
+            ? "Ranked by ELO from people's face-off votes alone, with no code checks. The leaderboard starts from code checks and lets votes refine it. "
+            : "Ranked by ELO from head-to-head face-off votes. "}
+          {board.totalVotes.toLocaleString("en-US")} votes cast.{" "}
+          <a href={votesOnly ? "/grading#tiers" : (ROUTES.about ?? "/how")} className="font-medium text-accent underline-offset-4 hover:underline">
             How it&apos;s scored
           </a>
         </p>

@@ -26,7 +26,6 @@ import { parseRubric, replaceGradeStatements } from "../pipeline/rubric-history.
 import { gradedUrls } from "../lib/sitemap-profiles.mjs";
 import { lighthouseDue } from "../lib/freshness.mjs";
 import { siteStats } from "../lib/games/stats.mjs";
-import { printView, renderReportHtml } from "../lib/grader/report.mjs";
 import { geminiReason, doorDecision } from "../lib/reviews/door.mjs";
 import { gradeOf } from "../lib/capture-problems.mjs";
 import { gradeFromEvidence } from "../pipeline/night.mjs";
@@ -105,12 +104,9 @@ test("with no model running, a ranked member by code is indexable, in the sitema
   assert.deepEqual([...(await gradedUrls(db))].sort(), ["https://code.dev"], "the sitemap's profiles");
   assert.equal(await inLibrary(db, "https://code.dev"), true, "indexable (lib/profile-seo.ts reads this)");
   for (const url of ["https://weak.dev", "https://said-no.dev", "https://down.dev"]) assert.equal(await inLibrary(db, url), false, url);
-  // The printable report: the code checks from the site's own facts, no grade needed.
+  // The code checks from the site's own facts, no grade needed (the report download reads them through the profile).
   const reading = checksReading(null, JSON.stringify(facts(6)));
-  const view = printView(reading, { inLibrary: true });
-  assert.ok(view && view.facts.length > 0 && typeof view.checksScore === "number");
-  assert.equal(printView(reading, { inLibrary: false }), null, "not in the library: no report");
-  assert.equal(printView(null, { inLibrary: true }), null, "nothing measured: no report");
+  assert.equal(typeof reading.checks_score, "number");
 });
 
 test("the code test follows what PortfolioRank shows: a rate-limited recapture keeps a shown member indexed; a hidden one, a down one and a code-host address never are", async () => {
@@ -248,16 +244,12 @@ test("sitemap, Lighthouse queue and the list's numbers count a v3 grade as grade
   assert.equal(stats.graded, 2);
 });
 
-test("the printable report shows the code checks only: no Gemini answer, letter or score, for an old grade too", () => {
-  for (const g of [v2(), v3()]) {
-    const view = printView(JSON.stringify(g));
-    assert.ok(view);
-    assert.deepEqual(Object.keys(view).sort(), ["checksScore", "facts"]);
-    const html = renderReportHtml({ name: "Ana", url: "https://ana.dev", tagline: null, view, percentiles: null, hero: null, siteUrl: "https://portfoliorank.dev", now: new Date(NOW) });
-    for (const word of ["Gemini", "Five-second", "five-second", "Is it a portfolio", "Roles", "Visual design", "Quality", "polished hero", "role is vague", ">S<"]) assert.ok(!html.includes(word), word);
-    assert.match(html, /Measured by code/);
+test("the report download shows the code checks only: it reads the profile, never a Gemini answer, letter or score", () => {
+  const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+  for (const f of ["app/report/print/route.ts", "lib/report-card.mjs"]) {
+    assert.doesNotMatch(read(f), /ai_rubric|keptOutputs|judgmentLines|geminiAnswered|quality_score/, f);
   }
-  assert.equal(printView(JSON.stringify({ is_portfolio: true, fresh_grade: "due" })), null);
+  assert.match(read("app/report/print/route.ts"), /loadNextProfile\(url, state\.hideGrade\)/, "the profile's own data (a hidden grade only past the owner check)");
 });
 
 test("no Gemini score or note reaches a page: the leaderboard chips, home and the search description read code facts only", () => {
@@ -318,7 +310,7 @@ test("the night grader asks v3 and nothing else; a dropped field in the answer i
   assert.equal(grade.portfolio_reason, "Shows a weather app she built");
 });
 
-test("a person's own grade (people queue, own key) still asks the frozen v2 prompt, unchanged", async () => {
+test("the frozen v2 prompt is unchanged when asked for (its callers, the old visitor grader's, are retired)", async () => {
   const answer = { is_portfolio: true, tier: "B", ...Object.fromEntries(["visual_design", "five_second_test", "storytelling", "writing", "memorability"].map((k) => [k, { score: 3, note: "ok" }])), roles: [] };
   const g = fakeGemini(answer);
   const grade = await gradeFromEvidence(g, { row: ROW, image: { inline_data: { mime_type: "image/jpeg", data: "AA" } }, now: new Date(NOW), rubric: RUBRIC_V2 });
@@ -327,9 +319,6 @@ test("a person's own grade (people queue, own key) still asks the frozen v2 prom
   assert.equal(grade.rubric_version, 2);
   assert.equal(grade.tier, "B");
   assert.equal(grade.quality_score, 3);
-  // pipeline/people.mjs and lib/grader/own-key.mjs are the two callers of v2.
-  assert.match(fs.readFileSync(new URL("../pipeline/people.mjs", import.meta.url), "utf8"), /rubric: RUBRIC_V2/);
-  assert.match(fs.readFileSync(new URL("../lib/grader/own-key.mjs", import.meta.url), "utf8"), /from "\.\.\/\.\.\/pipeline\/rubric-v2\.mjs"/);
 });
 
 test("SQL over ai_rubric never throws on text that is not JSON: prewarm, fresh grade due, owner keeps", async () => {

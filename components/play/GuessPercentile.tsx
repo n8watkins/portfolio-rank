@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Bot, Check, Merge, Share2, Shuffle, Swords, Target, Users, X } from "lucide-react";
+import { ArrowRight, Check, ListChecks, Share2, Shuffle, Swords, Target, Users, X } from "lucide-react";
 import { isModalOpen } from "@/components/Modal";
 import { SiteActions } from "@/components/play/SiteActions";
 import { CopyButton } from "@/components/ui/CopyButton";
@@ -13,7 +13,7 @@ import { frameOf, hasPhoneFrame } from "@/lib/shot-url";
 
 // Guess the percentile on the real games API (lib/games, GAMES_V2): five
 // portfolios, guess where each lands among all of them ("top X%"), then
-// see the real place in Merged, AI and People. The Daily 5 is the same for
+// see the real place by the code checks and by People's votes. The Daily 5 is the same for
 // everyone that day; a random quiz's link replays the same five for a
 // friend. A percentile never reaches the page before its guess: the API
 // sends it only in the answer to that guess.
@@ -22,7 +22,7 @@ type Round = { index: number; url: string; name: string; tagline: string | null;
 type Result = { index: number; guess: number; merged: number | null; ai: number | null; people: number | null; points: number; hit: boolean };
 type Progress = { results: Result[]; finished: boolean; score: number; hits: number };
 type Quiz = { id: string; kind: string; day: string | null; challenge: string; hit: number; rounds: Round[]; progress: Progress };
-type Eye = { crowd: { agree: number; of: number; pct: number | null }; ai: { agree: number; of: number; pct: number | null } };
+type Eye = { crowd: { agree: number; of: number; pct: number | null } };
 
 const QUICK = [1, 10, 25, 50, 75];
 /** Misses within this many points are "so close" (owner: generous scoring). */
@@ -340,23 +340,18 @@ export function GuessPercentile({ quizId, guest, onBadgeCheck }: { quizId: strin
                 Your eye
               </h2>
               <p className="mt-1 text-sm text-mute">Across your quizzes and face-offs.</p>
-              <dl className="mt-4 grid grid-cols-2 gap-2.5">
-                {[
-                  { label: "Agree with the crowd", v: eye?.crowd, Icon: Users },
-                  { label: "Agree with the AI", v: eye?.ai, Icon: Bot },
-                ].map(({ label, v, Icon }) => (
-                  <div key={label} className="rounded-xl border border-edge bg-bg/40 p-3">
-                    <dt className="flex items-center gap-1.5 text-xs text-mute">
-                      <Icon className="h-3.5 w-3.5" aria-hidden /> {label}
-                    </dt>
-                    <dd className="mt-1 text-2xl font-bold tabular-nums">{v?.pct != null ? <Count v={v.pct} suffix="%" /> : <span className="text-mute">-</span>}</dd>
-                  </div>
-                ))}
+              <dl className="mt-4">
+                <div className="rounded-xl border border-edge bg-bg/40 p-3">
+                  <dt className="flex items-center gap-1.5 text-xs text-mute">
+                    <Users className="h-3.5 w-3.5" aria-hidden /> Agree with the crowd
+                  </dt>
+                  <dd className="mt-1 text-2xl font-bold tabular-nums">{eye?.crowd.pct != null ? <Count v={eye.crowd.pct} suffix="%" /> : <span className="text-mute">-</span>}</dd>
+                </div>
               </dl>
               <p className="mt-3 text-sm text-mute">
-                {eye && (eye.crowd.of > 0 || eye.ai.of > 0)
-                  ? `From ${Math.max(eye.crowd.of, eye.ai.of)} of your votes and guesses that the boards can check.`
-                  : "It fills in as you vote and guess and the boards settle."}
+                {eye && eye.crowd.of > 0
+                  ? `From ${eye.crowd.of} of your votes and guesses that people's votes can check.`
+                  : "It fills in as you vote and guess and people's votes settle."}
               </p>
             </section>
             <section className="card flex flex-1 flex-col p-5 sm:p-6">
@@ -479,20 +474,19 @@ export function GuessPercentile({ quizId, guest, onBadgeCheck }: { quizId: strin
                     <Count v={last.points} k={i} prefix="+" className="text-2xl font-bold" /> <span className="text-mute">points</span>
                     <span className="sr-only">
                       . You said top {last.guess}%
-                      {last.merged != null ? `; it's top ${last.merged}% merged, ${d} ${d === 1 ? "point" : "points"} off.` : "; it has left the board, so this round isn't counted."}
+                      {last.merged != null ? `; it's top ${last.merged}%, ${d} ${d === 1 ? "point" : "points"} off.` : "; it has left the board, so this round isn't counted."}
                     </span>
                   </span>
                 </p>
                 {last.merged != null && <Meter guess={last.guess} actual={last.merged} />}
                 <p className="mt-2 text-sm text-mute" aria-hidden>
                   {last.merged != null
-                    ? `You said top ${last.guess}%; it's top ${last.merged}% merged. ${d === 0 ? "Exactly right." : `${d} ${d === 1 ? "point" : "points"} off.`}`
+                    ? `You said top ${last.guess}%; it's top ${last.merged}%. ${d === 0 ? "Exactly right." : `${d} ${d === 1 ? "point" : "points"} off.`}`
                     : "This portfolio has left the board since the quiz was made, so this round isn't counted."}
                 </p>
-                <ul className="mt-4 grid grid-cols-3 gap-2">
+                <ul className="mt-4 grid grid-cols-2 gap-2">
                   {[
-                    { label: "Merged", Icon: Merge, v: last.merged },
-                    { label: "AI", Icon: Bot, v: last.ai },
+                    { label: "Code checks", Icon: ListChecks, v: last.merged },
                     { label: "People", Icon: Users, v: last.people },
                   ].map(({ label, Icon, v }) => (
                     <li key={label} className="rounded-xl border border-edge bg-bg/40 px-3 py-2.5">

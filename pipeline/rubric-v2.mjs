@@ -1,10 +1,11 @@
-// The frozen rubric v2 prompt (grade-v2.1), kept only for a person's own
-// "Grade my portfolio" request (pipeline/people.mjs, lib/grader/own-key.mjs).
+// The frozen rubric v2 prompt (grade-v2.1). Its callers, the old visitor
+// grader's people queue and own-key grades, are retired (owner, 2026-12-13);
+// the v2 criteria are still read by lib/grader/report.mjs for older grades.
 //
 // The owner narrowed what Gemini is asked about listed sites on 2026-11-22
 // (rubric v3, ./rubric.mjs): is it a portfolio, the five-second test and
 // roles. A person's report is built around the five v2 scores and Gemini's
-// letter (lib/grader/report.mjs, lib/grader/present.mjs, app/grade), so
+// letter (lib/grader/report.mjs), so
 // that flow stays on this prompt, unchanged, until the owner decides what a
 // person's report shows without them. Nothing here is used for a listed
 // site: the nightly grader and the judge script ask the v3 prompt.

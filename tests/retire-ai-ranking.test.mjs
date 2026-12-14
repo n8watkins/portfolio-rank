@@ -133,7 +133,7 @@ const tablesOf = async (db) => (await all(db, "SELECT name FROM sqlite_master WH
 const votesOf = (db) => all(db, "SELECT id, winner, loser, pair_key, rater_type, rater_id, starred, delta, created_at FROM votes ORDER BY id");
 const eloOf = (db) => all(db, "SELECT url, elo, votes FROM ratings ORDER BY url");
 // Everything a place is made of; not the time the row was written.
-const tiersOf = (db) => all(db, "SELECT url, mu, sigma, rating, faceoffs, votes, wins, member, seeded, bucket, points, tier FROM tier_ratings ORDER BY url");
+const tiersOf = (db) => all(db, "SELECT url, mu, sigma, rating, faceoffs, votes, wins, member, seeded, bucket, points, seed, tier FROM tier_ratings ORDER BY url");
 
 /** Everything the cleanup may change, to prove a run that must write nothing wrote nothing. */
 async function state(db, { meta = true } = {}) {
@@ -281,7 +281,7 @@ test("the cleanup, as the owner runs it: backup, dry run, refusals, apply, and a
   const tier = (i) => after.tiers.find((r) => r.url === site(i));
   assert.deepEqual([6, 7, 8].map((i) => [Number(tier(i).votes), Number(tier(i).faceoffs), Number(tier(i).wins)]), [[0, 0, 0], [0, 0, 0], [0, 0, 0]], "the AI judge's marks are gone");
   assert.deepEqual([Number(tier(0).votes), Number(tier(0).faceoffs), Number(tier(0).wins)], [4, 4, 3], "site 0: its four people's votes");
-  assert.ok(Number(tier(0).rating) > Number(tier(1).rating), "people put site 0 above site 1; nine AI votes said otherwise and count for nothing");
+  assert.ok(Number(tier(0).mu) > Number(tier(1).mu), "people put site 0 above site 1; nine AI votes said otherwise and count for nothing");
 
   // The six old tables are gone; the tables that hold the ranking are all still there.
   for (const t of OLD_TABLES) assert.ok(!after.tables.includes(t), `${t} is dropped`);

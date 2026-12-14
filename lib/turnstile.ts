@@ -3,7 +3,7 @@ import { randomUUID } from "crypto";
 // Cloudflare Turnstile (managed widget; the pages render it with
 // appearance "interaction-only", so most visitors never see it). Checked on
 // the server with the TURNSTILE_SECRET_KEY Worker secret. Each form names its
-// action ("poll-vote", "grade", "grade-email", "report-email"), and a token
+// action ("poll-vote", "report-email", "newsletter", "signin-email"), and a token
 // made for another action is refused.
 //
 // Fails closed on the deployed Worker (NODE_ENV

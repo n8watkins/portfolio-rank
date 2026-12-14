@@ -115,10 +115,12 @@ test("--check fails on an email address, a GitHub id, a session token and a pers
     fs.writeFileSync(file("bad.json"), JSON.stringify(copy));
     return run("scripts/scrub-snapshot.mjs", ["--check", file("bad.json")]);
   };
-  for (const cell of ["mail me: who@example.org", "gh:1234", ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "abcdefghijklmnop"].join("."), "pr_session=abc"]) {
+  for (const cell of ["mail me: who@example.org", "gh:1234", ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "abcdefghijklmnop"].join("."), "pr_session=abc", "__Secure-next-auth.session-token=abc123"]) {
     const r = bad(cell);
     assert.equal(r.code, 1, cell);
     assert.match(r.out, /FOUND/);
   }
   assert.equal(bad("fine", "oauth_id").code, 1);
+  // A cookie's name, as the cookie check stores it for a site on Auth.js, is not a token.
+  assert.equal(bad(JSON.stringify([{ name: "__Secure-next-auth.session-token", party: "first", tracking: null }])).code, 0);
 });

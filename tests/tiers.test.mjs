@@ -47,7 +47,7 @@ import { placeGrade, rankForWrite, refreshTiers } from "../lib/tiers-store.mjs";
 import { readSiteRow, readTierMeta } from "../lib/tiers-db.mjs";
 import { drawCandidates } from "../lib/play/draw.mjs";
 import { CHECK_POINTS, checkPoints, checkShares, libraryMedians, phoneShare, pointFixes, unpackCheck } from "../lib/check-points.mjs";
-import { compareSeed, seedRating } from "../lib/tiers.mjs";
+import { PROVISIONAL_VOTES, SEED_SPREAD, compareEntries, placingRating, scoreRange, seedFromScore, sharedPlaces } from "../lib/tiers.mjs";
 
 test("points from automated checks: 100 in all, measured from saved data, the median where nothing was measured", () => {
   const max = Object.values(CHECK_POINTS).filter((v) => v > 0).reduce((a, b) => a + b, 0);
@@ -113,22 +113,28 @@ test("the phone item: a capture that could not tell whether the page fits a phon
   assert.equal(checkPoints(unknown, medians).total, checkPoints(fits, medians).total);
 });
 
-test("starting ranks: by points, then the date first measured, then the address (never Gemini), evenly from the best to the last, held loosely", () => {
-  assert.deepEqual(seedRating(1, 101), { mu: 33, sigma: 25 / 3 });
-  assert.deepEqual(seedRating(101, 101), { mu: 17, sigma: 25 / 3 });
-  assert.equal(seedRating(51, 101).mu, 25);
-  // Equal points: the one measured first leads, whatever Gemini's score (key) says.
-  const a = { url: "a", points: 80, key: 10, first: 1 };
-  const b = { url: "b", points: 80, key: 20, first: 2 };
-  const c = { url: "c", points: 90, key: 0, first: 3 };
-  assert.deepEqual([a, b, c].sort(compareSeed).map((x) => x.url), ["c", "a", "b"]);
-  // Equal points and dates: the address; a Gemini score far apart changes nothing.
-  const d = { url: "d", points: 80, key: 99, first: 1 };
-  assert.deepEqual([d, a].sort(compareSeed).map((x) => x.url), ["a", "d"]);
-  assert.deepEqual([{ ...a, key: 99 }, { ...d, key: 0 }].sort(compareSeed).map((x) => x.url), ["a", "d"]);
+test("starting ranks: straight from the code score (never Gemini or the date measured), MU ± SEED_SPREAD across the library, held loosely", () => {
+  assert.equal(SEED_SPREAD, 12);
+  const range = scoreRange([34, 50, 72.5]);
+  assert.deepEqual(range, { lo: 34, hi: 72.5 });
+  assert.deepEqual(seedFromScore(72.5, range), { mu: 37, sigma: 25 / 3 });
+  assert.deepEqual(seedFromScore(34, range), { mu: 13, sigma: 25 / 3 });
+  assert.equal(seedFromScore((34 + 72.5) / 2, range).mu, 25);
+  // In a straight line: equal steps of score are equal steps of rating, and equal scores start equal.
+  const a = seedFromScore(50, range).mu - seedFromScore(40, range).mu;
+  const b = seedFromScore(70, range).mu - seedFromScore(60, range).mu;
+  assert.ok(Math.abs(a - b) < 1e-3);
+  assert.deepEqual(seedFromScore(61, range), seedFromScore(61, range));
+  // Outside the library's range (a newcomer): clamped to the ends.
+  assert.equal(seedFromScore(90, range).mu, 37);
+  assert.equal(seedFromScore(10, range).mu, 13);
+  assert.equal(seedFromScore(60, null).mu, 25, "no range yet: the middle");
   // A seeded portfolio has its letter at once, with no votes at all: A to C by place, never S (not earned) or D (reserved).
-  const order = orderLibrary(Array.from({ length: 200 }, (_, i) => ({ url: `s${i}`, ...seedRating(i + 1, 200), seeded: true })));
-  const ranks = rankLibrary(order);
+  const lib = Array.from({ length: 200 }, (_, i) => {
+    const s = seedFromScore(100 - i * 0.25, { lo: 50.25, hi: 100 });
+    return { url: `s${i}`, ...s, seed: s.mu, points: 100 - i * 0.25, seeded: true };
+  });
+  const ranks = rankLibrary(orderLibrary(lib));
   assert.equal(ranks.get("s0").tier, "A+");
   assert.equal(ranks.get("s199").tier, "C-");
   assert.equal(ranks.get("s0").votes, 0);
@@ -136,10 +142,51 @@ test("starting ranks: by points, then the date first measured, then the address 
   assert.equal(ranks.get("s0").provisional, false);
   assert.ok(ranks.get("s0").elo > ELO_START && ranks.get("s199").elo < ELO_START);
   // Real votes move a seed: the last one beating the best a few times climbs.
-  const seeds = new Map([["low", seedRating(200, 200)], ["high", seedRating(1, 200)]]);
+  const seeds = new Map([["low", seedFromScore(50.25, { lo: 50.25, hi: 100 })], ["high", seedFromScore(100, { lo: 50.25, hi: 100 })]]);
   const after = rateFaceoffs([faceoff("low", "high"), faceoff("low", "high"), faceoff("low", "high")], { seeds });
   assert.ok(after.get("low").mu > seeds.get("low").mu + 3);
   assert.equal(after.get("low").wins, 3);
+});
+
+test("the place comes from the code score until PROVISIONAL_VOTES people's votes, then from the rating with every vote", () => {
+  assert.equal(PROVISIONAL_VOTES, 5);
+  const seed = 30;
+  const voted = { mu: 36, sigma: 7, seed };
+  // Under five votes the rating the votes moved is kept, but the place, letter and ELO come from the starting rating.
+  for (let votes = 0; votes < PROVISIONAL_VOTES; votes++) assert.equal(placingRating({ ...voted, votes }), seed - 2 * (25 / 3));
+  assert.equal(eloOf({ ...voted, votes: 4 }), eloOf({ mu: seed, sigma: 25 / 3 }));
+  // From the fifth on, the rating with all of them.
+  assert.equal(placingRating({ ...voted, votes: 5 }), 36 - 14);
+  // A site with no starting rating (not ranked from code) is placed by its rating from the first vote.
+  assert.equal(placingRating({ mu: 36, sigma: 7, votes: 1, seed: null }), 22);
+});
+
+test("ties (owner, 2026-12-13): a shared place only for the same rating and the same code score; never by who was measured first", () => {
+  const e = (url, mu, points, first, votes = 0) => entryOf({ url, mu, sigma: 25 / 3, points, first, seed: mu, votes, seeded: true });
+  // The same rating and score: a shared place, listed by address; the date measured changes nothing.
+  const tied = [e("b", 30, 70, 1), e("a", 30, 70, 2), e("c", 30, 70, 0)].sort(compareEntries);
+  assert.deepEqual(tied.map((x) => x.url), ["a", "b", "c"]);
+  assert.deepEqual(sharedPlaces(tied).map((p) => p.place), [1, 1, 1]);
+  assert.ok(sharedPlaces(tied).every((p) => p.tied));
+  // A different rating: no tie, the higher rating first, whatever the score or date.
+  const apart = [e("x", 29.9, 90, 0), e("y", 30, 60, 9)].sort(compareEntries);
+  assert.deepEqual(apart.map((x) => x.url), ["y", "x"]);
+  assert.deepEqual(sharedPlaces(apart).map((p) => p.place), [1, 2]);
+  // An equal rating but a different score: no tie, the higher score first.
+  const scored = [e("p", 30, 60, 0), e("q", 30, 61, 9)].sort(compareEntries);
+  assert.deepEqual(scored.map((x) => x.url), ["q", "p"]);
+  assert.deepEqual(sharedPlaces(scored).map((p) => ({ place: p.place, tied: p.tied })), [{ place: 1, tied: false }, { place: 2, tied: false }]);
+  // The place after a tie skips the shared ones: =1, =1, 3.
+  const three = [e("a", 30, 70, 0), e("b", 30, 70, 0), e("c", 20, 50, 0)].sort(compareEntries);
+  assert.deepEqual(sharedPlaces(three).map((p) => p.place), [1, 1, 3]);
+  // rankLibrary: a tie shares its place, its letter (its middle place's) and its "top N%" (the whole tie's).
+  const lib = [...Array.from({ length: 30 }, (_, i) => e(`t${String(i).padStart(2, "0")}`, 35, 72.5, i)), ...Array.from({ length: 70 }, (_, i) => e(`r${String(i).padStart(2, "0")}`, 34 - i * 0.1, 70 - i * 0.1, 0))];
+  const ranks = rankLibrary(orderLibrary(lib));
+  const tie = [...ranks.entries()].filter(([u]) => u.startsWith("t")).map(([, r]) => r);
+  assert.ok(tie.every((r) => r.place === 1 && r.tier === tie[0].tier && r.top === tie[0].top));
+  assert.equal(tie[0].top, 30, "the tie covers places 1 to 30: top 30%, not top 1%");
+  assert.equal(tie[0].tier, "A", "its middle place, 15.5, is in A");
+  assert.equal(ranks.get("r00").place, 31);
 });
 
 /** A rubric v2 grade with every AI axis at `axis` (1-5), a checks score and Gemini's letter. */
@@ -325,30 +372,35 @@ test("S can be lost: falling out of the top 1% takes it away, and the daily S ba
   // From cutoffs (what the daily run stores): the top 1% cut and the last of each S tier.
   const ranked = [...rankLibrary(before).values()];
   const e = (i) => before[i];
-  const sBand = { cut: { min: e(9).rating, first: e(9).first, url: e(9).url }, tiers: [{ tier: "SSS", min: e(2).rating, first: e(2).first, url: e(2).url }, { tier: "S+", min: e(3).rating, first: e(3).first, url: e(3).url }] };
-  assert.equal(sTierFor(e(0).rating, 5, e(0).first, e(0).url, sBand), "SSS");
-  assert.equal(sTierFor(e(3).rating, 5, e(3).first, e(3).url, sBand), "S+");
-  assert.equal(sTierFor(e(3).rating, 2, e(3).first, e(3).url, sBand), null, "not enough wins");
-  assert.equal(sTierFor(e(20).rating, 5, e(20).first, e(20).url, sBand), null, "outside the top 1%");
+  const sBand = { cut: { min: e(9).rating, points: e(9).points, url: e(9).url }, tiers: [{ tier: "SSS", min: e(2).rating, points: e(2).points, url: e(2).url }, { tier: "S+", min: e(3).rating, points: e(3).points, url: e(3).url }] };
+  assert.equal(sTierFor(e(0).rating, 5, e(0).points, sBand), "SSS");
+  assert.equal(sTierFor(e(3).rating, 5, e(3).points, sBand), "S+");
+  assert.equal(sTierFor(e(3).rating, 2, e(3).points, sBand), null, "not enough wins");
+  assert.equal(sTierFor(e(20).rating, 5, e(20).points, sBand), null, "outside the top 1%");
   assert.equal(ranked.length, 1000);
 });
 
-test("equal ratings break by who was added first, then the address", () => {
-  const tied = orderLibrary(Array.from({ length: 10 }, (_, i) => ({ url: `t${i}`, mu: 30, sigma: 6, faceoffs: 10, first: 1000 - i })));
-  assert.deepEqual(tied.map((e) => e.url), ["t9", "t8", "t7", "t6", "t5", "t4", "t3", "t2", "t1", "t0"]);
+test("equal ratings: the higher code score first; the same rating and score share a place and a letter, whatever the date added", () => {
+  const tied = orderLibrary(Array.from({ length: 10 }, (_, i) => ({ url: `t${i}`, mu: 30, sigma: 6, faceoffs: 10, points: 70, first: 1000 - i })));
+  assert.deepEqual(tied.map((e) => e.url), ["t0", "t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9"], "listed by address, never by date");
   const ranks = rankLibrary(tied);
-  assert.equal(ranks.get("t9").place, 1);
-  assert.equal(ranks.get("t0").place, 10);
-  assert.equal(ranks.get("t9").tier, "A+");
-  assert.equal(ranks.get("t0").tier, "C-");
-  // Against a cutoff held by a site with the same rating: added earlier reaches it, later does not.
-  const cut = [{ tier: "A-", min: 5, first: 100, url: "m" }, { tier: "B", min: null }];
-  assert.equal(tierForRating(5, cut, 99, "z"), "A-");
-  assert.equal(tierForRating(5, cut, 100, "a"), "A-");
-  assert.equal(tierForRating(5, cut, 100, "m"), "A-");
-  assert.equal(tierForRating(5, cut, 100, "n"), "B");
-  assert.equal(tierForRating(5, cut, 101, "a"), "B");
-  assert.equal(tierForRating(5.01, cut, 999, "z"), "A-");
+  assert.ok(tied.every((e) => ranks.get(e.url).place === 1 && ranks.get(e.url).tier === ranks.get("t0").tier));
+  // The same rating, a different score: the higher score first, no tie.
+  const scored = orderLibrary([{ url: "a", mu: 30, sigma: 6, faceoffs: 10, points: 60 }, { url: "b", mu: 30, sigma: 6, faceoffs: 10, points: 61 }]);
+  assert.deepEqual(scored.map((e) => e.url), ["b", "a"]);
+  assert.deepEqual(scored.map((e) => rankLibrary(scored).get(e.url).place), [1, 2]);
+  // Against a cutoff held by a site with the same rating: a score at least as high reaches it, a lower one does not.
+  const cut = [{ tier: "A-", min: 5, points: 70, url: "m" }, { tier: "B", min: null }];
+  assert.equal(tierForRating(5, cut, 71), "A-");
+  assert.equal(tierForRating(5, cut, 70), "A-", "tied with the cutoff's site: the same letter");
+  assert.equal(tierForRating(5, cut, 69.9), "B");
+  assert.equal(tierForRating(5.01, cut, 0), "A-");
+  // A cutoff that leaves the tie for the next band (its middle lies past the band): only a site strictly ahead reaches it.
+  const none = [{ tier: "A-", min: 5, points: 70, url: "m", none: true }, { tier: "B", min: null }];
+  assert.equal(tierForRating(5, none, 70), "B");
+  assert.equal(tierForRating(5, none, 70.1), "A-");
+  // Cutoffs saved before this rule (no points): any equal rating reaches them.
+  assert.equal(tierForRating(5, [{ tier: "A-", min: 5, first: 100, url: "m" }, { tier: "B", min: null }], 0), "A-");
 });
 
 test("small libraries hand out only the tiers they have room for", () => {
@@ -482,9 +534,11 @@ test("refreshTiers replays the votes, writes each grade's rank only when it chan
   assert.equal(first.distribution.SSS, 1);
   assert.equal(first.distribution["S+"] + first.distribution.S + first.distribution["S-"], 0);
   const family = (f) => Object.entries(first.distribution).filter(([t]) => t[0] === f && (f !== "S" || t !== "SSS")).reduce((a, [, n]) => a + n, 0);
-  assert.equal(family("A") + 1, 36, "A is the top 30% (the S holder counts in it)");
-  assert.equal(family("B"), 48);
-  assert.equal(family("C"), 36, "letters appear at once, C the bottom 30%");
+  // The 90 sites with no votes and the same code score (nothing measured: the library's medians) are one tie:
+  // one place and one letter, their middle place's (owner, 2026-12-13), so the 30/40/30 shares bend around it.
+  assert.equal(family("B"), 90, "the tie shares B, the letter of its middle place");
+  assert.equal(family("A") + 1 + family("C"), 30, "the 30 voted sites take the letters above and below it");
+  assert.ok(family("A") > 0 && family("C") > 0, "letters appear at once, from A to C");
   assert.equal(first.distribution.D, 0, "D is reserved");
   const read = async (u) => JSON.parse(String((await client.execute({ sql: "SELECT ai_rubric FROM portfolios WHERE url = ?", args: [u] })).rows[0].ai_rubric));
   // Points: measured items for site 5 and 6, the library median for everything nobody measured.

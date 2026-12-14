@@ -182,6 +182,6 @@ test("sign-in emails: 200 a day with a reserve, apart from reports", () => {
   assert.equal(capReason(DEFAULT_EMAIL_CAPS, "signin", { signin: 199 }), null);
   assert.equal(capReason(DEFAULT_EMAIL_CAPS, "signin", { signin: 200 }), "cap:kind");
   // A day full of reports leaves the sign-in reserve alone.
-  assert.equal(capReason(DEFAULT_EMAIL_CAPS, "grade-report", { "grade-report": 80, "report-link": 40, "owner-alert": 20 }), "cap:kind");
-  assert.equal(capReason(DEFAULT_EMAIL_CAPS, "signin", { "grade-report": 80, "report-link": 40, "owner-alert": 20 }), null);
+  assert.equal(capReason(DEFAULT_EMAIL_CAPS, "report-link", { "report-link": 40, "owner-alert": 20 }), "cap:kind");
+  assert.equal(capReason(DEFAULT_EMAIL_CAPS, "signin", { "report-link": 40, "owner-alert": 20 }), null);
 });

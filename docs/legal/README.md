@@ -2,7 +2,7 @@
 
 **Not legal advice.**
 These are PortfolioRank's public policy pages, written in plain words from how the site works.
-A lawyer has not reviewed them; have them checked before relying on them, especially before the newsletter or "grade my portfolio" launch in production.
+A lawyer has not reviewed them; have them checked before relying on them, especially before the newsletter or /add launch in production.
 
 | Source | Page | Status |
 | --- | --- | --- |

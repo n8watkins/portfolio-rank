@@ -45,8 +45,7 @@ import {
 } from "../lib/games/claims.mjs";
 import { planOwnerRemovals } from "../pipeline/owner-removals.mjs";
 import { githubStats, liveCounts, siteStats, sqliteTime } from "../lib/games/stats.mjs";
-import { createOneTimeLink, openLinkToken, openOneTimeLink, pruneLinks } from "../lib/grader/links.mjs";
-import { printView, renderReportHtml } from "../lib/grader/report.mjs";
+import { createOneTimeLink, openOneTimeLink, pruneLinks } from "../lib/grader/links.mjs";
 import { createRng } from "../lib/ranking/prng.mjs";
 import { pollWeek } from "../lib/polls/week.mjs";
 import { insertPoll } from "../pipeline/polls.mjs";
@@ -254,7 +253,6 @@ test("badges: counters from votes, quizzes, polls and lists; awarded once; told 
   const id = Number(list.rows[0].id);
   for (let i = 0; i < 10; i++) await db.execute({ sql: "INSERT INTO list_items (list_id, url) VALUES (?, ?)", args: [id, site(i + 5)] });
   await recordEvent(db, me, "share");
-  await recordEvent(db, me, "grade");
 
   const first = await checkBadges(db, me, { pool, now: T0, signedIn: true, earlyUntil: "2026-12-31" });
   const c = first.counters;
@@ -269,10 +267,9 @@ test("badges: counters from votes, quizzes, polls and lists; awarded once; told 
   assert.equal(c.lists, 1);
   assert.equal(c.biggestList, 10);
   assert.equal(c.shares, 1);
-  assert.equal(c.grades, 1);
   assert.equal(c.early, 1);
   assert.deepEqual(first.eye.votes.crowd, { agree: 10, of: 10, pct: 100 });
-  for (const b of ["vote", "votes10", "quiz", "perfect", "daily3", "streak7", "grade", "list", "list10", "share", "crowd10", "poll", "pollstreak", "owl", "early"]) {
+  for (const b of ["vote", "votes10", "quiz", "perfect", "daily3", "streak7", "list", "list10", "share", "crowd10", "poll", "pollstreak", "owl", "early"]) {
     assert.ok(first.awarded.includes(b), `awarded ${b}`);
   }
   assert.ok(!first.awarded.includes("votes100") && !first.awarded.includes("visit50") && !first.awarded.includes("gem"));
@@ -326,19 +323,11 @@ test("badge events: visits are distinct and stop at the Explorer target; unknown
   await assert.rejects(recordEvent(db, "anon:v", "vote"));
 });
 
-test("badge events: a grade level keeps the best one and earns every badge up to it", async () => {
+test("badges: the retired grade badges are no longer listed, and their events are unknown", async () => {
   const db = await freshDb();
-  const pool = { totals: { merged: 0, ai: 0, people: 0 }, sites: [] };
-  assert.equal(await recordEvent(db, "anon:l", "level", { level: 0 }), false);
-  assert.equal(await recordEvent(db, "anon:l", "level", { level: 9 }), false);
-  assert.equal(await recordEvent(db, "anon:l", "level", { level: 3 }), true);
-  assert.equal(await recordEvent(db, "anon:l", "level", { level: 2 }), false, "a lower level never replaces a higher one");
-  const out = await checkBadges(db, "anon:l", { pool, now: T0, force: true, signedIn: false });
-  assert.equal(out.counters.gradeLevel, 3);
-  assert.deepEqual(out.awarded.filter((id) => ["top25", "top10", "top5", "stier"].includes(id)).sort(), ["top10", "top25"]);
-  assert.equal(await recordEvent(db, "anon:l", "level", { level: 5 }), true);
-  const s = await checkBadges(db, "anon:l", { pool, now: T0, force: true, signedIn: false });
-  assert.deepEqual(s.awarded.sort(), ["stier", "top5"]);
+  for (const id of ["grade", "grade10", "top25", "top10", "top5", "stier"]) assert.ok(!BADGES.some((b) => b.id === id), id);
+  await assert.rejects(recordEvent(db, "anon:l", "level", { level: 3 }));
+  await assert.rejects(recordEvent(db, "anon:l", "grade"));
 });
 
 test("a guest's quizzes, badges and counters move to the account at sign-in; the account's own play wins", async () => {
@@ -618,8 +607,8 @@ test("report links: the shared one-time links, scope report-link: a nonce hash, 
   const { token } = await createOneTimeLink(db, { scope: "report-link", subject: site(1), secret, now });
   const row = (await db.execute("SELECT job_id, scope FROM grade_links")).rows[0];
   assert.deepEqual([row.job_id, row.scope], [site(1), "report-link"]);
-  // A report link is not a grade link, and the other way round.
-  assert.equal((await openLinkToken(db, token, { secret, now })).error, "bad");
+  // The retired grader's grade-link scope opens nothing.
+  await assert.rejects(openOneTimeLink(db, token, { scope: "grade-link", secret, now }), /unknown link scope/);
   assert.deepEqual(await openOneTimeLink(db, token, { scope: "report-link", secret, now }), { ok: true, subject: site(1) });
   assert.deepEqual(await openOneTimeLink(db, token, { scope: "report-link", secret, now }), { ok: false, error: "used", subject: site(1) });
   const late = await createOneTimeLink(db, { scope: "report-link", subject: site(1), secret, now });
@@ -629,22 +618,3 @@ test("report links: the shared one-time links, scope report-link: a nonce hash, 
   assert.equal(await pruneLinks(db, { now: now + 2 * 86400000 }), 2);
 });
 
-test("the print report escapes what it shows and shows the code checks only: no Gemini letter, score or note", () => {
-  assert.equal(printView("{nope"), null);
-  assert.equal(printView(JSON.stringify({ error: "no_usable_captures" })), null);
-  const g = printView(JSON.stringify({ tier: "D", quality_score: 1.5, visual_design: { score: 2, note: "busy" }, five_second_test: { score: 2, note: "<b>vague</b>" }, writing: 3, checks: { resume: true, github: false } }));
-  assert.deepEqual(Object.keys(g).sort(), ["checksScore", "facts"]);
-  const html = renderReportHtml({ name: "Zoë <script>", url: "https://z.dev", tagline: null, view: g, percentiles: { merged: 40, ai: 38, people: 61 }, hero: null, siteUrl: "https://portfoliorank.dev", now: T0 });
-  assert.ok(html.includes("Zoë &lt;script&gt;"));
-  assert.ok(!html.includes("<script>"));
-  assert.ok(!html.includes("vague") && !html.includes("busy") && !html.includes("Quality") && !html.includes("Gemini"), "no Gemini note or score");
-  // Only the People board's place: the Merged and AI boards are seeded from Gemini's old letter.
-  assert.ok(html.includes("Top 61%"));
-  assert.ok(!html.includes("Top 40%") && !html.includes("Top 38%") && !html.includes("Merged"), "no Merged or AI place");
-  assert.ok(!html.includes(">D<"), "no public D");
-  assert.ok(html.includes("@media print"));
-  assert.ok(html.includes("✓ Resume link") && html.includes("✗ GitHub link"));
-  // The CSP allows no inline event handlers: the print button's script is a file.
-  assert.doesNotMatch(html, /\son[a-z]+=/i);
-  assert.ok(html.includes('<script src="/report-print.js" defer></script>'));
-});

@@ -7,8 +7,6 @@ import { chromium } from "playwright";
 import { sessionToken } from "./helpers/session.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
-// "Grade yours" is in the shell only while grading is on (lib/nav.ts ROUTES.grade).
-const grading = process.env.GRADER_ENABLED === "true";
 // "Add your portfolio" (TOOLS_ENABLED): the header is Play, Top and Blog, the phone bar Play, Top, Add and More.
 const adding = process.env.TOOLS_ENABLED === "true";
 let browser;
@@ -109,10 +107,9 @@ test("phones: a bottom tab bar with More, which holds settings and sign-in", asy
   await tabs.waitFor();
   assert.deepEqual(
     (await tabs.locator("a, button").allTextContents()).map((t) => t.trim()),
-    adding ? ["Play", "Top", "Add", "More"] : grading ? ["Top", "Play", "Grade", "Browse", "More"] : ["Top", "Play", "Browse", "More"]
+    adding ? ["Play", "Top", "Add", "More"] : ["Top", "Play", "Browse", "More"]
   );
   if (adding) assert.equal(await tabs.getByRole("link", { name: "Add" }).getAttribute("href"), "/add");
-  else if (grading) assert.equal(await tabs.getByRole("link", { name: "Grade" }).getAttribute("href"), "/grade");
   assert.equal(await tabs.getByRole("link", { name: "Top" }).getAttribute("aria-current"), "page");
   // Every tab is a 44px-plus target, and the bar sits at the bottom edge.
   const boxes = await tabs.locator("a, button").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
@@ -154,8 +151,9 @@ test("signed in: the avatar opens an account menu that works from the keyboard",
   const menu = page.getByRole("menu", { name: "Account" });
   await menu.waitFor();
   const items = menu.getByRole("menuitem");
-  const first = grading ? "Grade your portfolio" : "Profile, likes and lists";
-  assert.deepEqual((await items.allTextContents()).map((t) => t.trim()), [...(grading ? [first] : []), "Profile, likes and lists", "My votes", "All settings", "Sign out"]);
+  // With /add on, its action leads the menu, by its own name (lib/nav.ts primaryAction).
+  const first = adding ? "Add your portfolio" : "Profile, likes and lists";
+  assert.deepEqual((await items.allTextContents()).map((t) => t.trim()), [...(adding ? [first] : []), "Profile, likes and lists", "My votes", "All settings", "Sign out"]);
   // Focus starts on the first item; arrows wrap, Home and End jump.
   const focused = () => page.evaluate(() => document.activeElement?.textContent?.trim());
   assert.equal(await focused(), first);

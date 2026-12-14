@@ -11,7 +11,7 @@ import path from "node:path";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
 import { factsVersionOf, freshFactsFor, freshGrade, withFreshFacts } from "../lib/fresh-facts.mjs";
-import { factLines, printView, strengthsAndFixes } from "../lib/grader/report.mjs";
+import { factLines, strengthsAndFixes } from "../lib/grader/report.mjs";
 import { refreshTiers, pointsOf } from "../lib/tiers-store.mjs";
 import { siteStats } from "../lib/games/stats.mjs";
 
@@ -85,7 +85,6 @@ test("a graded site whose newest facts say resume yes, and whose grade says no, 
   assert.match(lines.project_links.detail, /^4 of 4 (?:project links )?load$/);
   assert.ok(!strengthsAndFixes(read).fixes.some((f) => f.criterion === "resume"));
   assert.ok(strengthsAndFixes(g).fixes.some((f) => f.criterion === "resume"), "the grade's own copy would ask for a resume");
-  assert.equal(printView(read).facts.find((f) => f.id === "resume").pass, true);
   // And the automated checks score gives the resume its points.
   const pts = pointsOf(g, { facts: measured() }, null, NOW);
   assert.equal(pts.items.find((i) => i.id === "resume").points, 5);

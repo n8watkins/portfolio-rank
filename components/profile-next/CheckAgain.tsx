@@ -18,7 +18,17 @@ import r from "./report.module.css";
 const noticeKey = (url: string) => `recheck-notice:${url}`;
 const SPEED_NOTICE = "Re-checked. Speed numbers and screenshots update within a day.";
 
-export function CheckAgain({ url, enabled }: { url: string; enabled: boolean }) {
+/** Keeps a good re-check's notice for the reloaded page (the claim panel's own Check again uses it too). */
+export function rememberRecheckNotice(url: string, message?: string) {
+  try {
+    sessionStorage.setItem(noticeKey(url), message ?? SPEED_NOTICE);
+  } catch {
+    // Without storage the page reloads without the notice.
+  }
+}
+
+/** `claimHref`: where a visitor who isn't the owner goes to claim it (the profile's own claim panel with CLAIMS_ENABLED, else /claim). */
+export function CheckAgain({ url, enabled, claimHref }: { url: string; enabled: boolean; claimHref?: string }) {
   const [state, setState] = useState<{ owner: boolean; nextAt: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
@@ -51,7 +61,7 @@ export function CheckAgain({ url, enabled }: { url: string; enabled: boolean }) 
 
   if (!state?.owner) {
     return (
-      <a className={r.methodA} href={`/claim?url=${encodeURIComponent(url)}`} title="The site's owner can check it again after claiming it">
+      <a className={r.methodA} href={claimHref ?? `/claim?url=${encodeURIComponent(url)}`} title="The site's owner can check it again after claiming it">
         Check again
       </a>
     );
@@ -70,11 +80,7 @@ export function CheckAgain({ url, enabled }: { url: string; enabled: boolean }) 
           const res = await fetch("/api/recheck", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) }).catch(() => null);
           const body = (await res?.json().catch(() => ({}))) as { message?: string; nextAt?: string };
           if (res?.ok) {
-            try {
-              sessionStorage.setItem(noticeKey(url), body?.message ?? SPEED_NOTICE);
-            } catch {
-              // Without storage the page reloads without the notice.
-            }
+            rememberRecheckNotice(url, body?.message);
             return window.location.reload();
           }
           setBusy(false);

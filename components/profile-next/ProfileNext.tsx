@@ -40,9 +40,11 @@ import {
 import type { NextProfile } from "@/lib/profile-next/load";
 import { SITE_HOST, SITE_URL } from "@/lib/site";
 import { BASE_ELO } from "@/lib/elo";
+import { PROVISIONAL_BELOW, isProvisional } from "@/lib/tiers-copy";
 import { ROUTES } from "@/lib/nav";
 import { AddedSteps } from "./AddedSteps";
 import { CheckAgain } from "./CheckAgain";
+import { ClaimPanel } from "./ClaimPanel";
 import { FloatingBar } from "./FloatingBar";
 import { Rail } from "./Rail";
 import { Shots } from "./Shots";
@@ -355,10 +357,15 @@ function Tier({ d }: { d: NextProfile }) {
   const votes = t.votes.toLocaleString("en-US");
   // With tiers shown (RANKING_V2) the letter, as designed; otherwise what today's profile shows: the ELO, printed
   // as it prints it, and its votes.
+  // A place with fewer than PROVISIONAL_BELOW counted votes says so, as the leaderboard explains it (lib/tiers-copy.ts).
+  const provisional = t.tier && isProvisional(t.votes) ? ` Provisional: placed by its code checks until ${PROVISIONAL_BELOW} people's votes have counted.` : "";
+  // Its place and the pool it is ranked in, as /top and the portfolio of the day state them.
+  const place = t.tier && t.topPct != null && t.of ? `Top ${t.topPct}% of ${t.of.toLocaleString("en-US")} ranked portfolios. ` : "";
   const text = t.tier
-    ? t.seeded
-      ? "Started here from the code measurements; people's votes move it from here."
-      : "Placed by people's votes in face-offs; they move it from here."
+    ? place +
+      (t.seeded
+        ? "Started here from the code measurements; people's votes move it from here."
+        : "Placed by people's votes in face-offs; they move it from here.") + provisional
     : t.tiersShown
       ? `Not ranked yet, so no tier. Every site starts at an ELO of ${BASE_ELO}; it moves as people vote in face-offs.`
       : `Every site starts at an ELO of ${BASE_ELO}; it moves as people vote in face-offs.`;
@@ -1018,7 +1025,7 @@ function ReportSections({ d, report }: { d: NextProfile; report: Report }) {
           How we check
         </a>
         {" · "}
-        <CheckAgain url={d.p.url} enabled={d.recheck} />
+        <CheckAgain url={d.p.url} enabled={d.recheck} claimHref={d.claimsInline ? "#pn-claim" : undefined} />
       </span>
     </p>
   );
@@ -1168,20 +1175,31 @@ function ShareAndClaim({
           </ShareButton>
         </div>
       </div>
-      <div className={r.claimrow}>
-        <div>
-          <h2 className={r.shareH}>Is this your portfolio?</h2>
-          <p className={r.shareP}>{d.claim.can}</p>
-          <p className={r.claimSteps}>{d.claim.steps}</p>
+      {d.claimsInline ? (
+        // CLAIMS_ENABLED: the whole claim, and then the owner's tools, right here.
+        <ClaimPanel
+          url={p.url}
+          domain={p.domain}
+          can={d.claim.can}
+          steps={d.claim.steps}
+          recheck={d.recheck}
+        />
+      ) : (
+        <div className={r.claimrow}>
+          <div>
+            <h2 className={r.shareH}>Is this your portfolio?</h2>
+            <p className={r.shareP}>{d.claim.can}</p>
+            <p className={r.claimSteps}>{d.claim.steps}</p>
+          </div>
+          <a
+            className={s.ctaClaim}
+            href={`/claim?url=${encodeURIComponent(p.url)}`}
+          >
+            <ShieldCheck aria-hidden />
+            Claim
+          </a>
         </div>
-        <a
-          className={s.ctaClaim}
-          href={`/claim?url=${encodeURIComponent(p.url)}`}
-        >
-          <ShieldCheck aria-hidden />
-          Claim
-        </a>
-      </div>
+      )}
       {ROUTES.add && (
         <div className={r.claimrow}>
           <div>

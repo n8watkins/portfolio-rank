@@ -20,7 +20,7 @@
 // wide screen and at the end of the page below that, and no sideways scroll
 // anywhere (PN_SHOTS_DIR saves screenshots, of a site like juliacodes.com too).
 // Two more servers on the same build: production's switches (TOOLS_ENABLED,
-// GAMES_V2 and RANKING_V2 off), where it says only what is true there and a
+// CLAIMS_ENABLED, GAMES_V2 and RANKING_V2 off), where it says only what is true there and a
 // site that is not listed has no page; and an images address set, where the
 // first five seconds' pictures show.
 import { after, before, test } from "node:test";
@@ -273,8 +273,9 @@ before(async () => {
   await markAdded(db, [ADDED_MEASURED], { listed: new Set() });
   await queueAddedReviews(db);
   // The tier the ranking system stored for SITE (a library member), and its place in the daily meta: 79 sites above,
-  // 21 in its bucket, so place 90 of 200, in the top half. WEAK_SITE is a member too, a rating point lower, with the
-  // other 100 sites in its bucket: place 151 of 200, in the bottom 25%. The other sites have no tier row (not in the library).
+  // 21 in its bucket, so place 80 of 200 (a bucket shares its first place), in the top half. WEAK_SITE is a member too,
+  // a rating point lower: 50 sites between them and 50 in its bucket, so place 151 of 200, in the bottom 25%.
+  // The other sites have no tier row (not in the library).
   await seed(db, WEAK_SITE.url);
   await ensureTierSchema(db);
   await db.execute({ sql: "DELETE FROM tier_ratings WHERE url IN (?, ?, ?)", args: [PROD_SITE.url, JULIA.url, PICS.url] });
@@ -286,7 +287,7 @@ before(async () => {
   }
   // Keep what other tests' meta holds (the code checks' medians); only the library's size and histogram are set.
   const meta = (await readTierMeta(db)) ?? {};
-  await writeTierMeta(db, { ...meta, n: 200, hist: [[SITE_BUCKET + 1, 79], [SITE_BUCKET, 21], [bucketOf(cautious(WEAK_RATING)), 100]], perPoint: 4 });
+  await writeTierMeta(db, { ...meta, n: 200, hist: [[SITE_BUCKET + 1, 79], [SITE_BUCKET, 21], [bucketOf(cautious(WEAK_RATING)) + 2, 50], [bucketOf(cautious(WEAK_RATING)), 50]], perPoint: 4 });
 });
 
 /** SITE's stored rating (lib/tiers-db.mjs tier_ratings) and its bucket in the histogram; WEAK_SITE's, a point lower. */
@@ -392,8 +393,8 @@ test("the profile: ways to improve said once, the five sections from the saved c
     // The newest saved check shown, from the rows' `at`.
     "Checked 23 Nov 2026 by code, the same checks for every site.",
     'href="/grading">How we check</a>',
-    // Not the owner: "Check again" goes to the claim page.
-    `href="/claim?url=${encodeURIComponent(SITE.url)}" title="The site&#x27;s owner can check it again after claiming it">Check again</a>`,
+    // Not the owner: "Check again" goes to the claim, on this page with CLAIMS_ENABLED (production's switches below: /claim).
+    `href="#pn-claim" title="The site&#x27;s owner can check it again after claiming it">Check again</a>`,
     "Tick the ones to work on, then copy them.",
     "Copy 7 as a prompt",
   ]) {
@@ -591,10 +592,11 @@ test("the profile: ways to improve said once, the five sections from the saved c
     // This site has no share image of its own.
     "No share image",
     "Is this your portfolio?",
-    // TOOLS_ENABLED is on in this run: the newer claim flow.
+    // TOOLS_ENABLED and CLAIMS_ENABLED are on in this run: the newer claim flow, run right here (ClaimPanel.tsx).
     "First prove it&#x27;s yours: put a short code we give you on your site. Then you can re-check it, hide its grade or remove it.",
+    "Sign in with GitHub to claim it right here.",
     "press Verify.",
-    `href="/claim?url=${encodeURIComponent(SITE.url)}"`,
+    'id="pn-claim"',
   ]) {
     assert.ok(share.includes(text), `the bottom shows "${text}"`);
   }
@@ -661,16 +663,22 @@ async function wholePage(p, name, width) {
   await p.evaluate(() => window.scrollTo(0, 0));
   await shot(p, name);
 }
-/** Every picture on the page loaded (lazy ones too): scroll through it, then wait for them. */
+/**
+ * Every picture on the page loaded, the lazy ones too, before anything is measured. A lazy picture starts only once
+ * the browser draws a frame with it near the window; this used to scroll through the page 30 ms a step, and on a busy
+ * CI runner no frame was drawn at the last steps, so the share cards and the maker's icon at the bottom never started
+ * and the wait for them never ended (the test's 300 s, then the browser kept the run alive until the job's time
+ * limit). Each lazy picture is now asked for at once, and the wait is bounded: one that does not answer fails by name.
+ */
 async function settle(p) {
-  await p.evaluate(async () => {
-    for (let y = 0; y < document.documentElement.scrollHeight; y += 600) {
-      window.scrollTo(0, y);
-      await new Promise((r) => setTimeout(r, 30));
-    }
-    window.scrollTo(0, 0);
-    await Promise.all([...document.images].map((img) => (img.complete ? null : new Promise((r) => ((img.onload = r), (img.onerror = r))))));
+  const left = await p.evaluate(async () => {
+    const pending = [...document.images].filter((img) => !img.complete);
+    const done = pending.map((img) => new Promise((r) => (img.addEventListener("load", r, { once: true }), img.addEventListener("error", r, { once: true }))));
+    for (const img of pending) img.loading = "eager";
+    await Promise.race([Promise.all(done), new Promise((r) => setTimeout(r, 20_000))]);
+    return [...document.images].filter((img) => !img.complete).map((img) => img.src);
   });
+  assert.deepEqual(left, [], "every picture on the page loaded within 20 s");
 }
 
 test("the layout on a phone and a desktop: the table of contents on its own side a third of the way down and the hero as wide as the report on wide screens, nothing on a phone, the maker's card beside the report only on a very wide screen, no sideways scroll", { skip }, async () => {
@@ -1167,8 +1175,8 @@ async function startServer(env) {
   throw new Error("the server did not start");
 }
 
-test("production's switches: the older claim flow, the ELO in the tier block, Check again as a link, no page for a site that is not listed", { skip: skip || !built }, async () => {
-  const base = await startServer({ TOOLS_ENABLED: "false", GAMES_V2: "false", RANKING_V2: "false", FULLPAGE_PREVIEW_ENABLED: "false", IMAGES_BASE_URL: "" });
+test("every launch switch off: the older claim flow, the ELO in the tier block, Check again as a link, no page for a site that is not listed", { skip: skip || !built }, async () => {
+  const base = await startServer({ TOOLS_ENABLED: "false", CLAIMS_ENABLED: "false", GAMES_V2: "false", RANKING_V2: "false", FULLPAGE_PREVIEW_ENABLED: "false", IMAGES_BASE_URL: "" });
   const { res, html } = await page(base, PROD_SITE.url);
   assert.equal(res.status, 200);
   const main = mainOf(html);

@@ -43,7 +43,7 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
   Free quota first; billing with a Google budget alert and an in-app daily cap only when grades outgrow it.
   Revisit at the public launch of the grader or when traffic grows (see "Free tier everywhere").
   Why: a grade costs about $0.001 on rubric v2 at paid rates, so paid is cheap, but free covers today's volume.
-- **Free tier everywhere: no region blocking, a clear notice and your own key** (owner, 2026-11-10). Status: the own-key option's back end is building (#81, "Grade my portfolio" below); the notice comes with the redesign's grade pages.
+- **Free tier everywhere: no region blocking, a clear notice and your own key** (owner, 2026-11-10). Status: free tier and no region blocking stand; the own-key option is superseded (2026-12-13, "No own-key grading; one report path through /add" under "Grade my portfolio").
   PortfolioRank stays on Gemini's free tier and blocks no region.
   Google's terms allow only Paid Services when an API client is offered to people in the EEA, Switzerland or the UK, and ask free-tier users not to send personal information ([ASSUMPTIONS.md](ASSUMPTIONS.md) summary item 1, A9); the owner accepts that risk for now.
   In its place: wherever a visitor starts AI work (the future grader and re-grade requests), a clear notice that the AI runs on Google Gemini's free tier and that people shouldn't submit private details, and a bring-your-own-key option so a visitor can grade on their own Gemini key.
@@ -547,7 +547,14 @@ AI grading was paused in production until these rules were built ([lib/reviews/d
 
 ## Grade my portfolio
 
-How it works is in [AUTOMATION.md](../AUTOMATION.md#grade-my-portfolio); the redesign preview (`preview/redesign`) shows the screens.
+The visitor grader is retired; [AUTOMATION.md](../AUTOMATION.md#grade-my-portfolio-retired) says what was removed and what stays.
+
+- **No own-key grading; one report path through /add** (owner, 2026-12-13: "Yeah, retire the old grader", "we're killing BYOK in favor of a paid product"). Status: building (the old grader's code is removed; its tables and rows stay until the owner approves a cleanup).
+  /add is the only way to get a report on a new site, and no user is asked for their own Gemini key.
+  The old visitor grader goes entirely: its pages, API, people queue, `grade.yml` capture, five-minute tick, the discovery hand-off and the `GRADER_ENABLED` and `DISCOVERY_HANDOFF` switches.
+  `/grade` and old report addresses redirect to `/add` (home while /add is off) or to the site's profile, so no link breaks or lands on a 404; `/me` (My page) stays, without its old-grade parts.
+  The entries below are kept for their history; they no longer describe running code.
+  Why: a paid product replaces bring-your-own-key, and one report path is simpler to run and to explain.
 
 - **To do when the grader is turned on: the capture's second visit** (owner, 2026-11-29: "go with your recommendations"). Status: planned.
   After #300 the capture of a listed site makes no second visit, but the public "Grade my portfolio" capture (`pipeline/grade-capture.mjs`, the 390 px part after the desktop capture) still opens the site again at 390 px.

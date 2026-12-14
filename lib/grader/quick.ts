@@ -6,12 +6,13 @@ import { parkingPhrase, titleOf, visibleText } from "@/pipeline/gate.mjs";
 import { codeChecks } from "@/pipeline/rubric.mjs";
 import { CHECK_KINDS, pageFingerprint } from "@/lib/freshness.mjs";
 
-// The free checks of "grade my portfolio", from the Worker at once (owner
+// The free checks (first made for the retired "grade my portfolio"; /add and
+// the profiles run them now), from the Worker at once (owner
 // decision 2026-11-10: a plain fetch, no browser, no Gemini): is the page
 // up, and the facts code can check from its HTML (pipeline/facts.mjs:
 // resume, GitHub, contact, project links that load, own domain, footer
 // year, template), plus the page's fingerprint (lib/freshness.mjs
-// pageFingerprint) that the re-grade cooldown compares.
+// pageFingerprint).
 //
 // Every fetch goes through safeFetch (lib/safefetch.ts): redirects followed
 // by hand with every hop re-checked against private addresses, the body

@@ -107,10 +107,10 @@ What a "no" does is unchanged: the Removal rule (`lib/reviews/door.mjs`) removes
 
 **Older grades:** grades made before v3 keep everything they stored (the letter, the four dropped scores and `quality_score`) in `portfolios.ai_rubric` and `rubric_history`; nothing is deleted.
 No profile, list, stat, rank or tier reads those fields any more (`pipeline/rubric.mjs` `keptOutputs`), and no Gemini answer is shown for an old grade or a new one.
-Two readers still use an older grade's letter, neither shown while `GAMES_V2` and `GRADER_ENABLED` are off: the games' percentiles (`lib/games/pool.mjs`) and a person's grade report's comparison pool (`lib/grader/report.mjs` `gradedPool`).
+Two readers still use an older grade's letter, neither shown while `GAMES_V2` is off: the games' percentiles (`lib/games/pool.mjs`) and the report builder's comparison pool (`lib/grader/report.mjs` `gradedPool`).
 The openskill views that also seeded from it are retired: no page or API reads them ([RANKING.md](RANKING.md)).
 A site is never re-graded because of v3: old rows wait for their next grade like any other (graded once, below).
-A person's own "Grade my portfolio" request still uses the frozen v2 prompt (`pipeline/rubric-v2.mjs`) until the owner decides what that report shows.
+The frozen v2 prompt (`pipeline/rubric-v2.mjs`) belonged to "Grade my portfolio", the old visitor grader, retired on 2026-12-13; nothing asks it any more.
 
 **Facts** (`pipeline/facts.mjs`, free): measured by `pipeline/capture.mjs` from the rendered page and stored in `portfolios.facts`, with the visible page text (at most 4,000 characters) in `portfolios.page_text`.
 Rows captured before v2 get both measured when they are next graded: over plain HTTP, or in a browser when the server sends under 200 characters of text (client-rendered sites).

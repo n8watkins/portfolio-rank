@@ -7,15 +7,15 @@ import { answerHead, gate, readFresh, remember, reserve, store, wantsFresh } fro
 import { quickKey } from "@/lib/tools/keys";
 
 // The portfolio checklist (/tools/portfolio-checklist): the free code checks
-// of "grade my portfolio" (lib/grader/quick.ts) with a plain fix for each
+// (lib/grader/quick.ts) with a plain fix for each
 // (lib/tools/checklist.ts; docs/TOOLS.md).
 //
 // POST /api/tools/checklist { url, turnstileToken, fresh? }
 //   200 { url, listed, profile?, checklist: { ok, error?, message?, items?, measuredAt }, discovery }
 //   400, 403, 404, 429: as /api/tools/speed
 //
-// Saved under the grader's own key ("grader:quick:<site key>"), so a grade
-// asked for the same day reuses it, and reused for a day unless fresh; a
+// Saved under the free checks' key ("grader:quick:<site key>"), shared with
+// /add, and reused for a day unless fresh; a
 // run takes one "page" check of the daily caps (lib/tools/caps.mjs).
 export const dynamic = "force-dynamic";
 

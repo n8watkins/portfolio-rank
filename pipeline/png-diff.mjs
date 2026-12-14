@@ -1,6 +1,6 @@
 // The share of sampled pixels that differ noticeably between two PNG frames
 // of the same size (1 when the sizes differ). Used by the captures
-// (pipeline/capture.mjs, scripts/grade-jobs.mjs) to wait out preloaders and
+// (pipeline/capture.mjs) to wait out preloaders and
 // to detect motion. `centerOnly` restricts it to the middle third, where
 // spinners and percent counters live, so their few changing pixels aren't
 // drowned out.
