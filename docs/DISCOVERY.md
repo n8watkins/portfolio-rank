@@ -185,7 +185,7 @@ The import has not been run against production; that waits for the owner.
 
 ## A dry run on a local database
 
-`scripts/discovery-dry-run.mjs <pilot folder> --db <file> [--sample N] [--dropped] [--caps <json>] [--no-browser]` checks a sample of the pilot's sites (with `--dropped`, every site the pilot import dropped as not a portfolio) against a local SQLite file, never production: it refuses to start when `TURSO_DATABASE_URL` is set.
+`scripts/discovery-dry-run.mjs <pilot folder> --db <file> [--sample N] [--offset 0.5] [--dropped] [--caps <json>] [--no-browser]` checks a sample of the pilot's sites (with `--offset 0.5`, a second sample with none of the first's sites; with `--dropped`, every site the pilot import dropped as not a portfolio) against a local SQLite file, never production: it refuses to start when `TURSO_DATABASE_URL` is set.
 It fetches each page for real, runs the code checks, the filter and the route, writes the outcomes to the local file, and prints the counts by outcome, field and note, and how many would be listed by the rule and how many would wait for the owner.
 It opens pages a plain fetch can't read in a real browser, up to the `render` cap, as production does; `--caps '{"render":900}'` changes a cap for the run, and `--no-browser` leaves the browser out.
 It never lists anything: listing is `list.mjs`, in the daily sync.
