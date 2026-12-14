@@ -53,6 +53,12 @@ async function populated() {
   // database has, so it is backed up and restored like any other, and its absence is no error either.
   await db.execute("CREATE TABLE rating_resets (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL, at TEXT NOT NULL, reason TEXT)");
   await db.execute("INSERT INTO rating_resets (url, at, reason) VALUES ('https://a.dev', '2026-11-01T00:00:00Z', 'page changed')");
+  // Discovery's ids are 64-bit hashes, past what a JavaScript number holds: the nightly backup
+  // failed on them (2026-12-14), and they must come back exact, negative ones too.
+  await db.execute({
+    sql: "INSERT INTO discovery_sites (id, status, source, first_seen, checked_at, url) VALUES (?, 'found', 'hn', '2026-12-14', '2026-12-14', 'https://big.dev/'), (?, 'dropped', 'hn', '2026-12-14', '2026-12-14', 'https://neg.dev/')",
+    args: [9007199254740993n * 1000n + 7n, -9123456789012345678n],
+  });
   await createRequestLog({ db, job: "grade-new" }).record({ at: "2026-11-09T05:00:00Z", model: "m", status: 200, finishReason: "STOP" });
   return db;
 }
@@ -73,15 +79,20 @@ test("backup then restore brings back every table but the transient ones, row fo
 
   const r = run("scripts/restore-db.mjs", [snapshot], { RESTORE_DATABASE_URL: `file:${file("restored.db")}` });
   assert.equal(r.code, 0, r.out);
-  const back = createClient({ url: `file:${file("restored.db")}` });
+  const back = createClient({ url: `file:${file("restored.db")}`, intMode: "bigint" });
+  const prodAll = createClient({ url: `file:${file("prod.db")}`, intMode: "bigint" });
   const tables = async (db) => (await db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")).rows.map((x) => String(x.name));
   const want = (await tables(prod)).filter((t) => !SKIP_TABLES.has(t));
   const got = await tables(back);
   for (const t of want) {
     assert.ok(got.includes(t), `${t} restored`);
-    const dump = async (db) => JSON.stringify((await db.execute(`SELECT * FROM "${t}" ORDER BY 1, 2`)).rows);
-    assert.equal(await dump(back), await dump(prod), `${t} rows match`);
+    const dump = async (db) => JSON.stringify((await db.execute(`SELECT * FROM "${t}" ORDER BY 1, 2`)).rows, (_, v) => (typeof v === "bigint" ? v.toString() : v));
+    assert.equal(await dump(back), await dump(prodAll), `${t} rows match`);
   }
+  assert.deepEqual(
+    (await back.execute("SELECT CAST(id AS TEXT) AS k FROM discovery_sites ORDER BY url")).rows.map((x) => String(x.k)),
+    [String(9007199254740993n * 1000n + 7n), "-9123456789012345678"]
+  );
   // The counters came back as saved, and their triggers keep counting.
   assert.equal(Number((await back.execute("SELECT n FROM vote_totals WHERE k = 'all'")).rows[0].n), 2);
   await back.execute("INSERT INTO votes (winner, loser, pair_key, rater_type, rater_id, starred) VALUES ('https://a.dev', 'https://b.dev', 'a|b', 'human', 'r3', 1)");
