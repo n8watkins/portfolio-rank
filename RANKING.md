@@ -13,10 +13,9 @@ What is left to do in the database is in "Retiring the AI votes and the old tabl
 ## Status
 
 - The tier data is live in production: every library member has a place and a stored letter in `tier_ratings`, started from its Code checks points and moved by the votes cast so far.
-- Visitors see the letters only in the places that already read the stored letter (the profile at `/p/<address>`).
-- The leaderboard at `/top` still shows the older ELO board while the Worker variable `RANKING_V2` is `"false"`.
-- Turning `RANKING_V2` on shows the tier ranking everywhere (see "What the switch changes").
+- The Worker variable `RANKING_V2` is `"true"` (owner, 2026-12-13): visitors see the tier ranking everywhere (see "What the switch changes"), and the older ELO board is "Votes only" at `/top/votes`.
   It starts no AI request.
+- Setting it back to `"false"` and deploying shows the ELO board at `/top` again.
 
 ## Where a grade and a letter come from
 
@@ -159,7 +158,7 @@ A change takes effect at the next daily run or rebuild.
 
 | Setting | Value | What |
 | --- | --- | --- |
-| `RANKING_V2` (Worker variable) | `"false"` | `"true"` shows tiers and the ranked board |
+| `RANKING_V2` (Worker variable) | `"true"` | `"true"` shows tiers and the ranked board |
 | `SEED_SPREAD` | 12 | how far the starting ratings of the library's highest and lowest scores are from 25 |
 | `PROVISIONAL_VOTES` | 5 | people's votes a site needs before they move its place |
 | `RATING_CAUTION` | 2 | the order goes by the rating minus this many times its uncertainty |
