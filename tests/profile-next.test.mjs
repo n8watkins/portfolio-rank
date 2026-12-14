@@ -18,6 +18,7 @@ import path from "node:path";
 import { HEAVY_BYTES, HEAVY_REQUESTS, MAIN_BY_MS, conditionChips, dayOf, failuresFirst, fixPrompt, metricState, pageSpeedUrl, profileReport, scoreState, shareImageUrl } from "../lib/profile-next/report.mjs";
 import { fixPrompt as promptAlone } from "../lib/profile-next/prompt.mjs";
 import { claimCopy, claimIntro } from "../lib/profile-next/claim-copy.mjs";
+import { claimsEnabled, codeClaimsEnabled } from "../lib/claims/flag.mjs";
 import { RANK_BANDS, rankBand } from "../lib/profile-next/rank-band.mjs";
 import { MIN_PROJECT_LINKS, projectLinksPass } from "../pipeline/facts.mjs";
 import { STALE_FOOTER_YEARS } from "../pipeline/rubric.mjs";
@@ -312,13 +313,17 @@ test("projects: a card per link, failures first, with the notes about what was l
 
 test("the claim card says only what /claim offers in the running configuration", () => {
   // The card says what /claim's own introduction says: one sentence, shared (claimIntro).
-  const tools = claimCopy({ tools: true });
+  const tools = claimCopy({ code: true });
   assert.equal(tools.can, claimIntro(true));
   assert.match(tools.can, /re-check it, hide its grade or remove it/);
-  assert.match(tools.steps, /GitHub Pages site of your own account is verified at once; otherwise add a small file or one meta tag to your site and press Verify\./);
+  assert.match(tools.steps, /^To claim: sign in with GitHub\. A GitHub Pages site of your own account is verified at once; otherwise add a small file or one meta tag to your site and press Verify\.$/);
+  // CLAIMS_ENABLED: the same offer, and the claim runs on the profile itself.
+  const inline = claimCopy({ code: true, inline: true });
+  assert.equal(inline.can, tools.can);
+  assert.match(inline.steps, /^Sign in with GitHub to claim it right here\. A GitHub Pages site/);
   // The older flow: hiding the grade and removing the site need the code (the meta tag) even when the GitHub link
   // verified the claim (lib/games/claims.mjs hide_needs_meta, remove_needs_meta).
-  const old = claimCopy({ tools: false });
+  const old = claimCopy({ code: false });
   assert.equal(old.can, "First prove it's yours: a link to your GitHub profile on the site, or a short code you add to the page. Then, with the code, you can hide its grade or remove it.");
   assert.ok(!/re-check|small file|GitHub Pages|verified at once/.test(`${old.can} ${old.steps}`), "nothing the older flow does not offer");
   const claims = fs.readFileSync(path.join(import.meta.dirname, "..", "lib", "games", "claims.mjs"), "utf8");
@@ -326,9 +331,36 @@ test("the claim card says only what /claim offers in the running configuration",
   assert.match(claims, /remove_needs_meta/);
   // The claim page reads the same sentence and decides its flow by the same switch.
   const page = fs.readFileSync(path.join(import.meta.dirname, "..", "app", "claim", "page.tsx"), "utf8");
-  assert.match(page, /\{claimIntro\(tools\)\}/);
+  assert.match(page, /\{claimIntro\(code\)\}/);
   assert.ok(!page.includes("First prove it's yours"), "not copied");
-  assert.match(page, /if \(tools\) return <VerifyFlow/);
+  assert.match(page, /const code = codeClaimsEnabled\(\);/);
+  assert.match(page, /if \(code\) return <VerifyFlow/);
+});
+
+test("CLAIMS_ENABLED gates claims alone: on, claims by code and the re-check open too; GAMES_V2 has no say", () => {
+  assert.equal(claimsEnabled({}), false, "off unless set");
+  assert.equal(claimsEnabled({ CLAIMS_ENABLED: "false" }), false);
+  assert.equal(claimsEnabled({ CLAIMS_ENABLED: "true" }), true);
+  assert.equal(claimsEnabled({ CLAIMS_ENABLED: "TRUE" }), true);
+  assert.equal(claimsEnabled({ CLAIMS_ENABLED: "1" }), false, "only the word true");
+  assert.equal(claimsEnabled({ GAMES_V2: "true" }), false, "the games don't turn claims on");
+  // Claims by code you deploy: with the claims, or with "Add your portfolio" (whose added sites are claimed the same way).
+  assert.equal(codeClaimsEnabled({}), false);
+  assert.equal(codeClaimsEnabled({ CLAIMS_ENABLED: "true" }), true);
+  assert.equal(codeClaimsEnabled({ TOOLS_ENABLED: "true" }), true);
+  assert.equal(codeClaimsEnabled({ GAMES_V2: "true" }), false);
+  // Production ships it off, as its own variable beside GAMES_V2, and the build reads it like the other launch switches.
+  const root = path.join(import.meta.dirname, "..");
+  const wrangler = fs.readFileSync(path.join(root, "wrangler.jsonc"), "utf8");
+  assert.match(wrangler, /"CLAIMS_ENABLED": "false"/);
+  assert.match(wrangler, /"GAMES_V2": "false"/);
+  assert.match(fs.readFileSync(path.join(root, "next.config.ts"), "utf8"), /\["GAMES_V2", "RANKING_V2", "TOOLS_ENABLED", "CLAIMS_ENABLED"\]/);
+  // Every claim route and screen asks the flag, never GAMES_V2 (only the re-grade does).
+  for (const f of ["app/api/owner/verify/route.ts", "app/api/recheck/route.ts", "app/claim/page.tsx", "lib/profile-next/load.ts"]) {
+    const src = fs.readFileSync(path.join(root, f), "utf8");
+    assert.match(src, /@\/lib\/claims\/flag\.mjs/, `${f} reads the flag`);
+    assert.ok(!/gamesEnabled\(\)/.test(src) || f === "app/claim/page.tsx", `${f} doesn't ask the games`);
+  }
 });
 
 test("the hourly check of a site that stops working asks the one profile, and the app drops that page's cached copies", () => {
