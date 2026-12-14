@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { db, ensureSchema } from "@/lib/db";
 import { PRIVATE, fail, keyed } from "@/lib/grader/server";
-import { gate, remember, reserve } from "@/lib/tools/server";
+import { exclusionFor, gate, remember, reserve } from "@/lib/tools/server";
+import { exclusionMessage } from "@/lib/excluded-sites.mjs";
 import { runAllChecks } from "@/lib/tools/run";
 import { EXISTS_TIMEOUT_MS, siteExists } from "@/lib/tools/exists.mjs";
 import { siteHop } from "@/lib/ownership/hop";
@@ -24,6 +25,10 @@ import { profilePath } from "@/lib/profile";
 //       this spelling or another one of the same site (or asked to, the
 //       removal still held, for a site that isn't listed: a listed one
 //       answers "listed" until the removal applies); nothing runs or is saved
+//   409 excluded { kind, message }: PortfolioRank took the site off its list
+//       (data/excluded.json: down, gone, a duplicate, not a portfolio, an
+//       owner's request; lib/excluded-sites.mjs), under any spelling; nothing
+//       runs or is saved
 //   422 unreachable | not_ok | not_html | empty | parked | redirects_away |
 //       redirect_loop { message }: the site isn't really there (one GET,
 //       lib/tools/exists.mjs); nothing is saved or added
@@ -60,6 +65,9 @@ export async function POST(req: Request) {
   // Already on PortfolioRank: say so, with its profile.
   if (g.listed) return NextResponse.json({ url: g.listed, listed: true, path: profilePath(g.listed), already: "listed" }, { headers: PRIVATE });
   if (removal === "held") return refuse();
+  // Taken off the list by PortfolioRank (data/excluded.json): never added again, under any spelling.
+  const ex = exclusionFor(g.url);
+  if (ex) return fail("excluded", 409, { kind: ex.kind, message: exclusionMessage(ex) });
   const before = await seen(db(), g.url);
   if (before && before.status !== "dropped") return NextResponse.json({ url: g.url, listed: false, path: profilePath(g.url), already: "added" }, { headers: PRIVATE });
 

@@ -30,6 +30,7 @@ import { HIDDEN_INDEX } from "../lib/hidden.mjs";
 import { NOT_ANSWERING_SQL, VALID_MARKS, ensureHealthSchema } from "./not-working.mjs";
 import { isWebAddress, listKey, spellingKey, splitSites } from "./list-key.mjs";
 import { CLEANUP_SHARE_ENV, DELIST_MAX_SHARE, allowedShare, excludedUrl, jobSummary } from "./list-util.mjs";
+import { ADDED_BATCH } from "../lib/reviews/added.mjs";
 
 export const PURGE_AFTER_DAYS = 30;
 // Refuse to purge when this share of all rows would go at once: something
@@ -78,7 +79,9 @@ const COLUMNS = [
   "page_text TEXT",
   "facts TEXT",
   "facts_at TEXT",
-  // A site added through /add, captured while not on the list (pipeline/added.mjs): kept delisted, never purged.
+  // A site added through /add, captured while not on the list (pipeline/added.mjs): kept delisted. Purged only
+  // when it is also one of our own removals (data/excluded.json) and not waiting for the owner's review
+  // (purgeDelisted); /add and its nightly capture never take an excluded site again.
   "added_at TEXT",
 ];
 
@@ -276,7 +279,9 @@ export async function syncRoster(
  * `deleteShots(shotKey)` removes a capture's files from R2; when it throws,
  * that row is kept and retried on the next run. A row whose key is listed
  * under another address (a split site) is never purged: it holds the site's
- * history until it is merged into the listed row.
+ * history until it is merged into the listed row. Nor is a site added through
+ * /add (added_at set) while it waits for the owner's review (a pending row of
+ * the "added" batch): the review shows its pictures.
  */
 export async function purgeDelisted(
   db,
@@ -291,15 +296,21 @@ export async function purgeDelisted(
   const listedSpellings = new Set(listed.map(spellingKey).filter(Boolean));
   const due = [];
   let notOurs = 0;
+  // An added site waiting for the owner's review (pipeline/added.mjs): the review row names its pictures.
+  const reviews = (await db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'status_reviews'")).rows.length > 0;
+  const waiting = reviews
+    ? `(p.added_at IS NOT NULL AND EXISTS (SELECT 1 FROM status_reviews r WHERE r.url = p.url AND r.batch = '${ADDED_BATCH}' AND r.status = 'pending'))`
+    : "0";
   for (const r of (
     await db.execute({
-      sql: "SELECT url, shot_key FROM portfolios WHERE delisted_at IS NOT NULL AND delisted_at <= ?",
+      sql: `SELECT p.url, p.shot_key, ${waiting} AS waiting FROM portfolios p WHERE p.delisted_at IS NOT NULL AND p.delisted_at <= ?`,
       args: [cutoff],
     })
   ).rows) {
     const url = String(r.url);
     const key = listKey(url);
-    if (listedKeys.has(key)) log(`kept ${url}: its site is listed under another address (a split site, kept until it is merged)`);
+    if (Number(r.waiting)) log(`kept ${url}: added through /add and waiting for your review`);
+    else if (listedKeys.has(key)) log(`kept ${url}: its site is listed under another address (a split site, kept until it is merged)`);
     else if (ours.has(key) || !isWebAddress(url) || listedSpellings.has(spellingKey(url))) due.push({ url, shotKey: r.shot_key == null ? null : String(r.shot_key) });
     else {
       notOurs++;

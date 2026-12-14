@@ -7,14 +7,20 @@ import { MAX_VERIFIED, controlProof, getClaim, openClaim, otherControlOwner, own
 import { PRIVATE, fail, overLimit, rateLimited } from "@/lib/games/server";
 import { VERIFY_TIMEOUT_MS, VERIFY_TRIES_PER_HOUR, checkProof, verificationFileUrl, verificationPath, verificationTag } from "@/lib/ownership/verify.mjs";
 import { siteHop } from "@/lib/ownership/hop";
-import { loadProfile } from "@/lib/profile";
+import { loadClaimableProfile } from "@/lib/profile-next/public";
 import { codeClaimsEnabled } from "@/lib/claims/flag.mjs";
 import { accountTooNew, guardConfig } from "@/lib/rater";
 
 // Prove you own a portfolio with code you deploy (lib/ownership/verify.mjs),
 // while claims on the profile (CLAIMS_ENABLED) or "Add your portfolio"
-// (TOOLS_ENABLED) are on (lib/claims/flag.mjs; 404 otherwise). For a listed
-// portfolio or one added through /add. Signed in with GitHub.
+// (TOOLS_ENABLED) are on (lib/claims/flag.mjs; 404 otherwise). Only for a
+// listed portfolio (also one that is not working: its owner's tools still
+// find it) or, with TOOLS_ENABLED on, one added through /add
+// (lib/profile-next/public.ts loadClaimableProfile); any other address,
+// a discovered site that is not listed included, is unknown_portfolio.
+// Signed in with GitHub.
+// Every 200 also carries rules: { minAccountAgeDays, maxVerified }, the
+// review rule below, for the panel's words (components/profile-next/ClaimPanel.tsx).
 //
 // GET  /api/owner/verify?url=<address>
 //   This account's claim on the site, without opening one (the profile asks
@@ -71,6 +77,9 @@ async function shape(c: Claim) {
   };
 }
 
+/** The review rule's numbers, for the panel's words: 0 days when the account age rule is off. */
+const rules = () => ({ minAccountAgeDays: guardConfig().minAccountAgeDays ?? 0, maxVerified: MAX_VERIFIED });
+
 async function signedIn() {
   const s = await auth();
   return s?.raterId?.startsWith("gh:") && s.login ? { id: s.raterId, login: s.login, tooNew: accountTooNew({ type: "human", accountCreatedAt: s.accountCreatedAt }) } : null;
@@ -83,10 +92,10 @@ export async function GET(req: Request) {
   const asked = (new URL(req.url).searchParams.get("url") ?? "").slice(0, 500);
   if (!asked) return fail("bad_request", 400);
   await ensureSchema();
-  const profile = await loadProfile(asked);
+  const profile = await loadClaimableProfile(asked);
   if (!profile) return fail("unknown_portfolio", 400);
   const claim = (await getClaim(db(), { url: profile.url, owner: me.id })) as Claim | undefined;
-  return NextResponse.json({ claim: claim ? await shape(claim) : null, others: await otherControlOwner(db(), { url: profile.url, owner: me.id }) }, { headers: PRIVATE });
+  return NextResponse.json({ claim: claim ? await shape(claim) : null, others: await otherControlOwner(db(), { url: profile.url, owner: me.id }), rules: rules() }, { headers: PRIVATE });
 }
 
 export async function POST(req: Request) {
@@ -104,13 +113,13 @@ export async function POST(req: Request) {
   const method = String(body?.method ?? "start");
   if (!asked || !["start", "file", "meta"].includes(method)) return fail("bad_request", 400);
   await ensureSchema();
-  const profile = await loadProfile(asked);
+  const profile = await loadClaimableProfile(asked);
   if (!profile) return fail("unknown_portfolio", 400);
   const url = profile.url;
   const owner = me.id;
   const now = new Date();
   const answer = async (c: Claim, extra: Record<string, unknown> = {}) =>
-    NextResponse.json({ claim: await shape(c), others: await otherControlOwner(db(), { url, owner }), ...extra }, { headers: PRIVATE });
+    NextResponse.json({ claim: await shape(c), others: await otherControlOwner(db(), { url, owner }), rules: rules(), ...extra }, { headers: PRIVATE });
   let claim = (await openClaim(db(), { url, owner, login: me.login, token: randomBytes(16).toString("base64url"), now })) as Claim;
   if (claim.status === "verified" && (await controlProof(db(), { url, owner }))) return answer(claim);
 

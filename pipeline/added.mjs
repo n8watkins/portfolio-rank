@@ -4,16 +4,26 @@
 // daily Lighthouse refresh; joins the face-offs once he OKs it on
 // /admin/review).
 //
+//   0. healAdded: an added site's row that is captured but not marked (written
+//      before captures marked their own rows, say) is marked now, so it is
+//      not counted as listed and reaches the owner's review.
 //   1. addedQueue: the added sites the capture takes tonight (pipeline/capture.mjs
 //      main), oldest first, ADDED_PER_NIGHT at most: pending in the discovery
 //      seen-set with source "tools", not on the list, not removed by their
-//      owner, not captured yet, and not waiting out a failed capture's retry.
+//      owner, not taken off the list by us (data/excluded.json,
+//      lib/excluded-sites.mjs), not captured yet, and not waiting out a
+//      failed capture's retry.
 //   2. The capture itself is the listed sites' (captureSite): pictures, page
-//      text, facts, the first five seconds and the design reading.
-//   3. markAdded: each row it wrote is marked added_at and kept delisted, so
-//      the roster sync never counts it as a site leaving the list, no job that
-//      works on the list touches it, and the purge keeps it (only our own
-//      removals are purged, pipeline/roster.mjs purgeDelisted).
+//      text, facts, the first five seconds and the design reading. Each row
+//      it writes for an added site is marked added_at and kept delisted in the
+//      same write (capture.mjs addedMark), so a run killed mid-queue (the
+//      job's time limit, a cancel) never leaves one looking listed: the roster
+//      sync never counts it as a site leaving the list and no job that works
+//      on the list touches it.
+//   3. markAdded: the same marks once more after the queue, for every row
+//      the run took.
+//      The purge (pipeline/roster.mjs purgeDelisted) deletes only our own
+//      removals, and never an added row that is waiting for the owner's review.
 //   4. queueAddedReviews: a captured one gets one review row (batch "added",
 //      proposed "relist", never pre-ticked, no grader verdicts, so no rule
 //      applies it). Confirm lists it the way every relist is listed
@@ -28,6 +38,7 @@ import { REVIEW_COLUMNS, REVIEW_TABLES } from "../lib/reviews/schema.mjs";
 import { ownerMarks } from "../lib/ownership/same-site.mjs";
 import { parseJsonc } from "../scripts/check-worker-exports.mjs";
 import { ADDED_BATCH, ADDED_GROUP, ADDED_SQL } from "../lib/reviews/added.mjs";
+import { exclusionIndex, exclusionOf } from "../lib/excluded-sites.mjs";
 
 export { ADDED_BATCH, ADDED_GROUP, ADDED_SQL, addedReview } from "../lib/reviews/added.mjs";
 
@@ -57,12 +68,24 @@ const hostOf = (url) => {
   }
 };
 
+/** data/excluded.json, the sites we took off the list (an empty list when the file is missing). */
+export function readExcluded(read = () => readFileSync(new URL("../data/excluded.json", import.meta.url), "utf8")) {
+  try {
+    return JSON.parse(read());
+  } catch (e) {
+    if (e?.code === "ENOENT") return [];
+    throw e;
+  }
+}
+
 /**
  * Tonight's added sites to capture: [{ url, name, added: true }].
  * @param {any} db
- * @param {{ listed: Set<string>, now?: Date, limit?: number }} o `listed`: the addresses on data/feed.json
+ * @param {{ listed: Set<string>, excluded?: unknown[], now?: Date, limit?: number }} o `listed`: the addresses on
+ *   data/feed.json; `excluded`: data/excluded.json's entries (read from the file when not given)
  */
-export async function addedQueue(db, { listed, now = new Date(), limit = ADDED_PER_NIGHT }) {
+export async function addedQueue(db, { listed, excluded = readExcluded(), now = new Date(), limit = ADDED_PER_NIGHT }) {
+  const ours = exclusionIndex(excluded);
   let rows;
   try {
     rows = (
@@ -83,7 +106,8 @@ export async function addedQueue(db, { listed, now = new Date(), limit = ADDED_P
   const marks = await ownerMarks(db, { fresh: true });
   return rows
     .map((r) => String(r.url))
-    .filter((url) => !listed.has(url) && !marks.isRemoved(url) && !marks.isHeld(url))
+    // An excluded site is never captured through /add: its row would be purged and captured again every month.
+    .filter((url) => !listed.has(url) && !marks.isRemoved(url) && !marks.isHeld(url) && !exclusionOf(ours, url))
     .slice(0, limit)
     .map((url) => ({ url, name: hostOf(url), added: true }));
 }
@@ -107,6 +131,33 @@ export async function markAdded(db, urls, { listed, now = new Date() }) {
     });
   }
   return mine.length;
+}
+
+/**
+ * Self-healing: marks (as markAdded) every row that is an added site's but is not marked: captured (status
+ * 'live'), not on the list, missing added_at or delisted_at, and either pending in the seen-set from /add
+ * (source "tools") or waiting for the owner's review as an added site. Such a row was written by a capture
+ * that did not mark it (before captures marked their own rows); left as it is, it counts as listed, or, once
+ * the roster sync delists it, never reaches the review and is never taken again. Returns how many it marked.
+ * @param {any} db
+ * @param {{ listed: Set<string>, now?: Date }} o
+ */
+export async function healAdded(db, { listed, now = new Date() }) {
+  const has = async (table) => (await db.execute({ sql: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", args: [table] })).rows.length > 0;
+  const from = [];
+  if (await has("discovery_sites")) from.push({ sql: "EXISTS (SELECT 1 FROM discovery_sites d WHERE d.url = p.url AND d.status = 'pending' AND d.source = 'tools')", args: [] });
+  if (await has("status_reviews")) from.push({ sql: "EXISTS (SELECT 1 FROM status_reviews r WHERE r.url = p.url AND r.batch = ? AND r.status = 'pending')", args: [ADDED_BATCH] });
+  if (!from.length) return 0;
+  const rows = (
+    await db.execute({
+      sql: `SELECT p.url FROM portfolios p
+            WHERE p.status = 'live' AND (p.added_at IS NULL OR p.delisted_at IS NULL) AND (${from.map((f) => f.sql).join(" OR ")})`,
+      args: from.flatMap((f) => f.args),
+    })
+  ).rows;
+  const urls = rows.map((r) => String(r.url)).filter((u) => !listed.has(u));
+  if (urls.length) await markAdded(db, urls, { listed, now });
+  return urls.length;
 }
 
 /**
