@@ -1174,7 +1174,7 @@ async function startServer(env) {
   throw new Error("the server did not start");
 }
 
-test("production's switches: the older claim flow, the ELO in the tier block, Check again as a link, no page for a site that is not listed", { skip: skip || !built }, async () => {
+test("every launch switch off: the older claim flow, the ELO in the tier block, Check again as a link, no page for a site that is not listed", { skip: skip || !built }, async () => {
   const base = await startServer({ TOOLS_ENABLED: "false", CLAIMS_ENABLED: "false", GAMES_V2: "false", RANKING_V2: "false", FULLPAGE_PREVIEW_ENABLED: "false", IMAGES_BASE_URL: "" });
   const { res, html } = await page(base, PROD_SITE.url);
   assert.equal(res.status, 200);

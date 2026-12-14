@@ -465,7 +465,7 @@ The 25 sites the community list had dropped before this rule were put back into 
 ### An owner removes their site
 
 1. **Prove control.**
-   The owner signs in with GitHub (an account at least 30 days old) and proves the site is theirs: the meta tag, the GitHub Pages address, a file at the site root (only while claims on the profile, `CLAIMS_ENABLED`, or "Add your portfolio" are on, both Off), or a claim you reviewed.
+   The owner signs in with GitHub (an account at least 30 days old) and proves the site is theirs: the meta tag, the GitHub Pages address, a file at the site root (only while claims on the profile, `CLAIMS_ENABLED`, on since 2026-12-13, or "Add your portfolio", still off, is on), or a claim you reviewed.
    A link from the page is not enough to remove.
    With `CLAIMS_ENABLED` on, all of this happens on the site's own profile (`components/profile-next/ClaimPanel.tsx`): Claim it, the file or the meta tag with Verify, then Check again, Hide the report and Remove.
    A proof from a GitHub account younger than 30 days, or from an account that already manages 3 sites, waits for your review on `/admin`.
