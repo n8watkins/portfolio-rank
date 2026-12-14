@@ -174,7 +174,7 @@ The retired hand-off's caps (`handoffPerDay`, `handoffWaiting`, `handoffReserve`
 - `DISCOVERY_SCHEDULE`: `on` lets the daily schedule (22:00 UTC) run. Off until the owner turns it on: until then nothing runs unless someone starts the workflow by hand.
 - `DISCOVERY_TARGET`: `production` points the job at the production database; without it (the default) the job stops at its first step and writes nothing, since staging was removed on 2026-11-22.
 - `DISCOVERY_UNTIL`: a date (YYYY-MM-DD, UTC), the last day a run may write; past it every run, scheduled or by hand, stops before it starts and writes nothing.
-  The first production week runs until 2026-12-21 (owner, 2026-12-14: "automatically turn off discovery after a week to see progress"); move the date to run again.
+  The first production week runs from 2026-12-14 through 2026-12-20, seven daily runs (owner, 2026-12-14: "automatically turn off discovery after a week to see progress"); move the date to run again.
 - `DISCOVERY_HANDOFF`: `on` routes the sites that pass: clear ones are cleared for the list, unsure ones go to the owner's review page. Off until the owner turns it on; while it is off nothing is cleared, so the daily sync's listing step has nothing to list.
 
 
