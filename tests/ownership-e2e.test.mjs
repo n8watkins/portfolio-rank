@@ -11,6 +11,7 @@ import { createClient } from "@libsql/client";
 import { listen } from "./helpers/listen.mjs";
 import { sessionCookie } from "./helpers/session.mjs";
 import { seen } from "../lib/discovery/sites.mjs";
+import excludedList from "../data/excluded.json" with { type: "json" };
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 const DB_URL = process.env.E2E_DB_URL ?? `file:${process.cwd()}/data/portfoliorank.db`;
@@ -246,6 +247,38 @@ test("add: a site its owner removed is refused under any spelling; a held remova
   } finally {
     await db.execute({ sql: "DELETE FROM portfolio_owner WHERE url IN (?, ?, ?)", args: [removedRow, heldRow, heldListed] });
   }
+});
+
+test("add: a site PortfolioRank took off its list (data/excluded.json) is refused under any spelling, with why; a tool check doesn't add it either", async () => {
+  // Real entries of each kind (a test fails loudly if the file loses them).
+  const of = (kind) => excludedList.find((e) => typeof e === "object" && e.kind === kind);
+  const dead = of("dead");
+  const dupe = of("duplicate");
+  const notPortfolio = of("not_portfolio");
+  for (const [entry, message] of [
+    [dead, /stopped working/],
+    [dupe, new RegExp(`already on PortfolioRank: ${dupe.duplicate_of.replace(/[.]/g, "\\.")}`)],
+    [notPortfolio, /isn't a portfolio/],
+  ]) {
+    const host = new URL(entry.url).hostname.replace(/^www\./, "");
+    for (const url of [entry.url, `https://www.${host}/`, host.toUpperCase()]) {
+      sites.set(`https://${host}/`, [200, PAGE(host)]);
+      const before = asked.length;
+      const r = await add(url);
+      assert.equal(r.status, 409, `${url}: ${JSON.stringify(r.body)}`);
+      assert.equal(r.body.error, "excluded");
+      assert.equal(r.body.kind, entry.kind);
+      assert.match(r.body.message, message);
+      assert.equal(asked.length, before, "nothing was fetched");
+    }
+    assert.equal(await seen(db, entry.url), null, "not added");
+    assert.equal(await seen(db, `https://${host}/`), null, "not added");
+  }
+  // The free checklist on an excluded site answers, but doesn't add the site.
+  const host = new URL(dead.url).hostname;
+  const r = await call("POST", "/api/tools/checklist", { url: `https://${host}/` });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(await seen(db, `https://${host}/`), null, "a tool check doesn't add an excluded site");
 });
 
 test("add: a site must answer 200 with HTML that isn't parked; nothing is added otherwise", async () => {

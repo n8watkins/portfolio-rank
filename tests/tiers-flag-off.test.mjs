@@ -73,7 +73,7 @@ test("with RANKING_V2 off, no page shows tiers by ELO, though the tier data is t
   for (const m of TIER_MARKERS) assert.ok(!top.html.includes(m), `/top shows "${m}"`);
   assert.equal((await get("/top/ai")).status, 404);
 
-  // A grade report for the same site: Gemini's letter (B) on the page and in the API, not the tier by ELO (SSS).
+  // The retired grader's report address for the same site leads to the site's profile (app/grade/[id]/route.ts).
   const id = "flagOffTierReport00001";
   const report = { facts: [], judgments: [], strengths: [], fixes: [], percentile: null, similar: [], better: [] };
   await db.execute({
@@ -81,13 +81,10 @@ test("with RANKING_V2 off, no page shows tiers by ELO, though the tier data is t
           VALUES (?, ?, ?, 'done', ?, ?, '2026-11-13T00:00:00Z', '2026-11-13T00:00:00Z', '2026-11-13T00:00:00Z')`,
     args: [id, SITE, new URL(SITE).hostname.replace(/^www\./, ""), JSON.stringify(grade), JSON.stringify(report)],
   });
-  const api = await (await fetch(`${BASE}/api/grade/${id}`)).json();
-  assert.equal(api.report.tier, "B");
-  assert.equal(api.report.eloTiers, undefined);
-  const page = await get(`/grade/${id}`);
-  assert.equal(page.status, 200);
-  assert.match(page.html, /aria-label="Tier B"/);
-  for (const m of TIER_MARKERS) assert.ok(!page.html.includes(m), `the report shows "${m}"`);
+  const moved = await fetch(`${BASE}/grade/${id}`, { redirect: "manual" });
+  assert.equal(moved.status, 308);
+  assert.equal(new URL(moved.headers.get("location") ?? "", BASE).pathname, `/p/${encodeURIComponent(SITE)}`);
+  assert.equal((await fetch(`${BASE}/api/grade/${id}`)).status, 404, "the grader's API is gone");
 
   // Home, and How grading works: as before.
   for (const path of ["/", "/grading"]) {

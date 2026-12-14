@@ -29,8 +29,9 @@ import c from "./claim.module.css";
 //   failed          the same, with what the check found (or a review that
 //                   found no proof)
 //   review          proven, but a person checks it first (a GitHub account
-//                   younger than MIN_GITHUB_ACCOUNT_AGE_DAYS, or more than 3
-//                   sites; the rule /api/owner/claims keeps too)
+//                   younger than MIN_GITHUB_ACCOUNT_AGE_DAYS, or more than
+//                   MAX_VERIFIED sites; the rule /api/owner/claims keeps too;
+//                   the numbers come with the answer, as `rules`)
 //   verified        Check again, Hide the report, Remove; then the removal's
 //                   own states (confirm, held with Cancel, removed)
 
@@ -56,14 +57,38 @@ const REASONS: Record<string, string> = {
 };
 const ERRORS: Record<string, string> = {
   rate_limited: "That's 5 checks this hour. Try again in a little while.",
-  account_too_new: "Owner tools need a GitHub account at least 30 days old.",
+  account_too_new: "Owner tools need an older GitHub account.",
   not_owner: "This account hasn't proven it owns this site.",
   hide_needs_meta: "Hiding the report needs the code on your site first.",
   remove_needs_meta: "Removing the site needs the code on your site first.",
   cancel_needs_meta: "Cancelling a removal needs the code on your site first.",
   network: "We couldn't reach PortfolioRank. Check your connection and try again.",
 };
-const errorText = (b: Record<string, unknown>) => ERRORS[String(b.error)] ?? "That didn't work. Try again in a moment.";
+const errorText = (b: Record<string, unknown>) =>
+  b.error === "account_too_new" && Number(b.minAccountAgeDays) > 0
+    ? `Owner tools need a GitHub account at least ${Number(b.minAccountAgeDays)} days old.`
+    : (ERRORS[String(b.error)] ?? "That didn't work. Try again in a moment.");
+
+/** The review rule's numbers, as /api/owner/verify sends them (MIN_GITHUB_ACCOUNT_AGE_DAYS, MAX_VERIFIED). */
+export type ClaimRules = { minAccountAgeDays: number; maxVerified: number };
+
+const rulesOf = (b: Record<string, unknown>): ClaimRules | null => {
+  const r = b.rules as Partial<ClaimRules> | undefined;
+  return r && Number.isFinite(r.minAccountAgeDays) && Number.isFinite(r.maxVerified) ? { minAccountAgeDays: Number(r.minAccountAgeDays), maxVerified: Number(r.maxVerified) } : null;
+};
+
+/** Why a proven claim waits for a person, in the rule's own numbers. */
+export function reviewText(review: ClaimView["review"], rules: ClaimRules | null, domain: string): string {
+  if (review === "new_account") {
+    const age = rules && rules.minAccountAgeDays > 0 ? `less than ${rules.minAccountAgeDays} days old` : "new";
+    return `We found your proof. Your GitHub account is ${age}, so a person checks the claim before ${domain} is yours to manage.`;
+  }
+  if (review === "limit") {
+    const count = rules ? `${rules.maxVerified} site${rules.maxVerified === 1 ? "" : "s"}` : "as many sites as we confirm by ourselves";
+    return `We found your proof. Your account already manages ${count}, so a person checks this claim before ${domain} is yours to manage.`;
+  }
+  return "A person checks this claim by hand. Once it's accepted, the owner's tools appear here.";
+}
 
 async function call(method: "GET" | "POST", path: string, body?: unknown): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
   try {
@@ -97,6 +122,7 @@ export function ClaimPanel({ url, domain, can, steps, recheck }: { url: string; 
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [confirmText, setConfirmText] = useState("");
+  const [rules, setRules] = useState<ClaimRules | null>(null);
 
   const github = session !== "loading" && session !== null && session.provider === "github";
   const emailAccount = session !== "loading" && session !== null && session.provider === "email";
@@ -110,6 +136,7 @@ export function ClaimPanel({ url, domain, can, steps, recheck }: { url: string; 
       if (res.ok) {
         setClaim((res.body.claim as ClaimView | null) ?? null);
         setOthers(Boolean(res.body.others));
+        setRules(rulesOf(res.body));
       } else setError(errorText(res.body));
       setPhase("ready");
     });
@@ -128,6 +155,7 @@ export function ClaimPanel({ url, domain, can, steps, recheck }: { url: string; 
       if (!res.ok) return setError(errorText(res.body));
       setClaim(res.body.claim as ClaimView);
       setOthers(Boolean(res.body.others));
+      setRules(rulesOf(res.body));
       if (res.body.reason) setFailed(REASONS[String(res.body.reason)] ?? REASONS.not_found);
     },
     [url]
@@ -213,13 +241,7 @@ export function ClaimPanel({ url, domain, can, steps, recheck }: { url: string; 
     body = (
       <>
         <Head icon={<Clock aria-hidden />} tone="warn" title="Waiting for a review" />
-        <p className={r.shareP}>
-          {claim.review === "new_account"
-            ? `We found your proof. Your GitHub account is less than 30 days old, so a person checks the claim before ${domain} is yours to manage.`
-            : claim.review === "limit"
-              ? `We found your proof. Your account already manages 3 sites, so a person checks this claim before ${domain} is yours to manage.`
-              : `A person checks this claim by hand. Once it's accepted, the owner's tools appear here.`}
-        </p>
+        <p className={r.shareP}>{reviewText(claim.review, rules, domain)}</p>
         <p className={c.small}>There&apos;s nothing more to do. Come back to this page to see the answer.</p>
       </>
     );

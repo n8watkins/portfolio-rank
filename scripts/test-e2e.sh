@@ -43,11 +43,11 @@ export PSI_API_BASE="http://127.0.0.1:$E2E_PSI_PORT/runPagespeed"
 unset PSI_API_KEY
 # No 30 s wait between a device's two Lighthouse runs against the stand-in.
 export PSI_RUN_GAP_MS=0
-# "Grade my portfolio" (tests/grader-api.test.mjs): on, with local stand-ins
-# for the portfolio sites, GitHub's API and Gemini served by that test, the
-# screenshots in a local folder and emails kept in the email_outbox table.
-# lib/grader/server.ts ignores the stand-ins on the deployed Workers.
-export GRADER_ENABLED=true
+# A local stand-in for the portfolio sites (GRADER_TEST_SITE, named for the
+# retired grader that first used it), served by the test that needs it
+# (tests/tools-api.test.mjs, tests/ownership-e2e.test.mjs); screenshots from a
+# local folder (GRADER_TEST_SHOTS_DIR) and emails kept in the email_outbox
+# table. lib/grader/server.ts ignores the stand-ins on the deployed Workers.
 export E2E_GRADER_MOCK_PORT="${E2E_GRADER_MOCK_PORT:-$FREE_GRADER}"
 # The free tools (tests/tools-api.test.mjs), with PageSpeed from the stand-in above.
 export TOOLS_ENABLED=true
@@ -67,15 +67,12 @@ unset KIT_FORM_ID KIT_BROADCAST_MODE
 # A low speed cap, so tests/tools-api.test.mjs can reach it (it can only lower the defaults).
 export TOOLS_CAPS='{"speed":{"network":3}}'
 export GRADER_TEST_SITE="http://127.0.0.1:$E2E_GRADER_MOCK_PORT"
-export GRADER_TEST_GITHUB_API="http://127.0.0.1:$E2E_GRADER_MOCK_PORT/github"
-export GRADER_TEST_GEMINI_API="http://127.0.0.1:$E2E_GRADER_MOCK_PORT/gemini"
 export GRADER_TEST_SHOTS_DIR="$PWD/data/e2e-shots"
-export GITHUB_DISPATCH_TOKEN="e2e-dispatch-token"
 export EMAIL_TRANSPORT=outbox
 # Not "production": the local Cloudflare context would otherwise fill it in
 # from wrangler.jsonc, and the outbox refuses to run on a deployed Worker.
 export SITE_ENV=test
-unset GEMINI_API_KEY TURNSTILE_SECRET_KEY SEND_EMAIL
+unset GEMINI_API_KEY TURNSTILE_SECRET_KEY SEND_EMAIL GITHUB_DISPATCH_TOKEN
 # Games, badges, claims, live stats and reports (lib/games), off in
 # production until the redesign ships, are tested switched on, with a local
 # stand-in for the GitHub API served by tests/games-api.test.mjs on its own
@@ -116,20 +113,23 @@ for _ in $(seq 1 120); do
 done
 echo "e2e: app on port $PORT, stand-ins on $E2E_PSI_PORT, $E2E_GRADER_MOCK_PORT and $E2E_GAMES_GH_PORT; server log $E2E_SERVER_LOG"
 # A test or hook that never settles (a stand-in port taken by another run,
-# say) fails after five minutes instead of stalling the whole run.
+# say) fails after five minutes instead of stalling the whole run, and
+# --test-force-exit ends each file once its tests are done, even when a timed-out
+# test left a browser or a server open (without it the run waited on that
+# handle until CI's time limit cancelled the job, and no failure was reported).
 # Every test by default. E2E_TESTS=site runs only the ones that need this
 # server, for CI, where npm run test:unit has already run the rest.
 # E2E_ONLY="tests/a.test.mjs tests/b.test.mjs" runs just those files.
 if [ -n "${E2E_ONLY:-}" ]; then
   read -r -a only_tests <<< "$E2E_ONLY"
-  node --test --test-concurrency=1 --test-timeout=300000 "${only_tests[@]}"
+  node --test --test-concurrency=1 --test-timeout=300000 --test-force-exit "${only_tests[@]}"
 elif [ "${E2E_TESTS:-all}" = "site" ]; then
   mapfile -t site_tests < <(node scripts/test-unit.mjs --list-site)
   if [ "${#site_tests[@]}" -eq 0 ]; then
     echo "e2e: no tests that need the site were found" >&2
     exit 1
   fi
-  node --test --test-concurrency=1 --test-timeout=300000 "${site_tests[@]}"
+  node --test --test-concurrency=1 --test-timeout=300000 --test-force-exit "${site_tests[@]}"
 else
-  node --test --test-concurrency=1 --test-timeout=300000 "tests/*.test.mjs"
+  node --test --test-concurrency=1 --test-timeout=300000 --test-force-exit "tests/*.test.mjs"
 fi

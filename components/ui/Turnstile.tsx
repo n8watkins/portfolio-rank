@@ -13,7 +13,7 @@ import { TURNSTILE_SITE_KEY } from "@/lib/site";
 // Usage:
 //   const ts = useRef<TurnstileHandle>(null);
 //   <form onFocus={prefetchTurnstile} onPointerEnter={prefetchTurnstile}>
-//     <Turnstile ref={ts} action="grade" onToken={setToken} />
+//     <Turnstile ref={ts} action="poll-vote" onToken={setToken} />
 //   ...after a submit, ts.current?.reset() for a fresh token.
 // When the widget can't load (blocked, offline, an unlisted host in local
 // runs), onError fires; send the request anyway, and the server decides
@@ -62,7 +62,7 @@ export type TurnstileHandle = { reset: () => void };
 export const Turnstile = forwardRef<
   TurnstileHandle,
   {
-    /** The action the server expects ("grade", "grade-email", "poll-vote"). */
+    /** The action the server expects ("poll-vote", "report-email", "newsletter", "signin-email"). */
     action: string;
     onToken: (token: string) => void;
     /** The token expired or the widget failed: clear any stored token. */

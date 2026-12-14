@@ -1,4 +1,6 @@
 import feed from "@/data/feed.json";
+import excludedSites from "@/data/excluded.json";
+import { exclusionIndex, exclusionOf } from "@/lib/excluded-sites.mjs";
 import { db, ensureSchema } from "@/lib/db";
 import { rateLimit } from "@/lib/polls/store.mjs";
 import { verifyTurnstile } from "@/lib/turnstile";
@@ -33,6 +35,14 @@ for (const p of feed as { url: string }[]) {
   } catch {
     // A malformed roster entry is simply not matched.
   }
+}
+
+// The sites PortfolioRank took off its list (data/excluded.json), by list key.
+const excluded = exclusionIndex(excludedSites as unknown[]);
+
+/** Why PortfolioRank took this site off its list (data/excluded.json), under any spelling, or null. */
+export function exclusionFor(url: string): { url: string; kind: string | null; duplicateOf: string | null } | null {
+  return exclusionOf(excluded, url);
 }
 
 /** The listed portfolio's own address for a checked one, or null when it isn't on the list. */
@@ -106,10 +116,13 @@ export const wantsFresh = (g: Gate) => g.body.fresh === true;
  * decision 2026-11-12: no opt-in box, said under the button and in the
  * privacy policy.
  * A site whose owner removed it (applied or held, under any spelling;
- * lib/ownership/same-site.mjs) is never added again.
+ * lib/ownership/same-site.mjs) is never added again, and neither is one
+ * PortfolioRank took off its list (data/excluded.json: down, gone, a
+ * duplicate, not a portfolio; lib/excluded-sites.mjs).
  */
 export async function remember(g: Gate, loaded: boolean): Promise<{ status: string; added: boolean } | null> {
   if (g.listed || !loaded) return null;
+  if (exclusionFor(g.url)) return null;
   if (await addRefusal(db(), [g.url])) return null;
   return addPending(db(), { url: g.url, source: "tools" });
 }

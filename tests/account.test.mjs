@@ -8,7 +8,7 @@ import path from "node:path";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
 import { accountData, deleteAccount, gradeShotKeys } from "../lib/account.mjs";
-import { ensurePeopleSchema } from "../pipeline/people.mjs";
+import { PEOPLE_TABLES, applyTables } from "../lib/pipeline-schema.mjs";
 
 const ME = "gh:101";
 const YOU = "gh:202";
@@ -79,7 +79,7 @@ const MY_VISITOR = "kMyVisitorHash000000a";
 const YOUR_VISITOR = "kYourVisitorHash00000b";
 
 async function withGrades(db) {
-  await ensurePeopleSchema(db);
+  await applyTables(db, PEOPLE_TABLES);
   const now = new Date().toISOString();
   for (const [job, visitor] of [["job-me", MY_VISITOR], ["job-you", YOUR_VISITOR]]) {
     await db.batch(

@@ -68,14 +68,14 @@ test("sign-in emails have their own per-address cap, apart from reports", async 
   const db = await freshDb();
   const sent = [];
   const transport = { name: "memory", send: async (m) => void sent.push(m) };
-  const gate = createEmailGate({ db, transport, caps: { day: 50, perRecipient: 2, perRecipientByKind: { signin: 3 }, kinds: { signin: 10, "grade-report": 10 }, reserve: {} }, secret: SECRET, now: () => new Date(T0) });
+  const gate = createEmailGate({ db, transport, caps: { day: 50, perRecipient: 2, perRecipientByKind: { signin: 3 }, kinds: { signin: 10, "report-link": 10 }, reserve: {} }, secret: SECRET, now: () => new Date(T0) });
   const mail = { to: "ada@example.com", subject: "s", text: "t" };
   for (let i = 0; i < 3; i++) assert.deepEqual(await gate.send({ kind: "signin", ...mail }), { sent: true });
   assert.deepEqual(await gate.send({ kind: "signin", ...mail }), { sent: false, reason: "cap:recipient" });
   // Reports to the same address still go out: the sign-in links don't count against them.
-  assert.deepEqual(await gate.send({ kind: "grade-report", ...mail }), { sent: true });
-  assert.deepEqual(await gate.send({ kind: "grade-report", ...mail }), { sent: true });
-  assert.deepEqual(await gate.send({ kind: "grade-report", ...mail }), { sent: false, reason: "cap:recipient" });
+  assert.deepEqual(await gate.send({ kind: "report-link", ...mail }), { sent: true });
+  assert.deepEqual(await gate.send({ kind: "report-link", ...mail }), { sent: true });
+  assert.deepEqual(await gate.send({ kind: "report-link", ...mail }), { sent: false, reason: "cap:recipient" });
 });
 
 test("the mailroom transport sends the mailroom kind and fails when the mailroom refuses", async () => {

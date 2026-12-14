@@ -36,9 +36,9 @@ export const ROUTES: Record<
   // "/about" when the about page ships.
   about: "/how",
   grading: "/grading",
-  // The grade pages, while "grade my portfolio" is on (GRADER_ENABLED, read
-  // at build time by next.config.ts so server and browser agree).
-  grade: process.env.NEXT_PUBLIC_GRADER_ENABLED === "true" ? "/grade" : null,
+  // The old visitor grader is retired (owner, 2026-12-13): /grade redirects
+  // to /add, or home while /add is off (next.config.ts). Null, so the links still written against it show nothing.
+  grade: null,
   // "Add your portfolio": every check at once, then the profile; while
   // TOOLS_ENABLED is on (inlined the same way). It replaces "Grade yours" and
   // the free tools in the shell (owner, 2026-11-12).
@@ -67,7 +67,6 @@ export function navKeyFor(pathname: string): NavKey {
     case "/blog":
       return "blog";
     case "/add":
-    case "/grade":
     case "/me":
       return "grade";
     default:
@@ -98,26 +97,11 @@ export const NAV: NavItem[] = only(
       ]
 );
 
-/** What the visitor has done, as far as the shell needs to know. */
-export type VisitorState = {
-  /** A grade is queued or running for this visitor. */
-  queued?: boolean;
-  /** This visitor has a finished report or a claimed listed portfolio. */
-  graded?: boolean;
-};
+export type PrimaryAction = { href: string; label: string };
 
-export type PrimaryAction = { href: string; label: string; done: boolean };
-
-/**
- * The one highlighted action: "Grade yours", or "Your portfolio" (or "Your
- * report" while a grade runs) once that is done. Null while the grade pages
- * are not live.
- */
-export function primaryAction(v: VisitorState = {}): PrimaryAction | null {
-  if (v.queued && ROUTES.me) return { href: ROUTES.me, label: "Your report", done: true };
-  if (v.graded && ROUTES.me) return { href: ROUTES.me, label: "Your portfolio", done: true };
-  if (ROUTES.add) return { href: ROUTES.add, label: "Add your portfolio", done: false };
-  if (ROUTES.grade) return { href: ROUTES.grade, label: "Grade yours", done: false };
+/** The one highlighted action: "Add your portfolio", or null while /add is not live. */
+export function primaryAction(): PrimaryAction | null {
+  if (ROUTES.add) return { href: ROUTES.add, label: "Add your portfolio" };
   return null;
 }
 

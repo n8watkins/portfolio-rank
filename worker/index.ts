@@ -22,12 +22,11 @@ import { BLOG_TAG, appRequest, forEdge, mayUseEdgeCache, probeAnswer, profileTag
 import assetsFingerprint from "../.open-next/assets-fingerprint.json";
 import { canonicalRedirect } from "./canonical-host";
 import { OLD_SITE_HOSTS } from "../lib/site";
-import { PEOPLE_QUEUE_CRON, drainPeople, startTonight, type NightEnv } from "./night";
+import { HOURLY_CRON, startTonight, type NightEnv } from "./night";
 import { tiersTick } from "./tiers";
 import { MODEL_WATCH_CRON, watchModels } from "./model-watch";
 import { goalsTick } from "./goals";
-import { GRADER_CRON, graderTick, type GraderEnv } from "./grader";
-import { newsletterTick, type NewsletterEnv } from "./newsletter";
+import { NEWSLETTER_CRON, newsletterTick, type NewsletterEnv } from "./newsletter";
 import { libraryTick } from "./library";
 import { applyRemovalsTick, removalAlertsTick } from "./owner-removals";
 import { purgeRemovedProfiles } from "../lib/games/claims.mjs";
@@ -195,15 +194,14 @@ const worker = {
   // of which is 20:30 in Los Angeles, start tonight's run; the hourly one
   // starts the re-check of sites that stopped working when one is due (./recheck-start.ts),
   // applies owners' held removals (./owner-removals.ts), checks that last
-  // night's run started and finished (./night-watch.ts),
-  // finishes people's grade requests that waited for Gemini 3.5 and makes the
+  // night's run started and finished (./night-watch.ts) and makes the
   // image library's hourly batch (./library.ts); the weekly
   // one is model watch (./model-watch.ts) and the owner's goals (./goals.ts); the five-minute one is the
-  // grader's tick (./grader.ts), which does nothing while GRADER_ENABLED is off.
+  // blog newsletter's tick (./newsletter.ts).
   async scheduled(controller: { scheduledTime: number; cron: string }, env: CloudflareEnv, ctx: { exports?: unknown }) {
     // Every task's name is in ./crons.ts (tests/crons.test.mjs keeps the two equal).
     const cron = controller.cron;
-    if (cron === PEOPLE_QUEUE_CRON) {
+    if (cron === HOURLY_CRON) {
       // Each task on its own (../pipeline/hourly.mjs): one that throws goes to
       // Sentry and the log, and the rest still run this hour.
       const at = controller.scheduledTime;
@@ -225,8 +223,6 @@ const worker = {
           ["email caps", () => emailAlertsTick(env as NightEnv, at)],
           // An alert when last night's run never started or died (./night-watch.ts).
           ["night watch", () => nightWatchTick(env as NightEnv, at)],
-          // People's grade requests that waited for Gemini 3.5 (./night.ts).
-          ["people queue", () => drainPeople(env as NightEnv)],
           // Tiers by ELO (./tiers.ts): the daily cutoffs when due (a background write). Profiles show the letter only with
           // RANKING_V2, so only then do the ones whose letter changed leave the edge cache.
           ["tiers", () => tiersTick(at, { purgeTags: /^true$/i.test(String(env.RANKING_V2 ?? "")) ? purgeTagsOf(ctx) : undefined })],
@@ -247,14 +243,12 @@ const worker = {
       await goalsTick(env as NightEnv, controller.scheduledTime);
       await watchModels(env as NightEnv, new Date(controller.scheduledTime));
     }
-    else if (cron === GRADER_CRON) {
-      // The grader's tick, then the blog newsletter's (./newsletter.ts) on the same
-      // five-minute cron, so the newsletter adds no trigger of its own; it returns
-      // at once without NEWSLETTER_ENABLED or KIT_API_KEY.
+    else if (cron === NEWSLETTER_CRON) {
+      // The blog newsletter's tick (./newsletter.ts); it returns at once without
+      // NEWSLETTER_ENABLED or KIT_API_KEY. (The old visitor grader's tick ran here too, until it was retired.)
       const at = controller.scheduledTime;
       await runEach(
         [
-          ["grader", () => graderTick(env as GraderEnv, at)],
           ["newsletter", () => newsletterTick(env as unknown as NewsletterEnv, at)],
         ],
         { report: (e, task) => Sentry.captureException(e, { tags: { cron: "five-minute", task } }), log: (line) => console.log(JSON.stringify(line)) }

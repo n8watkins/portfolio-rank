@@ -112,7 +112,7 @@ import {
 import { designOf, pageBgNow, readDesign, watchReveals, withDesign } from "./design.mjs";
 import { paletteOf } from "./design-palette.mjs";
 import { readWriting, withWriting, writingOf } from "./writing.mjs";
-import { ADDED_PER_NIGHT, addOn, addedQueue, markAdded, queueAddedReviews } from "./added.mjs";
+import { ADDED_PER_NIGHT, addOn, addedQueue, healAdded, markAdded, queueAddedReviews } from "./added.mjs";
 
 /** Now as SQLite's datetime('now') writes it ("YYYY-MM-DD HH:MM:SS", UTC), like portfolios.captured_at. */
 const sqliteNow = () => new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -206,21 +206,40 @@ export const keyOf = (url) => createHash("sha1").update(url).digest("hex").slice
 // the retry forward once the site passes. Whether a site is shown is decided
 // by the health check (pipeline/health.mjs), not by one capture attempt.
 // `needsReview` also sets portfolios.needs_review = 1 (a bot wall, for the
-// owner's review); without it the column is left as it is.
-export async function recordCaptureFailure(db, url, name, status, reason, { needsReview = false } = {}) {
+// owner's review); without it the column is left as it is. `added` (a site
+// added through /add, ./added.mjs) marks the row added and off the list in
+// the same write (addedMark).
+export async function recordCaptureFailure(db, url, name, status, reason, { needsReview = false, added = false } = {}) {
   const row = (
     await db.execute({ sql: "SELECT capture_attempts FROM portfolios WHERE url = ?", args: [url] })
   ).rows[0];
   const attempts = Number(row?.capture_attempts ?? 0) + 1;
+  const mark = addedMark(added);
   await db.execute({
-    sql: `INSERT INTO portfolios (url, name, status, reason, checked_at, capture_attempts, retry_at, needs_review)
-          VALUES (?, ?, ?, ?, datetime('now'), ?, ?, ?)
+    sql: `INSERT INTO portfolios (url, name, status, reason, checked_at, capture_attempts, retry_at, needs_review, added_at, delisted_at)
+          VALUES (?, ?, ?, ?, datetime('now'), ?, ?, ?, ?, ?)
           ON CONFLICT(url) DO UPDATE SET status=excluded.status,
             reason=excluded.reason, checked_at=excluded.checked_at,
             capture_attempts=excluded.capture_attempts, retry_at=excluded.retry_at,
-            needs_review=MAX(portfolios.needs_review, excluded.needs_review)`,
-    args: [url, name, status, reason, attempts, captureRetryAt(attempts), needsReview ? 1 : 0],
+            needs_review=MAX(portfolios.needs_review, excluded.needs_review)${mark.set}`,
+    args: [url, name, status, reason, attempts, captureRetryAt(attempts), needsReview ? 1 : 0, mark.at, mark.at],
   });
+}
+
+/**
+ * The added and off-the-list stamps an added site's capture writes with its row (`added`: the queue entry's
+ * flag, pipeline/added.mjs addedQueue), so a run killed mid-queue never leaves an added site's row looking
+ * listed: `at` for a new row's added_at and delisted_at, and `set` for the ON CONFLICT update (both kept from
+ * the first time). Nothing for a site on the list.
+ */
+export function addedMark(added, now = new Date()) {
+  if (!added) return { at: null, set: "" };
+  return {
+    at: now.toISOString(),
+    set: `,
+            added_at=COALESCE(portfolios.added_at, excluded.added_at),
+            delisted_at=COALESCE(portfolios.delisted_at, excluded.delisted_at)`,
+  };
 }
 
 // A failed refresh (see the header): the good capture is not touched; the
@@ -645,7 +664,7 @@ export async function captureSite(browser, entry, { refresh = false, db, s3 = nu
   // review list (refreshNeedsReview).
   const record = refresh
     ? (status, reason) => recordRefreshFailure(db, url, `${status}: ${reason}`, new Date(), { needsReview: refreshNeedsReview({ reason }) })
-    : (status, reason, opts = {}) => recordCaptureFailure(db, url, name, status, reason, { needsReview: Boolean(opts.needsReview) });
+    : (status, reason, opts = {}) => recordCaptureFailure(db, url, name, status, reason, { needsReview: Boolean(opts.needsReview), added: Boolean(entry.added) });
   // run.aborted: the time limit passed, so the capture must write nothing more;
   // run.committed: the good capture is being written (each write bounded), so the limit waits for it;
   // run.storedGood: the site has a good capture, which a failed one never marks failed.
@@ -1125,19 +1144,21 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
 
     if (run.aborted) throw new Error("aborted");
     run.committed = true;
+    // An added site's row is marked added and off the list in this same write (addedMark).
+    const mark = addedMark(entry.added);
     const write = db.execute({
       sql: `INSERT INTO portfolios
               (url, name, status, reason, shot_key, meta, checked_at, captured_at,
-               page_text, facts, facts_at)
-            VALUES (?, ?, 'live', '', ?, ?, datetime('now'), datetime('now'), ?, ?, ?)
+               page_text, facts, facts_at, added_at, delisted_at)
+            VALUES (?, ?, 'live', '', ?, ?, datetime('now'), datetime('now'), ?, ?, ?, ?, ?)
             ON CONFLICT(url) DO UPDATE SET status='live', reason='',
               shot_key=excluded.shot_key, meta=excluded.meta,
               checked_at=excluded.checked_at, captured_at=excluded.captured_at,
               capture_attempts=0, retry_at=NULL,
               page_text=excluded.page_text,
               facts=COALESCE(excluded.facts, portfolios.facts),
-              facts_at=COALESCE(excluded.facts_at, portfolios.facts_at)`,
-      args: [url, name, key, JSON.stringify(meta), pageText, facts ? JSON.stringify(facts) : null, facts?.measured_at ?? null],
+              facts_at=COALESCE(excluded.facts_at, portfolios.facts_at)${mark.set}`,
+      args: [url, name, key, JSON.stringify(meta), pageText, facts ? JSON.stringify(facts) : null, facts?.measured_at ?? null, mark.at, mark.at],
     });
     // Bounded: a stalled database request must not hang the run. Only a
     // timeout is ambiguous (the row may or may not be written), so nothing
@@ -1277,6 +1298,10 @@ async function main() {
   }
 
   const feed = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "feed.json"), "utf8"));
+  const listedUrls = new Set(feed.map((p) => p.url));
+  // An added site's row a capture left unmarked is marked first, so the sync below never counts it as leaving the list (./added.mjs).
+  const healed = await healAdded(db, { listed: listedUrls });
+  if (healed) console.log(`added: marked ${healed} added site(s) a capture left unmarked`);
   // Rows that left the list are marked delisted; the queue only holds roster sites.
   const roster = await syncRoster(db, feed);
   console.log(`roster: ${roster.delisted} delisted, ${roster.relisted} relisted`);
@@ -1302,7 +1327,6 @@ async function main() {
     console.log(`refresh: re-capturing ${due.length} site(s) that were asked for or are 90 days old`);
   }
   // Sites added through /add (./added.mjs): measured like a listed site, kept off the list until the owner OKs them.
-  const listedUrls = new Set(feed.map((p) => p.url));
   const added = !ONLY && !RECAPTURE && !args.includes("--no-added") && addOn() ? await addedQueue(db, { listed: listedUrls, limit: Math.min(ADDED_PER_NIGHT, LIMIT) }) : [];
   if (added.length) console.log(`added: capturing ${added.length} site(s) added through /add`);
   queue.push(...added);
@@ -1316,10 +1340,11 @@ async function main() {
       recordCrash: (entry) => recordBrowserCrash(db, entry),
     });
   } finally {
-    // Every row an added site's capture wrote, good or failed, stays off the list (even when the run ends early).
+    // Each capture marks its own row (addedMark); once more here for every row the run took.
     if (added.length) await markAdded(db, added.map((e) => e.url), { listed: listedUrls });
   }
-  if (added.length) console.log(`added: ${await queueAddedReviews(db)} new site(s) waiting for your OK on /admin/review`);
+  // Also on a night with nothing new to capture: a site captured by a run that was killed before this line gets its row now.
+  if (added.length || healed || addOn()) console.log(`added: ${await queueAddedReviews(db)} new site(s) waiting for your OK on /admin/review`);
   console.log(`done: ${result.ok} captured, ${result.skipped} gated out`);
 }
 
@@ -1329,7 +1354,7 @@ export const CRASH_REASON = "the browser crashed on this site, also when it was 
 /** Records CRASH_REASON for a site: a failed capture with backoff, or a refresh's backoff. */
 export async function recordBrowserCrash(db, entry) {
   if (entry.refresh) await recordRefreshFailure(db, entry.url, `error: ${CRASH_REASON}`);
-  else await recordCaptureFailure(db, entry.url, entry.name, "error", CRASH_REASON);
+  else await recordCaptureFailure(db, entry.url, entry.name, "error", CRASH_REASON, { added: Boolean(entry.added) });
 }
 
 /** A run ends with an error once the browser fails to start this many times in a row. */
