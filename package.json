@@ -56,6 +56,9 @@
     "postcss": "^8.5.32",
     "@node-minify/core": {
       "glob": "^10.5.0"
+    },
+    "eslint-config-next": {
+      "typescript": "$typescript"
     }
   }
 }
