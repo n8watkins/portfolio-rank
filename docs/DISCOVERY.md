@@ -21,7 +21,8 @@ To put them through this pipeline's code checks and filter by hand, set them bac
 4. **Route** (`route.mjs`, off unless `DISCOVERY_HANDOFF=on`).
    Each `pending` row goes where "Joining the list" below says: clearly a portfolio becomes `approved`, anything unsure becomes `review` with a row on `/admin/review`.
    A site its verified owner removed is dropped for good (`owner_removed`); one whose removal is only held stays `pending`, since the owner may still cancel.
-   A `pending` row with no evidence (added by the free tools) goes back to `found`, so the code checks look at it first.
+   A site added through `/add` (source `tools`) is never routed: the nightly capture measures it and the owner's OK lists it ([TOOLS.md](TOOLS.md)).
+   Any other `pending` row with no evidence (an old row) goes back to `found`, so the code checks look at it first.
 
 The listing itself is not part of the run: the daily upstream sync runs `pipeline/discovery/list.mjs`, which writes the cleared sites into `data/additions.json` with its data pull request.
 The grader hand-off this replaced (2026-12-13) never ran in production; its `queued` and `graded` statuses are only read now.
@@ -112,7 +113,7 @@ One row per normalized address, keyed by the first 64 bits of its SHA-256 (see `
 |---|---|---|
 | `found` | Collected, waiting for the fetch | Yes |
 | `screen` | Only in old rows: waited for the removed AI screen; inert, never handed off, never written again (see above) | Yes |
-| `pending` | Passed the free checks (or added by the free tools), waiting for the route | Yes |
+| `pending` | Passed the free checks, waiting for the route; or added through `/add`, which the route leaves to its own path | Yes |
 | `review` | Waiting for the owner on `/admin/review` | Yes |
 | `approved` | Cleared, by the rule or the owner, waiting for its day's place on the list | Yes |
 | `listed` | In `data/additions.json` | Yes, for good |
@@ -173,5 +174,5 @@ Run it twice on the same file: the second run reads the same addresses and the s
 
 `tests/discovery.test.mjs`: normalize, the seen-check, settle and rechecks, the filter on fixtures for each field (developer, video editor, motion designer, project manager, designer, data analyst, QA, a Spanish page, a blog, a photographer), the code checks (templates as notes, a video editor with only a Vimeo, the English-version signals), the notes kept through the route and the retired reasons refused, the notes column added to an older table, the sources' planning, the watermark, old screen rows staying inert, the pilot import's verdicts, and one whole run with stand-ins for every source and page.
 
-`tests/discovery-listing.test.mjs`: the joining rule (each signal on its own), the trial tag (which sites get it, and that it survives the route and the listing and stays out of the public files), the route (clear, unsure with reasons, the review queue's size, the owner's decisions, rows from the free tools), the listing (the owner's first, the day's pace, oldest first, exclusions, a lost entry written again), the review page's words for a discovery row, the trial report, and the cleanup (dry run, removal through the review queue with Undo, held rows, restore).
+`tests/discovery-listing.test.mjs`: the joining rule (each signal on its own), the trial tag (which sites get it, and that it survives the route and the listing and stays out of the public files), the route (clear, unsure with reasons, the review queue's size, the owner's decisions, `/add` rows left alone), the listing (the owner's first, the day's pace, oldest first, exclusions, a lost entry written again), the review page's words for a discovery row, the trial report, and the cleanup (dry run, removal through the review queue with Undo, held rows, restore).
 `tests/owner-same-site.test.mjs` checks that the route drops a site its owner removed and waits on a held one.

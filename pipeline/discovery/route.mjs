@@ -9,8 +9,10 @@
 //       REVIEW_WAITING_MAX waiting at once; the rest stay pending for later
 //   its verified owner removed it         -> dropped for good (owner_removed)
 //   its owner's removal is only held      -> stays pending (he may cancel)
-//   no evidence (added by the free tools) -> back to found, so the code
+//   no evidence (an old row)              -> back to found, so the code
 //       checks and filter look at it first
+// A row added through /add (source "tools") is never routed: the nightly
+// capture measures it and the owner's OK lists it (pipeline/added.mjs).
 //
 // The owner's decisions come back here too (syncReviewDecisions): a
 // confirmed row is approved (decided by him), a rejected one dropped as not
@@ -81,7 +83,7 @@ export function reviewRow(row, why, { now = new Date() } = {}) {
 export async function route(db, { now = new Date(), limit = 1000, waitingMax = REVIEW_WAITING_MAX, log = () => {} } = {}) {
   const out = { approved: 0, review: 0, waiting: 0, rechecked: 0, ownerRemoved: 0, ownerHeld: 0, why: {} };
   out.decisions = await syncReviewDecisions(db, { now });
-  const rows = (await queue(db, "pending", limit)).filter((r) => r.url);
+  const rows = (await queue(db, "pending", limit, { notSource: "tools" })).filter((r) => r.url);
   // A site its verified owner removed (under any spelling; lib/ownership/same-site.mjs) never comes
   // back through discovery: dropped for good. One whose removal is only held waits, pending.
   const marks = await ownerMarks(db, { fresh: true });

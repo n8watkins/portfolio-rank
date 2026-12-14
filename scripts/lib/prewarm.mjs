@@ -13,6 +13,8 @@ import { STRONG_SIGNALS } from "../../pipeline/portfolio-guard.mjs";
 import { FRESHNESS_TABLES, dueSql } from "../../lib/freshness.mjs";
 import { hiddenWhereOf } from "../../lib/hidden.mjs";
 import { ownerMarks } from "../../lib/ownership/same-site.mjs";
+import { REVIEW_TABLES } from "../../lib/reviews/schema.mjs";
+import { ADDED_BATCH, ADDED_SQL } from "../../lib/reviews/added.mjs";
 import { PSI_CALL_TABLES } from "../../lib/psi-calls.mjs";
 import { BACKOFF_DAYS, FAILED_RETRY_MS, PREWARM_CONCURRENCY, backoffMs, pacing } from "../../lib/psi-pacing.mjs";
 
@@ -89,19 +91,24 @@ export async function prewarmQueue(db, { active, limit = PREWARM_LIMIT, now = Da
     `((${dueSql("lighthouse", { at: `${x}.at`, failed: "0", now })} OR ${SINGLE_RUN(x)} OR (NOT ${GOOD(x)} AND ${x}.at <= ${t - FAILED_RETRY_MS})) AND NOT ${backedOff(a)})`;
   // A re-measure asked for after the result and after the last try of that device: tried promptly.
   const promptly = (x, a) => `(${x}.at IS NOT NULL AND f.forced_at > ${x}.at AND (${a}.at IS NULL OR f.forced_at > ${a}.at))`;
+  // A site added through /add and captured (pipeline/added.mjs) is measured too, unless the owner turned it down.
+  for (const sql of REVIEW_TABLES) await db.execute(sql);
+  const added = `(${ADDED_SQL("p")} AND NOT EXISTS (SELECT 1 FROM status_reviews sr WHERE sr.url = p.url AND sr.batch = '${ADDED_BATCH}' AND sr.status = 'rejected'))`;
   const res = await db.execute({
-    sql: `SELECT p.url, ${dueDevice("c", "am")} AS m, ${dueDevice("d", "ad")} AS d FROM portfolios p
+    sql: `SELECT p.url, ${added} AS added, ${dueDevice("c", "am")} AS m, ${dueDevice("d", "ad")} AS d FROM portfolios p
           LEFT JOIN cache c ON c.k = 'psi:' || p.url
           LEFT JOIN cache d ON d.k = 'psi-desktop:' || p.url
           LEFT JOIN psi_attempts am ON am.url = p.url AND am.device = 'mobile'
           LEFT JOIN psi_attempts ad ON ad.url = p.url AND ad.device = 'desktop'
           LEFT JOIN site_freshness f ON f.url = p.url
-          WHERE p.status = 'live' AND ${active("p")}
-            AND NOT (${hiddenWhereOf("p")})
-            AND NOT (CASE WHEN json_valid(p.ai_rubric) THEN COALESCE(json_extract(p.ai_rubric, '$.is_portfolio') = 0, 0) ELSE 0 END)
-            AND (${GEMINI_YES_SQL("p")}
-              OR (p.shot_key IS NOT NULL AND COALESCE(json_valid(p.facts), 0) AND ${SIGNALS_SQL("p")} >= ${STRONG_SIGNALS})
-              ${member})
+          WHERE p.status = 'live'
+            AND ((${active("p")}
+              AND NOT (${hiddenWhereOf("p")})
+              AND NOT (CASE WHEN json_valid(p.ai_rubric) THEN COALESCE(json_extract(p.ai_rubric, '$.is_portfolio') = 0, 0) ELSE 0 END)
+              AND (${GEMINI_YES_SQL("p")}
+                OR (p.shot_key IS NOT NULL AND COALESCE(json_valid(p.facts), 0) AND ${SIGNALS_SQL("p")} >= ${STRONG_SIGNALS})
+                ${member}))
+              OR ${added})
             AND (${dueDevice("c", "am")} OR ${dueDevice("d", "ad")})
           ORDER BY CASE WHEN ${promptly("c", "am")} OR ${promptly("d", "ad")} THEN 0 ELSE 1 END,
                    CASE WHEN am.at IS NULL AND ad.at IS NULL THEN 0 ELSE 1 END,
@@ -113,7 +120,13 @@ export async function prewarmQueue(db, { active, limit = PREWARM_LIMIT, now = Da
   return res.rows
     .filter((r) => !marks.isRemoved(String(r.url)))
     .slice(0, limit)
-    .map((r) => ({ url: String(r.url), devices: [...(Number(r.m) ? ["mobile"] : []), ...(Number(r.d) ? ["desktop"] : [])] }));
+    .map((r) => ({
+      url: String(r.url),
+      devices: [...(Number(r.m) ? ["mobile"] : []), ...(Number(r.d) ? ["desktop"] : [])],
+      // The polish check goes through the site's /api/inspect, which answers only for the list; an added site's was
+      // saved when it was added (lib/tools/run.ts), so only its Lighthouse is measured here.
+      ...(Number(r.added) ? { inspect: false } : {}),
+    }));
 }
 
 /** Group an error into something a person can act on. */
@@ -181,8 +194,9 @@ export async function runPrewarm({
     while (!stopped && next < urls.length) {
       const i = next++;
       // A site is a URL (both devices) or { url, devices }.
-      const { url, devices } = typeof urls[i] === "string" ? { url: urls[i], devices: ["mobile", "desktop"] } : urls[i];
+      const { url, devices, inspect = true } = typeof urls[i] === "string" ? { url: urls[i], devices: ["mobile", "desktop"] } : urls[i];
       for (const kind of KINDS) {
+        if (kind === "inspect" && !inspect) continue;
         const r = kind === "psi" ? await measureSite(measure, url, devices) : await lookup(fetchFn, base, url, timeoutMs);
         const s = stats[kind];
         s.attempted++;

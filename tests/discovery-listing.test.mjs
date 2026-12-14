@@ -158,13 +158,14 @@ test("route: clear sites are cleared by the rule; unsure ones go to the owner wi
   assert.deepEqual(await confirmedRelists(db), []);
 });
 
-test("route: a pending row with no evidence (added by the free tools) goes through the code checks first", async () => {
+test("route: a site added through /add is never routed; an old pending row with no evidence goes through the code checks first", async () => {
   const db = await freshDb();
-  await addFound(db, [{ url: "https://tool.dev/", source: "tools" }], { now: NOW });
-  await settle(db, [{ key: seenKey("https://tool.dev/"), status: "pending" }], { now: NOW });
+  await addFound(db, [{ url: "https://tool.dev/", source: "tools" }, { url: "https://old.dev/", source: "github" }], { now: NOW });
+  await settle(db, ["https://tool.dev/", "https://old.dev/"].map((u) => ({ key: seenKey(u), status: "pending" })), { now: NOW });
   const out = await route(db, { now: NOW });
-  assert.equal(out.rechecked, 1);
-  assert.equal((await seen(db, "https://tool.dev/")).status, "found");
+  assert.deepEqual([out.rechecked, out.approved, out.review], [1, 0, 0]);
+  assert.equal((await seen(db, "https://tool.dev/")).status, "pending", "pipeline/added.mjs measures it and the owner's OK lists it");
+  assert.equal((await seen(db, "https://old.dev/")).status, "found");
 });
 
 // ---------------------------------------------------------------- the listing
