@@ -73,8 +73,8 @@ export EMAIL_TRANSPORT=outbox
 # from wrangler.jsonc, and the outbox refuses to run on a deployed Worker.
 export SITE_ENV=test
 unset GEMINI_API_KEY TURNSTILE_SECRET_KEY SEND_EMAIL GITHUB_DISPATCH_TOKEN
-# Games, badges, claims, live stats and reports (lib/games), off in
-# production until the redesign ships, are tested switched on, with a local
+# Games, badges, claims, live stats and reports (lib/games), on in
+# production (wrangler.jsonc), are tested switched on, with a local
 # stand-in for the GitHub API served by tests/games-api.test.mjs on its own
 # port (lib/grader/server.ts testSeam: ignored on the deployed Workers).
 # GAMES_V2=false npm run test:e2e runs the off state (tests that need the games skip or fail by design).
