@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.31.0",
+      "tag": "v0.31.0",
+      "date": "2026-12-14",
+      "time": "2026-12-14T21:12:39Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.31.0",
+      "previous": "v0.30.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "admin",
+          "text": "Follow discovery's trial week day by day",
+          "breaking": false,
+          "pr": 408,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/408",
+          "commit": "4c6353c555e9042a4280c0a182895b7e3c6c9d84",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/4c6353c555e9042a4280c0a182895b7e3c6c9d84"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.30.0",
       "tag": "v0.30.0",
       "date": "2026-12-14",

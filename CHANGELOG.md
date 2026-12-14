@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.0 - 2026-12-14
+
+### New
+
+- Follow discovery's trial week day by day ([#408](https://github.com/n8watkins/portfolio-rank/pull/408))
+
 ## 0.30.0 - 2026-12-14
 
 ### New
