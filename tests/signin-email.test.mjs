@@ -119,14 +119,26 @@ test("an expired or unknown link says so and offers a new one", async () => {
   assert.equal((await request({ email })).status, 200);
   const { url, token } = await linkFor(email);
   await db.execute({ sql: "UPDATE email_signin_tokens SET expires_at = ? WHERE email = ?", args: ["2000-01-01T00:00:00.000Z", email] });
-  const context = await browser.newContext();
+  const context = await browser.newContext({ extraHTTPHeaders: { "cf-connecting-ip": `192.0.2.${150 + (ipSeq++ % 40)}` } });
   const p = await context.newPage();
   await p.goto(url);
   await p.getByText("ran out").waitFor();
   await p.goto(`${BASE}/signin/email?t=${token.slice(0, 20)}`);
   await p.getByText("isn't one we sent").waitFor();
   await p.getByRole("button", { name: "Send a new link" }).click();
-  await p.getByRole("dialog").getByRole("button", { name: "Email me a sign-in link" }).waitFor();
+  const dialog = p.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Email me a sign-in link" }).waitFor();
+
+  // Asking for a new link from here, then using it, lands on the home page:
+  // not back on this page, whose old link is spent.
+  await dialog.getByRole("textbox", { name: "Email address" }).fill(email);
+  await dialog.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await dialog.getByText("Check your email").waitFor();
+  const fresh = await linkFor(email);
+  assert.notEqual(fresh.token, token);
+  await p.goto(fresh.url);
+  await p.getByRole("main").getByRole("button", { name: "Sign in", exact: true }).click();
+  await p.waitForURL(`${BASE}/`);
   await context.close();
 });
 

@@ -52,7 +52,7 @@ Times below are Pacific, with UTC in brackets, for winter.
 5. **01:00 (09:15 UTC)**: warm the speed and polish scores of listed sites, up to 400 a day (`prewarm.yml`).
    The Worker's hourly task starts it in the 09 UTC hour (`worker/prewarm-start.ts`), because GitHub's own schedule ran it 7 to 12 hours late.
    The GitHub schedule stays as the fallback and skips when a run was already started that UTC day, so the day's PageSpeed calls are never spent twice.
-   Every site Gemini graded "a portfolio" or the capture measured is included, so sites ranked from the code checks get their own Lighthouse.
+   Every site Gemini graded "a portfolio" or the capture measured is included, so sites ranked from the code checks get their own Lighthouse; so is every captured site added through /add that you have not turned down.
    This job is the only thing that measures the stored Lighthouse results, and it measures directly: it calls Google PageSpeed from the GitHub runner and writes the results to the database with the Turso credentials it already has.
    It needs one secret, the repository Actions secret `PSI_API_KEY` (a Google PageSpeed key), given to the prewarm step only; without it the job stops with an error that says so.
    The app's own secrets (`AUTH_SECRET`) are never given to it.
@@ -195,6 +195,7 @@ Each chain is a list of steps in the order they happen.
 5. **Capture** (`sync-upstream.yml`, `pipeline/capture.mjs`).
    The database roster is synced first: rows not on the list are marked delisted, and rows back on it are listed again, with a 15% safety limit.
    A browser then visits each new site, takes the screenshots, and saves the page text and the facts code can measure, read from both the desktop and the phone view (`pipeline/facts.mjs`, facts version 4).
+   After the list's own sites it takes up to 100 sites added through /add, kept off the list (see "A site added through /add" below).
    The phone view is the same page made 390 wide, not a second visit (`pipeline/capture.mjs` `narrowView`): many sites' protection answers a repeat visit seconds after the first with a bot check.
    When the phone view still does not show the site (a page that reloads itself at the new width into a bot check or an error, or goes to another site), the desktop capture is stored without it and the reason is kept in the capture's `phoneMissing`.
    No phone frame is stored then: the face-off and the other pages show the desktop frame on a phone, the admin review's Phone tab says "No phone view", and the "fits a phone" check counts only its console-errors half, so the site loses no points.
@@ -466,8 +467,10 @@ The 25 sites the community list had dropped before this rule were put back into 
 ### An owner removes their site
 
 1. **Prove control.**
-   The owner signs in with GitHub (an account at least 30 days old) and proves the site is theirs: the meta tag, the GitHub Pages address, a file at the site root (only while "Add your portfolio" is on, which is Off), or a claim you reviewed.
+   The owner signs in with GitHub (an account at least 30 days old) and proves the site is theirs: the meta tag, the GitHub Pages address, a file at the site root (only while claims on the profile, `CLAIMS_ENABLED`, or "Add your portfolio" are on, both Off), or a claim you reviewed.
    A link from the page is not enough to remove.
+   With `CLAIMS_ENABLED` on, all of this happens on the site's own profile (`components/profile-next/ClaimPanel.tsx`): Claim it, the file or the meta tag with Verify, then Check again, Hide the report and Remove.
+   A proof from a GitHub account younger than 30 days, or from an account that already manages 3 sites, waits for your review on `/admin`.
 2. **Ask for removal** (`app/api/owner/actions`, `lib/games/claims.mjs`).
    The request is held for 24 hours.
    Removing is always on, whatever the other switches say.
@@ -536,9 +539,25 @@ Every place that shows the Code checks score shows each item and the total to on
 4. **Whether a win should be needed to climb** (a decision called R1) is a decision record, not code.
    It is not confirmed here.
 
+### A site added through /add
+
+Off while `TOOLS_ENABLED` is off (per `wrangler.jsonc`); the chain is in `pipeline/added.mjs` and docs/TOOLS.md "What happens to an added site".
+No step calls an AI.
+
+1. **A visitor adds a site** (`/add`, `app/api/add/route.ts`).
+   The basics, the link preview, the polish check and Lighthouse run while they wait, and the site's unlisted profile opens with its code score marked "Estimated".
+   A site we took off the list (`data/excluded.json`) is refused with the reason, and nothing runs.
+2. **The nightly capture measures it** (step 5 of the run above), up to 100 a night, oldest first, never an excluded site.
+   Its row is written delisted, so the roster sync and the list's jobs leave it alone, also when the run is killed mid-queue; a row left unmarked is marked at the start of the next run.
+3. **The daily speed refresh measures it** (01:00, `prewarm.yml`), without the polish lookup.
+4. **It waits for your OK** on `/admin/review` (group "Added through /add, measured"); no rule applies it.
+   Confirm lists it through `data/additions.json` with the next daily list update; its code score seeds its tier and people's votes move it.
+   Reject leaves it unlisted.
+
 ### Visitor grading ("Grade my portfolio")
 
 The whole chain is Off: `GRADER_ENABLED` is false (per `wrangler.jsonc`).
+/add no longer starts it (owner, 2026-12-13: /add is the one way to get a report, code checks only); docs/TOOLS.md lists what is left of it to retire.
 The routes answer 404 and the five-minute tick returns at once.
 To do before it is turned on: the capture (`pipeline/grade-capture.mjs`) still opens the visitor's site a second time at 390 px; the owner ruled on 2026-11-29 to fix that when the grader is turned on.
 
@@ -675,7 +694,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `grader` | report emails, stuck captures | Off (`GRADER_ENABLED`) |
 | `newsletter` | sends each new post through Kit, 10 minutes after it is live | Waits for the `KIT_API_KEY` secret and your switch on `/admin/blog/newsletter` (`NEWSLETTER_ENABLED` true) |
 
-Other settings, per `wrangler.jsonc`: `RANKING_V2` false, `GAMES_V2` false, `TOOLS_ENABLED` false, `EMAIL_SIGNIN_ENABLED` false, `CONTENT_MODE` `dry-run`, `KIT_BROADCAST_MODE` `send`, `POLL_GENERATION_ENABLED` false.
+Other settings, per `wrangler.jsonc`: `RANKING_V2` false, `GAMES_V2` false, `TOOLS_ENABLED` false, `CLAIMS_ENABLED` false, `EMAIL_SIGNIN_ENABLED` false, `CONTENT_MODE` `dry-run`, `KIT_BROADCAST_MODE` `send`, `POLL_GENERATION_ENABLED` false.
 
 ### Decided, not yet done
 

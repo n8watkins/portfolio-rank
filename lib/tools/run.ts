@@ -6,6 +6,7 @@ import { psiKey, quickKey, shareKey } from "./keys";
 import { reserveTool, toolCaps } from "./caps.mjs";
 import { db } from "@/lib/db";
 import { store, storeIfBetter } from "./server";
+import { inspectPage } from "@/lib/inspect";
 
 // Every check on one site at once (owner, 2026-11-12: "Add your portfolio"
 // and "Re-check my site" run them all): the free checks (checklist), the
@@ -37,15 +38,18 @@ export async function runAllChecks({ url, siteKey }: { url: string; siteKey: str
   const at = Date.now();
   const speed = await reserveTool(db(), { tool: "speed", ...who, caps: toolCaps(process.env.TOOLS_CAPS) });
   const fetcher = graderFetcher();
-  const [quick, share, mobile, desktop] = await Promise.all([
+  const [quick, share, mobile, desktop, polish] = await Promise.all([
     measureQuick(url, { fetcher, now: new Date(at) }),
     checkShare(url, { fetcher }),
     speed.ok ? runPsi(url, "mobile") : Promise.resolve(null),
     speed.ok ? runPsi(url, "desktop") : Promise.resolve(null),
+    // The polish check a listed site's profile reads (cache inspect:<url>): its share image, description and socials.
+    inspectPage(url).catch(() => null),
   ]);
   const saves: Promise<void>[] = [];
   if (quick.ok) saves.push(store(quickKey(siteKey), quick, at));
   if (share.ok) saves.push(store(shareKey(url), share, at));
+  if (polish?.ok) saves.push(store(`inspect:${url}`, polish, at));
   if (mobile?.ok) saves.push(storeIfBetter(psiKey("mobile", url), mobile, at).then(() => {}));
   if (desktop?.ok) saves.push(storeIfBetter(psiKey("desktop", url), desktop, at).then(() => {}));
   await Promise.all(saves);

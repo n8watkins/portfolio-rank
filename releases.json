@@ -4,6 +4,42 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.23.0",
+      "tag": "v0.23.0",
+      "date": "2026-12-13",
+      "time": "2026-12-13T23:57:39Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.23.0",
+      "previous": "v0.22.3",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "play",
+          "text": "If you just made your GitHub account, your face-off votes now count straight away.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "69e8250e7e65d921fc257ee73550916b17e9e3f9",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/69e8250e7e65d921fc257ee73550916b17e9e3f9"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "reading",
+          "text": "Pages that load their last section as you scroll to it are now read in full when they are measured.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "1e258732d32e7225e5db1133b2db91851fb95033",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/1e258732d32e7225e5db1133b2db91851fb95033"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.22.3",
       "tag": "v0.22.3",
       "date": "2026-12-13",

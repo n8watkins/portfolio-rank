@@ -52,6 +52,17 @@ function safeCallback(raw: string | null): string | undefined {
   }
 }
 
+/**
+ * Where signing in comes back to when nothing else was asked: the page you are
+ * on. Not the email link's own page (/signin/email?t=...), whose link is
+ * spent by then: "Send a new link" from there goes to the home page.
+ */
+export function pageToReturnTo(): string {
+  if (typeof window === "undefined") return "/";
+  const { pathname, search } = window.location;
+  return pathname.startsWith("/signin/") ? "/" : pathname + search;
+}
+
 /** The dialog state /?signin asks for, or null. */
 function fromAddress(): State | null {
   if (typeof window === "undefined") return null;
@@ -102,7 +113,7 @@ export function SignInProvider({ children }: { children: React.ReactNode }) {
           type="button"
           onClick={() =>
             signIn("github", {
-              redirectTo: s.callbackUrl ?? window.location.pathname + window.location.search,
+              redirectTo: s.callbackUrl ?? pageToReturnTo(),
             })
           }
           className="mt-5 flex min-h-11 w-full items-center justify-center gap-2.5 rounded-lg bg-fill px-4 py-2.5 text-sm font-semibold text-on-fill transition hover:opacity-85"
@@ -119,7 +130,7 @@ export function SignInProvider({ children }: { children: React.ReactNode }) {
               <span className="h-px flex-1 bg-edge" /> or <span className="h-px flex-1 bg-edge" />
             </div>
 
-            <EmailSignIn callbackUrl={s.callbackUrl ?? (typeof window === "undefined" ? "/" : window.location.pathname + window.location.search)} />
+            <EmailSignIn callbackUrl={s.callbackUrl ?? pageToReturnTo()} />
           </>
         )}
 
