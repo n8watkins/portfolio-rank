@@ -42,10 +42,10 @@ async function seeded() {
 
 test("a library member: its stored letter (never a recomputed one), its place in the ranked list from the daily meta", async () => {
   const { db, dir } = await seeded();
-  // 79 sites above, 21 in its bucket: place 79 + 11 = 90 of 200, the top 45%.
+  // 79 sites above, 21 in its bucket: place 80 of 200 (the first of its bucket, as a tie shares its first place).
   // The meta's cutoffs would put it in A; the stored letter is what shows.
   await writeTierMeta(db, { n: 200, cutoffs: [{ tier: "A", min: rating - 1 }], hist: [[b + 1, 79], [b, 21]], perPoint: 4, at: new Date().toISOString() });
-  assert.deepEqual(await codeTier(db, MEMBER), { tier: "B+", place: 90, of: 200 });
+  assert.deepEqual(await codeTier(db, MEMBER), { tier: "B+", place: 80, of: 200 });
   // A meta already read is used as given.
   assert.deepEqual(await codeTier(db, MEMBER, { n: 1000, hist: [[b, 1]], perPoint: 4 }), { tier: "B+", place: 1, of: 1000 });
   db.close();

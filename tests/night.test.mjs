@@ -386,7 +386,9 @@ test("no AI stage: a night leaves tier_ratings as people's votes made it, and AI
   // People's votes moved four sites, each by one face-off; a person's win beats six AI votes the other way.
   assert.deepEqual(sites.map((u) => [Number(row(u).votes), Number(row(u).faceoffs)]), [[1, 1], [1, 1], [1, 1], [1, 1], [0, 0], [0, 0], [0, 0], [0, 0]]);
   assert.deepEqual([Number(row(sites[0]).wins), Number(row(sites[1]).wins)], [1, 0]);
-  assert.ok(Number(row(sites[0]).rating) > Number(row(sites[1]).rating), "the person's winner is ahead, whatever the AI judge voted");
+  // The vote is counted at once (mu), but one vote is short of PROVISIONAL_VOTES, so both places still come from their equal starting ratings.
+  assert.ok(Number(row(sites[0]).mu) > Number(row(sites[1]).mu), "the person's winner is ahead, whatever the AI judge voted");
+  assert.equal(Number(row(sites[0]).rating), Number(row(sites[1]).rating), "one vote does not move a place yet");
 
   // The night: no comparison is asked for, planned or stored, and no rating moves.
   const gemini = mockGemini([ok()]);

@@ -6,8 +6,8 @@ import { LiveStats } from "@/components/home/LiveStats";
 import { PollBar } from "@/components/home/PollBar";
 import { Thumb } from "@/components/home/Thumb";
 import { ROUTES } from "@/lib/nav";
-import type { BoardItem, GradedItem, LiveStat, PortfolioOfTheDay as Potd, ShowItem, TopTen as TopTenData } from "@/lib/home";
-import { domainOf, topPct } from "@/lib/home";
+import type { BoardItem, MeasuredItem, LiveStat, PortfolioOfTheDay as Potd, ShowItem, TopTen as TopTenData } from "@/lib/home";
+import { domainOf } from "@/lib/home";
 import { voteCount } from "@/lib/polls/format";
 import type { PublicPoll } from "@/lib/polls/server";
 
@@ -102,16 +102,16 @@ export function TopTen({ top, className = "" }: { top: TopTenData; className?: s
   );
 }
 
-/** The portfolios Gemini graded last, with their Tier while tiers are shown (never Gemini's letter). */
-export function RecentlyGraded({ items, now, className = "" }: { items: GradedItem[]; now: number; className?: string }) {
+/** The portfolios the code checks measured last, with their Tier while tiers are shown (never Gemini's letter). */
+export function RecentlyMeasured({ items, now, className = "" }: { items: MeasuredItem[]; now: number; className?: string }) {
   if (items.length === 0) return null;
   return (
     <section aria-labelledby="recent" className={`card p-4 sm:p-5 ${className}`}>
       <div className="mb-2 flex items-center justify-between px-1">
         <h3 id="recent" className={`${sectionTitle} flex items-center gap-2`}>
-          <Sparkles className="h-4 w-4 text-mute" aria-hidden /> Recently graded
+          <Code className="h-4 w-4 text-mute" aria-hidden /> Recently measured
         </h3>
-        <span className="rounded-full border border-edge-strong px-2 py-0.5 text-[11px] font-semibold text-mute">Gemini</span>
+        <span className="rounded-full border border-edge-strong px-2 py-0.5 text-[11px] font-semibold text-mute">Code checks</span>
       </div>
       <ol className="flex flex-1 flex-col justify-between">
         {items.map((r) => (
@@ -270,7 +270,7 @@ export function PortfolioOfTheDay({ p }: { p: Potd }) {
           {p.tier && <EloTierBadge tier={p.tier} size="lg" />}
           <p className="text-sm">
             <span className="block font-semibold">
-              Top {topPct(p.rank, p.total)}% · #{p.rank} by {p.order}
+              Top {p.top}% · {p.tied ? "tied " : ""}#{p.rank} by {p.order}
             </span>
             <span className="block text-mute">of {p.total.toLocaleString("en-US")} ranked portfolios</span>
           </p>
@@ -328,7 +328,7 @@ export function AboutCard({ total }: { total: number }) {
         {[
           { Icon: Users, text: "Where the list comes from" },
           { Icon: Code, text: "What the code checks" },
-          { Icon: Sparkles, text: "What Gemini judges" },
+          { Icon: Swords, text: "How people's votes count" },
         ].map(({ Icon, text }) => (
           <li key={text} className="flex items-center gap-2.5">
             <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-raised text-mute ring-1 ring-edge">

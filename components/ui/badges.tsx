@@ -32,10 +32,12 @@ const MEDAL: Record<string, { name: string; ring: string; fill: string }> = {
  * The first three places get a gold, silver or bronze medal, one each; the
  * rest a plain number ("=4" when tied). `place` is the row's position in the
  * board's order (lib/ranking/places.mjs) and defaults to `rank` where ranks
- * are never shared; `rank` is the number shown, which tied rows share.
+ * are never shared; `rank` is the number shown, which tied rows share. A
+ * shared rank without its own `place` (the ranked board's ties: the same
+ * rating and code score) gets no medal, as no one of the tie is ahead.
  */
-export function RankBadge({ rank, place = rank, tied, size = "md" }: { rank: number; place?: number; tied?: boolean; size?: "md" | "lg" }) {
-  const medal = medalFor(place);
+export function RankBadge({ rank, place, tied, size = "md" }: { rank: number; place?: number; tied?: boolean; size?: "md" | "lg" }) {
+  const medal = place != null ? medalFor(place) : tied ? null : medalFor(rank);
   const m = medal ? MEDAL[medal] : null;
   if (!m) return <span className="text-sm font-bold tabular-nums text-mute">{tied ? `=${rank}` : rank}</span>;
   const s = size === "lg" ? "h-10 w-10" : "h-8 w-8";

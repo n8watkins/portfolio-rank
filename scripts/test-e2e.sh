@@ -78,6 +78,11 @@ unset GEMINI_API_KEY TURNSTILE_SECRET_KEY SEND_EMAIL GITHUB_DISPATCH_TOKEN
 # stand-in for the GitHub API served by tests/games-api.test.mjs on its own
 # port (lib/grader/server.ts testSeam: ignored on the deployed Workers).
 export GAMES_V2=true
+# Tiers (RANKING_V2) are on in production (wrangler.jsonc). This suite runs
+# the switched-off pages, which a deploy can go back to (tests/tiers-flag-off,
+# the ELO board's tests); tests/tiers-on-e2e.test.mjs makes its own build with
+# the switch on and checks those pages.
+export RANKING_V2="${RANKING_V2:-false}"
 # The content engine's ceiling as in production (wrangler.jsonc): drafts for
 # review, at most 2 a week (tests/admin-controls.test.mjs, the Automation panel).
 export CONTENT_MODE=dry-run CONTENT_DRAFTS_PER_WEEK=2

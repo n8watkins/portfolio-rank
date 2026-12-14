@@ -1,6 +1,9 @@
 /node_modules
 .next/
 .next-tiers/
+# Second builds for checking a page with a launch switch on and off (NEXT_DIST_DIR).
+.next-on/
+.next-off/
 out/
 .env*.local
 next-env.d.ts
