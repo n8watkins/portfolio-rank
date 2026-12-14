@@ -26,6 +26,7 @@ import { HOURLY_CRON, startTonight, type NightEnv } from "./night";
 import { tiersTick } from "./tiers";
 import { MODEL_WATCH_CRON, watchModels } from "./model-watch";
 import { goalsTick } from "./goals";
+import { discoveryTrialTick } from "./discovery-trial";
 import { NEWSLETTER_CRON, newsletterTick, type NewsletterEnv } from "./newsletter";
 import { libraryTick } from "./library";
 import { applyRemovalsTick, removalAlertsTick } from "./owner-removals";
@@ -230,6 +231,8 @@ const worker = {
           // The owner's rule for the review queue: passes are applied without waiting (./review.ts); only with REVIEW_AUTO_APPLY.
           ["review auto-apply", () => (reviewAutoApplyEnabled(env) ? reviewAutoApplyTick(at, { purgeTags: purgeTagsOf(ctx) }) : null)],
           ["image library", () => libraryTick(env as NightEnv, at)],
+          // After discovery's trial week, one email that it is off, with every site it added, removed or dropped (./discovery-trial.ts).
+          ["discovery week end", () => discoveryTrialTick(env as NightEnv, at)],
         ],
         {
           report: (e, task) => Sentry.captureException(e, { tags: { cron: "hourly", task } }),

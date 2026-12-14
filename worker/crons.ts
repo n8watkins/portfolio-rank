@@ -27,6 +27,7 @@ export const SCHEDULED_TASKS: Readonly<Record<string, readonly string[]>> = {
     "tiers",
     "review auto-apply",
     "image library",
+    "discovery week end",
   ],
   weekly: ["goals", "model watch"],
   "five-minute": ["newsletter"],

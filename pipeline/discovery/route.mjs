@@ -45,7 +45,7 @@ export async function syncReviewDecisions(db, { now = new Date() } = {}) {
   const moves = rows.map((r) => {
     if (String(r.status) === "rejected") {
       out.rejected++;
-      return { key: String(r.k), status: "dropped", reason: "not_portfolio" };
+      return { key: String(r.k), status: "dropped", reason: "not_portfolio", decidedBy: r.decided_by == null ? "owner" : String(r.decided_by) };
     }
     out.approved++;
     return { key: String(r.k), status: "approved", decidedBy: r.decided_by == null ? "owner" : String(r.decided_by) };
@@ -119,7 +119,8 @@ export async function route(db, { now = new Date(), limit = 1000, waitingMax = R
       continue;
     }
     reviews.push(reviewRow(row, c.why, { now }));
-    outcomes.push({ key: row.key, status: "review" });
+    // The reasons go to the decision log (lib/discovery/sites.mjs decisionLog); the row keeps none.
+    outcomes.push({ key: row.key, status: "review", reason: c.why.join(",") });
     waitingNow++;
     out.review++;
   }
