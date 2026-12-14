@@ -43,7 +43,7 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
   Free quota first; billing with a Google budget alert and an in-app daily cap only when grades outgrow it.
   Revisit at the public launch of the grader or when traffic grows (see "Free tier everywhere").
   Why: a grade costs about $0.001 on rubric v2 at paid rates, so paid is cheap, but free covers today's volume.
-- **Free tier everywhere: no region blocking, a clear notice and your own key** (owner, 2026-11-10). Status: the own-key option's back end is building (#81, "Grade my portfolio" below); the notice comes with the redesign's grade pages.
+- **Free tier everywhere: no region blocking, a clear notice and your own key** (owner, 2026-11-10). Status: free tier and no region blocking stand; the own-key option is superseded (2026-12-13, "No own-key grading; one report path through /add" under "Grade my portfolio").
   PortfolioRank stays on Gemini's free tier and blocks no region.
   Google's terms allow only Paid Services when an API client is offered to people in the EEA, Switzerland or the UK, and ask free-tier users not to send personal information ([ASSUMPTIONS.md](ASSUMPTIONS.md) summary item 1, A9); the owner accepts that risk for now.
   In its place: wherever a visitor starts AI work (the future grader and re-grade requests), a clear notice that the AI runs on Google Gemini's free tier and that people shouldn't submit private details, and a bring-your-own-key option so a visitor can grade on their own Gemini key.
@@ -385,6 +385,9 @@ AI grading was paused in production until these rules were built ([lib/reviews/d
 
 ## Ranking
 
+- **A new GitHub account's votes count from the first day** (owner, 2026-12-13: "yeah we can drop the 30 day wait"). Status: building.
+  `MIN_GITHUB_ACCOUNT_AGE_DAYS` (30) no longer gates face-off votes or claimed practice votes; it still holds a new account's portfolio claim for review and keeps it from removing or hiding a portfolio.
+  Why: email accounts already voted from the first day, and an email address is easier to make than a GitHub account, so the wait guarded little; the per-network and per-account vote limits apply to every account.
 - **Ranking starts from code checks; people's votes refine it** (owner, 2026-12-08: "It's code-only ranking at the start. And eventually people can vote... That's the whole point of the website."). Status: building.
   A site's first place and tier letter come from code checks of the page, its speed and its share card, and people's face-off votes move it from there ([RANKING.md](../RANKING.md)).
   What is out is AI: no AI model grades a page, no AI comparison runs, and no Gemini letter moves a rank.
@@ -521,7 +524,14 @@ AI grading was paused in production until these rules were built ([lib/reviews/d
 
 ## Grade my portfolio
 
-How it works is in [AUTOMATION.md](../AUTOMATION.md#grade-my-portfolio); the redesign preview (`preview/redesign`) shows the screens.
+The visitor grader is retired; [AUTOMATION.md](../AUTOMATION.md#grade-my-portfolio-retired) says what was removed and what stays.
+
+- **No own-key grading; one report path through /add** (owner, 2026-12-13: "Yeah, retire the old grader", "we're killing BYOK in favor of a paid product"). Status: building (the old grader's code is removed; its tables and rows stay until the owner approves a cleanup).
+  /add is the only way to get a report on a new site, and no user is asked for their own Gemini key.
+  The old visitor grader goes entirely: its pages, API, people queue, `grade.yml` capture, five-minute tick, the discovery hand-off and the `GRADER_ENABLED` and `DISCOVERY_HANDOFF` switches.
+  `/grade` and old report addresses redirect to `/add` (home while /add is off) or to the site's profile, so no link breaks or lands on a 404; `/me` (My page) stays, without its old-grade parts.
+  The entries below are kept for their history; they no longer describe running code.
+  Why: a paid product replaces bring-your-own-key, and one report path is simpler to run and to explain.
 
 - **To do when the grader is turned on: the capture's second visit** (owner, 2026-11-29: "go with your recommendations"). Status: planned.
   After #300 the capture of a listed site makes no second visit, but the public "Grade my portfolio" capture (`pipeline/grade-capture.mjs`, the 390 px part after the desktop capture) still opens the site again at 390 px.
@@ -788,7 +798,7 @@ The owner's overall rule (2026-11-10): keep it simple, don't overbuild.
   Why: Kit owns consent, deliverability and unsubscribes, which a side project should not rebuild, and two switches let the owner stop it without a deploy.
 - **All email goes through one shared gate with hard caps** (owner, 2026-11-10). Status: building (#81, `lib/email/gate.mjs`; the games' report links use it too).
   Newsletter, queued grade reports, the games' report links and owner updates all pass one module that counts every send and stops at a daily cap.
-  The caps (agent): 100 emails a day in all, 80 grade reports, 40 report links, 20 owner alerts and 3 to any one address; a refused or failed send counts too, and the log keeps a keyed hash, never the address (`EMAIL_CAPS` changes them).
+  The caps (agent; the day total is 300 and sign-in links have their own 200 since 2026-12-13, below): 100 emails a day in all, 80 grade reports, 40 report links, 20 owner alerts and 3 to any one address; a refused or failed send counts too, and the log keeps a keyed hash, never the address (`EMAIL_CAPS` changes them).
   Why: the same hard-cap pattern as Wren's demo budget; no bug or abuse can send unbounded email.
 - **All email goes through Cloudflare Email Service** (owner, 2026-11-10). Status: building (#81): the Worker's `send_email` binding, from `portfoliorank@n8builds.dev`; owner alerts go to `OWNER_EMAIL` once the owner sets it.
   Newsletter, queued grade reports, report links and owner alerts all send through Cloudflare Email Service, still behind the one gate with hard caps.
@@ -803,6 +813,16 @@ The owner's overall rule (2026-11-10): keep it simple, don't overbuild.
 - **Queue and email past the daily cap** (owner, 2026-11-10). Status: building (#81): a request past the day's share waits for a later day, and one Gemini 3.5 can't answer waits in the people queue; both are emailed when ready.
   Every "grade my portfolio" request goes through a queue; with quota left it runs at once and the person watches, past the cap it waits and the report is emailed when ready (on the Batch API at half price once billing is on).
   Why: an email costs about 1/50 of a grade, so the queue lets free quota and Batch carry the load instead of refusing people.
+- **Sign-in emails: 200 a day** (owner, 2026-12-13). Status: built (#381), off with `EMAIL_SIGNIN_ENABLED`.
+  The sign-in kind's daily cap rose from 40 to 200, with 40 of the day's emails kept for it; the day's total rose from 100 to 300 to hold it.
+  Why: 40 a day would lock everyone out of sign-in after a few dozen requests.
+- **An email account and a GitHub account with the same verified address become one account** (owner, 2026-12-13: "if it's the same email the accounts should be linked automatically"). Status: built (#381), off with `EMAIL_SIGNIN_ENABLED`.
+  An address links only when GitHub reports it as verified for the account signing in (`GET /user/emails`, `verified: true`, with the `user:email` scope the sign-in already asks for); a public or unverified address never links, and neither does an address already verified by a different GitHub account.
+  It works in both orders: an email account that exists when the GitHub account signs in is merged into it, and a GitHub account that signed in first makes the first email sign-in for its verified address that account.
+  The account that goes on is the GitHub one (`gh:<id>`), so claims and everything else that needs GitHub keep working; the admin's GitHub account is never linked, so the admin pages stay behind a GitHub sign-in.
+  A merge keeps both accounts' votes, likes, lists, quiz plays, visits, watched gems, badges and poll votes under the GitHub account; where both have the same row the GitHub one stays, so a pair voted on by both counts once; game counters are added; the email account's matchup draw and badge check are dropped.
+  Deleting the GitHub account deletes the merged email account and the address records with it.
+  Why: one person should not have two accounts, two sets of votes and two lists because they signed in two ways.
 
 ## Infrastructure
 

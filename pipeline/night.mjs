@@ -259,8 +259,8 @@ async function gradeItem(ctx, gemini, item) {
 /**
  * A grade from stored evidence (row: url, name, page_text, facts, meta) and
  * the hero image, on 3.5 only. `rubric` is the prompt to ask: rubric v3 for a
- * listed site (./rubric.mjs RUBRIC_V3); a person's own request passes the
- * frozen v2 (./rubric-v2.mjs RUBRIC_V2, pipeline/people.mjs). Throws Gemini
+ * listed site (./rubric.mjs RUBRIC_V3); the frozen v2 (./rubric-v2.mjs
+ * RUBRIC_V2) was the retired visitor grader's. Throws Gemini
  * errors and malformed answers.
  */
 export async function gradeFromEvidence(gemini, { row, image, now, rubric = RUBRIC_V3 }) {

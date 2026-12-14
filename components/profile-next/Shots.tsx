@@ -43,6 +43,8 @@ const reduceMotion = () => typeof window !== "undefined" && window.matchMedia("(
 
 export function Shots({ desktop, phone, domain, url }: { desktop: ShotView; phone: ShotView | null; domain: string; url: string }) {
   const tall = desktop.tall || Boolean(phone?.tall);
+  // An added site's own share image standing in for a capture not taken yet (lib/profile-next/load.ts).
+  const share = Boolean(desktop.share) && !phone;
   const deskRef = useRef<HTMLDivElement>(null);
   const mobRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -230,14 +232,17 @@ export function Shots({ desktop, phone, domain, url }: { desktop: ShotView; phon
       }}
     >
       <div ref={stageRef} className={s.compStage} title={tall ? "Scroll here to look through the page" : undefined}>
-        <div className={`${s.compDesk} ${phone ? "" : s.solo}`}>
-          <div className={s.devBar} aria-hidden>
-            <i />
-            <i />
-            <i />
-            <span>{domain}</span>
-          </div>
-          <div ref={deskRef} className={s.win} data-win="desk" aria-hidden onClick={() => setViewer("desk")}>
+        <div className={`${s.compDesk} ${phone ? "" : s.solo} ${share ? s.shareDesk : ""}`}>
+          {/* The site's own share image is not a screenshot: no browser bar around it. */}
+          {!share && (
+            <div className={s.devBar} aria-hidden>
+              <i />
+              <i />
+              <i />
+              <span>{domain}</span>
+            </div>
+          )}
+          <div ref={deskRef} className={s.win} data-win="desk" data-share-image={share ? "" : undefined} aria-hidden onClick={share ? undefined : () => setViewer("desk")}>
             {/* eslint-disable-next-line @next/next/no-img-element -- our own capture, sized by the window */}
             <img src={desktop.src} width={desktop.width} height={desktop.height} alt="" className={desktop.tall ? undefined : s.still} fetchPriority="high" draggable={false} onLoad={desktop.tall ? onLoad : undefined} />
           </div>
@@ -257,10 +262,14 @@ export function Shots({ desktop, phone, domain, url }: { desktop: ShotView; phon
         </div>
       )}
       <div className={s.compCtl}>
-        <button ref={expandRef} type="button" className={s.compOpen} onClick={() => setViewer(window.innerWidth < 640 && phone ? "mob" : "desk")} aria-label={phone ? "Open the screenshots large, to switch between Mobile and Desktop and zoom" : "Open the screenshot large, to zoom"}>
-          <Expand className={s.icS} aria-hidden />
-          <span>Expand</span>
-        </button>
+        {share ? (
+          <p className={s.shareNote}>Its own share image, until a browser visits the site for its screenshots.</p>
+        ) : (
+          <button ref={expandRef} type="button" className={s.compOpen} onClick={() => setViewer(window.innerWidth < 640 && phone ? "mob" : "desk")} aria-label={phone ? "Open the screenshots large, to switch between Mobile and Desktop and zoom" : "Open the screenshot large, to zoom"}>
+            <Expand className={s.icS} aria-hidden />
+            <span>Expand</span>
+          </button>
+        )}
         {tall && (
           <button type="button" className={s.compPlay} onClick={press} aria-label={playLabel} title={playLabel}>
             <PlayIcon aria-hidden fill={PlayIcon === Play ? "currentColor" : "none"} />
@@ -274,8 +283,14 @@ export function Shots({ desktop, phone, domain, url }: { desktop: ShotView; phon
         </ReportProblem>
       </div>
       <figcaption className={s.vh}>
-        {domain} on {phone ? "Desktop and on Mobile, side by side" : "Desktop"}
-        {tall ? ", scrolling slowly through the whole page." : ", the top of the page."}
+        {share ? (
+          `The share image of ${domain}.`
+        ) : (
+          <>
+            {domain} on {phone ? "Desktop and on Mobile, side by side" : "Desktop"}
+            {tall ? ", scrolling slowly through the whole page." : ", the top of the page."}
+          </>
+        )}
       </figcaption>
       {viewer && (
         <Viewer

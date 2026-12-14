@@ -90,6 +90,8 @@ export type Profile = {
   domain: string;
   /** "listed", or how far an added site is: waiting to be graded, being graded, graded. */
   stage: "listed" | "pending" | "grading" | "graded" | "not_portfolio";
+  /** When a site that is not listed was added (its discovery row's first_seen, ISO), or null. */
+  addedAt: string | null;
   standing: Standing;
   report: ReportCard | null;
   /** The newest grade job for this site, while it isn't finished or it explains why. */
@@ -187,6 +189,7 @@ export async function loadProfile(url: string): Promise<Profile | null> {
     tagline: listed?.tagline ?? (share?.ok ? share.card?.description ?? null : null),
     domain: domainOf(url),
     stage,
+    addedAt: seenRow?.firstSeen ?? null,
     standing,
     report,
     job: jobRow && jobRow.status !== "done" ? { id: String(jobRow.id), status: String(jobRow.status), reason: jobRow.reason == null ? null : String(jobRow.reason) } : null,

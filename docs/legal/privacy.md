@@ -29,13 +29,12 @@ The same list is on the site's Settings page, which can also forget your saved p
 Cookies:
 
 - **Sign-in session**: keeps you signed in, only after you sign in with GitHub, plus two short-lived helpers used during sign-in.
-- **Browser id**: a random, signed id so a vote, poll answer or quiz counts once, set the first time you vote, play or grade.
-- **Your reports**: which grade reports this browser asked for, so only you see a report's owner tools.
+- **Browser id**: a random, signed id so a vote, poll answer or quiz counts once, set the first time you vote or play.
 - **Print pass**: a one-hour pass to print a portfolio's report.
 - **Face-off intro seen**: so the how-to-play card doesn't show again.
 
-Saved only in your browser, never sent to the site: the auto-open setting, whether the face-off shows scores, and which reports already celebrated.
-A few notes last only while the tab is open, such as whether the sign-in reminder was shown, and, if you grade with your own Gemini key, that key until the grade is done.
+Saved only in your browser, never sent to the site: the auto-open setting and whether the face-off shows scores.
+A few notes last only while the tab is open, such as whether the sign-in reminder was shown.
 
 The bot check on some forms (Cloudflare Turnstile) sets no cookies on this site.
 
@@ -100,9 +99,9 @@ To take it off yourself, see "Your choices"; to stay listed but never be named i
 - If you sign in afterwards, your quizzes and badges move to your account.
   Challenge links share the five portfolios of a quiz, never your answers.
 
-## If you check or grade a site
+## If you check or add a site
 
-Checking and grading a site are opening soon; this is how they work.
+Checking and adding a site are opening soon; this is how they work.
 
 **Checking a site adds it to PortfolioRank; you can ask for removal at any time.**
 A site that is already listed gets its results refreshed.
@@ -110,10 +109,10 @@ Any other site waits, privately, to be graded: it's shown on PortfolioRank only 
 
 - I store the address you submit, its screenshots, page text, measured facts and the report.
 - To stop abuse, I count requests per browser and per network.
-  Both are stored only as one-way hashes, with the request.
-- If you ask for the report by email, your address is used only to send it: it's erased as soon as the email goes out, or after 30 days if it never does.
-  Report links in those emails stop working after 7 days.
-- A grade request, its hashes, its report and its screenshots are deleted 180 days after the request.
+  Both are stored only as one-way hashes, in counters kept at most a day.
+- If you ask for a report by email, your address is used only to send it and is not stored.
+  The link in that email works once, within 24 hours.
+- Reports made by the earlier grader, which is retired, are kept until they are cleaned up, and are deleted with your account if you asked for them while signed in.
 
 ## If you subscribe to the newsletter
 
@@ -142,7 +141,7 @@ It uses Google's Gemini API to grade them and to help write blog posts from the 
 PortfolioRank uses Gemini's **free tier**.
 Under Google's terms for unpaid services, Google may use what is sent to improve its products, and human reviewers may read it.
 Only public web pages and aggregate data are sent, so I'm comfortable with that, but you should know.
-If you grade with your own Gemini key, the request goes to Google under your key's terms instead.
+PortfolioRank never asks for your own Gemini key.
 
 ## Who else handles data
 
@@ -168,8 +167,8 @@ None of them get your data to sell, and neither do I.
 | Claims and the claims audit log | As long as the site runs; deleting your account removes your name from it |
 | Listed site data | While listed, then deleted 30 days after it leaves the list |
 | Hashed network counters (rate limits) | At most a day |
-| Grade requests, reports and their screenshots | 180 days after the request |
-| An email address for a report | Until the email is sent, or 30 days if it never is |
+| Reports from the retired grader and their screenshots | Until they are cleaned up, or until you delete your account |
+| An email address for a report | Not stored: used once to send the email |
 | A newsletter address (kept by Kit, not here) | Until you ask me to erase it; unsubscribing stops the emails at once |
 | Gemini request log (which job asked, when, tokens used; no visitor data) | 90 days, then only daily totals |
 | Nightly database backups | 35 days |

@@ -23,7 +23,7 @@ Every run is saved where the rest of the site already reads it, so a check is ne
   The checklist is the grader's own free-checks record, so a grade asked for the same day reuses it.
 - **Any other site** that loads is saved the same way and added to the discovery seen-set as `pending`, source `tools` (below).
   There is no opt-in box (owner, 2026-11-12): one line under the button says it, and so does the privacy policy draft (`docs/legal/privacy.md`, "If you check a site with the free tools").
-  Nothing about a pending site is public: it shows on PortfolioRank only once it is graded and joins the list.
+  A pending site is never on PortfolioRank's lists or in search engines; with `TOOLS_ENABLED` on, its profile opens for anyone with the link (unlisted, "noindex").
 - A failed run is never saved, so it can't replace a good result.
 
 A result younger than a day is reused for anyone who checks the same address, at no cost.
@@ -62,7 +62,33 @@ No tool calls Gemini.
 `POST /api/add` (owner, 2026-11-13) first dedupes: an address on the list answers `{ already: "listed" }` and one added before `{ already: "added" }`, each with its profile, and nothing runs.
 Then a limit against spam: 25 adds a day per account, or 5 per address when signed out (`add_limit`); adding is otherwise welcome, so there is no tighter cap.
 Then one GET ([lib/tools/exists.mjs](../lib/tools/exists.mjs), 8 seconds, at most 3 redirects on the same site): it must answer 200 with HTML that isn't a parked, for-sale, expired or default server page, else 422 with why (`parked`, `not_ok`, `not_html`, `redirects_away`, ...) and nothing is saved.
-Only then do the checks run and the grade queue, under the grader's own caps (a few a day per visitor and network, a site-wide day and a short waiting line, `lib/grader/caps.mjs`); nothing on this path calls Gemini, so however many sites are added, grades wait for the day's budget.
+Only then do the checks run: the basics, the link preview, the polish check and Lighthouse on a phone and a laptop ([lib/tools/run.ts](../lib/tools/run.ts)).
+Nothing on this path calls an AI.
+/add is the one way a visitor gets a report on a site (owner, 2026-12-13); the old visitor grader is retired (below).
+
+## What happens to an added site
+
+The chain, in [pipeline/added.mjs](../pipeline/added.mjs) (owner, 2026-12-13):
+
+1. **Added.** Its checks are saved and its profile opens at once, unlisted, with its steps under the hero and its code score marked "Estimated" (items only a capture measures count at the listed sites' typical value).
+2. **Measured that night.** The nightly capture (`pipeline/capture.mjs`, in sync-upstream) takes up to 100 added sites a night, oldest first, after the list's own work: pictures, page text, facts, the first five seconds and the design reading, exactly as for a listed site.
+   Its `portfolios` row is marked `added_at` and kept delisted in the capture's own write, so a run killed mid-queue never leaves it looking listed: the roster sync never counts it as a site leaving the list and the list's jobs (`ACTIVE`) leave it alone.
+   A row an older capture left unmarked is marked at the start of the next run (`healAdded`), and the review rows are queued every night /add is on, so a killed run's sites still reach the owner.
+   The purge deletes only our own removals, and never an added site while it waits for the owner's review.
+   A failed capture is retried on the usual backoff.
+   A site PortfolioRank took off its list (`data/excluded.json`: down, gone, a duplicate, not a portfolio, an owner's request) is never added: /add refuses it with the reason (409 `excluded`), the free tools don't add it, and the nightly capture never takes it.
+3. **Measured daily for speed.** The daily Lighthouse refresh (`scripts/prewarm-metrics.mjs`) takes added rows too, without the polish lookup, which `/api/inspect` answers only for the list (the add saved it).
+4. **The owner's OK.** Each captured added site gets one row on `/admin/review` (group "Added through /add, measured", proposed "List and rank it", not pre-ticked, no model verdicts, so no rule applies it).
+   Confirm lists it the way every relist is listed (`pipeline/review-additions.mjs`: `data/additions.json`, then the roster sync), and from there its code score seeds its tier and people's votes move it.
+   Reject leaves it unlisted, and its profile says so.
+
+## The old visitor grader (retired)
+
+"Grade my portfolio" graded a visitor's site with Gemini, with an option to use the visitor's own Gemini key.
+It is retired (owner, 2026-12-13, [DECISIONS.md](DECISIONS.md) "No own-key grading; one report path through /add"): its pages, API, queue, capture workflow, Worker tick and the discovery hand-off are removed.
+`/grade` and `/api/grade/link` redirect to `/add` (308), or home (307) while `TOOLS_ENABLED` is off, so never into a 404 ([lib/retired-grader.mjs](../lib/retired-grader.mjs)); an old report address, `/grade/<id>`, redirects to its site's profile, or by the same rule when the id is unknown.
+`/me` stays the visitor's own page, without the old report parts ([app/grade/[id]/route.ts](../app/grade/%5Bid%5D/route.ts)).
+What stays from it: the free checks (`lib/grader/quick.ts`), the address helpers (`lib/grader/url.mjs`), the network keys (`lib/grader/caps.mjs`), the report-link scope (`lib/grader/links.mjs`), the report builder (`lib/grader/report.mjs`) and its tables, whose old rows wait for a cleanup the owner approves.
 
 ## Claiming a site: proof with code the owner deploys
 
@@ -84,13 +110,13 @@ With `TOOLS_ENABLED` off, `/claim` is unchanged.
 The free tools and the discovery pipeline ([DISCOVERY.md](DISCOVERY.md): GitHub topics, Hacker News, community lists) write to the same table, so a site found twice is judged once.
 
 - One row per normalized address (host without `www`, path without the trailing slash, lower case, no query or fragment), keyed by the first 64 bits of its SHA-256 as SQLite's rowid, so a seen-check is one primary-key read.
-- `status`: a site the tools add is `pending` (waiting to be graded); the pipeline's own stages are `found`, `screen`, `queued` and `graded`, and `dropped` means left out, with a `reason` ([DISCOVERY.md](DISCOVERY.md) "The seen-set").
+- `status`: a site the tools add is `pending` (measured by the nightly capture, above); the pipeline's own stages are `found`, `screen`, `queued` and `graded`, and `dropped` means left out, with a `reason` ([DISCOVERY.md](DISCOVERY.md) "The seen-set").
 - `source` (`tools`, `github`, `hn`, ...), `first_seen`, `checked_at`, `recheck_at` and `tries`.
 - The address is kept only while the row is in a queue, graded, or dropped as dead, empty, parked, blocked or unsure.
   A permanent drop (not a portfolio, a template, not English) keeps only the hash, the reason and the dates.
 - Never public, never counted from a page.
 
-Pending rows are handed to the grader's queue by the discovery pipeline at a capped pace, once the owner switches the hand-off on (`DISCOVERY_HANDOFF`); until then they wait.
+The discovery pipeline's own pending rows wait; the hand-off to the old grader's queue is retired with it.
 
 ## Tests
 

@@ -64,7 +64,7 @@ test("the ledger and the accountant agree on the fall-back day: 25 hours of requ
 });
 
 test("no Gemini budget code keys a day on the UTC date", () => {
-  for (const file of ["pipeline/gemini-log.mjs", "pipeline/budget.mjs", "pipeline/night.mjs", "pipeline/people.mjs", "pipeline/alerts.mjs", "worker/night.ts"]) {
+  for (const file of ["pipeline/gemini-log.mjs", "pipeline/budget.mjs", "pipeline/night.mjs", "pipeline/alerts.mjs", "worker/night.ts"]) {
     const src = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
     assert.doesNotMatch(src, /toISOString\(\)\.slice\(0, ?10\)/, `${file} slices a UTC date`);
   }

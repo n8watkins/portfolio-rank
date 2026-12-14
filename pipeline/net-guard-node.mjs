@@ -1,6 +1,6 @@
-// Network guards for the grader's capture job on GitHub Actions
-// (scripts/grade-jobs.mjs). A visitor chooses the address, and the page at
-// it chooses everything it loads, so neither Chromium nor our own fetches
+// Network guards for fetching and opening addresses we did not choose
+// (discovery's checks, pipeline/discovery). Someone else chose the address,
+// and the page at it chooses everything it loads, so neither Chromium nor our own fetches
 // may reach the runner's private network (the cloud metadata service,
 // localhost services, link-local and private ranges; lib/net-guard.mjs).
 //

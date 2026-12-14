@@ -23,8 +23,8 @@ const read = (f) => readFileSync(f, "utf8");
 
 /** Each job cron the Worker matches on, by file and constant, and the group of tasks it must start. */
 const JOB_CRONS = [
-  ["worker/night.ts", "PEOPLE_QUEUE_CRON", "hourly"],
-  ["worker/grader.ts", "GRADER_CRON", "five-minute"],
+  ["worker/night.ts", "HOURLY_CRON", "hourly"],
+  ["worker/newsletter.ts", "NEWSLETTER_CRON", "five-minute"],
   ["worker/model-watch.ts", "MODEL_WATCH_CRON", "weekly"],
 ];
 
@@ -43,11 +43,11 @@ function cronProblems(cfg, source) {
 test("1. the Worker's job crons are production's triggers, so the hourly, five-minute and weekly tasks run", () => {
   assert.deepEqual(cronProblems(config, read), []);
   // A constant that drifts from its trigger is caught (the hourly tasks would silently stop).
-  const drifted = (f) => (f === "worker/night.ts" ? read(f).replace(/PEOPLE_QUEUE_CRON = "[^"]+"/, 'PEOPLE_QUEUE_CRON = "20 * * * *"') : read(f));
-  assert.match(cronProblems(config, drifted).join("\n"), /PEOPLE_QUEUE_CRON "20 \* \* \* \*" is not a trigger/);
+  const drifted = (f) => (f === "worker/night.ts" ? read(f).replace(/HOURLY_CRON = "[^"]+"/, 'HOURLY_CRON = "20 * * * *"') : read(f));
+  assert.match(cronProblems(config, drifted).join("\n"), /HOURLY_CRON "20 \* \* \* \*" is not a trigger/);
   // So is a trigger removed from wrangler.jsonc.
   const fewer = { ...config, triggers: { crons: config.triggers.crons.filter((c) => c !== "*/5 * * * *") } };
-  assert.match(cronProblems(fewer, read).join("\n"), /GRADER_CRON/);
+  assert.match(cronProblems(fewer, read).join("\n"), /NEWSLETTER_CRON/);
 });
 
 /** Why production's SITE_ENV is wrong, or null. */

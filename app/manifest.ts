@@ -4,7 +4,7 @@ import { ROUTES } from "@/lib/nav";
 // Web app manifest: installable, with icons drawn from public/pr-logo.svg.
 export default function manifest(): MetadataRoute.Manifest {
   const shortcuts = [
-    { name: "Grade a portfolio", url: ROUTES.grade },
+    { name: "Add your portfolio", url: ROUTES.add },
     { name: "Leaderboard", url: ROUTES.top },
     { name: "Face-off", url: ROUTES.faceoff },
   ].filter((s): s is { name: string; url: string } => s.url !== null);
