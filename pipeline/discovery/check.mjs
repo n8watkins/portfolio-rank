@@ -119,7 +119,7 @@ export function englishVersion(html, base) {
 /** "Résumé" in the common languages other than English (the English words are in parsePage). */
 const RESUME_FOREIGN = /(\b(curr[ií]culo|curr[ií]culum|lebenslauf|özgeçmiş|резюме)\b|简历|簡歷|履歴書|이력서|السيرة الذاتية)/i;
 /** "Contact" in the common languages other than English. */
-const CONTACT_FOREIGN = /(\b(contato|contacto|cont[aá]ctame|kontakt|contatti|iletişim|liên hệ|kontak|hubungi|связаться|контакты)\b|联系|聯繫|聊聊|お問い合わせ|連絡|연락|문의|تواصل)/i;
+const CONTACT_FOREIGN = /(\b(contato|contacto|cont[aá]ctame|kontakt|contatti|iletişim|liên hệ|kontak|hubungi|связаться|контакты)\b|联系|聯繫|聊聊|お問い合わせ|連絡|연락|문의|تواصل|ارتباط|تماس)/i;
 
 /** What the checks and the screen read from one page's HTML. */
 export function parsePage(html, base) {
@@ -238,13 +238,32 @@ const CAPS_STOP = new Set(
   "open now skip content menu view see more read let lets talk get touch download all rights reserved available worldwide graduate say scroll explore back top next previous click start here latest featured selected".split(" ")
 );
 // A name in Chinese characters or Hangul, alone as the first part of a title or heading ("宋若晗", "김민준").
-const CJK_NAME = /^(?:[\p{Script=Han}]{2,4}|[\p{Script=Hangul}]{2,4})$/u;
+const CJK_NAME = /^(?:(?:[\p{Script=Han}]{2,4}|[\p{Script=Hangul}]{2,4})(?:\s+[A-Za-z]{2,12})?|[\p{Script=Arabic}]{2,12}(?:\s+[\p{Script=Arabic}]{2,14}){1,2})$/u;
 
 /**
  * A person's name in the first text that has one, or null: "Jane Doe", a
  * name set in capitals ("SONG RUOHAN"), or a Chinese or Korean name that is
  * the first part of a title or heading on its own.
  */
+/**
+ * The site's own handle as its owner's name: the title starts with the address's
+ * first label or GitHub user ("Zierch" on zierch.github.io, "Yachi" on
+ * yachi-qwq.github.io). Null when the title starts with anything else.
+ */
+export function handleName(title, url) {
+  let host = "";
+  try {
+    host = new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+  const label = host.split(".")[0].toLowerCase();
+  const word = String(title ?? "").trim().split(/[\s|·•—–:-]+/)[0] ?? "";
+  const w = word.toLowerCase();
+  if (w.length < 3 || !/^[a-z0-9]+$/.test(w) || PERSON_STOP.has(w) || techHits(w) > 0) return null;
+  return label === w || label.split(/[-_]/)[0] === w ? word[0].toUpperCase() + word.slice(1) : null;
+}
+
 export function personName(...texts) {
   const re = /(?<![\p{L}])([\p{Lu}][\p{Ll}'’-]{1,20})(?:\s+(?:[\p{Lu}]\.\s*)?([\p{Lu}][\p{Ll}'’-]{1,24})){1,2}(?![\p{L}])/gu;
   const caps = /(?<![\p{L}])[\p{Lu}]{2,20}(?:\s+[\p{Lu}]{2,24}){1,2}(?![\p{L}])/gu;
@@ -267,7 +286,7 @@ export function personName(...texts) {
   return null;
 }
 const PORTFOLIO_WORDS =
-  /(\b(portfolio|my (work|projects)|projects|about me|resume|résumé|curriculum vitae|cv|hire me|i'?m an?|hi,? i'?m|hello,? i'?m|software engineer|developer|engineer|designer|personal (web)?site|experience|skills|portafolio|portfólio|portifólio|desarrollador|desenvolvedor|développeur|entwickler|ingeniero|engenheiro|ingénieur|sviluppatore|programador|proyectos|projetos|projets|projekte|sobre m[ií]|à propos|über mich)\b|разработчик|портфолио|проекты|开发|工程师|作品|个人主页|エンジニア|ポートフォリオ|개발자|포트폴리오|مطور|مهندس|geliştirici|yazılım|lập trình|pengembang|deweloper|programista|vývojář)/i;
+  /(\b(portfolio|my (work|projects)|projects|about me|resume|résumé|curriculum vitae|cv|hire me|i'?m an?|hi,? i'?m|hello,? i'?m|software engineer|developer|engineer|designer|personal (web)?site|experience|skills|portafolio|portfólio|portifólio|desarrollador|desenvolvedor|développeur|entwickler|ingeniero|engenheiro|ingénieur|sviluppatore|programador|proyectos|projetos|projets|projekte|sobre m[ií]|à propos|über mich)\b|разработчик|портфолио|проекты|开发|工程师|作品|个人主页|エンジニア|ポートフォリオ|개발자|포트폴리오|مطور|مهندس|توسعه‌دهنده|برنامه‌نویس|geliştirici|yazılım|lập trình|pengembang|deweloper|programista|vývojář)/i;
 // The README says the site was forked from, or built on, someone else's template or theme.
 const README_TEMPLATE = new RegExp(
   [
@@ -345,7 +364,7 @@ export function judgePage({ status, type, html, url, finalUrl, context = null, r
   // A page in a language whose words the rule cannot read, with a person's name in its title, goes to the owner instead (owner, 2026-12-13).
   const unreadLanguage = !oldWords && !WORK_WORDS.test(shown) && !(titlePerson && workLink) && Boolean(titlePerson) && !READ_LANGUAGES.has(pageLanguage({ lang: p.lang, title: p.title, description: p.description, text: p.text }));
   if (!oldWords && !WORK_WORDS.test(shown) && !(titlePerson && workLink) && !unreadLanguage) return { reason: "not_portfolio", detail: "no_portfolio_words" };
-  const person = personName(p.title, p.ogTitle, p.h1, p.text.slice(0, 600));
+  const person = personName(p.title, p.ogTitle, p.h1, p.text.slice(0, 600)) ?? handleName(p.title, finalUrl);
   if (!person && !workLink) return { reason: "not_portfolio", detail: "no_person_signal" };
   // Which of the rules of 2026-12-13 let the page through, when the rules before them would not have
   // (the trial, docs/DISCOVERY.md): the wider work words, or a work link that is not GitHub or LinkedIn.

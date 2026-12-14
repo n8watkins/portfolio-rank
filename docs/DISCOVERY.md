@@ -52,7 +52,7 @@ At 150 a day the pilot's clear sites (about 2,300 of its 4,780, see "The pilot")
 Owner, 2026-12-13: the wider technical field and the "no GitHub" change are "a specific change to the database ... a trial for the data that we can clean up later if the examples are poor".
 Every kept site that needed one of that day's new rules carries a tag on its seen-set row: `trial = 'scope-2026-12'` and `trial_rules`, a JSON list of the rules that let it in (`filter.mjs` `trialRules`):
 
-- `field:<name>`: its field is not software (design, management, video, motion_3d, data, qa, marketing or other);
+- `field:<name>`: its field is not software (design, management, video, motion_3d, data, qa, marketing, engineering or other);
 - `work-link`: it passed on a work link (Behance, Vimeo, Dribbble and the like) with no GitHub or LinkedIn;
 - `wider-words`: the page showed it is a portfolio only in the new work words (showreel, case studies, a role such as video editor);
 - `unread-language`: the page is in a language whose words the rule cannot read, and was kept on a person's name in its title (it always goes to the owner's review).
@@ -78,8 +78,10 @@ The owner's rules of 2026-12-13, all in code (no AI decides):
 
 - **Any technical work with a digital footprint the person is responsible for.**
   Software first, and also design, product and project management, video editing, motion and 3D, data, QA and the like.
-  The words for each field are in `pipeline/discovery/scope.mjs`, and a kept site records its field (`software`, `design`, `management`, `video`, `motion_3d`, `data`, `qa`, `marketing`, `other`).
+  The words for each field are in `pipeline/discovery/scope.mjs`, and a kept site records its field (`software`, `design`, `management`, `video`, `motion_3d`, `data`, `qa`, `marketing`, `engineering`, `other`).
   Digital marketing (SEO, paid media, growth, conversion work) counts too, as a trial field (owner, 2026-12-13).
+  Engineering beyond software (mechanical, electrical, civil, mechatronics, CAD) counts as well, also a trial field (owner, 2026-12-14).
+  Round three of the rules (2026-12-14) also reads a "Work" or "Projects" menu as shown work, the site's own handle and names in Persian or Arabic script as a person's name, and drops a product's own page (an icon library, a template shop) whatever name its title reads as.
   IT administration (system administrator, help desk, endpoint management) counts as software, and so does AI agent and LLM work (agentic AI, AI agents, LLM apps, generative AI).
   Each field counts its own signals: a link to Behance, Dribbble, Vimeo, YouTube, ArtStation, Sketchfab, Kaggle, IMDb or Figma counts like a GitHub link, so a video editor or a designer is not marked down for having no GitHub.
 - **Blogs on their own do not count.**

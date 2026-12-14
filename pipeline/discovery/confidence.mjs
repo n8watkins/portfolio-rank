@@ -24,7 +24,10 @@ export const MIN_WORK_LINKS = 1;
 
 const WORK_HEADING = /\b(projects?|portfolio|work|case stud(y|ies)|showreel|reel|selected|experience|publications|demos?)\b/i;
 /** Work, projects or examples in the common languages other than English, in a heading or the menu. */
-const WORK_FOREIGN = /(\b(proyectos|projetos|projets|projekte|progetti|projeler|projekty|dự án|proyek|beispiele|referenzen|arbeiten|trabajos|trabalhos|réalisations|portafolio|portfólio|portfolio)\b|项目|項目|作品|專案|プロジェクト|프로젝트|포트폴리오|проекты|работы|مشاريع)/i;
+const WORK_FOREIGN = /(\b(proyectos|projetos|projets|projekte|progetti|projeler|projekty|dự án|proyek|beispiele|referenzen|arbeiten|trabajos|trabalhos|réalisations|portafolio|portfólio|portfolio)\b|项目|項目|作品|專案|プロジェクト|프로젝트|포트폴리오|проекты|работы|مشاريع|پروژه‌ها|نمونه‌کارها)/i;
+/** Work in the menu at the top of the page: "Projects", "Works", or a "Work" item beside other menu items. */
+const WORK_MENU = /\b(projects|works|portfolio|case studies|selected work)\b/i;
+const WORK_MENU_ITEM = /(?:^|\s)Work\s+[A-Z]/;
 /** A title that calls the page a person's portfolio or freelance work: freelancer words ("clients", "let's work together") don't make it a company. */
 const PERSONAL_TITLE = /\b(portfolio|freelance|freelancer)\b/i;
 
@@ -47,6 +50,8 @@ export function signalsOf(e, f = {}) {
       links >= MIN_WORK_LINKS ||
       (e.headings ?? []).some((h) => WORK_HEADING.test(h) || WORK_FOREIGN.test(h)) ||
       WORK_FOREIGN.test(String(e.text ?? "").slice(0, 400)) ||
+      WORK_MENU.test(String(e.text ?? "").slice(0, 400)) ||
+      WORK_MENU_ITEM.test(String(e.text ?? "").slice(0, 400)) ||
       Boolean(e.resume),
     contact: Boolean(e.contact),
     product: NOT_PORTFOLIO.some(([name, rx]) => name !== "docs" && rx.test(head)) && !(e.person && PERSONAL_TITLE.test(String(e.title ?? ""))),

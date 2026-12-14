@@ -55,7 +55,7 @@ test("confidence: clear only with a person, a role, shown work and a way to cont
   const why = (e, f = { field: "software" }) => confidence(signalsOf({ ...CLEAR, ...e }, f)).why;
   assert.deepEqual(why({ person: null }), ["person"]);
   assert.deepEqual(why({ title: "Jane Rivera", description: "", text: "Hello there and welcome. ".repeat(40) }), ["role"]);
-  assert.deepEqual(why({ repoLinks: 0, liveLinks: 0, headings: ["About"] }), ["work"]);
+  assert.deepEqual(why({ repoLinks: 0, liveLinks: 0, headings: ["About"], text: "Hi, I'm Jane Rivera, a software engineer in Austin. Get in touch below. ".repeat(12) }), ["work"]);
   assert.deepEqual(why({ contact: false }), ["contact"]);
   assert.deepEqual(why({ description: "Our SaaS platform helps teams. Pricing and sign up." }), ["product"]);
   assert.deepEqual(why({ title: "Jane's Blog | Software Engineer" }), ["blog"]);
