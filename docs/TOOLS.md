@@ -1,7 +1,7 @@
 # Free tools
 
 The free tools check any portfolio address without an account.
-They are built and off: every page and API answers 404 until the Worker variable `TOOLS_ENABLED` is `"true"` (`wrangler.jsonc`; off in production).
+They are built and on; with the switch off, every page and API answers 404 until the Worker variable `TOOLS_ENABLED` is `"true"` (`wrangler.jsonc`; on in production since v0.28.0, 2026-12-13).
 
 | Tool | Page | API | Saved under |
 | --- | --- | --- | --- |
