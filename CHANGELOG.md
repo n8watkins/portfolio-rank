@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.30.0 - 2026-12-14
+
+### New
+
+- A one-week trial that logs every site and emails the owner when it ends ([#406](https://github.com/n8watkins/portfolio-rank/pull/406))
+
+### Fixed
+
+- Back up discovery's 64-bit ids exactly instead of failing ([#407](https://github.com/n8watkins/portfolio-rank/pull/407))
+
 ## 0.29.0 - 2026-12-14
 
 ### New

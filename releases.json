@@ -4,6 +4,42 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.30.0",
+      "tag": "v0.30.0",
+      "date": "2026-12-14",
+      "time": "2026-12-14T17:13:00Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.30.0",
+      "previous": "v0.29.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "discovery",
+          "text": "A one-week trial that logs every site and emails the owner when it ends",
+          "breaking": false,
+          "pr": 406,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/406",
+          "commit": "192a0944ac77e4ea3b64b677dafeb158c468117e",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/192a0944ac77e4ea3b64b677dafeb158c468117e"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "backup",
+          "text": "Back up discovery's 64-bit ids exactly instead of failing",
+          "breaking": false,
+          "pr": 407,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/407",
+          "commit": "2c5c985c7ddc8db1386c526e4182a746b1f464ec",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/2c5c985c7ddc8db1386c526e4182a746b1f464ec"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.29.0",
       "tag": "v0.29.0",
       "date": "2026-12-14",
