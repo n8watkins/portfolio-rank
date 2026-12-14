@@ -91,7 +91,7 @@ Switch values are the ones in `wrangler.jsonc` on `main`; a switch added by an o
 | Claims on the profile: file or meta tag proof, own GitHub Pages, owner tools (check again, hide, remove with a 24-hour hold) | In progress | `CLAIMS_ENABLED` (`false`, added by the PR) | [#390](https://github.com/n8watkins/portfolio-rank/pull/390) |
 | New GitHub accounts and a 4th verified site wait for review | In progress | `CLAIMS_ENABLED` | [#390](https://github.com/n8watkins/portfolio-rank/pull/390) |
 | `/claim` page and self-serve removal | Shipped | none | [#390](https://github.com/n8watkins/portfolio-rank/pull/390) keeps them open |
-| Email sign-in, linked to a GitHub account by verified email, 200 sign-in emails a day | Built, switched off | `EMAIL_SIGNIN_ENABLED` (`false`) | [#381](https://github.com/n8watkins/portfolio-rank/pull/381), [AUTOMATION.md](../AUTOMATION.md) "Linking" |
+| Email sign-in, linked to a GitHub account by verified email, 200 sign-in emails a day | Shipped (v0.28.0) | `EMAIL_SIGNIN_ENABLED` (`true`) | [#381](https://github.com/n8watkins/portfolio-rank/pull/381), [AUTOMATION.md](../AUTOMATION.md) "Linking" |
 | Google sign-in | Later | none | none |
 
 ### Builder

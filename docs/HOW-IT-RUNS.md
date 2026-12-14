@@ -711,7 +711,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `model watch` | weekly model list check | Running |
 | `newsletter` | sends each new post through Kit, 10 minutes after it is live | Waits for the `KIT_API_KEY` secret and your switch on `/admin/blog/newsletter` (`NEWSLETTER_ENABLED` true) |
 
-Other settings, per `wrangler.jsonc`: `RANKING_V2` true, `GAMES_V2` true, `TOOLS_ENABLED` true, `CLAIMS_ENABLED` true, `EMAIL_SIGNIN_ENABLED` false, `CONTENT_MODE` `dry-run`, `KIT_BROADCAST_MODE` `send`, `POLL_GENERATION_ENABLED` false.
+Other settings, per `wrangler.jsonc`: `RANKING_V2` true, `GAMES_V2` true, `TOOLS_ENABLED` true, `CLAIMS_ENABLED` true, `EMAIL_SIGNIN_ENABLED` true, `CONTENT_MODE` `dry-run`, `KIT_BROADCAST_MODE` `send`, `POLL_GENERATION_ENABLED` false.
 
 ### Decided, not yet done
 

@@ -97,7 +97,8 @@
     "BUILDER_ENABLED": "false",
     // Email sign-in (a one-time link beside GitHub, lib/signin): the option in
     // the sign-in dialog and its routes are off until this is "true" (decision D3).
-    "EMAIL_SIGNIN_ENABLED": "false",
+    // On since 2026-12-13 (the owner's word).
+    "EMAIL_SIGNIN_ENABLED": "true",
     // The report card's "see the whole page" preview (lib/fullpage-flag.ts):
     // the capture makes the tall page images either way (stored once the
     // images bucket exists), but no page links to them until this is "true".
