@@ -37,13 +37,26 @@ export async function schemaOf(db) {
     .filter((s) => !internal(s.name) && !internal(s.table) && !SKIP_TABLES.has(s.table));
 }
 
+const SAFE = BigInt(Number.MAX_SAFE_INTEGER);
+
+/**
+ * A value as the snapshot's JSON holds it. Read with intMode "bigint" (backup-db.mjs), an
+ * integer comes as a BigInt: a safe one is written as a number, one past 2^53 (discovery's
+ * hashed ids, lib/discovery/sites.mjs seenId) as { $int: "<digits>" }, which JSON cannot
+ * lose. restoreSnapshot turns it back with fromJsonValue.
+ */
+export const toJsonValue = (v) => (typeof v === "bigint" ? (v >= -SAFE && v <= SAFE ? Number(v) : { $int: v.toString() }) : v);
+
+/** The value a snapshot cell stands for: { $int } back to a BigInt, anything else as it is. */
+export const fromJsonValue = (v) => (v && typeof v === "object" && typeof v.$int === "string" ? BigInt(v.$int) : v);
+
 /** The snapshot object: { format, exported_at, schema, tables: { name: { columns, rows } } }. */
 export async function takeSnapshot(db, { now = new Date() } = {}) {
   const schema = await schemaOf(db);
   const tables = {};
   for (const t of schema.filter((s) => s.type === "table")) {
     const res = await db.execute(`SELECT * FROM "${t.name}"`);
-    tables[t.name] = { columns: res.columns, rows: res.rows.map((r) => res.columns.map((c) => r[c] ?? null)) };
+    tables[t.name] = { columns: res.columns, rows: res.rows.map((r) => res.columns.map((c) => toJsonValue(r[c] ?? null))) };
   }
   return { format: SNAPSHOT_FORMAT, exported_at: now.toISOString(), schema, tables };
 }
@@ -86,7 +99,7 @@ export async function restoreSnapshot(db, raw, { migrate = null, batchSize = 200
     const cols = t.columns.map((c) => `"${c}"`).join(", ");
     const marks = t.columns.map(() => "?").join(", ");
     for (let i = 0; i < t.rows.length; i += batchSize) {
-      const part = t.rows.slice(i, i + batchSize).map((args) => ({ sql: `INSERT INTO "${name}" (${cols}) VALUES (${marks})`, args }));
+      const part = t.rows.slice(i, i + batchSize).map((row) => ({ sql: `INSERT INTO "${name}" (${cols}) VALUES (${marks})`, args: row.map(fromJsonValue) }));
       await db.batch(part, "write");
     }
     counts[name] = t.rows.length;

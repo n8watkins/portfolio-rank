@@ -21,7 +21,9 @@ if (!process.env.TURSO_DATABASE_URL) {
   console.error("TURSO_DATABASE_URL is required");
   process.exit(1);
 }
-const db = createClient({ url: process.env.TURSO_DATABASE_URL, authToken: process.env.TURSO_AUTH_TOKEN });
+// "bigint": discovery's ids are 64-bit hashes past what a JavaScript number holds
+// (scripts/lib/snapshot.mjs toJsonValue keeps them exact).
+const db = createClient({ url: process.env.TURSO_DATABASE_URL, authToken: process.env.TURSO_AUTH_TOKEN, intMode: "bigint" });
 
 const now = new Date();
 const snap = await takeSnapshot(db, { now });
