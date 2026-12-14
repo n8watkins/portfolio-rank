@@ -617,12 +617,16 @@ Off: nothing it finds reaches the list until the owner turns it on.
    A manual run works only when the repository variable `DISCOVERY_TARGET` is `production`, and then writes to the production database; without it the run stops at its first step.
 2. **Read the sources** (`pipeline/discovery/sources`): GitHub topics, Hacker News and two directories.
 3. **Free check and filter** (`pipeline/discovery/check.mjs`, `filter.mjs`, `scope.mjs`): code drops known sites, obvious junk, blogs with no work in them and work that is not technical.
-   Any technical work counts, not only software: design, product and project management, video editing, motion and 3D, data, QA (the owner's rules of 2026-12-13, `docs/DISCOVERY.md` "What counts").
+   Any technical work counts, not only software: design, product and project management, video editing, motion and 3D, data, QA, digital marketing, and AI agent work as software (the owner's rules of 2026-12-13, `docs/DISCOVERY.md` "What counts").
+   A page the plain fetch sees as empty or thin (built by JavaScript) is opened once more in a real browser, at most 150 a run, and judged on what it draws.
+   "Projects", "Contact" and "Résumé" are read in the common languages; a page in Spanish, Portuguese and the other languages the word lists cover is judged like an English one, so local businesses drop, and a page in any other language with a person's name in its title goes to the owner.
+   A company page with no person's name and a template's demo are dropped; a page behind a bot checkpoint goes to the owner.
    A page not in English, or built from a template, is kept with a note (its language and whether it links an English version; the template), not dropped.
    Every site checked is remembered in the seen-set (`discovery_sites`), so no source brings it back and it is never fetched twice, except the dead, empty, parked and blocked ones, looked at again after 30 to 180 days.
    A site that passes waits for the route (`pending`).
    A site kept only because of the wider rules of 2026-12-13 (a field other than software, or a work link that is not GitHub) is tagged as part of a trial, privately, so it can be compared and cleaned up later (`docs/DISCOVERY.md` "The trial").
-   `scripts/discovery-dry-run.mjs` runs these steps and the route on a sample of the pilot against a local database file, never production.
+   `scripts/discovery-dry-run.mjs` runs these steps and the route on a sample of the pilot (or, with `--dropped`, on all its "not a portfolio" drops) against a local database file, never production.
+   The pilot's 3,277 "not a portfolio" drops were reopened in production on 2026-12-13 (`scripts/discovery-recheck-pilot.mjs`), so the next runs judge them again under these rules, 600 a run.
    There is no AI screen, and no AI decides whether a site is listed.
    Sites an earlier run left waiting for the removed screen stay where they are and are never routed (`docs/DISCOVERY.md` says how to check them again by hand).
 4. **Route** (`route.mjs`, `confidence.mjs`).
