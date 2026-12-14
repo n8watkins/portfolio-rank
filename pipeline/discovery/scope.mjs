@@ -10,7 +10,7 @@
 
 // Software, and the design and data words the pipeline always took.
 const SOFTWARE =
-  String.raw`software|developer|develop(?:ing|ment)|engineer(?:ing)?|programmer|coder|coding|full[- ]?stack|front[- ]?end|back[- ]?end|web ?dev|devops|sre|machine learning|ml engineer|data engineer|ai engineer|mobile dev|ios|android|react|next\.?js|vue|angular|svelte|node\.?js|typescript|javascript|python|java|golang|rust|c\+\+|c#|\.net|kotlin|swift|django|flask|rails|laravel|php|kubernetes|docker|aws|api|open[- ]source|computer science|cs student|github|cyber ?security|security engineer|game dev\w*|it support|sysadmin|cloud|embedded|firmware|hardware|fpga|robotics`;
+  String.raw`software|developer|develop(?:ing|ment)|engineer(?:ing)?|programmer|coder|coding|full[- ]?stack|front[- ]?end|back[- ]?end|web ?dev|devops|sre|machine learning|ml engineer|data engineer|ai engineer|mobile dev|ios|android|react|next\.?js|vue|angular|svelte|node\.?js|typescript|javascript|python|java|golang|rust|c\+\+|c#|\.net|kotlin|swift|django|flask|rails|laravel|php|kubernetes|docker|aws|api|open[- ]source|computer science|cs student|github|cyber ?security|security engineer|game dev\w*|it support|sysadmin|system administrator|systems administrator|it administrator|network administrator|it specialist|help ?desk|endpoint management|intune|cloud|embedded|firmware|hardware|fpga|robotics`;
 
 /** Each field of technical work and its words, most specific first (the first that matches names the field). */
 export const FIELDS = [
@@ -20,6 +20,8 @@ export const FIELDS = [
   ["design", String.raw`designer|ux|ui|product design|figma|interaction design|web design|graphic design|visual design|brand design|design system\w*|webflow|framer`],
   ["data", String.raw`data scien\w*|data analy\w*|analyst|business intelligence|power bi|tableau|sql|statistic\w*`],
   ["qa", String.raw`qa|quality assurance|test(?:ing)? engineer|test automation|sdet|automation tester`],
+  // Marketing as technical work with a digital footprint (owner, 2026-12-13: a digital marketer's portfolio counts; a trial field).
+  ["marketing", String.raw`digital market\w*|growth market\w*|performance market\w*|marketer|seo|ppc|paid (?:media|ads|social)|google ads|meta ads|conversion rate optimi[sz]ation|marketing automation|email marketing|content strateg\w*|social media market\w*|growth strateg\w*|growth hack\w*`],
   ["other", String.raw`technical writ\w*|network engineer\w*|it professional|cad|solidworks|autocad|sound design\w*|audio engineer\w*|music produc\w*|game design\w*|level design\w*|creative technologist|no[- ]code|automation`],
   ["software", SOFTWARE],
 ];
@@ -71,4 +73,4 @@ const DESIGN_FOREIGN = /(diseñador|designer gráfico|дизайнер|设计师
 export const WORK_PLATFORMS = ["behance", "dribbble", "vimeo", "youtube", "artstation", "sketchfab", "kaggle", "imdb", "figma"];
 
 /** Words that say a page shows someone's work (beyond the words of check.mjs PORTFOLIO_WORDS). */
-export const WORK_WORDS = new RegExp(String.raw`\b(${FIELDS.slice(0, 7).map(([, w]) => w).join("|")}|showreel|reel|case stud(?:y|ies)|my work|selected work)\b`, "i");
+export const WORK_WORDS = new RegExp(String.raw`\b(${FIELDS.filter(([name]) => name !== "software").map(([, w]) => w).join("|")}|showreel|reel|case stud(?:y|ies)|my work|selected work)\b`, "i");

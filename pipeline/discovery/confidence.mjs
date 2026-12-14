@@ -35,6 +35,8 @@ export function signalsOf(e, f = {}) {
   const head = `${e.title ?? ""} ${e.description ?? ""} ${String(e.text ?? "").slice(0, 300)}`;
   const links = Number(e.repoLinks ?? 0) + Number(e.liveLinks ?? 0) + (e.workLinks ?? []).length;
   return {
+    unreadable: Boolean(e.unreadable),
+    unreadLanguage: Boolean(e.unreadLanguage),
     person: Boolean(e.person),
     role: techHits(t) >= MIN_ROLE_WORDS,
     work: links >= MIN_WORK_LINKS || (e.headings ?? []).some((h) => WORK_HEADING.test(h)) || Boolean(e.resume),
@@ -49,6 +51,8 @@ export function signalsOf(e, f = {}) {
 
 /** Why the rule was unsure, one code each, in the order the owner reads them. */
 export const UNSURE = {
+  unreadable: "discovery could not read the page (a bot checkpoint): open it to judge",
+  unreadLanguage: "in a language the rule cannot read",
   person: "no person's name",
   role: "no role or technical words",
   work: "no projects or work shown",
@@ -69,7 +73,8 @@ export const UNSURE = {
 export function confidence(s) {
   const why = [];
   for (const k of ["person", "role", "work", "contact"]) if (!s[k]) why.push(k);
-  for (const k of ["product", "blog", "demo", "unclearField", "thin"]) if (s[k]) why.push(k);
+  for (const k of ["unreadable", "unreadLanguage"]) if (s[k]) why.push(k);
+  for (const k of ["product", "blog", "demo", "unclearField", "thin"]) if (s[k] && !(s.unreadable && k !== "product")) why.push(k);
   return { auto: why.length === 0, why };
 }
 
