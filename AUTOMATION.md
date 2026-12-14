@@ -434,8 +434,9 @@ Every route below answers 404 until the Worker variable `GAMES_V2` is `"true"` (
 - **Live stats** ([lib/games/stats.mjs](lib/games/stats.mjs)): the list numbers (graded, graded this week, % own domain and % resume link from the grades' facts, most common role from taglines, the members' average Tier from the tier store (shown only while `RANKING_V2` is on), the newest entry) come from one pass over the listed portfolios, cached an hour.
   Stars and the community list's contributors come from the GitHub API, cached a day.
   Votes today (Pacific, through the `votes_created_idx` index), all votes and quizzes finished are read on each edge-cache miss.
-- **Report download** (`printView` and `renderReportHtml` in [lib/grader/report.mjs](lib/grader/report.mjs)): a print-optimised HTML page with a "Save as PDF" button, not a PDF made on the Worker (a Worker PDF library ships Latin-1 fonts only, or a megabyte-scale font).
-  It shows a listed portfolio's grade with the same facts and judgments as a "grade my portfolio" report.
+- **Report download** ([lib/report-card.mjs](lib/report-card.mjs), `app/report/print`): the profile as a report card, drawn from the data the profile shows (`lib/profile-next/load.ts` `loadNextProfile`), so anything the profile gains can show here too.
+  It has the name and address, the phone and desktop pictures, the tier and place (provisional under 5 counted votes), the code score and its band, people's votes, every way to improve with why it matters and its instruction to copy, every measured section, and the day it was measured; never an AI letter or AI notes.
+  On screen it looks like the site; `@media print` turns it into a white paper layout, and "Save as PDF" is the browser's own print, not a PDF made on the Worker (a Worker PDF library ships Latin-1 fonts only, or a megabyte-scale font).
   Signed-in visitors open any listed report; others get a one-time link by email, which lets that browser open that one report for an hour.
 - **Report links by email:** the same machinery as grade reports ("Grade my portfolio", Email below).
   The link is a `report-link` one-time link ([lib/grader/links.mjs](lib/grader/links.mjs)): signed, valid 24 hours, works once, only a hash of its nonce stored, and it never opens a grade report (nor a grade link a print report).

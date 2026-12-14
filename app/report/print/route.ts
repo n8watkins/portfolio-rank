@@ -2,23 +2,35 @@ import { cookies } from "next/headers";
 import { auth } from "@/auth";
 import { db, ensureSchema } from "@/lib/db";
 import { isHidden, isKnownPortfolio } from "@/lib/roster";
-import { heroOf, shotBases } from "@/lib/shots";
 import { SITE_URL } from "@/lib/site";
+import { BASE_ELO } from "@/lib/elo";
 import { ownerState, proofLevel } from "@/lib/games/claims.mjs";
-import { percentilesOf } from "@/lib/games/pool.mjs";
-import { gamesEnabled, getPool, portfolioName, sign, unsign } from "@/lib/games/server";
+import { gamesEnabled, sign, unsign } from "@/lib/games/server";
 import { openOneTimeLink } from "@/lib/grader/links.mjs";
-import { printView, renderReportHtml } from "@/lib/grader/report.mjs";
-import { checksReading } from "@/lib/fresh-facts.mjs";
-import { inLibrary } from "@/lib/tiers-store.mjs";
-import { loadCodeChecks } from "@/lib/tiers-view";
-import { shownPoints } from "@/lib/check-points.mjs";
 import { authSecret } from "@/lib/grader/server";
-import feed from "@/data/feed.json";
+import { loadNextProfile, type NextTier } from "@/lib/profile-next/load";
+import { PEOPLE_VOTES_NOTE } from "@/lib/tiers-copy";
+import { renderReportCard } from "@/lib/report-card.mjs";
 
-// The report download (GAMES_V2): a portfolio's AI report as a page made for
-// printing, which the browser saves as a PDF (lib/grader/report.mjs says why
-// not a PDF made here).
+// The report download (GAMES_V2): the portfolio's profile as a report card
+// (lib/report-card.mjs), from the data the profile shows, as a page the
+// browser prints or saves as a PDF. Code checks and people's votes only: no
+// AI letter and no AI notes.
+
+/**
+ * A place is provisional while fewer than this many people's votes have counted. The tier board's own constant
+ * (lib/tiers-copy.ts PROVISIONAL_BELOW, feat/tier-board, PR #385) replaces this once that lands.
+ */
+const PROVISIONAL_BELOW = 5;
+
+/**
+ * The site's place as a top percentage of the ranked portfolios, when the profile's tier carries it (the tier
+ * board's topPct and of, PR #385); null until then, and the report shows the band of the code score instead.
+ */
+function placeOf(tier: NextTier): { top: number | null; of: number | null } | null {
+  const t = tier as NextTier & { topPct?: number | null; of?: number | null };
+  return t.tier && t.topPct != null && t.of != null ? { top: t.topPct, of: t.of } : null;
+}
 //   GET /report/print?url=<portfolio>  for signed-in visitors
 //   GET /report/print?t=<token>        a one-time link from the report email
 //       (lib/grader/links.mjs, scope "report-link"): used up on the spot, it
@@ -87,25 +99,18 @@ export async function GET(req: Request) {
     }
     if (proof !== "control") return page(403, "Grade hidden", "The owner of this portfolio chose to hide its grade.");
   }
-  const row = (await db().execute({ sql: "SELECT ai_rubric, facts FROM portfolios WHERE url = ?", args: [url] })).rows[0];
-  // The code checks from the newest measured facts (lib/fresh-facts.mjs checksReading): a Gemini grade's, or for a
-  // site no model has looked at, its own, when it is a real profile by code (lib/tiers-store.mjs IN_LIBRARY_SQL).
-  const graded = printView(checksReading(row?.ai_rubric ?? null, row?.facts ?? null), { inLibrary: await inLibrary(db(), url) });
-  if (!graded) return page(404, "No report yet", "This portfolio hasn't been measured yet.");
-  // The code checks only (printView), and the one Code checks score the profile shows (lib/tiers-view.ts).
-  const code = await loadCodeChecks(url, row?.ai_rubric ?? null, false);
-  const view = { ...graded, checksScore: code ? shownPoints(code.check).total : null };
-  const shot = (await shotBases([url])).get(url);
-  const tagline = (feed as { url: string; tagline?: string }[]).find((p) => p.url === url)?.tagline ?? null;
-  const html = renderReportHtml({
-    name: portfolioName(url),
-    url,
-    tagline,
-    view,
-    percentiles: percentilesOf(await getPool(), url),
-    hero: shot ? heroOf(shot) : null,
+  // Exactly what the profile shows (lib/profile-next/load.ts), so the report gains whatever the profile gains.
+  const d = await loadNextProfile(url);
+  if (!d) return page(404, "Not found", "That portfolio isn't on PortfolioRank.");
+  if (!d.report?.sections.length && !d.code && !d.p.hideGrade) return page(404, "No report yet", "This portfolio hasn't been measured yet.");
+  const html = renderReportCard({
+    d,
+    place: placeOf(d.tier),
+    provisionalBelow: PROVISIONAL_BELOW,
+    votesNote: PEOPLE_VOTES_NOTE,
+    baseElo: BASE_ELO,
     siteUrl: SITE_URL,
     now: new Date(),
   });
-  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" } });
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "referrer-policy": "no-referrer" } });
 }

@@ -87,19 +87,23 @@ const grade = JSON.stringify({
   is_portfolio: true,
 });
 
+/** A capture's measured facts (pipeline/facts.mjs), as the profile and the report download read them. */
+const measuredFacts = (url) =>
+  JSON.stringify({ v: 4, final_url: url, own_domain: true, resume: true, github: false, contact: true, footer_year: 2026, project_links: { checked: 3, ok: 3, broken: 0, blocked: 0 }, measured_at: new Date().toISOString() });
+
 /** What the twenty sites' rows held before this file changed them. */
 let before_ = new Map();
 async function savedRows() {
   const marks = SITES.map(() => "?").join(",");
   const [portfolios, ratings] = await db.batch(
     [
-      { sql: `SELECT url, ai_rubric FROM portfolios WHERE url IN (${marks})`, args: SITES },
+      { sql: `SELECT url, ai_rubric, facts FROM portfolios WHERE url IN (${marks})`, args: SITES },
       { sql: `SELECT url, elo, votes FROM ratings WHERE url IN (${marks})`, args: SITES },
     ],
     "read"
   );
   const saved = new Map(SITES.map((u) => [u, { portfolio: null, rating: null }]));
-  for (const r of portfolios.rows) saved.get(String(r.url)).portfolio = { ai_rubric: r.ai_rubric };
+  for (const r of portfolios.rows) saved.get(String(r.url)).portfolio = { ai_rubric: r.ai_rubric, facts: r.facts };
   for (const r of ratings.rows) saved.get(String(r.url)).rating = { elo: Number(r.elo), votes: Number(r.votes) };
   return saved;
 }
@@ -126,8 +130,9 @@ before(async () => {
     );
   });
   stmts.push(
-    { sql: "INSERT INTO portfolios (url, status, ai_rubric) VALUES (?, 'live', ?) ON CONFLICT(url) DO UPDATE SET ai_rubric = excluded.ai_rubric", args: [REPORT, grade] },
-    { sql: "INSERT INTO portfolios (url, status, ai_rubric) VALUES (?, 'live', ?) ON CONFLICT(url) DO UPDATE SET ai_rubric = excluded.ai_rubric", args: [OWNED, grade] },
+    // The report download draws what the profile shows, from the capture's measured facts (lib/report-card.mjs).
+    { sql: "INSERT INTO portfolios (url, status, ai_rubric, facts) VALUES (?, 'live', ?, ?) ON CONFLICT(url) DO UPDATE SET ai_rubric = excluded.ai_rubric, facts = excluded.facts", args: [REPORT, grade, measuredFacts(REPORT)] },
+    { sql: "INSERT INTO portfolios (url, status, ai_rubric, facts) VALUES (?, 'live', ?, ?) ON CONFLICT(url) DO UPDATE SET ai_rubric = excluded.ai_rubric, facts = excluded.facts", args: [OWNED, grade, measuredFacts(OWNED)] },
     { sql: "DELETE FROM cache WHERE k IN ('games:pool', 'stats:site', 'stats:github')", args: [] },
     { sql: "DELETE FROM rate_limits WHERE k LIKE 'quiz-%' OR k LIKE 'badge-event:%' OR k LIKE 'claim:%' OR k LIKE 'owner-action:%' OR k LIKE 'report-email:%'", args: [] }
   );
@@ -139,7 +144,7 @@ after(async () => {
   const stmts = [];
   for (const url of SITES) {
     const was = before_.get(url);
-    if (was?.portfolio) stmts.push({ sql: "UPDATE portfolios SET ai_rubric = ? WHERE url = ?", args: [was.portfolio.ai_rubric, url] });
+    if (was?.portfolio) stmts.push({ sql: "UPDATE portfolios SET ai_rubric = ?, facts = ? WHERE url = ?", args: [was.portfolio.ai_rubric, was.portfolio.facts, url] });
     else stmts.push({ sql: "DELETE FROM portfolios WHERE url = ?", args: [url] });
     if (was?.rating) stmts.push({ sql: "INSERT OR REPLACE INTO ratings (url, elo, votes) VALUES (?, ?, ?)", args: [url, was.rating.elo, was.rating.votes] });
     else stmts.push({ sql: "DELETE FROM ratings WHERE url = ?", args: [url] });
@@ -409,7 +414,9 @@ test("report download: signed in, or a one-time link sent through the email gate
   const page = await call(me, "GET", path);
   assert.equal(page.status, 200);
   assert.match(page.headers.get("content-type"), /text\/html/);
-  assert.ok(page.text.includes("Checks by code") && page.text.includes("@media print"));
+  // The profile as a report card (lib/report-card.mjs): its name, its standing, the date and a paper layout.
+  assert.ok(page.text.includes("Portfolio report card") && page.text.includes('data-stat="votes"') && page.text.includes("@media print"));
+  assert.ok(page.text.includes('class="btn btn-gold print"'), "Save as PDF");
   assert.ok(!page.text.includes("Clean type and spacing") && !page.text.includes("Name and role clear at the top"), "no Gemini note is shown (owner, 2026-11-23)");
   assert.equal((await call(me, "GET", `/report/print?url=${encodeURIComponent("https://not-listed.example")}`)).status, 404);
 
