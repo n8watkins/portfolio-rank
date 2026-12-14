@@ -346,8 +346,8 @@ function Tier({ d }: { d: NextProfile }) {
   const votes = t.votes.toLocaleString("en-US");
   // With tiers shown (RANKING_V2) the letter, as designed; otherwise what today's profile shows: the ELO, printed
   // as it prints it, and its votes.
-  // A place with fewer than PROVISIONAL_BELOW counted votes says so, as the leaderboard marks it (lib/tiers-copy.ts).
-  const provisional = t.tier && isProvisional(t.votes) ? ` Provisional until ${PROVISIONAL_BELOW} people's votes have counted.` : "";
+  // A place with fewer than PROVISIONAL_BELOW counted votes says so, as the leaderboard explains it (lib/tiers-copy.ts).
+  const provisional = t.tier && isProvisional(t.votes) ? ` Provisional: placed by its code checks until ${PROVISIONAL_BELOW} people's votes have counted.` : "";
   // Its place and the pool it is ranked in, as /top and the portfolio of the day state them.
   const place = t.tier && t.topPct != null && t.of ? `Top ${t.topPct}% of ${t.of.toLocaleString("en-US")} ranked portfolios. ` : "";
   const text = t.tier

@@ -32,7 +32,7 @@ export const KEEP = {
     why: "the sites themselves: address, name, status, capture facts, the grade, health marks (no owner or account column exists)",
     columns: ["url", "name", "status", "reason", "shot_key", "meta", "checked_at", "captured_at", "ai_rubric", "delisted_at", "health", "health_reason", "health_fails", "health_first_fail_at", "health_checked_at", "final_url", "capture_attempts", "retry_at", "signals", "needs_review", "page_text", "facts", "facts_at"],
   },
-  tier_ratings: { why: "each site's tier rating and place (counts only, no voter)", columns: ["url", "mu", "sigma", "rating", "bucket", "faceoffs", "votes", "wins", "member", "seeded", "points", "gkey", "first", "tier", "dirty", "updated_at"] },
+  tier_ratings: { why: "each site's tier rating and place (counts only, no voter)", columns: ["url", "mu", "sigma", "rating", "bucket", "faceoffs", "votes", "wins", "member", "seeded", "points", "gkey", "first", "seed", "tier", "dirty", "updated_at"] },
   tier_hist: { why: "how many sites sit in each tier bucket", columns: ["bucket", "n"] },
   tier_meta: { why: "tier bookkeeping (key, value)", columns: ["k", "v", "at"] },
   ratings: { why: "per-site rating totals, an aggregate of the votes (no rater)", columns: ["url", "elo", "votes", "updated_at"] },

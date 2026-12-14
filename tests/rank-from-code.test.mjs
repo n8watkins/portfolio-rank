@@ -18,7 +18,7 @@ import { STRONG_SIGNALS } from "../pipeline/portfolio-guard.mjs";
 import { NEWCOMERS_PER_RUN, checkSources, dailyRun, geminiYes, goodCapture, libraryMember, pointsOf, rankForWrite, rankFromCode, refreshTiers, seedNewcomers } from "../lib/tiers-store.mjs";
 import { checkPoints, checkShares, formatPoints, libraryMedians, pointFixes, shownPoints } from "../lib/check-points.mjs";
 import { ensureTierSchema, readSiteRow, readTierMeta, standingOf, topRows } from "../lib/tiers-db.mjs";
-import { compareSeed, isTier } from "../lib/tiers.mjs";
+import { isTier, scoreRange, seedFromScore } from "../lib/tiers.mjs";
 import { checksReading } from "../lib/fresh-facts.mjs";
 import { prewarmQueue } from "../scripts/lib/prewarm.mjs";
 import { siteStats } from "../lib/games/stats.mjs";
@@ -103,10 +103,13 @@ test("library membership needs no Gemini grade: 4 of 6 signals, a good capture a
   assert.equal(geminiYes(grade(2)), true);
 });
 
-test("the seed tie-break is code only: points, the date first measured, the address; Gemini's score never counts", () => {
-  const e = (url, points, first, key) => ({ url, points, first, key });
-  const sorted = [e("b", 70, 5, 100), e("a", 70, 5, 0), e("c", 70, 1, 0), e("d", 71, 9, 0)].sort(compareSeed).map((x) => x.url);
-  assert.deepEqual(sorted, ["d", "c", "a", "b"]);
+test("the starting rating is code only: the score alone; the date first measured and Gemini's score never count", () => {
+  const range = scoreRange([60, 70, 71]);
+  const e = (points, first, key) => ({ points, first, key, ...seedFromScore(points, range) });
+  // The same score: the same start, whatever the date measured or Gemini's score.
+  assert.deepEqual(e(70, 5, 100).mu, e(70, 1, 0).mu);
+  // A higher score: a higher start.
+  assert.ok(e(71, 9, 0).mu > e(70, 1, 100).mu);
 });
 
 test("one Code checks score for one site: an ungraded site's points read its measured facts the same way as a graded one's", () => {
@@ -521,7 +524,8 @@ test("the full rebuild ranks code-only members with graded ones, keeps each site
   const early = await readSiteRow(flip, "https://early.example/");
   const late = await readSiteRow(flip, "https://late.example/");
   assert.equal(early.points, late.points);
-  assert.ok(early.mu > late.mu, "equal points: the one measured first starts higher, though Gemini scored it 1 of 5");
+  assert.equal(early.mu, late.mu, "equal points: the same start, whoever was measured first and whatever Gemini scored");
+  assert.equal(early.seed, late.seed);
 });
 
 test("the prewarm measures Lighthouse for every member, graded or not, never for 'not a portfolio'", async () => {

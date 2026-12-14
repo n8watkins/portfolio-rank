@@ -6,7 +6,7 @@ import { btnPrimary, btnSecondary } from "@/components/ui/styles";
 import { ROUTES } from "@/lib/nav";
 import { CODE_CRITERIA } from "@/pipeline/rubric.mjs";
 import { REGRADE_COOLDOWN_DAYS } from "@/pipeline/budget.mjs";
-import { BELOW_TOP_TIERS, FAMILIES, SETTLED_FACEOFFS, S_MIN_WINS, TIER_LADDER, familyOf, tierCounts } from "@/lib/tiers.mjs";
+import { BELOW_TOP_TIERS, ELO_PER_POINT, FAMILIES, SEED_SPREAD, SETTLED_FACEOFFS, S_MIN_WINS, TIER_LADDER, familyOf, tierCounts } from "@/lib/tiers.mjs";
 import { PEOPLE_VOTES_NOTE, PROVISIONAL_BELOW } from "@/lib/tiers-copy";
 import { readTierMeta } from "@/lib/tiers-db.mjs";
 import { db, ensureSchema } from "@/lib/db";
@@ -82,11 +82,19 @@ export async function EloGrading() {
               A portfolio is ranked from code checks once its page is measured and shows at least 4 of 6 signs of a portfolio (your name,
               projects, an about section, contact, a resume, GitHub), or was confirmed as a portfolio by the AI check before that was
               switched off: up to 100 points for speed, accessibility, a share card, working
-              project links and the basics a hiring manager looks for (below). The points set its place. No vote is made up.
+              project links and the basics a hiring manager looks for (below). The points set where it starts, in a straight line: the
+              library&apos;s best score starts {(2 * SEED_SPREAD * ELO_PER_POINT).toLocaleString("en-US")} ELO above its lowest, so a
+              site with everything starts well ahead of an average one. Equal points start level. No vote is made up.
             </li>
             <li>
               People&apos;s face-off votes refine it from there: a signed-in vote moves the two portfolios it compares, the winner up and
-              the loser down. The starting place is held loosely, so votes move it fast. A practice vote moves nothing. {PEOPLE_VOTES_NOTE}
+              the loser down. Every vote counts from the first, but a portfolio&apos;s place keeps coming from its points until it has{" "}
+              {PROVISIONAL_BELOW} people&apos;s votes, so one lucky win never puts it in the top 10. From the {PROVISIONAL_BELOW}th vote on,
+              all of them count. A practice vote moves nothing. {PEOPLE_VOTES_NOTE}
+            </li>
+            <li>
+              Two portfolios share a place, shown as &ldquo;=12&rdquo;, only when they have the same points and the same rating from
+              votes. A shared place shares one letter, and its &ldquo;top N%&rdquo; counts everyone in it.
             </li>
             <li>
               Your place among all ranked portfolios sets your tier from day one: A is the top 30%, B the next 40%, C the rest.
@@ -152,7 +160,7 @@ export async function EloGrading() {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-sm text-mute">Equal points are split by who was measured first, never by an AI answer.</p>
+          <p className="mt-3 text-sm text-mute">Equal points start level and share a place until votes set them apart; who was measured first never counts.</p>
         </section>
 
         {/* Caution, updates, grade and tier */}
@@ -171,9 +179,8 @@ export async function EloGrading() {
               <dd className="mt-2 text-sm text-mute text-pretty">
                 A signed-in vote counts at once, and tiers are placed again once a day. Your Code checks score follows each new
                 measurement of your page; your place takes the new points when the whole ranking is rebuilt, which is run by hand for
-                now. With equal ELOs, the portfolio added first ranks higher. Until {PROVISIONAL_BELOW} people&apos;s votes have counted, a
-                place is marked Provisional: it still comes mostly from code checks. After {SETTLED_FACEOFFS} face-offs a rank counts as
-                settled.
+                now. Until {PROVISIONAL_BELOW} people&apos;s votes have counted, a place is marked Provisional: it comes from the code
+                checks alone. After {SETTLED_FACEOFFS} face-offs a rank counts as settled.
               </dd>
             </div>
             <div className="card p-5">

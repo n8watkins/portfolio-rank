@@ -28,10 +28,16 @@ What is left to do in the database is in "Retiring the AI votes and the old tabl
    A site the AI check confirmed as a portfolio before that check was switched off is a member too, and so is one the owner decided to keep.
    A site graded "not a portfolio" is never a member.
 3. **The place.**
-   Members are put in order by points; equal points break by who was measured first, then by the address.
-   Each member's starting rating comes from its place in that order, evenly from 33 for the first to 17 for the last (`seedRating`, `SEED_SPREAD` 8 around 25), with the uncertainty of a fresh rating.
+   Each member's starting rating comes straight from its points, in a straight line from 13 at the library's lowest score to 37 at its highest (`seedFromScore`, `SEED_SPREAD` 12 around 25), with the uncertainty of a fresh rating (owner, 2026-12-13: "the best websites that have everything are significantly better", "not crazy wider").
+   On the ELO scale that is 720 ELO from the lowest score to the highest, so a site with everything starts well ahead of an average one.
+   Equal points start equal; who was measured first never counts.
    No vote is made up.
-4. **The letter** ([lib/tiers.mjs](lib/tiers.mjs)).
+4. **Ties** (owner, 2026-12-13: "they should only tie if they are the same code score and have the same elo from votes").
+   Two sites share a place, shown as "=12", only when both the rating they are placed by and the Code checks score are equal.
+   Otherwise the higher rating comes first, then the higher score; the address only lists a tie in a steady order.
+   A tie shares one letter, its middle place's, so a big tie neither inflates nor shrinks the shares; its "top N%" counts the whole tie (its last place), so no one in it claims more than the tie covers.
+   The same rule holds on `/top`, the home page's Top 10, profiles and `GET /api/leaderboard` (`rank` shared, `tied` true).
+5. **The letter** ([lib/tiers.mjs](lib/tiers.mjs)).
    The order sets the letter by share: A is the top 30%, B the next 40%, C the rest, each split in thirds (A+, A, A-).
    The boundaries are shares of the library, not point lines.
    Letters SSS to B- are public; a C is shown only to the site's owner.
@@ -58,6 +64,13 @@ Something not measured yet gets the library's median for that item and is marked
 ## What a vote does
 
 People's votes are how a place is refined after its start from code checks.
+
+**Five votes before votes move a place** (owner, 2026-12-13: "can't just be in the top 10 with one vote").
+Every counted vote updates the site's rating at once, but until a site has `PROVISIONAL_VOTES` (5) people's votes its place, letter and ELO still come from its starting rating ([lib/tiers.mjs](lib/tiers.mjs) `placingRating`).
+From the fifth vote on, the rating with all of its votes takes over.
+On the real library (2,091 members, 315 of them tied on the top score) a single win, against any opponent, moved no site outside the top 10 into it; without this rule, 734 of 5,328 tried single wins did.
+A mid-table site needs four wins in its first five votes to reach the top 10 (three of five takes it to just behind the top tie); a site from the top tie needs three wins in five to stand alone at #1.
+A wider start alone could not do this: the top score is a 315-way tie, so one win there would still jump a site to #1.
 This is what the code does today, said plainly.
 
 - **A signed-in person's face-off vote** (`POST /api/rank`) moves the two portfolios it compares, at once, in two places.
@@ -110,14 +123,17 @@ With it `"true"`, visitors see:
 
 - `/top`: the ranked board of the library in the code checks order (the first 100), each row with its public letter, instead of the ELO board of the sites that got a vote.
   Above it: how many portfolios are ranked, how many people's votes have counted (practice votes and the retired AI judge's rows are left out) and the date of the last daily run.
-  A row with fewer than 5 counted votes is marked Provisional: its place still comes mostly from code checks ([lib/tiers-copy.ts](lib/tiers-copy.ts) `PROVISIONAL_BELOW`; a label, not a confidence claim, and separate from the 10 face-offs that count as settled).
-  The profile and How grading works say the same.
-- The home page's Top 10 and featured site from the same order, with letters.
+  One line above the board says what Provisional means: until a portfolio has 5 people's votes, its place comes from its code checks alone ([lib/tiers-copy.ts](lib/tiers-copy.ts) `PROVISIONAL_NOTE`; separate from the 10 face-offs that count as settled).
+  Rows carry no mark; the profile marks its own place Provisional, and How grading works says the same.
+  Shared places read "=12".
+  A "Votes only" link leads to `/top/votes`, the ELO board from people's votes alone, which is `/top` itself while the switch is off.
+- The home page's Top 10 and featured site from the same order, with letters and shared places.
+  Its "Recently measured" card lists the sites the code checks measured last, whatever the switch (it listed Gemini's last grades before).
 - `/grading`: the page that explains tiers, the points and what a vote does ([components/tiers/EloGrading.tsx](components/tiers/EloGrading.tsx)).
 - The tier letter on profiles, grade reports, their share images and the report email, where Gemini's letter or no letter showed before.
 - The members' average tier in the live stats.
   The home page's Live card counts the portfolios ranked by code checks and the people's votes counted, as `/top` does, instead of the old AI grades and every vote cast.
-- `GET /api/leaderboard` answers with the ranked board (`board: "ranked"`, with `votes`, `updatedAt` and each row's `provisional`) instead of the ELO board (`board: "elo"`).
+- `GET /api/leaderboard` answers with the ranked board (`board: "ranked"`, with `votes`, `updatedAt` and each row's `provisional` and `tied`) instead of the ELO board (`board: "elo"`).
 - Face-off pairs are drawn mostly from portfolios with few face-offs ([lib/play/draw.mjs](lib/play/draw.mjs)).
 
 It starts no AI request: there is no AI comparison job to start.
@@ -144,7 +160,8 @@ A change takes effect at the next daily run or rebuild.
 | Setting | Value | What |
 | --- | --- | --- |
 | `RANKING_V2` (Worker variable) | `"false"` | `"true"` shows tiers and the ranked board |
-| `SEED_SPREAD` | 8 | how far the first and last starting ratings are from 25 |
+| `SEED_SPREAD` | 12 | how far the starting ratings of the library's highest and lowest scores are from 25 |
+| `PROVISIONAL_VOTES` | 5 | people's votes a site needs before they move its place |
 | `RATING_CAUTION` | 2 | the order goes by the rating minus this many times its uncertainty |
 | `SETTLED_FACEOFFS` | 10 | face-offs after which a place is called settled; an indicator, not a gate |
 | `S_MIN_WINS`, `S_TOP_PCT` | 3, 1 | S needs this many wins inside this top share (percent) |
