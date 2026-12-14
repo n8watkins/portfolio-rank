@@ -555,7 +555,8 @@ No step calls an AI.
 
 Retired on 2026-12-13 (your decision: /add is the one way to get a report, and there is no own-key option).
 Its pages, API, capture workflow (`grade.yml`), people queue, five-minute tick and the discovery hand-off are gone.
-`/grade`, `/me` and `/api/grade/link` redirect to `/add`; an old report address redirects to its site's profile.
+`/grade` and `/api/grade/link` redirect to `/add`, or home while /add is off; an old report address redirects to its site's profile.
+`/me` stays, without the old report parts.
 Its tables and old rows stay until you approve a cleanup (docs/TOOLS.md "The old visitor grader").
 
 ### Blog, polls, image library and newsletter

@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import { readFileSync } from "node:fs";
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 import { parseJsonc } from "./scripts/check-worker-exports.mjs";
+import { retiredGraderRedirects } from "./lib/retired-grader.mjs";
 
 // The launch switches are Worker variables, but pages prerendered at build
 // time (the home page, /top and its views, the sitemap: ISR) read them too,
@@ -109,12 +110,10 @@ const nextConfig: NextConfig = {
       // The redesigned profile was tried out at /p/<address>/next before it became the profile (2026-12-08).
       { source: "/p/:slug/next", destination: "/p/:slug", permanent: true },
       { source: "/p/:slug/next/card", destination: "/p/:slug/card", permanent: true },
-      // The old visitor grader is retired (owner, 2026-12-13): /add is the one way to get a report.
-      // Its start page, the visitor's own report page and its email links land on /add;
-      // a report's own address (/grade/<id>) goes to the site's profile (app/grade/[id]/route.ts).
-      { source: "/grade", destination: "/add", permanent: true },
-      { source: "/me", destination: "/add", permanent: true },
-      { source: "/api/grade/link", destination: "/add", permanent: true },
+      // The old visitor grader is retired (owner, 2026-12-13): its start page and its email links
+      // land on /add while TOOLS_ENABLED is on, else home, never a 404 (lib/retired-grader.mjs).
+      // A report's own address (/grade/<id>) goes to the site's profile (app/grade/[id]/route.ts).
+      ...retiredGraderRedirects(launchSwitch("TOOLS_ENABLED") === "true"),
       // The free tools' pages became "Add your portfolio" (owner, 2026-11-12).
       ...(launchSwitch("TOOLS_ENABLED") === "true"
         ? [

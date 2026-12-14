@@ -472,7 +472,7 @@ The tables are in [lib/games/schema.mjs](lib/games/schema.mjs) (schema version 5
 "Grade my portfolio" let anyone grade a portfolio with Gemini, on the free tier or with their own Gemini key (owner decisions of 2026-11-10).
 It is retired (owner, 2026-12-13, [docs/DECISIONS.md](docs/DECISIONS.md) "No own-key grading; one report path through /add"): /add is the one way to get a report, and nobody grades with their own key.
 Its form, progress and report pages, its API, the people queue, the `grade.yml` capture, the five-minute grader tick and the discovery hand-off are removed.
-`/grade`, `/me` and `/api/grade/link` redirect (308) to `/add`; `/grade/<id>` redirects to the report's site profile, or to `/add` for an unknown id ([app/grade/[id]/route.ts](app/grade/[id]/route.ts)).
+`/grade` and `/api/grade/link` redirect to `/add` (308), or home (307) while `TOOLS_ENABLED` is off, never into a 404 ([lib/retired-grader.mjs](lib/retired-grader.mjs)); `/grade/<id>` redirects to the report's site profile, or by the same rule for an unknown id; `/me` stays the visitor's page without the old report parts ([app/grade/[id]/route.ts](app/grade/[id]/route.ts)).
 What it built that others use stays: the free checks ([lib/grader/quick.ts](lib/grader/quick.ts)), the address rules ([lib/grader/url.mjs](lib/grader/url.mjs)), the network keys ([lib/grader/caps.mjs](lib/grader/caps.mjs)), the report builder ([lib/grader/report.mjs](lib/grader/report.mjs)) and the one-time links below.
 
 ### Email

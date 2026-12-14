@@ -529,7 +529,7 @@ The visitor grader is retired; [AUTOMATION.md](../AUTOMATION.md#grade-my-portfol
 - **No own-key grading; one report path through /add** (owner, 2026-12-13: "Yeah, retire the old grader", "we're killing BYOK in favor of a paid product"). Status: building (the old grader's code is removed; its tables and rows stay until the owner approves a cleanup).
   /add is the only way to get a report on a new site, and no user is asked for their own Gemini key.
   The old visitor grader goes entirely: its pages, API, people queue, `grade.yml` capture, five-minute tick, the discovery hand-off and the `GRADER_ENABLED` and `DISCOVERY_HANDOFF` switches.
-  `/grade`, `/me` and old report addresses redirect (308) to `/add` or to the site's profile, so no link breaks.
+  `/grade` and old report addresses redirect to `/add` (home while /add is off) or to the site's profile, so no link breaks or lands on a 404; `/me` (My page) stays, without its old-grade parts.
   The entries below are kept for their history; they no longer describe running code.
   Why: a paid product replaces bring-your-own-key, and one report path is simpler to run and to explain.
 

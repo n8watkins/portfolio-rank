@@ -15,6 +15,7 @@ export const ROUTES: Record<
   | "grading"
   | "grade"
   | "add"
+  | "me"
   | "removed"
   | "profile"
   | "votes"
@@ -36,12 +37,13 @@ export const ROUTES: Record<
   about: "/how",
   grading: "/grading",
   // The old visitor grader is retired (owner, 2026-12-13): /grade redirects
-  // to /add (next.config.ts). Null, so the links still written against it show nothing.
+  // to /add, or home while /add is off (next.config.ts). Null, so the links still written against it show nothing.
   grade: null,
   // "Add your portfolio": every check at once, then the profile; while
   // TOOLS_ENABLED is on (inlined the same way). It replaces "Grade yours" and
   // the free tools in the shell (owner, 2026-11-12).
   add: process.env.NEXT_PUBLIC_TOOLS_ENABLED === "true" ? "/add" : null,
+  me: "/me",
   removed: "/removed",
   profile: "/profile",
   votes: "/votes",
@@ -65,6 +67,7 @@ export function navKeyFor(pathname: string): NavKey {
     case "/blog":
       return "blog";
     case "/add":
+    case "/me":
       return "grade";
     default:
       return "other";

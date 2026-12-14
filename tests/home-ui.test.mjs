@@ -1,7 +1,8 @@
-// Browser tests for the home page (app/page.tsx) and its hero card deck
-// (components/home/Showcase.tsx, shown on /ui-kit with stand-in frames),
-// against the production build scripts/test-e2e.sh starts. (The visitor's own
-// grade page, /me, is retired with the old visitor grader: it redirects to /add.)
+// Browser tests for the home page (app/page.tsx), its hero card deck
+// (components/home/Showcase.tsx, shown on /ui-kit with stand-in frames) and
+// the visitor's own page (app/me/page.tsx), against the production build
+// scripts/test-e2e.sh starts (TOOLS_ENABLED on; tests/retired-grader.test.mjs
+// covers the redirects with production's switches).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -104,10 +105,10 @@ test("under reduced motion the deck never turns on its own and has nothing to pa
   await context.close();
 });
 
-test("home and browse don't scroll sideways from 320 to 1440px", async () => {
+test("home, browse and /me don't scroll sideways from 320 to 1440px", async () => {
   for (const width of [320, 390, 768, 1024, 1440]) {
     const { page, context, errors } = await freshPage(width, 800);
-    for (const path of ["/", "/browse"]) {
+    for (const path of ["/", "/browse", "/me"]) {
       await page.goto(BASE + path);
       await page.locator("h1").first().waitFor({ state: "attached" });
       const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -134,8 +135,17 @@ test("old browse links land on /browse with their filters", async () => {
   await context.close();
 });
 
-test("the retired grader's pages redirect for good: /grade and /me to /add", async () => {
-  for (const path of ["/grade", "/me", "/api/grade/link?t=x"]) {
+test("/me stays the visitor's page, with no old-grade parts", async () => {
+  const res = await fetch(BASE + "/me", { redirect: "manual" });
+  assert.equal(res.status, 200);
+  const html = (await res.text()).replaceAll("<!-- -->", "");
+  assert.match(html, /Add your portfolio to see it here/);
+  assert.match(html, /href="\/add"/);
+  assert.doesNotMatch(html, /on the AI grade alone|What Gemini saw|re-grade/i);
+});
+
+test("the retired grader's pages redirect to /add while it is on", async () => {
+  for (const path of ["/grade", "/api/grade/link?t=x"]) {
     const res = await fetch(BASE + path, { redirect: "manual" });
     assert.equal(res.status, 308, path);
     assert.equal(new URL(res.headers.get("location") ?? "", BASE).pathname, "/add", path);

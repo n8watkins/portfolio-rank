@@ -83,7 +83,8 @@ The chain, in [pipeline/added.mjs](../pipeline/added.mjs) (owner, 2026-12-13):
 
 "Grade my portfolio" graded a visitor's site with Gemini, with an option to use the visitor's own Gemini key.
 It is retired (owner, 2026-12-13, [DECISIONS.md](DECISIONS.md) "No own-key grading; one report path through /add"): its pages, API, queue, capture workflow, Worker tick and the discovery hand-off are removed.
-`/grade`, `/me` and `/api/grade/link` redirect (308) to `/add`; an old report address, `/grade/<id>`, redirects to its site's profile, or to `/add` when the id is unknown ([app/grade/[id]/route.ts](../app/grade/%5Bid%5D/route.ts)).
+`/grade` and `/api/grade/link` redirect to `/add` (308), or home (307) while `TOOLS_ENABLED` is off, so never into a 404 ([lib/retired-grader.mjs](../lib/retired-grader.mjs)); an old report address, `/grade/<id>`, redirects to its site's profile, or by the same rule when the id is unknown.
+`/me` stays the visitor's own page, without the old report parts ([app/grade/[id]/route.ts](../app/grade/%5Bid%5D/route.ts)).
 What stays from it: the free checks (`lib/grader/quick.ts`), the address helpers (`lib/grader/url.mjs`), the network keys (`lib/grader/caps.mjs`), the report-link scope (`lib/grader/links.mjs`), the report builder (`lib/grader/report.mjs`) and its tables, whose old rows wait for a cleanup the owner approves.
 
 ## Claiming a site: proof with code the owner deploys
