@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.0 - 2026-12-13
+
+### New
+
+- PortfolioRank now finds portfolios from designers, video editors, data analysts and other technical fields, not just developers.
+
 ## 0.25.0 - 2026-12-13
 
 ### New

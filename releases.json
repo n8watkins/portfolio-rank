@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.26.0",
+      "tag": "v0.26.0",
+      "date": "2026-12-13",
+      "time": "2026-12-14T05:03:12Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.26.0",
+      "previous": "v0.25.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "discovery",
+          "text": "PortfolioRank now finds portfolios from designers, video editors, data analysts and other technical fields, not just developers.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "63d33c6e7b9c50abad9c4ec283b41dacec485097",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/63d33c6e7b9c50abad9c4ec283b41dacec485097"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.25.0",
       "tag": "v0.25.0",
       "date": "2026-12-13",
