@@ -1,4 +1,4 @@
-import { Clock, Sparkles, UserRound } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { SITE } from "@/lib/site";
 import type { PrimaryAction } from "@/lib/nav";
 import { AccountMenu } from "@/components/shell/AccountMenu";
@@ -30,7 +30,6 @@ function MakerLink() {
 }
 
 export function SiteHeader({ action }: { action: PrimaryAction | null }) {
-  const ActionIcon = action?.label === "Your report" ? Clock : action?.done ? UserRound : Sparkles;
   return (
     <header className="sticky top-0 z-20 border-b border-edge bg-bg/85 backdrop-blur">
       <div className="wrap flex h-16 items-center gap-3 sm:gap-6 lg:gap-8">
@@ -43,13 +42,9 @@ export function SiteHeader({ action }: { action: PrimaryAction | null }) {
           {action && (
             <a
               href={action.href}
-              className={
-                action.done
-                  ? "group hidden h-10 items-center gap-2 rounded-lg border border-edge-strong bg-card px-4 text-sm font-semibold shadow-[var(--card-hi)] transition hover:border-accent/60 lg:flex"
-                  : "group btn-sheen hidden h-10 items-center gap-2 rounded-lg bg-fill px-4 text-sm font-semibold text-on-fill transition lg:flex"
-              }
+              className="group btn-sheen hidden h-10 items-center gap-2 rounded-lg bg-fill px-4 text-sm font-semibold text-on-fill transition lg:flex"
             >
-              <ActionIcon className={action.done ? "h-4 w-4" : "icon-twinkle h-4 w-4"} aria-hidden />
+              <Sparkles className="icon-twinkle h-4 w-4" aria-hidden />
               {action.label}
             </a>
           )}

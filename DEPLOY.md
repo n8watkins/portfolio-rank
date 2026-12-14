@@ -12,18 +12,19 @@ There is no staging site (removed 2026-11-22, [docs/DECISIONS.md](docs/DECISIONS
 - **Deploy from GitHub:** `.github/workflows/deploy.yml` ships each release to production ("How a change ships" below), once the repository has a `CLOUDFLARE_API_TOKEN` secret (an API token with the "Edit Cloudflare Workers" permission); until then it skips the deploy with a notice.
 - **Preview locally:** `npm run preview` runs the built Worker on workerd, reading secrets from `.dev.vars`.
 - **Secrets** (`npx wrangler secret put <NAME>`, never in a file): `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `PSI_API_KEY`, plus two for the end-of-day run ([AUTOMATION.md](AUTOMATION.md#end-of-day-run)):
-  `GEMINI_API_KEY` (send it with `pass-env pipe portfolio-rank/GEMINI_API_KEY -- npx wrangler secret put GEMINI_API_KEY`) and `GITHUB_DISPATCH_TOKEN` (a fine-grained token for `n8watkins/portfolio-rank` only with "Actions: Read and write"; `pass-env pipe portfolio-rank/GITHUB_DISPATCH_TOKEN -- npx wrangler secret put GITHUB_DISPATCH_TOKEN`), which also starts "grade my portfolio" captures.
-  Required: `TURNSTILE_SECRET_KEY` for Cloudflare Turnstile on poll votes, grade requests and report emails (AUTOMATION.md "Polls", "Grade my portfolio" and "Games, badges, claims, live stats and reports"); without it those requests are refused, and the token's hostname must match the Worker's `SITE_URL`.
-  Email (grade reports, report links, owner alerts) goes through the `send_email` binding `SEND_EMAIL` from the `EMAIL_FROM` variable; owner alerts need the `OWNER_EMAIL` secret ("Grade my portfolio: owner steps" below).
+  `GEMINI_API_KEY` (send it with `pass-env pipe portfolio-rank/GEMINI_API_KEY -- npx wrangler secret put GEMINI_API_KEY`) and `GITHUB_DISPATCH_TOKEN` (a fine-grained token for `n8watkins/portfolio-rank` only with "Actions: Read and write"; `pass-env pipe portfolio-rank/GITHUB_DISPATCH_TOKEN -- npx wrangler secret put GITHUB_DISPATCH_TOKEN`), which starts the nightly checks, the re-check and the speed refresh on GitHub Actions.
+  Required: `TURNSTILE_SECRET_KEY` for Cloudflare Turnstile on poll votes, report emails, email sign-in and newsletter sign-ups (AUTOMATION.md "Polls" and "Games, badges, claims, live stats and reports"); without it those requests are refused, and the token's hostname must match the Worker's `SITE_URL`.
+  Email (report links, sign-in links, owner alerts) goes through the `send_email` binding `SEND_EMAIL` from the `EMAIL_FROM` variable; owner alerts need the `OWNER_EMAIL` secret ("Forms and email: owner steps" below).
   Email sign-in links go through the shared mailroom: the service binding `MAILROOM` (`wrangler.jsonc` `services`, app `portfoliorank`); the mailroom must list the kind `signin` for that app and be deployed first (n8watkins/mailroom, `deployments/n8builds/apps.ts`), or every sign-in email is refused and the form says email isn't available.
   Optional: `GITHUB_API_TOKEN` (a fine-grained token with no permissions, public data only) raises the GitHub API rate limit for claims and the live stats.
   Without `GITHUB_DISPATCH_TOKEN` the nightly checks and the hourly re-check of sites that stopped working are not started from Cloudflare (one log line says so) and their GitHub schedules run as the fallback.
   `SHOTS_BASE_URL` and `SITE_URL` (the site's one address setting) are plain variables in `wrangler.jsonc`.
   `SITE_URL` gives canonical URLs, share links, the sitemap, robots.txt, RSS, email links, the origin and Turnstile checks and Auth.js's callback URL (`auth.ts` copies it to `AUTH_URL`); pages built ahead of time use the same address from `lib/site.ts`, and `tests/site-url.test.mjs` keeps the two equal.
-  So are the end-of-day run's switches (`RANKING_V2`, `GEMINI_RPM`, `NIGHTLY_REFRESH`), `ADMIN_GITHUB_ID` (the admin's numeric GitHub id), `MIN_GITHUB_ACCOUNT_AGE_DAYS`, `GRADER_ENABLED`, `GAMES_V2`, `EMAIL_FROM` and the content engine's ceiling (`CONTENT_MODE`, `CONTENT_DRAFTS_PER_WEEK`; the owner schedules within it on `/admin/blog`): change them in `wrangler.jsonc` through a pull request, since a deploy resets variables to what the file says.
-- **Games (`GAMES_V2`, off):** the games, badges, claims, live stats and report routes answer 404 until the variable `GAMES_V2` is `"true"` in `wrangler.jsonc`.
+  So are the end-of-day run's switches (`RANKING_V2`, `GEMINI_RPM`, `NIGHTLY_REFRESH`), `ADMIN_GITHUB_ID` (the admin's numeric GitHub id), `MIN_GITHUB_ACCOUNT_AGE_DAYS`, `GAMES_V2`, `EMAIL_FROM` and the content engine's ceiling (`CONTENT_MODE`, `CONTENT_DRAFTS_PER_WEEK`; the owner schedules within it on `/admin/blog`): change them in `wrangler.jsonc` through a pull request, since a deploy resets variables to what the file says.
+- **Games (`GAMES_V2`, off):** the games, badges, live stats and report routes answer 404 until the variable `GAMES_V2` is `"true"` in `wrangler.jsonc`.
   Report links by email go through the same email gate and `SEND_EMAIL` binding as grade reports, so they need nothing more.
   Optional: `EARLY_SUPPORTER_UNTIL` (`YYYY-MM-DD`, Pacific), the last day the Early supporter badge is given.
+- **Claims on the profile (`CLAIMS_ENABLED`, on since 2026-12-13):** with `"true"` in `wrangler.jsonc`, a listed site's profile runs the whole claim and the owner's tools in place (`lib/claims/flag.mjs`); off, the profile links to `/claim`, which stays open either way so an owner can always remove a site.
 - **Cron Triggers and the Workflow:** `triggers.crons` and `workflows` in `wrangler.jsonc`; `npx wrangler triggers deploy` is not needed, a deploy registers them (they can take up to 15 minutes to reach every location).
   Check them in the dashboard (Workers & Pages, portfolio-rank, Settings, Triggers) or with `npx wrangler workflows instances list portfolio-rank-night`.
 - **Screenshots and favicons:** the Worker answers `/shots/<shot_key>/<file>` and `/favicon/<domain>` itself, before the app (`worker/assets.ts`), from the edge cache when it can.
@@ -47,33 +48,26 @@ There is no staging site (removed 2026-11-22, [docs/DECISIONS.md](docs/DECISIONS
 - **Actions:** the pipeline jobs talk to Turso and R2 directly and are unaffected.
   `prewarm.yml` calls the site's API at the `PROD_BASE_URL` repository variable (`https://portfoliorank.dev`).
 
-## Grade my portfolio: owner steps
+## Forms and email: owner steps
 
-The back end ships switched off (`GRADER_ENABLED` is `"false"` in `wrangler.jsonc`, AUTOMATION.md "Grade my portfolio").
-These steps can be done any time before it is switched on; each one is safe on its own.
+These were first written for "grade my portfolio", the old visitor grader, which is retired (owner, 2026-12-13); the bot check and email they set up serve the other forms.
+Each one is safe on its own.
 
 1. **Turnstile widget** (done 2026-11-10: the widget `PortfolioRank` exists and `TURNSTILE_SECRET_KEY` is on the Worker; the site key `0x4AAAAAAF8GDSY7kmBfRpoD` goes into `wrangler.jsonc` with the redesign).
    An agent couldn't create it: the Cloudflare connection lacks write access to Turnstile.
    In the Cloudflare dashboard, open Turnstile, Add widget: name `PortfolioRank`, hostnames `portfoliorank.dev`, `portfoliorank.n8builds.dev` and `localhost`, widget mode **Managed**, no pre-clearance.
-   The pages render it with `appearance: "interaction-only"` and execution on page load, so most visitors never see it; the actions are `grade`, `grade-email` and `poll-vote`.
+   The pages render it with `appearance: "interaction-only"` and execution on page load, so most visitors never see it; the actions are `poll-vote`, `report-email`, `signin-email` and `newsletter`.
    Keep the secret in pass and send it to the Worker without it ever being shown:
    ```bash
    ! pass-env set portfolio-rank/TURNSTILE_SECRET_KEY        # paste the widget's secret key
    pass-env pipe portfolio-rank/TURNSTILE_SECRET_KEY -- npx wrangler secret put TURNSTILE_SECRET_KEY
    ```
-   From then on every grade request, report-email request and poll vote needs a Turnstile token, so the redesign's forms must render the widget before this goes on in production.
+   From then on every report-email request and poll vote needs a Turnstile token, so the forms must render the widget before this goes on in production.
    Put the public site key in `wrangler.jsonc` as the variable `TURNSTILE_SITE_KEY` in the redesign's pull request, where the pages read it.
 2. **Email sender:** nothing to set up for the sender itself: `n8builds.dev` is onboarded for Cloudflare Email Sending (Wren sends from it), and the Worker sends from `portfoliorank@n8builds.dev` through its `send_email` binding `SEND_EMAIL`.
    Check after the first deploy that the domain still shows as onboarded under Email, Email Sending in the dashboard; sending is in beta with a daily limit for new accounts, which the gate's caps (100 a day) stay under.
 3. **Owner alerts by email:** your verified address is the Worker secret `OWNER_EMAIL` (sends to it are free).
    It is a secret, not a `vars` entry, so a deploy keeps it and the address stays out of the repository: `pass-env pipe portfolio-rank/OWNER_EMAIL -- npx wrangler secret put OWNER_EMAIL` (set on production 2026-11-13).
-4. **Dispatch token:** `GITHUB_DISPATCH_TOKEN` on the production Worker (step "Secrets" above) also starts the grader's captures.
-   Without it every grade stops after the free checks with the state `unavailable`.
-5. **Gemini key:** `GEMINI_API_KEY` on the production Worker (already set) finishes queued grades in the hourly people-queue cron; the `GEMINI_API_KEY` repository secret (already set) grades on the runner.
-   `grade.yml` uses the existing `TURSO_*` and `R2_*` repository secrets; nothing new.
-6. **Switch it on** once the redesign's `/grade` and `/grade/[id]` pages are merged: set `GRADER_ENABLED` to `"true"` in `wrangler.jsonc`.
-
-Turning it off again is the same variable: the API answers 404 and the five-minute cron does nothing; jobs, reports and emails waiting stay in the database until it is back on.
 
 ## How a change ships
 

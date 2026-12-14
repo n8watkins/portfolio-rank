@@ -13,8 +13,10 @@
 //   3. check     up to caps.found `found` rows: one fetch each, the code
 //                checks and the language and topic filter; each becomes
 //                `dropped` (with a reason) or `pending` (with its evidence)
-//   4. hand-off  `pending` rows to the grader's queue at caps.handoffPerDay;
-//                only with DISCOVERY_HANDOFF=on
+//
+// `pending` rows wait there: the hand-off to the old visitor grader's queue
+// (DISCOVERY_HANDOFF) is retired with the grader (owner, 2026-12-13), and how
+// a discovered site is listed is decided apart from this run.
 //
 // No AI screen: Gemini is asked about a site once, when it is graded (owner,
 // 2026-11-22: code filter first, then grading). Rows an earlier run left in
@@ -23,9 +25,8 @@
 // put them through the code checks again by hand). Nothing writes `screen`.
 //
 // Environment: TURSO_DATABASE_URL and TURSO_AUTH_TOKEN (or LOCAL_DB_FILE),
-// GITHUB_TOKEN (GitHub search and profiles), DISCOVERY_HANDOFF,
-// DISCOVERY_CAPS (JSON, over the defaults below), GRADER_CAPS,
-// GITHUB_STEP_SUMMARY.
+// GITHUB_TOKEN (GitHub search and profiles),
+// DISCOVERY_CAPS (JSON, over the defaults below), GITHUB_STEP_SUMMARY.
 import fs from "node:fs";
 import path from "node:path";
 import { createClient } from "@libsql/client";
@@ -36,7 +37,6 @@ import { guardedFetch } from "../net-guard-node.mjs";
 import { checkPage } from "./check.mjs";
 import { filterPage } from "./filter.mjs";
 import { createHttp, mapLimit } from "./http.mjs";
-import { handoff } from "./handoff.mjs";
 import { normalizeCandidate } from "./normalize.mjs";
 import { TOPICS, readTopic } from "./sources/github.mjs";
 import { readComments, readHired, readShare } from "./sources/hn.mjs";
@@ -54,11 +54,6 @@ export const DEFAULT_CAPS = {
   // `found` rows fetched and checked per run, and rechecks reopened per run.
   found: 600,
   recheck: 200,
-  // Hand-offs to the grader: per quota day, discovery jobs waiting at once,
-  // and places in today's grading share always left for people.
-  handoffPerDay: 10,
-  handoffWaiting: 10,
-  handoffReserve: 40,
 };
 
 /** DEFAULT_CAPS with a DISCOVERY_CAPS JSON override; junk is ignored, negatives become 0. */
@@ -147,9 +142,9 @@ const bump = (o, k, n = 1) => (o[k] = (o[k] ?? 0) + n);
  * One run. Everything outside the database comes in through `io`, so the
  * tests run it end to end with stand-ins.
  */
-export async function runDiscovery({ db, io, caps, sources = SOURCES, now = new Date(), handoffOn = false, listed = new Set(), log = console.log }) {
+export async function runDiscovery({ db, io, caps, sources = SOURCES, now = new Date(), listed = new Set(), log = console.log }) {
   await db.batch(DISCOVERY_TABLES, "write");
-  const summary = { at: now.toISOString(), caps, sources: {}, recheck: 0, check: { rows: 0, outcomes: {}, details: {} }, handoff: { ran: false } };
+  const summary = { at: now.toISOString(), caps, sources: {}, recheck: 0, check: { rows: 0, outcomes: {}, details: {} } };
 
   // 1. Sources: rows first, then the watermark.
   const taken = new Set();
@@ -214,11 +209,6 @@ export async function runDiscovery({ db, io, caps, sources = SOURCES, now = new 
   }
   log(`check: ${rows.length} rows, ${JSON.stringify(summary.check.outcomes)}`);
 
-  // 4. Hand-off to the grader.
-  if (handoffOn) {
-    summary.handoff = { ran: true, ...(await handoff(db, { perDay: caps.handoffPerDay, waiting: caps.handoffWaiting, reserve: caps.handoffReserve, now, graderCapsRaw: io.graderCaps, log })) };
-  }
-
   // Queue sizes after the run: each count reads only its status's partial index.
   summary.queues = {};
   for (const q of ["found", "pending", "queued"]) {
@@ -236,7 +226,6 @@ export function markdownSummary(s) {
   for (const [k, n] of Object.entries(s.check.outcomes)) lines.push(`| ${k} | ${n} |`);
   lines.push("", "| Check detail | Sites |", "|---|---:|");
   for (const [k, n] of Object.entries(s.check.details).sort((a, b) => b[1] - a[1])) lines.push(`| ${k} | ${n} |`);
-  lines.push("", s.handoff.ran ? `Hand-off: ${s.handoff.handed} handed to the grader; ${s.handoff.graded} graded, ${s.handoff.notPortfolio} not a portfolio, ${s.handoff.failed} failed.` : "Hand-off: off.");
   lines.push("", `Queues after the run: ${Object.entries(s.queues).map(([k, n]) => `${k} ${n}`).join(", ")}.`);
   return lines.join("\n");
 }
@@ -276,14 +265,12 @@ async function main() {
       const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
       return res.ok ? (await res.text()).slice(0, 300_000) : null;
     },
-    graderCaps: env.GRADER_CAPS,
   };
   const summary = await runDiscovery({
     db,
     io,
     caps,
     sources,
-    handoffOn: /^on$/i.test(env.DISCOVERY_HANDOFF ?? ""),
     listed: listedKeys(path.join(process.cwd(), "data")),
   });
   summary.requests = http.counts;

@@ -248,7 +248,7 @@ This is the change that removes the cost line.
 - A site the health check hides (down, dead, parked) still answers 200 and is indexable: make it `noindex` while hidden (it is already out of the sitemap).
 - A removed profile is a 404 today; a 410 tells crawlers faster that it is gone for good.
 - Public lists (`/list/<slug>`) are user-made: `noindex` until a list has, say, 5 portfolios and a title.
-- Already right: grade reports, claims, `/me`, `/profile`, `/votes`, `/settings`, the admin and staging all say noindex.
+- Already right: old grade report addresses (now redirects), claims, `/profile`, `/votes`, `/settings`, the admin and staging all say noindex.
 
 ### Crawl-budget hygiene
 

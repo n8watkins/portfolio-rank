@@ -45,7 +45,7 @@ import {
 } from "../lib/games/claims.mjs";
 import { planOwnerRemovals } from "../pipeline/owner-removals.mjs";
 import { githubStats, liveCounts, siteStats, sqliteTime } from "../lib/games/stats.mjs";
-import { createOneTimeLink, openLinkToken, openOneTimeLink, pruneLinks } from "../lib/grader/links.mjs";
+import { createOneTimeLink, openOneTimeLink, pruneLinks } from "../lib/grader/links.mjs";
 import { createRng } from "../lib/ranking/prng.mjs";
 import { pollWeek } from "../lib/polls/week.mjs";
 import { insertPoll } from "../pipeline/polls.mjs";
@@ -617,8 +617,8 @@ test("report links: the shared one-time links, scope report-link: a nonce hash, 
   const { token } = await createOneTimeLink(db, { scope: "report-link", subject: site(1), secret, now });
   const row = (await db.execute("SELECT job_id, scope FROM grade_links")).rows[0];
   assert.deepEqual([row.job_id, row.scope], [site(1), "report-link"]);
-  // A report link is not a grade link, and the other way round.
-  assert.equal((await openLinkToken(db, token, { secret, now })).error, "bad");
+  // The retired grader's grade-link scope opens nothing.
+  await assert.rejects(openOneTimeLink(db, token, { scope: "grade-link", secret, now }), /unknown link scope/);
   assert.deepEqual(await openOneTimeLink(db, token, { scope: "report-link", secret, now }), { ok: true, subject: site(1) });
   assert.deepEqual(await openOneTimeLink(db, token, { scope: "report-link", secret, now }), { ok: false, error: "used", subject: site(1) });
   const late = await createOneTimeLink(db, { scope: "report-link", subject: site(1), secret, now });

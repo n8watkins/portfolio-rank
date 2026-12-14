@@ -10,8 +10,8 @@ import http from "node:http";
 import { createClient } from "@libsql/client";
 import { listen } from "./helpers/listen.mjs";
 import { sessionCookie } from "./helpers/session.mjs";
-import { graderCaps } from "../lib/grader/caps.mjs";
 import { seen } from "../lib/discovery/sites.mjs";
+import excludedList from "../data/excluded.json" with { type: "json" };
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 const DB_URL = process.env.E2E_DB_URL ?? `file:${process.cwd()}/data/portfoliorank.db`;
@@ -249,6 +249,38 @@ test("add: a site its owner removed is refused under any spelling; a held remova
   }
 });
 
+test("add: a site PortfolioRank took off its list (data/excluded.json) is refused under any spelling, with why; a tool check doesn't add it either", async () => {
+  // Real entries of each kind (a test fails loudly if the file loses them).
+  const of = (kind) => excludedList.find((e) => typeof e === "object" && e.kind === kind);
+  const dead = of("dead");
+  const dupe = of("duplicate");
+  const notPortfolio = of("not_portfolio");
+  for (const [entry, message] of [
+    [dead, /stopped working/],
+    [dupe, new RegExp(`already on PortfolioRank: ${dupe.duplicate_of.replace(/[.]/g, "\\.")}`)],
+    [notPortfolio, /isn't a portfolio/],
+  ]) {
+    const host = new URL(entry.url).hostname.replace(/^www\./, "");
+    for (const url of [entry.url, `https://www.${host}/`, host.toUpperCase()]) {
+      sites.set(`https://${host}/`, [200, PAGE(host)]);
+      const before = asked.length;
+      const r = await add(url);
+      assert.equal(r.status, 409, `${url}: ${JSON.stringify(r.body)}`);
+      assert.equal(r.body.error, "excluded");
+      assert.equal(r.body.kind, entry.kind);
+      assert.match(r.body.message, message);
+      assert.equal(asked.length, before, "nothing was fetched");
+    }
+    assert.equal(await seen(db, entry.url), null, "not added");
+    assert.equal(await seen(db, `https://${host}/`), null, "not added");
+  }
+  // The free checklist on an excluded site answers, but doesn't add the site.
+  const host = new URL(dead.url).hostname;
+  const r = await call("POST", "/api/tools/checklist", { url: `https://${host}/` });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(await seen(db, `https://${host}/`), null, "a tool check doesn't add an excluded site");
+});
+
 test("add: a site must answer 200 with HTML that isn't parked; nothing is added otherwise", async () => {
   sites.set("https://parked-own-e2e.dev/", [200, "<title>parked-own-e2e.dev</title><h1>This domain is for sale</h1>"]);
   sites.set("https://gone-own-e2e.dev/", [404, "gone"]);
@@ -280,20 +312,19 @@ test("add: 5 a day per address signed out, 25 per account signed in", async () =
   assert.equal((await add("parked2-own-e2e.dev", { cookie, ip: "198.51.100.203" })).body.error, "add_limit", "per account, whatever the address");
 });
 
-test("add: a burst of real sites is added, but grades stay inside the grader's caps and nothing calls Gemini", async () => {
-  const caps = graderCaps(process.env.GRADER_CAPS);
+test("add: a burst of real sites is added with code checks only: no grade is started and nothing calls Gemini", async () => {
   const cookie = await sessionCookie({ id: 750000010, login: "own-e2e-i" });
   const ip = "198.51.100.210";
   const results = [];
-  for (let i = 0; i < caps.visitor + 3; i++) {
+  for (let i = 0; i < 6; i++) {
     const r = await add(`burst${i}-own-e2e.dev`, { cookie, ip });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     results.push(r.body);
   }
-  const started = results.filter((b) => ["capturing", "waiting"].includes(b.grade?.status));
-  assert.ok(started.length <= caps.visitor, `${started.length} grades started, cap ${caps.visitor}`);
-  assert.ok(results.some((b) => b.grade?.status === "daily_limit"), "past the cap, grades are refused, not queued");
+  assert.ok(results.every((b) => !("grade" in b)), "the old visitor grade is not started from /add");
   for (let i = 0; i < results.length; i++) assert.equal((await seen(db, `https://burst${i}-own-e2e.dev`))?.status, "pending", "every site is added");
+  const jobs = await db.execute("SELECT COUNT(*) AS n FROM grade_jobs WHERE url LIKE 'https://burst%-own-e2e.dev%'").catch(() => ({ rows: [{ n: 0 }] }));
+  assert.equal(Number(jobs.rows[0].n), 0, "no grade job is queued");
   assert.equal(geminiCalls, 0);
   // Added once: the second time says so.
   const again = await add("burst0-own-e2e.dev", { cookie, ip });

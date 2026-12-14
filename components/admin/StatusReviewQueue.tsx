@@ -94,6 +94,8 @@ const GROUPS: Record<string, string> = {
   bot_wall: "Bot-walled, never captured",
   recapture_blocked: "Re-capture blocked",
   signals_collapsed: "Listed, portfolio signals collapsed",
+  // A site added through /add, measured by the nightly capture (pipeline/added.mjs).
+  added: "Added through /add, measured",
 };
 /** A row's group in words; the address rule's door rows say so, never "Gemini says no". */
 const groupLabel = (r: Review) =>

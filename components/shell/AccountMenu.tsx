@@ -167,7 +167,7 @@ export function AccountMenu({ action }: { action: PrimaryAction | null }) {
           {rule}
           {action && (
             <a role="menuitem" href={action.href} className={item}>
-              <Sparkles className="h-4 w-4 text-mute" aria-hidden /> {action.done ? action.label : "Grade your portfolio"}
+              <Sparkles className="h-4 w-4 text-mute" aria-hidden /> {action.label}
             </a>
           )}
           {ROUTES.profile && (

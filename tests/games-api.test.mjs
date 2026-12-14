@@ -458,9 +458,10 @@ test("report download: signed in, or a one-time link sent through the email gate
   assert.equal((await call(visitor, "GET", path)).status, 200);
   assert.equal((await call(visitor, "GET", `/report/print?url=${encodeURIComponent(SITES[1])}`)).status, 401, "only that report");
   assert.equal((await call(jar(), "GET", link, undefined, { redirect: "manual" })).status, 410, "used");
-  // A report link is not a grade report's link, and a forged pass is ignored.
+  // The retired grader's email-link route opens nothing (it redirects to /add), and a forged pass is ignored.
   const asGrade = await call(jar(), "GET", `/api/grade/link?t=${link.split("?t=")[1]}`, undefined, { redirect: "manual" });
-  assert.match(asGrade.headers.get("location") ?? "", /\/grade\?link=bad$/);
+  assert.equal(asGrade.status, 308);
+  assert.match(asGrade.headers.get("location") ?? "", /\/add(\?|$)/);
   assert.equal((await call(jar(), "GET", `/report/print?t=${"e2e".padEnd(43, "x")}`, undefined, { redirect: "manual" })).status, 410, "forged");
   assert.equal((await call(jar(`pr_report=${Date.now() + 9e6}|${REPORT}.${"a".repeat(43)}`), "GET", path)).status, 401);
 });

@@ -20,9 +20,10 @@ export const UNDO_WINDOW_MINUTES = 10; // only a recent vote can be undone
  * - HUMAN_MAX_DRAWS_PER_DAY: matchups a signed-in rater may draw per day,
  *   on top of the hourly MAX_DRAWS_PER_HOUR.
  * - MIN_GITHUB_ACCOUNT_AGE_DAYS (30 in wrangler.jsonc): GitHub accounts
- *   younger than this can sign in, like and keep lists, but their votes (and
- *   claimed practice votes) don't count, a claim they prove waits for the
- *   site owner's review, and they can't act as a portfolio's owner. Sessions
+ *   younger than this can sign in, vote (their votes count from the first
+ *   day; owner, 2026-12-13), like and keep lists, but a claim they prove
+ *   waits for the site owner's review and they can't act as a portfolio's
+ *   owner. Sessions
  *   from before the account date was recorded are treated as too new until
  *   they sign in again.
  */

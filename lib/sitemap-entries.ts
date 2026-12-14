@@ -3,7 +3,6 @@ import feed from "@/data/feed.json";
 import { hiddenUrls } from "@/lib/roster";
 import { db, ensureSchema } from "@/lib/db";
 import { gradedProfiles, sitemapProfiles } from "@/lib/sitemap-profiles.mjs";
-import { graderEnabled } from "@/lib/grader/server";
 import { toolsEnabled } from "@/lib/tools/server";
 import { publishedPosts } from "@/lib/blog-server";
 import { tagsOf, tagSlug } from "@/lib/content/blog.mjs";
@@ -12,7 +11,7 @@ import { latest, type Entry } from "@/lib/sitemaps.mjs";
 
 // What each part of the sitemap lists (lib/sitemaps.mjs builds the XML,
 // app/sitemap.xml and app/sitemap/[part] serve it). Only pages meant to
-// rank: reports (/grade/<id>), claims and personal pages are never listed.
+// rank: claims and personal pages are never listed.
 
 const BASE = SITE_URL;
 
@@ -26,7 +25,6 @@ export function pageEntries(): Entry[] {
     `${BASE}/browse`,
     `${BASE}/play`,
     `${BASE}/polls`,
-    ...(graderEnabled() ? [`${BASE}/grade`] : []),
     // "Add your portfolio".
     ...(toolsEnabled() ? [`${BASE}/add`] : []),
     `${BASE}/how`,

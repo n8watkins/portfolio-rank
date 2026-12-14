@@ -11,6 +11,8 @@ import { ClaimFlow } from "@/components/claim/ClaimFlow";
 type Verify = {
   url: string;
   verified: boolean;
+  /** "review": proven, but a person checks it first (a new GitHub account, or past the automatic limit). */
+  status: "pending" | "verified" | "review" | "rejected";
   method: string | null;
   token: string;
   file: { path: string; url: string; content: string };
@@ -103,6 +105,11 @@ export function VerifyFlow({ url, name, domain, hero }: { url: string; name: str
           <button type="button" onClick={() => signIn("github", { callbackUrl: window.location.href })} className={`${btnPrimary} mt-5`}>
             Sign in with GitHub to start
           </button>
+        ) : v?.status === "review" ? (
+          <p role="status" className="mt-5 rounded-lg bg-raised p-3 text-sm">
+            We found your proof. A person checks this claim before {domain} is yours to manage (new GitHub accounts and accounts with more than 3 sites wait for this). Come back to this page to see
+            the answer.
+          </p>
         ) : (
           v && (
             <div className="mt-5 grid gap-4">

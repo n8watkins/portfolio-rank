@@ -10,7 +10,6 @@
 //                            reserve) before the end-of-day run started
 //   circuit-breaker:<stage>  a stage stopped after failures in a row
 //   parked                   items failed 3 nights in a row and are parked
-//   traction:people-grades   people's grade requests that day passed a level
 //   traction:human-votes     human face-off votes that day passed a level
 //                            ("PortfolioRank is doing well")
 //   dispatch-token:missing   the night couldn't start the free checks on
@@ -23,7 +22,8 @@
 //                            emailed at most once in 7 days and only when a
 //                            count rose since the last email (a quiet
 //                            condition the other nights, below)
-// Levels: ALERT_TRACTION (JSON, {"peopleGrades": 50, "humanVotes": 300}).
+// Levels: ALERT_TRACTION (JSON, {"humanVotes": 300}). (The old visitor
+// grader's "traction:people-grades" is retired with it, owner 2026-12-13.)
 //
 // Email: one interface, { send({ to, subject, text }) }, which throws when
 // the email was not sent. It is Cloudflare Email Service behind the shared
@@ -42,7 +42,7 @@ import { ALERT_COLUMNS, ALERT_TABLES, applyTables } from "../lib/pipeline-schema
 import { quotaDay } from "./quota-day.mjs";
 import { createEmailGate, emailCaps, emailTransport } from "../lib/email/gate.mjs";
 
-export const DEFAULT_TRACTION = { peopleGrades: 50, humanVotes: 300 };
+export const DEFAULT_TRACTION = { humanVotes: 300 };
 
 export function tractionLevels(raw = globalThis.process?.env?.ALERT_TRACTION) {
   try {
@@ -187,10 +187,9 @@ export function dispatchTokenConditions(nightly, { now = new Date(), warnDays = 
   ];
 }
 
-/** Traction for the quota day that contains `now`: people's grade requests and human votes. */
+/** Traction for the quota day that contains `now`: human votes. */
 export async function tractionConditions(db, { now = new Date(), levels = tractionLevels() } = {}) {
   const { day, start, end } = quotaDay(now);
-  const range = [start.toISOString(), end.toISOString()];
   const count = async (sql, args) => {
     try {
       return Number((await db.execute({ sql, args })).rows[0]?.n ?? 0);
@@ -198,14 +197,10 @@ export async function tractionConditions(db, { now = new Date(), levels = tracti
       return 0; // a table that doesn't exist yet
     }
   };
-  const grades = await count("SELECT COUNT(*) AS n FROM people_requests WHERE created_at >= ? AND created_at < ?", range);
   // votes.created_at is SQLite's "YYYY-MM-DD HH:MM:SS" in UTC.
   const sqlite = (d) => d.toISOString().replace("T", " ").slice(0, 19);
   const votes = await count("SELECT COUNT(*) AS n FROM votes WHERE rater_type = 'human' AND created_at >= ? AND created_at < ?", [sqlite(start), sqlite(end)]);
   const out = [];
-  if (grades >= levels.peopleGrades) {
-    out.push({ key: "traction:people-grades", kind: "good", title: "PortfolioRank is doing well: grade requests", detail: `${grades} grade request(s) on ${day} (level ${levels.peopleGrades}).` });
-  }
   if (votes >= levels.humanVotes) {
     out.push({ key: "traction:human-votes", kind: "good", title: "PortfolioRank is doing well: human votes", detail: `${votes} human face-off vote(s) on ${day} (level ${levels.humanVotes}).` });
   }
