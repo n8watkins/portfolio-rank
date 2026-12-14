@@ -143,8 +143,10 @@ One row per normalized address, keyed by the first 64 bits of its SHA-256 (see `
 | `dropped` | Left out, with a reason | Only for `dead`, `empty`, `parked`, `blocked`, `unsure` |
 
 This is how discovery remembers what it checked: a site found again by any source, or by the free tools, is one primary-key read and is never fetched again, unless its reason is one that is rechecked.
-A rechecked reason comes back after 90 days (dead, empty, parked), 30 (blocked) or 180 (unsure), each wait longer than the last, and its third failure forgets the address.
-`not_portfolio`, `duplicate`, `owner_removed` and `excluded` keep only the hash, the reason and the dates.
+A rechecked reason comes back after 90 days (dead, empty, parked), 30 (blocked) or 180 (unsure), each wait longer than the last, and after its third failure it is not looked at again.
+`not_portfolio`, `owner_removed` and `excluded` are final.
+Every dropped row keeps its address (owner, 2026-12-14: "we should know we dropped it so if we see it again we don't have to waste time regrading it, unless someone wants us to manually check it"): a site seen again is skipped by its hash, and the owner can see what was dropped and reopen one by hand.
+A `duplicate` keeps no address, since the site it redirects to holds it.
 `template` and `not_english` are retired reasons: since 2026-12-13 they are notes on a kept site, `settle` refuses to write them, and rows dropped for them earlier keep only their hash.
 A kept site's notes (see "What counts") are in the row's `notes` column; its trial tag in `trial` and `trial_rules`; the page's name in `name`; who cleared it in `decided_by` (`rule:discovery-clear` or the owner); and when it was listed in `listed_at`.
 These columns are added by `lib/schema.mjs` at deploy and by `ensureDiscoveryTables` before a run, a listing or an import.
@@ -180,7 +182,7 @@ The retired hand-off's caps (`handoffPerDay`, `handoffWaiting`, `handoffReserve`
 
 ### The decision log
 
-Every decision discovery makes on its own is kept in `discovery_decisions`: a site a rule cleared for the list (`listed`) or dropped (`dropped`, with its reason), with its address, though the seen-set forgets a permanent drop's address.
+Every decision discovery makes on its own is kept in `discovery_decisions`: a site a rule cleared for the list (`listed`) or dropped (`dropped`, with its reason), with its address and the time.
 The owner's own review decisions are not logged there.
 `scripts/discovery-decisions.mjs` lists them for a window (`--since`, `--until`, `--json FILE`), the latest decision per site, so the owner can check them after the trial week (owner, 2026-12-14); `confirmed` holds his later verdict.
 The site as it was before discovery first ran in production is the nightly backup of 2026-12-13 (`backups/portfoliorank-2026-12-13.json.gz` in the backup bucket).

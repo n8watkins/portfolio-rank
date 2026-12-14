@@ -29,10 +29,9 @@ test("a rule's listing and drops keep their address in the log; the owner's deci
     ],
     { now: NOW }
   );
-  // The seen-set forgets a permanent drop's address...
-  const forgotten = (await db.execute({ sql: "SELECT url FROM discovery_sites WHERE id = ?", args: [BigInt(seenKey(urls[1]))] })).rows[0];
-  assert.equal(forgotten.url, null);
-  // ...but the log keeps it.
+  // The seen-set keeps a dropped site's address too, so a site seen again is not checked again.
+  const kept = (await db.execute({ sql: "SELECT url, status FROM discovery_sites WHERE id = ?", args: [BigInt(seenKey(urls[1]))] })).rows[0];
+  assert.deepEqual([kept.url, kept.status], [urls[1], "dropped"]);
   const out = await decisionsIn(db, { since: "2026-12-14" });
   assert.deepEqual(out.listed.map((r) => r.url), [urls[0]]);
   assert.deepEqual(out.dropped.map((r) => [r.url, r.reason]).sort(), [[urls[1], "not_portfolio"], [urls[2], "dead"]]);

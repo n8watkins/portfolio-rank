@@ -82,7 +82,7 @@ test("seen-check: the list, the run and the seen-set each filter new items; host
   assert.deepEqual(out.map((i) => [i.url, Boolean(i.context?.sharedLink)]), [["https://new.dev/", false], ["https://library.dev/", true]]);
 });
 
-test("settle: a permanent drop forgets the address, a rechecked one comes back later and is forgotten after three failures", async () => {
+test("settle: a drop keeps its address (owner, 2026-12-14); a rechecked one comes back later, and after three failures is never looked at again", async () => {
   const db = await fresh();
   await addFound(db, ["tmpl", "dead", "keep"].map((s) => ({ url: `https://${s}.dev/`, source: "github", context: { repo: `x/${s}` } })), { now: NOW });
   const key = (s) => seenKey(`https://${s}.dev/`);
@@ -93,7 +93,7 @@ test("settle: a permanent drop forgets the address, a rechecked one comes back l
   ], { now: NOW });
   const rows = async () => (await db.execute("SELECT CAST(id AS TEXT) AS k, status, reason, url, recheck_at, tries FROM discovery_sites")).rows;
   const row = async (s) => (await rows()).find((r) => r.k === key(s));
-  assert.deepEqual([(await row("tmpl")).url, (await row("tmpl")).recheck_at], [null, null]);
+  assert.deepEqual([(await row("tmpl")).url, (await row("tmpl")).recheck_at], ["https://tmpl.dev/", null]);
   assert.deepEqual([(await row("dead")).url, (await row("dead")).recheck_at], ["https://dead.dev/", "2027-02-11T22:00:00.000Z"]);
   // Working data goes with a drop, stays with a row still in the pipeline.
   const work = (await db.execute("SELECT COUNT(*) AS n FROM discovery_work")).rows[0].n;
@@ -108,7 +108,7 @@ test("settle: a permanent drop forgets the address, a rechecked one comes back l
   assert.equal((await row("dead")).recheck_at, "2027-08-11T00:00:00.000Z");
   await reopenDue(db, { now: new Date("2027-09-01T00:00:00Z") });
   await settle(db, [{ key: key("dead"), status: "dropped", reason: "dead" }], { now: new Date("2027-09-01T00:00:00Z") });
-  assert.deepEqual([(await row("dead")).url, (await row("dead")).recheck_at, Number((await row("dead")).tries)], [null, null, 3]);
+  assert.deepEqual([(await row("dead")).url, (await row("dead")).recheck_at, Number((await row("dead")).tries)], ["https://dead.dev/", null, 3]);
 });
 
 // ---------------------------------------------------------------- filter
