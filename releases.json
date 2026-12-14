@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.28.0",
+      "tag": "v0.28.0",
+      "date": "2026-12-14",
+      "time": "2026-12-14T08:05:21Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.28.0",
+      "previous": "v0.27.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "add",
+          "text": "Add your portfolio at /add, and sign in by email",
+          "breaking": false,
+          "pr": 404,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/404",
+          "commit": "944a86416f5bb9b0a7de788fcd43274aa1a8a234",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/944a86416f5bb9b0a7de788fcd43274aa1a8a234"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.27.0",
       "tag": "v0.27.0",
       "date": "2026-12-13",

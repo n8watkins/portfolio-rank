@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.28.0 - 2026-12-14
+
+### New
+
+- Add your portfolio at /add, and sign in by email ([#404](https://github.com/n8watkins/portfolio-rank/pull/404))
+
 ## 0.27.0 - 2026-12-13
 
 ### New
