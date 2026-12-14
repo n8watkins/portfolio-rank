@@ -116,6 +116,11 @@ export function englishVersion(html, base) {
   return null;
 }
 
+/** "Résumé" in the common languages other than English (the English words are in parsePage). */
+const RESUME_FOREIGN = /(\b(curr[ií]culo|curr[ií]culum|lebenslauf|özgeçmiş|резюме)\b|简历|簡歷|履歴書|이력서|السيرة الذاتية)/i;
+/** "Contact" in the common languages other than English. */
+const CONTACT_FOREIGN = /(\b(contato|contacto|cont[aá]ctame|kontakt|contatti|iletişim|liên hệ|kontak|hubungi|связаться|контакты)\b|联系|聯繫|聊聊|お問い合わせ|連絡|연락|문의|تواصل)/i;
+
 /** What the checks and the screen read from one page's HTML. */
 export function parsePage(html, base) {
   const head = html.slice(0, 200000);
@@ -151,7 +156,7 @@ export function parsePage(html, base) {
   const liveLinks = new Set(ext.filter((u) => /(vercel\.app|netlify\.app|github\.io|herokuapp\.com|onrender\.com|pages\.dev|fly\.dev|railway\.app)$/.test(u.hostname) || /apps\.apple\.com|play\.google\.com/.test(u.hostname)).map((u) => u.href)).size;
   const socials = [...new Set(ext.map((u) => u.hostname.replace(/^www\./, "").match(/^(linkedin|github|twitter|x|dribbble|behance|medium|youtube|kaggle|leetcode|stackoverflow|vimeo|artstation|sketchfab|imdb|figma)\.com$/)?.[1]).filter(Boolean))];
   const workLinks = socials.filter((s) => WORK_PLATFORMS.includes(s));
-  const resume = hrefs.some((h) => /resume|\bcv\b|curriculum/i.test(h)) || /\b(resume|résumé|cv|curriculum vitae)\b/i.test(text);
+  const resume = hrefs.some((h) => /resume|\bcv\b|curriculum|curr[ií]culo|lebenslauf/i.test(h)) || /\b(resume|résumé|cv|curriculum vitae)\b/i.test(text) || RESUME_FOREIGN.test(text);
   return {
     englishVersion: englishVersion(html, base),
     workLinks,
@@ -166,9 +171,10 @@ export function parsePage(html, base) {
     linksLinkedin: hrefs.some((h) => /linkedin\.com\/in\//i.test(h)),
     // A way to reach the person: an email link, a contact page or form, a LinkedIn, or contact words.
     contact:
-      hrefs.some((h) => /^mailto:|\/contact\b|linkedin\.com\/in\/|calendly\.com|cal\.com\//i.test(h)) ||
+      hrefs.some((h) => /^mailto:|\/(contact|contato|contacto|kontakt|contatti|iletisim)\b|linkedin\.com\/in\/|calendly\.com|cal\.com\//i.test(h)) ||
       /<form\b/i.test(html) ||
-      /\b(contact|get in touch|email me|hire me|let'?s talk|say hello)\b/i.test(text),
+      /\b(contact|get in touch|email me|hire me|let'?s talk|say hello)\b/i.test(text) ||
+      CONTACT_FOREIGN.test(text),
     repoLinks,
     liveLinks,
     socials,
@@ -181,7 +187,7 @@ const DEFAULT_TITLE =
 const PARKED =
   /(domain (is |may be )?for sale|buy this domain|this domain (has been|is) (registered|parked)|parked (free|domain)|sedoparking|hugedomains|dan\.com|afternic|domain parking|godaddy\.com\/domains|this site can't be reached|account (has been )?suspended|site (is )?(not found|unavailable)|there isn't a github pages site here|deployment_not_found|404: not_found|the deployment could not be found|page not found|site not found|looks like you've followed a broken link|no such app|application error|welcome to nginx|it works!|apache2 (ubuntu|debian) default page|index of \/|coming soon|under construction|this page is under maintenance|web server's default page|cpanel|future home of something quite cool|project not found|this site has been paused|website expired|default web site page)/i;
 const LOREM = /lorem ipsum|dolor sit amet|consectetur adipiscing/i;
-const PLACEHOLDER = /\b(john doe|jane doe|firstname lastname|first name last name|insert name|your name here)\b/i;
+const PLACEHOLDER = /\b(john doe|jane doe|firstname lastname|first name last name|insert name|your name here)\b|\b[\w-]+\.example\b|@example\.(com|org)\b/i;
 const PLACEHOLDER_HEAD = /\b(your name|your full name|john doe|jane doe)\b/i;
 // Template credits and the demo text of popular portfolio templates: noted on the page's evidence, not a drop.
 const TEMPLATE_MARKERS = [
@@ -222,8 +228,10 @@ const TEMPLATE_MARKERS = [
 ];
 // Markers that only count in the footer (a credit), not anywhere on the page.
 const FOOTER_ONLY = new Set(["html codex", "colorlib", "bootstrapmade", "themewagon", "templatemo", "html5 up", "start bootstrap", "tooplate", "w3layouts", "uideck", "graygrids", "themeforest", "free template", "al-folio", "academicpages", "minimal mistakes", "chirpy", "beautiful jekyll", "wowchemy/hugo blox", "hugo theme", "hydejack", "jekyll theme", "gatsby starter", "astro theme"]);
+// Menu and business words in other languages ("Servicios Casos Proceso" is a menu, not a name).
+const PERSON_STOP_FOREIGN = "servicios serviços services casos proceso processo inicio início nosotros sobre contacto contato proyectos projetos portafolio blog equipo equipe empresa clientes precios preços tienda loja productos produtos soluciones soluções agencia agência leistungen kontakt startseite über uns angebot preise accueil projets tarifs entreprise chi siamo servizi progetti contatti websites digitals digital marketing".split(" ");
 const PERSON_STOP = new Set(
-  "software engineer developer web full stack front end frontend backend portfolio welcome home about my personal website projects project the and designer design data scientist student official page site blog digital creative studio react next app hello world contact resume senior junior product ui ux machine learning ai mobile ios android cloud devops game games to of for in a an dev tech solutions services agency company inc ltd llc free online best new modern simple minimal dark light theme template fullstack computer science security cyber analyst architect consultant freelance freelancer photography photographer artist writer musician music art work works labs lab hub space world's i'm hi im landing dashboard store shop news docs documentation api tool tools generator manager platform open source".split(" ")
+  "software engineer developer web full stack front end frontend backend portfolio welcome home about my personal website projects project the and designer design data scientist student official page site blog digital creative studio react next app hello world contact resume senior junior product ui ux machine learning ai mobile ios android cloud devops game games to of for in a an dev tech solutions services agency company inc ltd llc free online best new modern simple minimal dark light theme template fullstack computer science security cyber analyst architect consultant freelance freelancer photography photographer artist writer musician music art work works labs lab hub space world's i'm hi im landing dashboard store shop news docs documentation api tool tools generator manager platform open source".split(" ").concat(PERSON_STOP_FOREIGN)
 );
 // Words a page sets in capitals that are not names ("OPEN TO WORK", "SKIP TO CONTENT").
 const CAPS_STOP = new Set(
@@ -290,6 +298,12 @@ export function templateMarkers(p, hosts) {
   }).map(([n]) => n);
 }
 
+/**
+ * Languages whose portfolio and role words the rule reads (PORTFOLIO_WORDS, scope.mjs TECH_FOREIGN):
+ * a page in one of them is judged by its words like an English page. Any other language with a
+ * person's name in the title goes to the owner instead (owner, 2026-12-13).
+ */
+export const READ_LANGUAGES = new Set(["en", "unknown", "es", "pt", "fr", "de", "it", "id", "tr", "vi", "pl", "cs", "ru", "zh", "ja", "ko", "ar", "non-latin"]);
 const CHECKPOINT = /vercel security checkpoint|verifying your browser|just a moment|attention required|cf-chl|checking your browser|captcha/i;
 const deadFor = (status) => (status === 401 || status === 403 || status === 429 ? "blocked" : "dead");
 
@@ -329,7 +343,7 @@ export function judgePage({ status, type, html, url, finalUrl, context = null, r
   const titlePerson = personName(p.title, p.ogTitle, p.h1);
   const oldWords = PORTFOLIO_WORDS.test(shown);
   // A page in a language whose words the rule cannot read, with a person's name in its title, goes to the owner instead (owner, 2026-12-13).
-  const unreadLanguage = !oldWords && !WORK_WORDS.test(shown) && !(titlePerson && workLink) && Boolean(titlePerson) && !["en", "unknown"].includes(pageLanguage({ lang: p.lang, title: p.title, description: p.description, text: p.text }));
+  const unreadLanguage = !oldWords && !WORK_WORDS.test(shown) && !(titlePerson && workLink) && Boolean(titlePerson) && !READ_LANGUAGES.has(pageLanguage({ lang: p.lang, title: p.title, description: p.description, text: p.text }));
   if (!oldWords && !WORK_WORDS.test(shown) && !(titlePerson && workLink) && !unreadLanguage) return { reason: "not_portfolio", detail: "no_portfolio_words" };
   const person = personName(p.title, p.ogTitle, p.h1, p.text.slice(0, 600));
   if (!person && !workLink) return { reason: "not_portfolio", detail: "no_person_signal" };
@@ -370,8 +384,9 @@ export function templateOf(p, { hosts, addresses = [], readme = null, context = 
 }
 
 /** The evidence kept from a page that passed: small, and never more than grading needs. */
-export function evidenceOf(p, { url, finalUrl, context = null, jsShell = false, template = null, person = null, admittedBy = [], unreadLanguage = false }) {
+export function evidenceOf(p, { url, finalUrl, context = null, jsShell = false, template = null, person = null, admittedBy = [], unreadLanguage = false, rendered = false }) {
   return {
+    ...(rendered ? { rendered: true } : {}),
     ...(unreadLanguage ? { unreadLanguage: true } : {}),
     url,
     finalUrl,
@@ -397,6 +412,16 @@ export function evidenceOf(p, { url, finalUrl, context = null, jsShell = false, 
   };
 }
 
+/** Text shorter than this, from a plain fetch, may be a page still to be drawn by JavaScript (confidence.mjs MIN_TEXT_CHARS). */
+export const BROWSER_BELOW_CHARS = 600;
+
+/** Whether a plain fetch's verdict should be checked in a real browser: an empty or thin page, or one built by scripts. */
+export function needsBrowser(j) {
+  if (j.checkpoint) return false;
+  if (j.reason) return j.reason === "empty" && ["empty_page", "default_title_js_shell", "default_title_little_text"].includes(j.detail);
+  return Boolean(j.jsShell) || j.page.text.length < BROWSER_BELOW_CHARS;
+}
+
 /** The evidence of a page a bot checkpoint hid: nothing but its address, for the owner to open. */
 export function checkpointEvidence(url, finalUrl) {
   return { url, finalUrl, unreadable: "bot_checkpoint", person: null, contact: false, textChars: 0, admittedBy: [], lang: null, englishVersion: null, template: null, workLinks: [], title: "", description: "", headings: [], text: "", repoLinks: 0, liveLinks: 0, socials: [], resume: false, linksGithub: false, jsShell: false };
@@ -407,7 +432,7 @@ export function checkpointEvidence(url, finalUrl) {
  * @param {{ url: string, context?: any }} row
  * @param {{ fetchPage: typeof fetch, fetchText?: (url: string) => Promise<string | null> }} io fetchPage refuses private addresses (pipeline/net-guard-node.mjs guardedFetch)
  */
-export async function checkPage(row, { fetchPage, fetchText = async () => null }) {
+export async function checkPage(row, { fetchPage, fetchText = async () => null, renderPage = null }) {
   const headers = { "user-agent": USER_AGENT, "accept-language": "en;q=0.9,*;q=0.5" };
   const origin = new URL(row.url).origin;
   try {
@@ -435,10 +460,28 @@ export async function checkPage(row, { fetchPage, fetchText = async () => null }
     const detail = /timeout/i.test(msg) ? "timeout" : /ENOTFOUND|EAI_AGAIN/.test(msg) ? "dns_not_found" : "fetch_error";
     return { status: "dropped", reason: "dead", detail };
   }
-  const finalUrl = res.url || row.url;
+  let finalUrl = res.url || row.url;
   const readme = row.context?.repo ? await fetchText(`https://raw.githubusercontent.com/${row.context.repo}/HEAD/README.md`).catch(() => null) : null;
-  const j = judgePage({ status: res.status, type: res.headers.get("content-type") ?? "", html, url: row.url, finalUrl, context: row.context, readme });
+  let j = judgePage({ status: res.status, type: res.headers.get("content-type") ?? "", html, url: row.url, finalUrl, context: row.context, readme });
+  // A page built by JavaScript shows a plain fetch little but its title: look once more in a real browser
+  // (the nightly capture's renderer), the way a visitor sees it, and judge what it draws.
+  let rendered = false;
+  if (renderPage && res.status >= 200 && res.status < 300 && needsBrowser(j)) {
+    try {
+      const r = await renderPage(finalUrl);
+      if (r && r.status >= 200 && r.status < 300 && r.html) {
+        const again = judgePage({ status: r.status, type: "text/html", html: r.html, url: row.url, finalUrl: r.finalUrl || finalUrl, context: row.context, readme });
+        if (!again.checkpoint) {
+          j = again;
+          finalUrl = r.finalUrl || finalUrl;
+          rendered = true;
+        }
+      }
+    } catch {
+      // No browser, or the page failed in it: the plain fetch's verdict stands.
+    }
+  }
   if (j.reason) return { status: "dropped", reason: j.reason, detail: j.detail };
   if (j.checkpoint) return { status: "passed", finalKey: siteKeyOf(finalUrl), finalUrl, evidence: checkpointEvidence(row.url, finalUrl) };
-  return { status: "passed", finalKey: siteKeyOf(finalUrl), finalUrl, evidence: evidenceOf(j.page, { url: row.url, finalUrl, context: row.context, jsShell: j.jsShell, template: j.template, person: j.person, admittedBy: j.admittedBy, unreadLanguage: j.unreadLanguage }) };
+  return { status: "passed", finalKey: siteKeyOf(finalUrl), finalUrl, evidence: evidenceOf(j.page, { url: row.url, finalUrl, context: row.context, jsShell: j.jsShell, template: j.template, person: j.person, admittedBy: j.admittedBy, unreadLanguage: j.unreadLanguage, rendered }) };
 }

@@ -80,23 +80,31 @@ The owner's rules of 2026-12-13, all in code (no AI decides):
   Software first, and also design, product and project management, video editing, motion and 3D, data, QA and the like.
   The words for each field are in `pipeline/discovery/scope.mjs`, and a kept site records its field (`software`, `design`, `management`, `video`, `motion_3d`, `data`, `qa`, `marketing`, `other`).
   Digital marketing (SEO, paid media, growth, conversion work) counts too, as a trial field (owner, 2026-12-13).
-  IT administration (system administrator, help desk, endpoint management) counts as software.
+  IT administration (system administrator, help desk, endpoint management) counts as software, and so does AI agent and LLM work (agentic AI, AI agents, LLM apps, generative AI).
   Each field counts its own signals: a link to Behance, Dribbble, Vimeo, YouTube, ArtStation, Sketchfab, Kaggle, IMDb or Figma counts like a GitHub link, so a video editor or a designer is not marked down for having no GitHub.
 - **Blogs on their own do not count.**
   A page whose title says blog (or newsletter, notes, writings and the like) and that shows no work (projects, case studies, a resume, a reel) is dropped as `not_portfolio` (`blog_only`).
   Photography, fashion, law and similar work stay out unless the page also names technical work.
 - **Not English is a note, not a drop.**
   The page's language is kept, and whether it offers an English version: an `hreflang="en"` link, a link to an `/en` path, an `en.` subdomain or `?lang=en`, or a language switch that reads English or EN.
-  A page in a language whose words the rule cannot read (its portfolio words are English and a few common languages) is not dropped for that when its title holds a person's name: it goes to the owner's review.
+  "Projects", "Contact" and "Résumé" are read in the common languages too (Projetos, Contato, 项目, 联系, Kontakt, Lebenslauf and the like), in headings, the menu, links and the text.
+  A page in Spanish, Portuguese, French, German, Italian, Indonesian, Turkish, Vietnamese, Polish, Czech, Russian, Chinese, Japanese, Korean or Arabic is judged by its words like an English page (`READ_LANGUAGES` in `check.mjs`), so a local business in one of them is dropped as it would be in English.
+  A page in any other language is not dropped for having no portfolio words when its title holds a person's name: it goes to the owner's review.
   A person's name is also read in capitals ("SONG RUOHAN") and in Chinese characters or Hangul on their own at the start of a title or heading.
 - **A "Documentation" menu item does not make a docs site.**
   A page with a person's name that shows work (projects, a resume) is never dropped as `docs`.
+- **A page built by JavaScript is read as a browser draws it.**
+  When the plain fetch sees almost nothing (under 600 characters, an empty app shell, or a default title over little text), the page is opened once more in a real browser (Chromium, through the nightly capture's renderer in `pipeline/render.mjs`) and judged on what it draws.
+  At most `render` pages a run are opened this way; past that, or if the browser cannot start, the plain fetch's verdict stands.
+- **A freelancer is not a company.**
+  A page whose title names a person and says Portfolio or Freelance is not marked a product for "clients" or "let's work together".
+  A page with no person's name and company words ("our team", "we build", "agency", and the same in Spanish, Portuguese, German, French and Italian) is dropped as `not_portfolio` (`company_no_person`), and menu words in those languages are never read as a name.
 - **A bot checkpoint goes to the owner.**
   A page hidden behind Vercel's or Cloudflare's bot checkpoint cannot be read by code, so it is kept with nothing but its address and always goes to the owner's review ("discovery could not read the page"); he opens it to judge.
   A plain refusal (403 or 429 with no checkpoint) is still `blocked`, looked at again later, and a robots.txt refusal is always respected.
 - **A template is a note, not a drop** ("not that big of a deal ... not necessarily reliable").
   The template credit on the page (`page:<name>`), "template" in the address (`address`, a template's own demo site), the repo README's fork or theme credit (`readme`), or "template" in the repo's description or topics (`repo`) is kept as the note.
-  Demo text left in (lorem ipsum, "John Doe", "your name here") is an unfinished page, dropped as `empty` and looked at again later.
+  Demo text left in (lorem ipsum, "John Doe", "your name here", a `name.example` or `@example.com` address) is an unfinished page, dropped as `empty` and looked at again later.
 
 The notes are kept on the site's seen-set row (`notes`, JSON) while the site is waiting, cleared or listed, and cleared when it is dropped.
 They are private: nothing public shows them yet.
@@ -153,6 +161,7 @@ A key that is not a cap (the removed `screenRequests`, for one) is ignored.
 | `backMonths` | 2 | Older GitHub months a topic reads a run |
 | `hnBackThreads`, `hnShareThreads` | 1, 1 | Older Hacker News threads a run |
 | `recheck` | 200 | Rechecks reopened a run |
+| `render` | 150 | Pages opened in a real browser a run because a plain fetch saw almost nothing |
 | `reviewWaiting` | 25 (`REVIEW_WAITING_MAX`) | Discovery rows waiting for the owner on `/admin/review` at once |
 
 The day's pace of listing, `AUTO_LIST_PER_DAY` (150), is a constant in `confidence.mjs`, not a cap: the listing runs in the daily sync, not in this job.

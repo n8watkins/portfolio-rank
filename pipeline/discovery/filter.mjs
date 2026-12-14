@@ -31,7 +31,10 @@ const NONLATIN = /[Ͱ-ϿЀ-ӿ֐-ۿऀ-෿฀-໿ᄀ-ᇿ぀-ヿ㄰-㆏一-鿿가-
 const TITLE_PRODUCT = /\b(free|tool|checker|analy[sz]er|templates?|design assets|marketplace|agency|coaching|studio os|lab|fleet management|create the best|builder|platform|sale)\b/i;
 const PLACEHOLDER = /(street address|your name|lorem ipsum|city, state, zip|your custom text)/i;
 export const NOT_PORTFOLIO = [
-  ["product", /\b(pricing|free trial|sign up free|get started free|book a demo|our (team|clients|services|platform|product)|we (help|build|are a)|agency|startup|saas|customers|request a demo)\b/i],
+  [
+    "product",
+    /\b(pricing|free trial|sign up free|get started free|book a demo|our (team|clients|services|platform|product)|we (help|build|are a)|agency|startup|saas|customers|request a demo|nuestros (servicios|clientes)|nossos (serviços|clientes)|nuestro equipo|nossa equipe|pedir (propuesta|presupuesto|or[çc]amento)|solicitar (presupuesto|or[çc]amento)|or[çc]amento gr[aá]tis|presupuesto gratis|agencia|agência|unsere leistungen|nos services|nos clients|i nostri servizi)\b/i,
+  ],
   ["docs", /\b(documentation|docs|api reference|reference manual|getting started guide|changelog)\b/i],
   ["investing", /\b(stocks?|trading|investor|investment|crypto ?portfolio|asset allocation|dividends?)\b/i],
 ];
@@ -116,6 +119,8 @@ export function filterPage(e) {
   const personal = Boolean(e.person) && SHOWS_WORK.test(t);
   if (PLACEHOLDER.test(t)) return { keep: false, reason: "empty", detail: "placeholder_text" };
   if (TITLE_PRODUCT.test(title) && !TITLE_PERSON_ROLE.test(title)) return { keep: false, reason: "not_portfolio", detail: "product" };
+  // A company, lab or agency page with no person's name is not anyone's portfolio, however technical.
+  if (!e.person && NOT_PORTFOLIO[0][1].test(t)) return { keep: false, reason: "not_portfolio", detail: "company_no_person" };
   for (const [name, rx] of NOT_PORTFOLIO) if (rx.test(t) && hits < 3 && !(name === "docs" && personal)) return { keep: false, reason: "not_portfolio", detail: name };
   if (BLOG_TITLE.test(title) && !SHOWS_WORK.test(t)) return { keep: false, reason: "not_portfolio", detail: "blog_only" };
   // A page in a language the rule cannot read is not dropped for words it cannot see: it goes to the owner.

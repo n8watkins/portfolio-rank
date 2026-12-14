@@ -38,6 +38,7 @@ import { guardedFetch } from "../net-guard-node.mjs";
 import { checkPage } from "./check.mjs";
 import { filterPage, noteLabels } from "./filter.mjs";
 import { createHttp, mapLimit } from "./http.mjs";
+import { createRenderer } from "../render.mjs";
 import { route } from "./route.mjs";
 import { REVIEW_WAITING_MAX } from "./confidence.mjs";
 import { normalizeCandidate } from "./normalize.mjs";
@@ -57,9 +58,33 @@ export const DEFAULT_CAPS = {
   // `found` rows fetched and checked per run, and rechecks reopened per run.
   found: 600,
   recheck: 200,
+  // Pages a run opens in a real browser because a plain fetch saw almost nothing (check.mjs needsBrowser):
+  // each takes 5 to 30 seconds, so the run stays well inside its 90 minutes.
+  render: 150,
   // Discovery rows waiting for the owner on /admin/review at once (confidence.mjs REVIEW_WAITING_MAX).
   reviewWaiting: REVIEW_WAITING_MAX,
 };
+
+/**
+ * A real browser for the pages a plain fetch could not read, opened at most `cap` times a run;
+ * past the cap, or with no browser installed, the plain fetch's verdict stands (renderPage answers null).
+ */
+export function cappedRenderer(cap, make = () => createRenderer({ timeoutMs: 20000 })) {
+  let renderer = null;
+  let used = 0;
+  return {
+    async renderPage(url) {
+      if (used >= cap) return null;
+      used++;
+      renderer ??= make();
+      return renderer.render(url);
+    },
+    count: () => used,
+    async close() {
+      await renderer?.close();
+    },
+  };
+}
 
 /** DEFAULT_CAPS with a DISCOVERY_CAPS JSON override; junk is ignored, negatives become 0. */
 export function discoveryCaps(raw) {
@@ -252,6 +277,7 @@ export function markdownSummary(s) {
       ? `Route: ${s.route.approved} clearly portfolios (cleared for the list), ${s.route.review} sent to the owner's review, ${s.route.waiting} unsure and waiting for room in the review queue; owner decisions read: ${s.route.decisions.approved} confirmed, ${s.route.decisions.rejected} rejected.`
       : "Route: off."
   );
+  if (s.rendered != null) lines.push("", `Opened in a real browser: ${s.rendered} page(s) a plain fetch could not read.`);
   lines.push("", `Queues after the run: ${Object.entries(s.queues).map(([k, n]) => `${k} ${n}`).join(", ")}.`);
   return lines.join("\n");
 }
@@ -283,7 +309,9 @@ async function main() {
       }
     : null;
   const pageFetch = guardedFetch();
+  const browser = cappedRenderer(caps.render);
   const io = {
+    renderPage: browser.renderPage,
     http,
     graphql,
     fetchPage: pageFetch,
@@ -300,7 +328,9 @@ async function main() {
     routeOn: /^on$/i.test(env.DISCOVERY_HANDOFF ?? ""),
     listed: listedKeys(path.join(process.cwd(), "data")),
   });
+  await browser.close();
   summary.requests = http.counts;
+  summary.rendered = browser.count();
   const md = markdownSummary(summary);
   console.log(md);
   if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, `${md}\n`);
