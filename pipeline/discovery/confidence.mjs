@@ -23,6 +23,10 @@ export const MIN_ROLE_WORDS = 1;
 export const MIN_WORK_LINKS = 1;
 
 const WORK_HEADING = /\b(projects?|portfolio|work|case stud(y|ies)|showreel|reel|selected|experience|publications|demos?)\b/i;
+/** Work, projects or examples in the common languages other than English, in a heading or the menu. */
+const WORK_FOREIGN = /(\b(proyectos|projetos|projets|projekte|progetti|projeler|projekty|dự án|proyek|beispiele|referenzen|arbeiten|trabajos|trabalhos|réalisations|portafolio|portfólio|portfolio)\b|项目|項目|作品|專案|プロジェクト|프로젝트|포트폴리오|проекты|работы|مشاريع)/i;
+/** A title that calls the page a person's portfolio or freelance work: freelancer words ("clients", "let's work together") don't make it a company. */
+const PERSONAL_TITLE = /\b(portfolio|freelance|freelancer)\b/i;
 
 /**
  * The signals the rule weighs, from a kept page's evidence (check.mjs
@@ -35,11 +39,17 @@ export function signalsOf(e, f = {}) {
   const head = `${e.title ?? ""} ${e.description ?? ""} ${String(e.text ?? "").slice(0, 300)}`;
   const links = Number(e.repoLinks ?? 0) + Number(e.liveLinks ?? 0) + (e.workLinks ?? []).length;
   return {
+    unreadable: Boolean(e.unreadable),
+    unreadLanguage: Boolean(e.unreadLanguage),
     person: Boolean(e.person),
     role: techHits(t) >= MIN_ROLE_WORDS,
-    work: links >= MIN_WORK_LINKS || (e.headings ?? []).some((h) => WORK_HEADING.test(h)) || Boolean(e.resume),
+    work:
+      links >= MIN_WORK_LINKS ||
+      (e.headings ?? []).some((h) => WORK_HEADING.test(h) || WORK_FOREIGN.test(h)) ||
+      WORK_FOREIGN.test(String(e.text ?? "").slice(0, 400)) ||
+      Boolean(e.resume),
     contact: Boolean(e.contact),
-    product: NOT_PORTFOLIO.some(([name, rx]) => name !== "docs" && rx.test(head)),
+    product: NOT_PORTFOLIO.some(([name, rx]) => name !== "docs" && rx.test(head)) && !(e.person && PERSONAL_TITLE.test(String(e.title ?? ""))),
     blog: BLOG_TITLE.test(String(e.title ?? "")),
     demo: e.template === "address",
     unclearField: (f.field ?? "other") === "other",
@@ -49,6 +59,8 @@ export function signalsOf(e, f = {}) {
 
 /** Why the rule was unsure, one code each, in the order the owner reads them. */
 export const UNSURE = {
+  unreadable: "discovery could not read the page (a bot checkpoint): open it to judge",
+  unreadLanguage: "in a language the rule cannot read",
   person: "no person's name",
   role: "no role or technical words",
   work: "no projects or work shown",
@@ -67,8 +79,11 @@ export const UNSURE = {
  * @param {ReturnType<typeof signalsOf>} s
  */
 export function confidence(s) {
+  // A page code could not read says nothing about its person, role, work or contact: its only reason is that.
+  if (s.unreadable) return { auto: false, why: ["unreadable"] };
   const why = [];
   for (const k of ["person", "role", "work", "contact"]) if (!s[k]) why.push(k);
+  if (s.unreadLanguage) why.push("unreadLanguage");
   for (const k of ["product", "blog", "demo", "unclearField", "thin"]) if (s[k]) why.push(k);
   return { auto: why.length === 0, why };
 }

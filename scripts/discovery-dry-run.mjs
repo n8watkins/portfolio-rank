@@ -21,7 +21,7 @@ import path from "node:path";
 import { createClient } from "@libsql/client";
 import { guardedFetch } from "../pipeline/net-guard-node.mjs";
 import { normalizeCandidate } from "../pipeline/discovery/normalize.mjs";
-import { discoveryCaps, listedKeys, markdownSummary, runDiscovery } from "../pipeline/discovery/run.mjs";
+import { cappedRenderer, discoveryCaps, listedKeys, markdownSummary, runDiscovery } from "../pipeline/discovery/run.mjs";
 import { sourceOf } from "./discovery-import.mjs";
 
 /** An evenly spread sample of `n` rows (the same rows every time). */
@@ -61,8 +61,12 @@ async function main() {
   const items = pilotItems(spreadSample(candidates, n));
   const db = createClient({ url: `file:${path.resolve(file)}` });
   const fetchPage = guardedFetch();
+  const caps = discoveryCaps(JSON.stringify({ found: items.length }));
+  // The real browser for pages a plain fetch can't read, as in production (--no-browser leaves it out).
+  const browser = cappedRenderer(process.argv.includes("--no-browser") ? 0 : caps.render);
   const io = {
     fetchPage,
+    renderPage: browser.renderPage,
     // The README of a GitHub repo, for the template note; public, so a plain fetch.
     fetchText: async (url) => {
       const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
@@ -74,7 +78,7 @@ async function main() {
   const summary = await runDiscovery({
     db,
     io,
-    caps: discoveryCaps(JSON.stringify({ found: items.length })),
+    caps,
     sources,
     // Route too, so the run shows which kept sites the code finds clearly portfolios and which would wait
     // for the owner (in this local file only; nothing is listed: that is list.mjs, in the daily sync).
@@ -82,6 +86,8 @@ async function main() {
     listed: listedKeys(path.join(process.cwd(), "data")),
     log: () => {},
   });
+  await browser.close();
+  summary.rendered = browser.count();
   console.log(markdownSummary(summary));
   const out = arg("summary");
   if (out) fs.writeFileSync(out, JSON.stringify(summary, null, 2));
