@@ -144,17 +144,17 @@ export async function markAdded(db, urls, { listed, now = new Date() }) {
  */
 export async function healAdded(db, { listed, now = new Date() }) {
   const has = async (table) => (await db.execute({ sql: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", args: [table] })).rows.length > 0;
+  // Each side starts from its own few rows and looks the row up by its key (portfolios.url), never a scan per row.
+  const unmarked = "p.status = 'live' AND (p.added_at IS NULL OR p.delisted_at IS NULL)";
   const from = [];
-  if (await has("discovery_sites")) from.push({ sql: "EXISTS (SELECT 1 FROM discovery_sites d WHERE d.url = p.url AND d.status = 'pending' AND d.source = 'tools')", args: [] });
-  if (await has("status_reviews")) from.push({ sql: "EXISTS (SELECT 1 FROM status_reviews r WHERE r.url = p.url AND r.batch = ? AND r.status = 'pending')", args: [ADDED_BATCH] });
+  if (await has("discovery_sites")) {
+    from.push({ sql: `SELECT p.url FROM discovery_sites d JOIN portfolios p ON p.url = d.url WHERE d.status = 'pending' AND d.source = 'tools' AND ${unmarked}`, args: [] });
+  }
+  if (await has("status_reviews")) {
+    from.push({ sql: `SELECT p.url FROM status_reviews r JOIN portfolios p ON p.url = r.url WHERE r.batch = ? AND r.status = 'pending' AND ${unmarked}`, args: [ADDED_BATCH] });
+  }
   if (!from.length) return 0;
-  const rows = (
-    await db.execute({
-      sql: `SELECT p.url FROM portfolios p
-            WHERE p.status = 'live' AND (p.added_at IS NULL OR p.delisted_at IS NULL) AND (${from.map((f) => f.sql).join(" OR ")})`,
-      args: from.flatMap((f) => f.args),
-    })
-  ).rows;
+  const rows = (await db.execute({ sql: from.map((f) => f.sql).join(" UNION "), args: from.flatMap((f) => f.args) })).rows;
   const urls = rows.map((r) => String(r.url)).filter((u) => !listed.has(u));
   if (urls.length) await markAdded(db, urls, { listed, now });
   return urls.length;
