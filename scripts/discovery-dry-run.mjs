@@ -3,7 +3,7 @@
 // against a local SQLite file, never production (docs/DISCOVERY.md "A dry
 // run on a local database").
 //
-//   node scripts/discovery-dry-run.mjs <pilot folder> --db <file.db> [--sample 60] [--summary <file.json>]
+//   node scripts/discovery-dry-run.mjs <pilot folder> --db <file.db> [--sample 60] [--dropped] [--caps <json>] [--no-browser] [--summary <file.json>]
 //
 // It takes an evenly spread sample of the pilot's checked sites
 // (candidates.jsonl), hands them to runDiscovery as one stand-in source, and
@@ -22,7 +22,10 @@ import { createClient } from "@libsql/client";
 import { guardedFetch } from "../pipeline/net-guard-node.mjs";
 import { normalizeCandidate } from "../pipeline/discovery/normalize.mjs";
 import { cappedRenderer, discoveryCaps, listedKeys, markdownSummary, runDiscovery } from "../pipeline/discovery/run.mjs";
-import { sourceOf } from "./discovery-import.mjs";
+import { pilotVerdict, sourceOf } from "./discovery-import.mjs";
+
+/** A pilot verdict the import wrote as a not_portfolio drop. */
+const isPilotDrop = (v) => v.status === "dropped" && v.reason === "not_portfolio";
 
 /** An evenly spread sample of `n` rows (the same rows every time). */
 export function spreadSample(rows, n) {
@@ -50,7 +53,7 @@ function arg(name) {
 async function main() {
   const dir = process.argv[2];
   const file = arg("db");
-  if (!dir || !file) throw new Error("usage: node scripts/discovery-dry-run.mjs <pilot folder> --db <file.db> [--sample 60] [--summary <file.json>]");
+  if (!dir || !file) throw new Error("usage: node scripts/discovery-dry-run.mjs <pilot folder> --db <file.db> [--sample 60] [--dropped] [--caps <json>] [--no-browser] [--summary <file.json>]");
   if (process.env.TURSO_DATABASE_URL) throw new Error("TURSO_DATABASE_URL is set: a dry run only writes to a local file. Unset it first.");
   const n = Math.max(1, Number(arg("sample") ?? 60));
   const candidates = fs
@@ -58,10 +61,15 @@ async function main() {
     .split("\n")
     .filter(Boolean)
     .map((l) => JSON.parse(l));
-  const items = pilotItems(spreadSample(candidates, n));
+  // --dropped: only the sites the pilot import dropped as not a portfolio (the ones
+  // scripts/discovery-recheck-pilot.mjs reopens), all of them unless --sample is given.
+  const dropped = process.argv.includes("--dropped");
+  const pool = dropped ? candidates.filter((c) => isPilotDrop(pilotVerdict(c))) : candidates;
+  const items = pilotItems(dropped && !arg("sample") ? pool : spreadSample(pool, n));
   const db = createClient({ url: `file:${path.resolve(file)}` });
   const fetchPage = guardedFetch();
-  const caps = discoveryCaps(JSON.stringify({ found: items.length }));
+  // --caps '{"render":900}' changes a cap for this run, as DISCOVERY_CAPS does in production.
+  const caps = discoveryCaps(JSON.stringify({ found: items.length, ...JSON.parse(arg("caps") ?? "{}") }));
   // The real browser for pages a plain fetch can't read, as in production (--no-browser leaves it out).
   const browser = cappedRenderer(process.argv.includes("--no-browser") ? 0 : caps.render);
   const io = {

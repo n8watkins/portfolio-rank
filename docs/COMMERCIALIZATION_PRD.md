@@ -98,7 +98,7 @@ Switch values are the ones in `wrangler.jsonc` on `main`; a switch added by an o
 
 | Capability | Status | Switch | Where |
 | --- | --- | --- | --- |
-| Content schema, résumé import (PDF or text), GitHub import, fact check, three designs drawn by code | In progress | `BUILDER_ENABLED` (`false`, added by the PR) | [#388](https://github.com/n8watkins/portfolio-rank/pull/388) |
+| Content schema, résumé import (PDF or text), GitHub import, fact check, three designs drawn by code | Built, switched off (v0.26.0) | `BUILDER_ENABLED` (`false`) | [#388](https://github.com/n8watkins/portfolio-rank/pull/388) |
 | Designs redesigned to a higher bar (still fixed templates) | In progress | `BUILDER_ENABLED` | [#388](https://github.com/n8watkins/portfolio-rank/pull/388) preview |
 | Sign-in, saved drafts and the editor | Later | `BUILDER_ENABLED` | none |
 | Hosted pages on their own domain | Later (suggested) | `BUILDER_ENABLED` | none |
@@ -109,9 +109,11 @@ Switch values are the ones in `wrangler.jsonc` on `main`; a switch added by an o
 | Capability | Status | Switch | Where |
 | --- | --- | --- | --- |
 | Automatic discovery of new portfolios | Built, switched off | `DISCOVERY_SCHEDULE`, `DISCOVERY_TARGET`, `DISCOVERY_HANDOFF` (repository variables, off) | [DISCOVERY.md](DISCOVERY.md) "Switches and target" |
-| Any technical field (design, product and project management, video, motion and 3D, data, QA), no GitHub needed, non-English and template sites kept with a note | In progress | the discovery switches | [#387](https://github.com/n8watkins/portfolio-rank/pull/387) |
-| Sites that clearly are portfolios list automatically at a daily pace; unsure ones go to the owner's review | In progress (decided, not built) | none yet | none yet |
-| A private trial tag on sites admitted only by the wider rules, for comparison and a one-command reversible cleanup | In progress (decided, not built) | none yet | none yet |
+| Any technical field (design, product and project management, video, motion and 3D, data, QA, digital marketing), no GitHub needed, non-English and template sites kept with a note | Built, switched off (v0.26.0) | the discovery switches | [#387](https://github.com/n8watkins/portfolio-rank/pull/387) |
+| Sites that clearly are portfolios list automatically at a daily pace; unsure ones go to the owner's review | Built, switched off (v0.26.0) | `DISCOVERY_HANDOFF` | [#387](https://github.com/n8watkins/portfolio-rank/pull/387) |
+| A private trial tag on sites admitted only by the wider rules, for comparison and a one-command reversible cleanup | Built, switched off (v0.26.0) | the discovery switches | [#387](https://github.com/n8watkins/portfolio-rank/pull/387) |
+| Portfolios in other languages, in capitals or Chinese names, behind a docs menu or a bot checkpoint, and pages built by JavaScript (opened in a real browser) are kept; local businesses, company pages and template demos are dropped | Built, switched off (v0.27.0) | the discovery switches | [#402](https://github.com/n8watkins/portfolio-rank/pull/402) |
+| The pilot's 3,277 "not a portfolio" drops reopened, to be judged again by the current rules | Done in production 2026-12-13; checked when discovery runs | the discovery switches | `scripts/discovery-recheck-pilot.mjs` |
 
 ### Games
 
@@ -163,7 +165,7 @@ Internal checks and bots are kept apart, and completion events are counted once,
 
 Every rate is reported with its numerator, denominator and sample size, and only for cohorts old enough to measure.
 
-**Status:** the Arrival, Existing site and Votes events are built and recording (`lib/events`, the `events` table; HOW-IT-RUNS.md, "Measurement events", has where each one fires).
+**Status:** the Arrival, Existing site and Votes events are built and recording since v0.27.0 (2026-12-13, [#401](https://github.com/n8watkins/portfolio-rank/pull/401)) (`lib/events`, the `events` table; HOW-IT-RUNS.md, "Measurement events", has where each one fires).
 `reason_submitted` is not: the face-off asks for no reason, so there is nothing to count until it does.
 The Builder and Revenue events wait for those features.
 How they map to what exists today:
