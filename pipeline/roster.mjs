@@ -78,6 +78,8 @@ const COLUMNS = [
   "page_text TEXT",
   "facts TEXT",
   "facts_at TEXT",
+  // A site added through /add, captured while not on the list (pipeline/added.mjs): kept delisted, never purged.
+  "added_at TEXT",
 ];
 
 export async function ensureRosterSchema(db) {

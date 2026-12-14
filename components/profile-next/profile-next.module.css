@@ -613,6 +613,23 @@
   margin-top: 8px;
   min-width: 0;
 }
+/* An added site's own share image before its first capture (Shots share): its own shape, no browser bar, no zoom. */
+.shareDesk .win {
+  aspect-ratio: 1200 / 630;
+  cursor: default;
+}
+.compStage:has(.shareDesk:hover) .compDesk.shareDesk {
+  border-color: var(--color-edge-strong);
+  box-shadow: 0 10px 24px -16px rgba(0, 0, 0, 0.5);
+}
+.shareNote {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--color-mute);
+}
 .compOpen,
 .compPlay {
   display: inline-flex;
