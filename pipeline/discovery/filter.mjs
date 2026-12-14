@@ -36,7 +36,7 @@ export const NOT_PORTFOLIO = [
   ["investing", /\b(stocks?|trading|investor|investment|crypto ?portfolio|asset allocation|dividends?)\b/i],
 ];
 // A title with a person's role is a portfolio even when it says "studio" or "lab".
-const TITLE_PERSON_ROLE = /\b(portfolio|developer|engineer|designer|editor|animator|artist|manager|analyst)\b/i;
+const TITLE_PERSON_ROLE = /\b(portfolio|developer|engineer|designer|editor|animator|artist|manager|analyst|marketer|administrator|strategist)\b/i;
 // Work that is not technical: kept out unless the page also names technical work.
 const NOT_TECHNICAL = /\b(photographer|photography|wedding|tattoo|makeup|painter|fashion|model portfolio|architecture firm|interior design|real estate|lawyer|attorney|dentist)\b/i;
 // A blog on its own is not a portfolio (owner, 2026-12-13): a blog title on a page that shows no work.
@@ -110,12 +110,17 @@ export function filterPage(e) {
   const title = String(e.title ?? "");
   // A link to where the work lives counts as a sign of it: GitHub for code, Behance, Vimeo and the like for the rest.
   const workLink = Boolean(e.linksGithub) || (e.workLinks ?? []).length > 0;
+  // A page a bot checkpoint hid: nothing to read, so it goes to the owner as it is (confidence.mjs).
+  if (e.unreadable) return { keep: true, priority: "normal", field: "other", notes: { unreadable: e.unreadable }, trialRules: [] };
+  // A person's page that shows work is not a docs or product site because its menu says "Documentation".
+  const personal = Boolean(e.person) && SHOWS_WORK.test(t);
   if (PLACEHOLDER.test(t)) return { keep: false, reason: "empty", detail: "placeholder_text" };
   if (TITLE_PRODUCT.test(title) && !TITLE_PERSON_ROLE.test(title)) return { keep: false, reason: "not_portfolio", detail: "product" };
-  for (const [name, rx] of NOT_PORTFOLIO) if (rx.test(t) && hits < 3) return { keep: false, reason: "not_portfolio", detail: name };
+  for (const [name, rx] of NOT_PORTFOLIO) if (rx.test(t) && hits < 3 && !(name === "docs" && personal)) return { keep: false, reason: "not_portfolio", detail: name };
   if (BLOG_TITLE.test(title) && !SHOWS_WORK.test(t)) return { keep: false, reason: "not_portfolio", detail: "blog_only" };
-  if (NOT_TECHNICAL.test(t) && hits === 0) return { keep: false, reason: "not_portfolio", detail: "not_technical" };
-  if (hits === 0 && !workLink) return { keep: false, reason: "not_portfolio", detail: "no_tech_signal" };
+  // A page in a language the rule cannot read is not dropped for words it cannot see: it goes to the owner.
+  if (NOT_TECHNICAL.test(t) && hits === 0 && !e.unreadLanguage) return { keep: false, reason: "not_portfolio", detail: "not_technical" };
+  if (hits === 0 && !workLink && !e.unreadLanguage) return { keep: false, reason: "not_portfolio", detail: "no_tech_signal" };
   const field = fieldOf(full) ?? (e.linksGithub ? "software" : "other");
   const admitted = [...(e.admittedBy ?? []), ...(hits === 0 && !e.linksGithub ? ["work-link"] : [])];
   return {
@@ -135,11 +140,13 @@ export { TRIAL } from "../../lib/discovery/sites.mjs";
  * 2026-12-13 would have kept it too (owner, 2026-12-13: the wider field and
  * the "no GitHub" change are a trial to compare and clean up later):
  *   field:<name>   its field is not software (design, management, video,
- *                  motion_3d, data, qa, other);
+ *                  motion_3d, data, qa, marketing, other);
  *   work-link      it got through on a work link (Behance, Vimeo, ...) with
  *                  no GitHub or LinkedIn;
  *   wider-words    the page showed it is a portfolio only in the new work
- *                  words (showreel, case studies, a role like video editor).
+ *                  words (showreel, case studies, a role like video editor);
+ *   unread-language  in a language the rule cannot read, kept on a person's
+ *                  name in its title, for the owner to decide.
  * Not English and a template are notes, never trial reasons: the owner made
  * them notes outright, not a trial.
  * @param {string} field
@@ -148,6 +155,6 @@ export { TRIAL } from "../../lib/discovery/sites.mjs";
 export function trialRules(field, admitted = []) {
   const rules = [];
   if (field && field !== "software") rules.push(`field:${field}`);
-  for (const a of ["work-link", "wider-words"]) if (admitted.includes(a)) rules.push(a);
+  for (const a of ["work-link", "wider-words", "unread-language"]) if (admitted.includes(a)) rules.push(a);
   return rules;
 }

@@ -17,7 +17,8 @@
 // 2026-12-13: "not that big of a deal ... not necessarily reliable"): the
 // template found is kept in the evidence as `template`.
 import { PLATFORM_HOST } from "./normalize.mjs";
-import { WORK_PLATFORMS, WORK_WORDS } from "./scope.mjs";
+import { WORK_PLATFORMS, WORK_WORDS, techHits } from "./scope.mjs";
+import { pageLanguage } from "./filter.mjs";
 import { siteKeyOf } from "../../lib/grader/url.mjs";
 import { USER_AGENT } from "./http.mjs";
 
@@ -224,14 +225,35 @@ const FOOTER_ONLY = new Set(["html codex", "colorlib", "bootstrapmade", "themewa
 const PERSON_STOP = new Set(
   "software engineer developer web full stack front end frontend backend portfolio welcome home about my personal website projects project the and designer design data scientist student official page site blog digital creative studio react next app hello world contact resume senior junior product ui ux machine learning ai mobile ios android cloud devops game games to of for in a an dev tech solutions services agency company inc ltd llc free online best new modern simple minimal dark light theme template fullstack computer science security cyber analyst architect consultant freelance freelancer photography photographer artist writer musician music art work works labs lab hub space world's i'm hi im landing dashboard store shop news docs documentation api tool tools generator manager platform open source".split(" ")
 );
-/** A person's name ("Jane Doe") in the first text that has one, or null. */
+// Words a page sets in capitals that are not names ("OPEN TO WORK", "SKIP TO CONTENT").
+const CAPS_STOP = new Set(
+  "open now skip content menu view see more read let lets talk get touch download all rights reserved available worldwide graduate say scroll explore back top next previous click start here latest featured selected".split(" ")
+);
+// A name in Chinese characters or Hangul, alone as the first part of a title or heading ("宋若晗", "김민준").
+const CJK_NAME = /^(?:[\p{Script=Han}]{2,4}|[\p{Script=Hangul}]{2,4})$/u;
+
+/**
+ * A person's name in the first text that has one, or null: "Jane Doe", a
+ * name set in capitals ("SONG RUOHAN"), or a Chinese or Korean name that is
+ * the first part of a title or heading on its own.
+ */
 export function personName(...texts) {
   const re = /(?<![\p{L}])([\p{Lu}][\p{Ll}'’-]{1,20})(?:\s+(?:[\p{Lu}]\.\s*)?([\p{Lu}][\p{Ll}'’-]{1,24})){1,2}(?![\p{L}])/gu;
+  const caps = /(?<![\p{L}])[\p{Lu}]{2,20}(?:\s+[\p{Lu}]{2,24}){1,2}(?![\p{L}])/gu;
   for (const t of texts) {
     if (!t) continue;
+    const first = t.split(/\s*[|·•—–:-]\s*/)[0].trim();
+    if (CJK_NAME.test(first)) return first;
     for (const m of t.matchAll(re)) {
       const words = m[0].split(/\s+/).filter((w) => !/^[\p{Lu}]\.$/u.test(w));
       if (words.length >= 2 && words.every((w) => !PERSON_STOP.has(w.toLowerCase()))) return m[0];
+    }
+    const nameWord = (w) => !PERSON_STOP.has(w) && !CAPS_STOP.has(w) && techHits(w) === 0;
+    for (const m of t.matchAll(caps)) {
+      const words = m[0].split(/\s+/).map((w) => w.toLowerCase());
+      // "SONG RUOHAN AI": three words in capitals where only the first two are a name.
+      const name = words.every(nameWord) ? words : words.length === 3 && nameWord(words[0]) && nameWord(words[1]) ? words.slice(0, 2) : null;
+      if (name) return name.map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
     }
   }
   return null;
@@ -268,6 +290,7 @@ export function templateMarkers(p, hosts) {
   }).map(([n]) => n);
 }
 
+const CHECKPOINT = /vercel security checkpoint|verifying your browser|just a moment|attention required|cf-chl|checking your browser|captcha/i;
 const deadFor = (status) => (status === 401 || status === 403 || status === 429 ? "blocked" : "dead");
 
 /**
@@ -276,7 +299,8 @@ const deadFor = (status) => (status === 401 || status === 403 || status === 429 
  * @param {{ status: number, type: string, html: string, url: string, finalUrl: string, context?: any, readme?: string | null }} page
  */
 export function judgePage({ status, type, html, url, finalUrl, context = null, readme = null }) {
-  if (status === 403 && /just a moment|attention required|cf-chl|captcha/i.test(html.slice(0, 5000))) return { reason: "blocked", detail: "bot_challenge" };
+  // A bot checkpoint (Vercel's, Cloudflare's) hides the page from any code: it goes to the owner, who can open it (owner, 2026-12-13).
+  if ([403, 429, 503].includes(status) && CHECKPOINT.test(html.slice(0, 5000))) return { reason: null, checkpoint: true };
   if (status < 200 || status >= 300) return { reason: deadFor(status), detail: `http_${status >= 500 ? "5xx" : status}` };
   const finalHost = (() => {
     try {
@@ -304,19 +328,23 @@ export function judgePage({ status, type, html, url, finalUrl, context = null, r
   const workLink = oldLink || p.workLinks.length > 0;
   const titlePerson = personName(p.title, p.ogTitle, p.h1);
   const oldWords = PORTFOLIO_WORDS.test(shown);
-  if (!oldWords && !WORK_WORDS.test(shown) && !(titlePerson && workLink)) return { reason: "not_portfolio", detail: "no_portfolio_words" };
+  // A page in a language whose words the rule cannot read, with a person's name in its title, goes to the owner instead (owner, 2026-12-13).
+  const unreadLanguage = !oldWords && !WORK_WORDS.test(shown) && !(titlePerson && workLink) && Boolean(titlePerson) && !["en", "unknown"].includes(pageLanguage({ lang: p.lang, title: p.title, description: p.description, text: p.text }));
+  if (!oldWords && !WORK_WORDS.test(shown) && !(titlePerson && workLink) && !unreadLanguage) return { reason: "not_portfolio", detail: "no_portfolio_words" };
   const person = personName(p.title, p.ogTitle, p.h1, p.text.slice(0, 600));
   if (!person && !workLink) return { reason: "not_portfolio", detail: "no_person_signal" };
   // Which of the rules of 2026-12-13 let the page through, when the rules before them would not have
   // (the trial, docs/DISCOVERY.md): the wider work words, or a work link that is not GitHub or LinkedIn.
   const admittedBy = [];
-  if (!oldWords && !(titlePerson && oldLink)) admittedBy.push(WORK_WORDS.test(shown) ? "wider-words" : "work-link");
+  if (unreadLanguage) admittedBy.push("unread-language");
+  else if (!oldWords && !(titlePerson && oldLink)) admittedBy.push(WORK_WORDS.test(shown) ? "wider-words" : "work-link");
   if (!person && !oldLink) admittedBy.push("work-link");
   return {
     reason: null,
     page: p,
     jsShell,
     person,
+    unreadLanguage,
     admittedBy: [...new Set(admittedBy)],
     template: templateOf(p, { hosts: [new URL(url).hostname, finalHost], addresses: [url, finalUrl], readme, context }),
   };
@@ -342,8 +370,9 @@ export function templateOf(p, { hosts, addresses = [], readme = null, context = 
 }
 
 /** The evidence kept from a page that passed: small, and never more than grading needs. */
-export function evidenceOf(p, { url, finalUrl, context = null, jsShell = false, template = null, person = null, admittedBy = [] }) {
+export function evidenceOf(p, { url, finalUrl, context = null, jsShell = false, template = null, person = null, admittedBy = [], unreadLanguage = false }) {
   return {
+    ...(unreadLanguage ? { unreadLanguage: true } : {}),
     url,
     finalUrl,
     person,
@@ -366,6 +395,11 @@ export function evidenceOf(p, { url, finalUrl, context = null, jsShell = false, 
     jsShell,
     ...(context?.description ? { repoDescription: context.description } : {}),
   };
+}
+
+/** The evidence of a page a bot checkpoint hid: nothing but its address, for the owner to open. */
+export function checkpointEvidence(url, finalUrl) {
+  return { url, finalUrl, unreadable: "bot_checkpoint", person: null, contact: false, textChars: 0, admittedBy: [], lang: null, englishVersion: null, template: null, workLinks: [], title: "", description: "", headings: [], text: "", repoLinks: 0, liveLinks: 0, socials: [], resume: false, linksGithub: false, jsShell: false };
 }
 
 /**
@@ -405,5 +439,6 @@ export async function checkPage(row, { fetchPage, fetchText = async () => null }
   const readme = row.context?.repo ? await fetchText(`https://raw.githubusercontent.com/${row.context.repo}/HEAD/README.md`).catch(() => null) : null;
   const j = judgePage({ status: res.status, type: res.headers.get("content-type") ?? "", html, url: row.url, finalUrl, context: row.context, readme });
   if (j.reason) return { status: "dropped", reason: j.reason, detail: j.detail };
-  return { status: "passed", finalKey: siteKeyOf(finalUrl), finalUrl, evidence: evidenceOf(j.page, { url: row.url, finalUrl, context: row.context, jsShell: j.jsShell, template: j.template, person: j.person, admittedBy: j.admittedBy }) };
+  if (j.checkpoint) return { status: "passed", finalKey: siteKeyOf(finalUrl), finalUrl, evidence: checkpointEvidence(row.url, finalUrl) };
+  return { status: "passed", finalKey: siteKeyOf(finalUrl), finalUrl, evidence: evidenceOf(j.page, { url: row.url, finalUrl, context: row.context, jsShell: j.jsShell, template: j.template, person: j.person, admittedBy: j.admittedBy, unreadLanguage: j.unreadLanguage }) };
 }

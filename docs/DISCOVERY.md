@@ -34,6 +34,7 @@ The condition is code, in `pipeline/discovery/confidence.mjs`, with its threshol
 
 - **Clearly a portfolio** when the page has all four of: a person's name, a role or technical words (`MIN_ROLE_WORDS`), work shown (at least `MIN_WORK_LINKS` project, demo or work link, a projects or work heading, or a resume), and a way to contact (an email link, a contact page or form, LinkedIn, a booking link, or contact words).
   And none of: product or company words, a blog title, a template's own demo address, an unclear field (`other`), or a thin page (fewer than `MIN_TEXT_CHARS` characters of text, or a page built only by scripts).
+  A page the rule could not read (a bot checkpoint, or a language it cannot read) is never clear: it always goes to the owner.
   The site becomes `approved`, decided by `rule:discovery-clear`.
 - **Anything else** gets a row on the owner's review page (`status_reviews`, batch `discovery`, group "Found by discovery, not clearly a portfolio") with the reasons it was unsure, at most `REVIEW_WAITING_MAX` waiting at once; the rest stay `pending` until he has decided some.
   "Add to the list" makes it `approved`, decided by him; "Leave it off" drops it as `not_portfolio`, and discovery never suggests it again.
@@ -51,9 +52,10 @@ At 150 a day the pilot's clear sites (about 2,300 of its 4,780, see "The pilot")
 Owner, 2026-12-13: the wider technical field and the "no GitHub" change are "a specific change to the database ... a trial for the data that we can clean up later if the examples are poor".
 Every kept site that needed one of that day's new rules carries a tag on its seen-set row: `trial = 'scope-2026-12'` and `trial_rules`, a JSON list of the rules that let it in (`filter.mjs` `trialRules`):
 
-- `field:<name>`: its field is not software (design, management, video, motion_3d, data, qa or other);
+- `field:<name>`: its field is not software (design, management, video, motion_3d, data, qa, marketing or other);
 - `work-link`: it passed on a work link (Behance, Vimeo, Dribbble and the like) with no GitHub or LinkedIn;
-- `wider-words`: the page showed it is a portfolio only in the new work words (showreel, case studies, a role such as video editor).
+- `wider-words`: the page showed it is a portfolio only in the new work words (showreel, case studies, a role such as video editor);
+- `unread-language`: the page is in a language whose words the rule cannot read, and was kept on a person's name in its title (it always goes to the owner's review).
 
 A software site the earlier rules would have kept is not a trial site.
 Not English and a template are never trial reasons: the owner made them notes outright, not part of the trial.
@@ -76,13 +78,22 @@ The owner's rules of 2026-12-13, all in code (no AI decides):
 
 - **Any technical work with a digital footprint the person is responsible for.**
   Software first, and also design, product and project management, video editing, motion and 3D, data, QA and the like.
-  The words for each field are in `pipeline/discovery/scope.mjs`, and a kept site records its field (`software`, `design`, `management`, `video`, `motion_3d`, `data`, `qa`, `other`).
+  The words for each field are in `pipeline/discovery/scope.mjs`, and a kept site records its field (`software`, `design`, `management`, `video`, `motion_3d`, `data`, `qa`, `marketing`, `other`).
+  Digital marketing (SEO, paid media, growth, conversion work) counts too, as a trial field (owner, 2026-12-13).
+  IT administration (system administrator, help desk, endpoint management) counts as software.
   Each field counts its own signals: a link to Behance, Dribbble, Vimeo, YouTube, ArtStation, Sketchfab, Kaggle, IMDb or Figma counts like a GitHub link, so a video editor or a designer is not marked down for having no GitHub.
 - **Blogs on their own do not count.**
   A page whose title says blog (or newsletter, notes, writings and the like) and that shows no work (projects, case studies, a resume, a reel) is dropped as `not_portfolio` (`blog_only`).
   Photography, fashion, law and similar work stay out unless the page also names technical work.
 - **Not English is a note, not a drop.**
   The page's language is kept, and whether it offers an English version: an `hreflang="en"` link, a link to an `/en` path, an `en.` subdomain or `?lang=en`, or a language switch that reads English or EN.
+  A page in a language whose words the rule cannot read (its portfolio words are English and a few common languages) is not dropped for that when its title holds a person's name: it goes to the owner's review.
+  A person's name is also read in capitals ("SONG RUOHAN") and in Chinese characters or Hangul on their own at the start of a title or heading.
+- **A "Documentation" menu item does not make a docs site.**
+  A page with a person's name that shows work (projects, a resume) is never dropped as `docs`.
+- **A bot checkpoint goes to the owner.**
+  A page hidden behind Vercel's or Cloudflare's bot checkpoint cannot be read by code, so it is kept with nothing but its address and always goes to the owner's review ("discovery could not read the page"); he opens it to judge.
+  A plain refusal (403 or 429 with no checkpoint) is still `blocked`, looked at again later, and a robots.txt refusal is always respected.
 - **A template is a note, not a drop** ("not that big of a deal ... not necessarily reliable").
   The template credit on the page (`page:<name>`), "template" in the address (`address`, a template's own demo site), the repo README's fork or theme credit (`readme`), or "template" in the repo's description or topics (`repo`) is kept as the note.
   Demo text left in (lorem ipsum, "John Doe", "your name here") is an unfinished page, dropped as `empty` and looked at again later.
