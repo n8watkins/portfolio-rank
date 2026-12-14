@@ -9,19 +9,13 @@ import { gamesEnabled, sign, unsign } from "@/lib/games/server";
 import { openOneTimeLink } from "@/lib/grader/links.mjs";
 import { authSecret } from "@/lib/grader/server";
 import { loadNextProfile, type NextTier } from "@/lib/profile-next/load";
-import { PEOPLE_VOTES_NOTE } from "@/lib/tiers-copy";
+import { PEOPLE_VOTES_NOTE, PROVISIONAL_BELOW } from "@/lib/tiers-copy";
 import { renderReportCard } from "@/lib/report-card.mjs";
 
 // The report download (GAMES_V2): the portfolio's profile as a report card
 // (lib/report-card.mjs), from the data the profile shows, as a page the
 // browser prints or saves as a PDF. Code checks and people's votes only: no
 // AI letter and no AI notes.
-
-/**
- * A place is provisional while fewer than this many people's votes have counted. The tier board's own constant
- * (lib/tiers-copy.ts PROVISIONAL_BELOW, feat/tier-board, PR #385) replaces this once that lands.
- */
-const PROVISIONAL_BELOW = 5;
 
 /**
  * The site's place as a top percentage of the ranked portfolios, when the profile's tier carries it (the tier
