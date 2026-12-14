@@ -8,10 +8,16 @@
 // checkPage answers { status: "dropped", reason, detail } or
 // { status: "passed", evidence } (judgeRow in run.mjs settles a pass as
 // `pending`, the hand-off's queue). Reasons are the seen-set's coarse codes
-// (lib/discovery/sites.mjs): dead, blocked, parked and empty are looked at
-// again later; template, not_portfolio and duplicate are final. `detail`
-// (http_404, robots_disallow, ...) is for the run summary only.
+// (lib/discovery/sites.mjs): dead, blocked, parked and empty (an unfinished
+// page too: lorem ipsum, a placeholder name) are looked at again later;
+// not_portfolio and duplicate are final. `detail` (http_404,
+// robots_disallow, ...) is for the run summary only.
+//
+// Being built from a known template is a note, not a drop (owner,
+// 2026-12-13: "not that big of a deal ... not necessarily reliable"): the
+// template found is kept in the evidence as `template`.
 import { PLATFORM_HOST } from "./normalize.mjs";
+import { WORK_PLATFORMS, WORK_WORDS } from "./scope.mjs";
 import { siteKeyOf } from "../../lib/grader/url.mjs";
 import { USER_AGENT } from "./http.mjs";
 
@@ -73,6 +79,42 @@ const ent = (s) =>
   });
 const clean = (s) => ent(s.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 
+/**
+ * Whether a page offers an English version, and how: "hreflang" (a
+ * <link rel="alternate" hreflang="en">), "link" (a link to an /en path, an
+ * en. subdomain or a lang=en query), "switch" (a language switch whose
+ * choice reads English or EN), or null. Only meaningful on a page that is
+ * not in English itself.
+ * @param {string} html
+ * @param {string} base the page's address
+ * @returns {"hreflang" | "link" | "switch" | null}
+ */
+export function englishVersion(html, base) {
+  const h = String(html ?? "");
+  if (/<link\b[^>]*\bhreflang=["']?en(-[a-z]{2,4})?["'\s>/]/i.test(h.slice(0, 200000))) return "hreflang";
+  let host = "";
+  try {
+    host = new URL(base).hostname.replace(/^www\./, "");
+  } catch {
+    /* no base */
+  }
+  for (const m of h.matchAll(/<a\b[^>]*\bhref=["']([^"'#]+)["']/gi)) {
+    let u;
+    try {
+      u = new URL(m[1], base);
+    } catch {
+      continue;
+    }
+    const uh = u.hostname.replace(/^www\./, "");
+    // en.maria.dev from maria.dev, or from es.maria.dev.
+    if (host && uh !== host && (uh === `en.${host}` || (/^[a-z]{2}\./.test(host) && uh === host.replace(/^[a-z]{2}\./, "en.")))) return "link";
+    if (uh !== host) continue;
+    if (/^\/en(-[a-z]{2,4})?(\/|\.html?$|$)/i.test(u.pathname) || /[?&](lang|locale|hl|language)=en\b/i.test(u.search)) return "link";
+  }
+  if (/<(a|button|option|li|span)\b[^>]*>\s*(english|eng|en|🇬🇧|🇺🇸)\s*<\/\1>/i.test(h) || /<option\b[^>]*\bvalue=["']en(-[a-z]{2,4})?["']/i.test(h)) return "switch";
+  return null;
+}
+
 /** What the checks and the screen read from one page's HTML. */
 export function parsePage(html, base) {
   const head = html.slice(0, 200000);
@@ -106,9 +148,12 @@ export function parsePage(html, base) {
     .filter((u) => u && /^https?:$/.test(u.protocol) && u.hostname !== host);
   const repoLinks = new Set(ext.filter((u) => u.hostname === "github.com" && u.pathname.split("/").filter(Boolean).length >= 2).map((u) => u.pathname.toLowerCase())).size;
   const liveLinks = new Set(ext.filter((u) => /(vercel\.app|netlify\.app|github\.io|herokuapp\.com|onrender\.com|pages\.dev|fly\.dev|railway\.app)$/.test(u.hostname) || /apps\.apple\.com|play\.google\.com/.test(u.hostname)).map((u) => u.href)).size;
-  const socials = [...new Set(ext.map((u) => u.hostname.replace(/^www\./, "").match(/^(linkedin|github|twitter|x|dribbble|behance|medium|youtube|kaggle|leetcode|stackoverflow)\.com$/)?.[1]).filter(Boolean))];
+  const socials = [...new Set(ext.map((u) => u.hostname.replace(/^www\./, "").match(/^(linkedin|github|twitter|x|dribbble|behance|medium|youtube|kaggle|leetcode|stackoverflow|vimeo|artstation|sketchfab|imdb|figma)\.com$/)?.[1]).filter(Boolean))];
+  const workLinks = socials.filter((s) => WORK_PLATFORMS.includes(s));
   const resume = hrefs.some((h) => /resume|\bcv\b|curriculum/i.test(h)) || /\b(resume|résumé|cv|curriculum vitae)\b/i.test(text);
   return {
+    englishVersion: englishVersion(html, base),
+    workLinks,
     lang,
     title,
     description,
@@ -118,6 +163,11 @@ export function parsePage(html, base) {
     text,
     linksGithub: hrefs.some((h) => /github\.com\/[^/\s"']+/i.test(h)),
     linksLinkedin: hrefs.some((h) => /linkedin\.com\/in\//i.test(h)),
+    // A way to reach the person: an email link, a contact page or form, a LinkedIn, or contact words.
+    contact:
+      hrefs.some((h) => /^mailto:|\/contact\b|linkedin\.com\/in\/|calendly\.com|cal\.com\//i.test(h)) ||
+      /<form\b/i.test(html) ||
+      /\b(contact|get in touch|email me|hire me|let'?s talk|say hello)\b/i.test(text),
     repoLinks,
     liveLinks,
     socials,
@@ -132,7 +182,7 @@ const PARKED =
 const LOREM = /lorem ipsum|dolor sit amet|consectetur adipiscing/i;
 const PLACEHOLDER = /\b(john doe|jane doe|firstname lastname|first name last name|insert name|your name here)\b/i;
 const PLACEHOLDER_HEAD = /\b(your name|your full name|john doe|jane doe)\b/i;
-// Template credits and the demo text of popular portfolio templates (owner rule: no templates).
+// Template credits and the demo text of popular portfolio templates: noted on the page's evidence, not a drop.
 const TEMPLATE_MARKERS = [
   ["html codex", /html ?codex/i],
   ["colorlib", /colorlib/i],
@@ -245,27 +295,65 @@ export function judgePage({ status, type, html, url, finalUrl, context = null, r
   if (p.text.length < 200 && !jsShell) return { reason: "empty", detail: "empty_page" };
   if (jsShell && defaultTitle) return { reason: "empty", detail: "default_title_js_shell" };
   if (defaultTitle && p.text.length < 800) return { reason: "empty", detail: "default_title_little_text" };
-  if (LOREM.test(all)) return { reason: "template", detail: "lorem_ipsum" };
-  if (PLACEHOLDER.test(p.text.slice(0, 3000)) || PLACEHOLDER_HEAD.test(`${p.title} ${p.h1}`)) return { reason: "template", detail: "placeholder_name" };
-  const markers = templateMarkers(p, [new URL(url).hostname, finalHost]);
-  if (markers.length) return { reason: "template", detail: `template_page:${markers[0]}` };
-  const fromReadme = readmeTemplate(readme);
-  if (fromReadme) return { reason: "template", detail: "template_readme" };
-  if (/\btemplate\b/i.test(`${context?.description ?? ""} ${(context?.topics ?? []).join(" ")}`)) return { reason: "template", detail: "template_repo_meta" };
-  const portfolioWords = PORTFOLIO_WORDS.test(`${p.title} ${p.description} ${p.text.slice(0, 5000)}`);
+  // Demo text left in: an unfinished page, looked at again later like an empty one.
+  if (LOREM.test(all)) return { reason: "empty", detail: "lorem_ipsum" };
+  if (PLACEHOLDER.test(p.text.slice(0, 3000)) || PLACEHOLDER_HEAD.test(`${p.title} ${p.h1}`)) return { reason: "empty", detail: "placeholder_name" };
+  const shown = `${p.title} ${p.description} ${p.text.slice(0, 5000)}`;
+  // A designer's Behance or an editor's Vimeo counts like a developer's GitHub.
+  const oldLink = p.linksGithub || p.linksLinkedin;
+  const workLink = oldLink || p.workLinks.length > 0;
   const titlePerson = personName(p.title, p.ogTitle, p.h1);
-  if (!portfolioWords && !(titlePerson && (p.linksGithub || p.linksLinkedin))) return { reason: "not_portfolio", detail: "no_portfolio_words" };
+  const oldWords = PORTFOLIO_WORDS.test(shown);
+  if (!oldWords && !WORK_WORDS.test(shown) && !(titlePerson && workLink)) return { reason: "not_portfolio", detail: "no_portfolio_words" };
   const person = personName(p.title, p.ogTitle, p.h1, p.text.slice(0, 600));
-  if (!person && !p.linksGithub && !p.linksLinkedin) return { reason: "not_portfolio", detail: "no_person_signal" };
-  return { reason: null, page: p, jsShell };
+  if (!person && !workLink) return { reason: "not_portfolio", detail: "no_person_signal" };
+  // Which of the rules of 2026-12-13 let the page through, when the rules before them would not have
+  // (the trial, docs/DISCOVERY.md): the wider work words, or a work link that is not GitHub or LinkedIn.
+  const admittedBy = [];
+  if (!oldWords && !(titlePerson && oldLink)) admittedBy.push(WORK_WORDS.test(shown) ? "wider-words" : "work-link");
+  if (!person && !oldLink) admittedBy.push("work-link");
+  return {
+    reason: null,
+    page: p,
+    jsShell,
+    person,
+    admittedBy: [...new Set(admittedBy)],
+    template: templateOf(p, { hosts: [new URL(url).hostname, finalHost], addresses: [url, finalUrl], readme, context }),
+  };
+}
+
+/** Words that say a page is someone's portfolio, in any field of technical work (scope.mjs WORK_WORDS). */
+export const looksLikePortfolio = (text) => PORTFOLIO_WORDS.test(String(text ?? "")) || WORK_WORDS.test(String(text ?? ""));
+
+/**
+ * The template a page was built from, as a short note, or null: a credit or
+ * demo text on the page ("page:html5 up"), "template" in the address
+ * ("address": a template's own demo, portfolio-template.someone.dev), the
+ * repo README's fork or theme credit ("readme"), or "template" in the
+ * repo's description or topics ("repo").
+ */
+export function templateOf(p, { hosts, addresses = [], readme = null, context = null }) {
+  const markers = templateMarkers(p, hosts);
+  if (markers.length) return `page:${markers[0]}`;
+  if (addresses.some((a) => /template/i.test(String(a)))) return "address";
+  if (readmeTemplate(readme)) return "readme";
+  if (/\btemplate\b/i.test(`${context?.description ?? ""} ${(context?.topics ?? []).join(" ")}`)) return "repo";
+  return null;
 }
 
 /** The evidence kept from a page that passed: small, and never more than grading needs. */
-export function evidenceOf(p, { url, finalUrl, context = null, jsShell = false }) {
+export function evidenceOf(p, { url, finalUrl, context = null, jsShell = false, template = null, person = null, admittedBy = [] }) {
   return {
     url,
     finalUrl,
+    person,
+    contact: p.contact,
+    textChars: p.text.length,
+    admittedBy,
     lang: p.lang,
+    englishVersion: p.englishVersion,
+    template,
+    workLinks: p.workLinks,
     title: p.title.slice(0, 200),
     description: p.description.slice(0, 300),
     headings: p.headings,
@@ -317,5 +405,5 @@ export async function checkPage(row, { fetchPage, fetchText = async () => null }
   const readme = row.context?.repo ? await fetchText(`https://raw.githubusercontent.com/${row.context.repo}/HEAD/README.md`).catch(() => null) : null;
   const j = judgePage({ status: res.status, type: res.headers.get("content-type") ?? "", html, url: row.url, finalUrl, context: row.context, readme });
   if (j.reason) return { status: "dropped", reason: j.reason, detail: j.detail };
-  return { status: "passed", finalKey: siteKeyOf(finalUrl), finalUrl, evidence: evidenceOf(j.page, { url: row.url, finalUrl, context: row.context, jsShell: j.jsShell }) };
+  return { status: "passed", finalKey: siteKeyOf(finalUrl), finalUrl, evidence: evidenceOf(j.page, { url: row.url, finalUrl, context: row.context, jsShell: j.jsShell, template: j.template, person: j.person, admittedBy: j.admittedBy }) };
 }

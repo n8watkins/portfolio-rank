@@ -13,10 +13,11 @@
 //   3. check     up to caps.found `found` rows: one fetch each, the code
 //                checks and the language and topic filter; each becomes
 //                `dropped` (with a reason) or `pending` (with its evidence)
-//
-// `pending` rows wait there: the hand-off to the old visitor grader's queue
-// (DISCOVERY_HANDOFF) is retired with the grader (owner, 2026-12-13), and how
-// a discovered site is listed is decided apart from this run.
+//   4. route     `pending` rows: clearly a portfolio -> `approved` (listed by
+//                pipeline/discovery/list.mjs in the daily sync, a capped
+//                number a day); anything with a question -> `review`, a row
+//                on the owner's /admin/review (route.mjs, confidence.mjs);
+//                only with DISCOVERY_HANDOFF=on
 //
 // No AI screen: Gemini is asked about a site once, when it is graded (owner,
 // 2026-11-22: code filter first, then grading). Rows an earlier run left in
@@ -25,18 +26,20 @@
 // put them through the code checks again by hand). Nothing writes `screen`.
 //
 // Environment: TURSO_DATABASE_URL and TURSO_AUTH_TOKEN (or LOCAL_DB_FILE),
-// GITHUB_TOKEN (GitHub search and profiles),
+// GITHUB_TOKEN (GitHub search and profiles), DISCOVERY_HANDOFF,
 // DISCOVERY_CAPS (JSON, over the defaults below), GITHUB_STEP_SUMMARY.
 import fs from "node:fs";
 import path from "node:path";
 import { createClient } from "@libsql/client";
-import { DISCOVERY_TABLES, addFound, adoptRedirects, queue, reopenDue, seenKey, seenMany, settle } from "../../lib/discovery/sites.mjs";
+import { addFound, ensureDiscoveryTables, adoptRedirects, queue, reopenDue, seenKey, seenMany, settle } from "../../lib/discovery/sites.mjs";
 import { siteKeyOf } from "../../lib/grader/url.mjs";
 import { asKnown, siteScope } from "./known.mjs";
 import { guardedFetch } from "../net-guard-node.mjs";
 import { checkPage } from "./check.mjs";
-import { filterPage } from "./filter.mjs";
+import { filterPage, noteLabels } from "./filter.mjs";
 import { createHttp, mapLimit } from "./http.mjs";
+import { route } from "./route.mjs";
+import { REVIEW_WAITING_MAX } from "./confidence.mjs";
 import { normalizeCandidate } from "./normalize.mjs";
 import { TOPICS, readTopic } from "./sources/github.mjs";
 import { readComments, readHired, readShare } from "./sources/hn.mjs";
@@ -54,6 +57,8 @@ export const DEFAULT_CAPS = {
   // `found` rows fetched and checked per run, and rechecks reopened per run.
   found: 600,
   recheck: 200,
+  // Discovery rows waiting for the owner on /admin/review at once (confidence.mjs REVIEW_WAITING_MAX).
+  reviewWaiting: REVIEW_WAITING_MAX,
 };
 
 /** DEFAULT_CAPS with a DISCOVERY_CAPS JSON override; junk is ignored, negatives become 0. */
@@ -133,7 +138,7 @@ export async function judgeRow(row, io) {
   if (c.status !== "passed") return { key: row.key, status: "dropped", reason: c.reason ?? "dead", detail: c.detail };
   const f = filterPage(c.evidence);
   if (!f.keep) return { key: row.key, status: "dropped", reason: f.reason, detail: f.detail };
-  return { key: row.key, status: "pending", finalKey: c.finalKey, finalUrl: c.finalUrl, siteKey: siteKeyOf(row.url), work: { evidence: c.evidence, priority: f.priority } };
+  return { key: row.key, status: "pending", finalKey: c.finalKey, finalUrl: c.finalUrl, siteKey: siteKeyOf(row.url), work: { evidence: c.evidence, priority: f.priority, field: f.field, notes: f.notes, trialRules: f.trialRules } };
 }
 
 const bump = (o, k, n = 1) => (o[k] = (o[k] ?? 0) + n);
@@ -142,9 +147,9 @@ const bump = (o, k, n = 1) => (o[k] = (o[k] ?? 0) + n);
  * One run. Everything outside the database comes in through `io`, so the
  * tests run it end to end with stand-ins.
  */
-export async function runDiscovery({ db, io, caps, sources = SOURCES, now = new Date(), listed = new Set(), log = console.log }) {
-  await db.batch(DISCOVERY_TABLES, "write");
-  const summary = { at: now.toISOString(), caps, sources: {}, recheck: 0, check: { rows: 0, outcomes: {}, details: {} } };
+export async function runDiscovery({ db, io, caps, sources = SOURCES, now = new Date(), routeOn = false, listed = new Set(), log = console.log }) {
+  await ensureDiscoveryTables(db);
+  const summary = { at: now.toISOString(), caps, sources: {}, recheck: 0, check: { rows: 0, outcomes: {}, details: {} }, route: { ran: false } };
 
   // 1. Sources: rows first, then the watermark.
   const taken = new Set();
@@ -203,15 +208,25 @@ export async function runDiscovery({ db, io, caps, sources = SOURCES, now = new 
   for (const r of results) if (adopted.has(r.key)) r.key = adopted.get(r.key);
   await settle(db, results, { now });
   summary.check.rows = rows.length;
+  summary.check.fields = {};
+  summary.check.notes = {};
   for (const r of results) {
     bump(summary.check.outcomes, r.status === "dropped" ? r.reason : r.status);
     if (r.detail) bump(summary.check.details, r.detail);
+    if (r.status !== "pending") continue;
+    bump(summary.check.fields, r.work.field);
+    for (const n of noteLabels(r.work.notes)) bump(summary.check.notes, n);
   }
   log(`check: ${rows.length} rows, ${JSON.stringify(summary.check.outcomes)}`);
 
+  // 4. Route: clear sites are cleared for the list, the rest wait for the owner.
+  if (routeOn) {
+    summary.route = { ran: true, ...(await route(db, { now, waitingMax: caps.reviewWaiting, log })) };
+  }
+
   // Queue sizes after the run: each count reads only its status's partial index.
   summary.queues = {};
-  for (const q of ["found", "pending", "queued"]) {
+  for (const q of ["found", "pending", "approved", "review"]) {
     const r = await db.execute({ sql: "SELECT COUNT(*) AS n FROM discovery_sites WHERE status = ?", args: [q] });
     summary.queues[q] = Number(r.rows[0]?.n ?? 0);
   }
@@ -226,6 +241,17 @@ export function markdownSummary(s) {
   for (const [k, n] of Object.entries(s.check.outcomes)) lines.push(`| ${k} | ${n} |`);
   lines.push("", "| Check detail | Sites |", "|---|---:|");
   for (const [k, n] of Object.entries(s.check.details).sort((a, b) => b[1] - a[1])) lines.push(`| ${k} | ${n} |`);
+  const kept = [...Object.entries(s.check.fields ?? {}).map(([k, n]) => [`field: ${k}`, n]), ...Object.entries(s.check.notes ?? {}).map(([k, n]) => [`note: ${k}`, n])];
+  if (kept.length) {
+    lines.push("", "| Kept sites | Sites |", "|---|---:|");
+    for (const [k, n] of kept) lines.push(`| ${k} | ${n} |`);
+  }
+  lines.push(
+    "",
+    s.route.ran
+      ? `Route: ${s.route.approved} clearly portfolios (cleared for the list), ${s.route.review} sent to the owner's review, ${s.route.waiting} unsure and waiting for room in the review queue; owner decisions read: ${s.route.decisions.approved} confirmed, ${s.route.decisions.rejected} rejected.`
+      : "Route: off."
+  );
   lines.push("", `Queues after the run: ${Object.entries(s.queues).map(([k, n]) => `${k} ${n}`).join(", ")}.`);
   return lines.join("\n");
 }
@@ -271,6 +297,7 @@ async function main() {
     io,
     caps,
     sources,
+    routeOn: /^on$/i.test(env.DISCOVERY_HANDOFF ?? ""),
     listed: listedKeys(path.join(process.cwd(), "data")),
   });
   summary.requests = http.counts;

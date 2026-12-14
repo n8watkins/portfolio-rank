@@ -184,6 +184,8 @@ Each chain is a list of steps in the order they happen.
    Their review is the first gate.
 2. **The owner's confirmed relists go in first** (`sync-upstream.yml`, `pipeline/review-additions.mjs`).
    Sites you confirmed as portfolios on the review page that had left the list are added to `data/additions.json`.
+   Then the sites discovery cleared are added (`pipeline/discovery/list.mjs`): the ones you confirmed on the review page, and up to 150 a day that its code rule found clearly portfolios, oldest first (see "Discovery" below).
+   While discovery is off there are none.
 3. **Our list is rebuilt** (`sync-upstream.yml`, `pipeline/generate_feed.py`).
    It is the community list, minus our exclusions, plus our additions, plus every site already on our list that the community list dropped (see "The community list drops a site" below).
    Three guards refuse a list that shrinks by more than 5%, a community list that drops more than 5% of our list in one night (a README cut short or rewritten), or a list that loses more than 15% of the current addresses.
@@ -591,19 +593,31 @@ Its tables and old rows stay until you approve a cleanup (docs/TOOLS.md "The old
 ### Discovery
 
 Finding portfolios beyond the community list.
-Off, and the last step has never been connected to the list.
+Off: nothing it finds reaches the list until the owner turns it on.
 
 1. **The schedule never fires.**
    `discover.yml` has a daily schedule at 14:00 Pacific (22:00 UTC), but the job runs only when the repository variable `DISCOVERY_SCHEDULE` is `on`.
    That variable is not set, so every scheduled run is skipped.
    A manual run works only when the repository variable `DISCOVERY_TARGET` is `production`, and then writes to the production database; without it the run stops at its first step.
 2. **Read the sources** (`pipeline/discovery/sources`): GitHub topics, Hacker News and two directories.
-3. **Free check and filter** (`pipeline/discovery/check.mjs`, `filter.mjs`): code drops known sites and obvious junk.
-   A site that passes waits (`pending`).
-   There is no AI screen: Gemini is asked about a site once, when it is graded.
-   Sites an earlier run left waiting for the removed screen stay where they are (`docs/DISCOVERY.md` says how to check them again by hand).
-4. **No hand-off.**
-   The hand-off to the visitor grading queue is retired with that grader, so found sites wait as `pending`, and discovery cannot add a site to the list today.
+3. **Free check and filter** (`pipeline/discovery/check.mjs`, `filter.mjs`, `scope.mjs`): code drops known sites, obvious junk, blogs with no work in them and work that is not technical.
+   Any technical work counts, not only software: design, product and project management, video editing, motion and 3D, data, QA (the owner's rules of 2026-12-13, `docs/DISCOVERY.md` "What counts").
+   A page not in English, or built from a template, is kept with a note (its language and whether it links an English version; the template), not dropped.
+   Every site checked is remembered in the seen-set (`discovery_sites`), so no source brings it back and it is never fetched twice, except the dead, empty, parked and blocked ones, looked at again after 30 to 180 days.
+   A site that passes waits for the route (`pending`).
+   A site kept only because of the wider rules of 2026-12-13 (a field other than software, or a work link that is not GitHub) is tagged as part of a trial, privately, so it can be compared and cleaned up later (`docs/DISCOVERY.md` "The trial").
+   `scripts/discovery-dry-run.mjs` runs these steps and the route on a sample of the pilot against a local database file, never production.
+   There is no AI screen, and no AI decides whether a site is listed.
+   Sites an earlier run left waiting for the removed screen stay where they are and are never routed (`docs/DISCOVERY.md` says how to check them again by hand).
+4. **Route** (`route.mjs`, `confidence.mjs`).
+   Runs only with `DISCOVERY_HANDOFF` on.
+   Off.
+   A site that clearly is a portfolio (a person's name, a role, work shown and a way to contact, and no product, blog, demo or thin-page signs) is cleared for the list.
+   Anything unclear goes to the owner's review page with the reasons, at most 25 waiting at once; "Add to the list" clears it, "Leave it off" drops it for good.
+   A site its owner removed from PortfolioRank is dropped for good.
+5. **Listing** (`sync-upstream.yml`, `pipeline/discovery/list.mjs`, in the daily sync; see "A new site" step 2).
+   Cleared sites go into `data/additions.json`: the owner's at once, the rule's at most 150 a day, oldest first.
+   From there a found site is like any listed site: captured and measured that night, ranked from its code score, then moved by people's votes.
 
 ## 6. Keeping watch
 
