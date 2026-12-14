@@ -73,7 +73,7 @@
     "SENTRY_DSN": "https://524f3d71051d8ad12f3dafce965d0ed4@o4507767562371072.ingest.us.sentry.io/4512375298523136",
     // The end-of-day run (worker/night.ts, AUTOMATION.md "End of day").
     // "true" shows the tier letters and the ranked board (RANKING.md). It starts no AI request.
-    "RANKING_V2": "false",
+    "RANKING_V2": "true",
     // Gemini requests a minute, for the whole run.
     "GEMINI_RPM": "8",
     // Sites the nightly checks re-capture (oldest first) to find redesigns.

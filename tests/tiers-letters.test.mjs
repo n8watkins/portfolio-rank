@@ -27,6 +27,8 @@ const grade = (axis, letter = "B", extra = {}) => ({
   ...extra,
 });
 const url = (i) => `https://site${i}.example/`;
+/** Measured facts, a different mix for each `i`. */
+const facts = (i) => ({ v: 2, resume: i % 2 === 0, github: i % 3 === 0, contact: i % 5 === 0, own_domain: i % 7 === 0, footer_year: i % 4 === 0 ? 2026 : 2019, measured_at: "2026-11-12T00:00:00Z" });
 
 async function library() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tiers-letters-"));
@@ -34,7 +36,8 @@ async function library() {
   await migrate(db);
   await ensureTierSchema(db);
   await db.batch(
-    Array.from({ length: 150 }, (_, i) => ({ sql: "INSERT INTO portfolios (url, status, ai_rubric) VALUES (?, 'live', ?)", args: [url(i), JSON.stringify(grade(1 + (i % 5), "B"))] })),
+    // Measured facts that differ, so the code scores (and the places) differ: one score for all would be one tie.
+    Array.from({ length: 150 }, (_, i) => ({ sql: "INSERT INTO portfolios (url, status, ai_rubric, facts) VALUES (?, 'live', ?, ?)", args: [url(i), JSON.stringify(grade(1 + (i % 5), "B")), JSON.stringify(facts(i))] })),
     "write"
   );
   await refreshTiers(db, { now: Date.parse("2026-11-13T00:00:00Z") });

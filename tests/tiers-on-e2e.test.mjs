@@ -22,9 +22,10 @@ import { createClient } from "@libsql/client";
 import feed from "../data/feed.json" with { type: "json" };
 import { migrate } from "../lib/schema.mjs";
 import { ensureRosterSchema } from "../pipeline/roster.mjs";
+import { ensureGamesSchema } from "../lib/games/schema.mjs";
 import { refreshTiers } from "../lib/tiers-store.mjs";
 import { applyFaceoff, readTierMeta, standingOf, topRows } from "../lib/tiers-db.mjs";
-import { isPublicTier } from "../lib/tiers.mjs";
+import { isPublicTier, placingRating, sameStanding, sharedPlaces } from "../lib/tiers.mjs";
 
 const skip = !process.env.E2E_BASE_URL;
 const DIST = ".next-tiers";
@@ -87,8 +88,8 @@ before(async () => {
   await ensureRosterSchema(db);
   await db.batch(
     SITES.map((s, i) => ({
-      sql: "INSERT INTO portfolios (url, name, status, shot_key, captured_at, facts) VALUES (?, ?, 'live', ?, ?, ?)",
-      args: [s.url, s.name, `tiers-on-${i}`, CAPTURED, JSON.stringify(facts(basicsOf(i)))],
+      sql: "INSERT INTO portfolios (url, name, status, shot_key, captured_at, facts, facts_at) VALUES (?, ?, 'live', ?, ?, ?, ?)",
+      args: [s.url, s.name, `tiers-on-${i}`, CAPTURED, JSON.stringify(facts(basicsOf(i))), CAPTURED],
     })),
     "write"
   );
@@ -96,7 +97,14 @@ before(async () => {
   const built = await refreshTiers(db, { now: NOW });
   assert.equal(built.library, SITES.length, "every measured site is a library member without a Gemini grade");
   const meta = await readTierMeta(db);
-  expected = (await topRows(db, 100)).map((r) => ({ url: r.url, points: r.points, tier: standingOf(r, meta).tier }));
+  expected = (await topRows(db, 100)).map((r) => ({ url: r.url, points: r.points, rating: placingRating(r), tier: standingOf(r, meta).tier }));
+  // The places under the tie rule: sites with the same points (several here) and no votes share one.
+  sharedPlaces(expected, sameStanding).forEach((p, i) => Object.assign(expected[i], p));
+  // The owner of the second site hid its grade: it keeps its place, and no page shows its letter.
+  await ensureGamesSchema(db);
+  await db.execute({ sql: "INSERT INTO portfolio_owner (url, hide_grade, updated_at) VALUES (?, 1, datetime('now'))", args: [expected[1].url] });
+  // A practice vote, which is not counted.
+  await db.execute({ sql: "INSERT INTO votes (winner, loser, rater_type, rater_id) VALUES (?, ?, 'anon', 'practice')", args: [expected[2].url, expected[0].url] });
 
   const port = await freePort();
   const env = { ...process.env, RANKING_V2: "true", NEXT_DIST_DIR: DIST, LOCAL_DB_FILE: file, PORT: String(port) };
@@ -146,6 +154,13 @@ test("the rebuild ranks measured sites by their Code checks points alone", { ski
   assert.equal(expected[0].tier[0], "A");
   assert.equal(expected.at(-1).tier[0], "C");
   assert.ok(expected.every((e) => /^[ABC][+-]?$/.test(e.tier)));
+  // Ties (owner, 2026-12-13): the same points and no votes share a place and a letter; different points never do.
+  assert.ok(expected.some((e) => e.tied), "several sites share their points here");
+  for (let i = 1; i < expected.length; i++) {
+    const [a, b] = [expected[i - 1], expected[i]];
+    if (a.points === b.points) assert.ok(b.place === a.place && b.tier === a.tier && b.rating === a.rating, `${a.url} and ${b.url} tie`);
+    else assert.equal(b.place, i + 1, `${b.url} is placed after the ${i} ahead of it`);
+  }
 });
 
 test("/top is the ranked board in the code checks order, with letters, and says where the order comes from", { skip }, async () => {
@@ -164,11 +179,24 @@ test("/top is the ranked board in the code checks order, with letters, and says 
     assert.ok(main.replace(/\s+/g, " ").includes(text), `/top says "${text}"`);
   }
   for (const old of OLD_PROMISES) assert.doesNotMatch(main, old);
-  // A public letter on the rows that have one (A and B); none on the C rows.
-  const shown = expected.filter((e) => isPublicTier(e.tier)).length;
+  // A public letter on the rows that have one (A and B), but not the one whose owner hid its grade; none on the C rows.
+  const shown = expected.filter((e, i) => isPublicTier(e.tier) && i !== 1).length;
   assert.ok(shown > 0 && shown < expected.length);
   assert.equal([...main.matchAll(/role="img" aria-label="Tier [AB]( plus| minus)?"/g)].length, shown);
   assert.equal([...main.matchAll(/aria-label="Tier [CD]/g)].length, 0);
+  // The pool, the people's votes counted (not the practice vote) and the date of the last daily run.
+  const text = main.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  for (const fact of [`${SITES.length} portfolios ranked`, "0 people's votes counted", "Updated daily, last on Dec 8, 2026"]) assert.ok(text.includes(fact), `/top says "${fact}"`);
+  // Provisional is said once, at the top of the board, not marked on each row.
+  assert.equal([...main.matchAll(/data-provisional-note/g)].length, 1);
+  assert.ok(text.includes("Provisional: until a portfolio has 5 people's votes, its place comes from its code checks alone."));
+  assert.doesNotMatch(main, /data-provisional="true"|>Provisional</);
+  // Shared places read "=N", once per site in the tie; the others plain.
+  for (const e of expected.filter((x) => x.tied && x.place > 0)) assert.ok(main.includes(`>=${e.place}<`), `"=${e.place}" for ${e.url}`);
+  const shownTies = [...main.slice(main.indexOf('href="/p/')).matchAll(/>=(\d+)</g)].length;
+  assert.equal(shownTies, expected.filter((x) => x.tied).length);
+  // The vote-only board, linked and at its own address.
+  assert.match(main, /<a href="\/top\/votes"[^>]*>Votes only<\/a>/);
   assert.match(top.html, /<meta name="description" content="Developer portfolios ranked from code checks of each page, refined by people(&#x27;|')s face-off votes\."/);
 });
 
@@ -178,15 +206,32 @@ test("the leaderboard API serves the same ranked board; the old comparison views
   const body = await res.json();
   assert.equal(body.board, "ranked");
   assert.equal(body.total, SITES.length);
-  assert.deepEqual(body.rows.map((r) => [r.rank, r.url]), expected.slice(0, 5).map((e, i) => [i + 1, e.url]));
+  assert.deepEqual(body.rows.map((r) => [r.rank, r.tied, r.url]), expected.slice(0, 5).map((e) => [e.place, e.tied, e.url]));
   assert.equal(body.rows[0].tier, expected[0].tier);
+  assert.equal(body.rows[1].tier, null, "a grade its owner hid has no letter");
   assert.equal(body.rows[0].votes, 0);
+  assert.equal(body.rows[0].provisional, true);
+  assert.equal(body.votes, 0, "practice votes are not counted");
+  assert.equal(body.updatedAt, new Date(NOW).toISOString());
   // Whatever view a caller asks for, there is one board.
   const old = await (await fetch(`${base}/api/leaderboard?view=ai&limit=5`)).json();
   assert.deepEqual(old, body);
   const all = await (await fetch(`${base}/api/leaderboard`)).json();
-  assert.deepEqual(all.rows.filter((r) => r.tier == null).map((r) => r.url), expected.filter((e) => !isPublicTier(e.tier)).map((e) => e.url), "a C tier is not public");
+  assert.deepEqual(
+    all.rows.filter((r) => r.tier == null).map((r) => r.url),
+    expected.filter((e, i) => !isPublicTier(e.tier) || i === 1).map((e) => e.url),
+    "a C tier is not public, nor a grade its owner hid"
+  );
   for (const view of ["ai", "people", "merged"]) assert.equal((await get(`/top/${view}`)).status, 404, `/top/${view}`);
+});
+
+test("the board of people's votes alone stays at /top/votes, labelled Votes only, with a way back", { skip }, async () => {
+  const votes = await get("/top/votes");
+  assert.equal(votes.status, 200);
+  const main = mainOf(votes.html).replace(/\s+/g, " ");
+  assert.match(main, /<h1[^>]*>Votes only<\/h1>/);
+  assert.ok(main.includes("Ranked by ELO from people's face-off votes alone, with no code checks."));
+  assert.match(main, /<a href="\/top"[^>]*>/);
 });
 
 test("How grading works and the home page say a tier starts from code checks and people's votes refine it", { skip }, async () => {
@@ -194,6 +239,10 @@ test("How grading works and the home page say a tier starts from code checks and
   assert.equal(grading.status, 200);
   const main = mainOf(grading.html);
   for (const text of [
+    "Until 5 people's votes have counted, a place is marked Provisional: it comes from the code checks alone.",
+    "so one lucky win never puts it in the top 10.",
+    "Two portfolios share a place, shown as “=12”, only when they have the same points and the same rating from votes.",
+    "Equal points start level and share a place until votes set them apart; who was measured first never counts.",
     "Your tier starts from code checks of your page, its speed and its share card. People's face-off votes refine it from there.",
     "No AI model grades a page.",
     "Your tier is your place in the ranking",
@@ -213,6 +262,26 @@ test("How grading works and the home page say a tier starts from code checks and
   const home = await get("/");
   assert.equal(home.status, 200);
   assert.ok(home.html.includes("By code checks and votes"), "the home page's Top 10 names its order");
+  // The Top 10 shows the same letters /top shows: none for the grade its owner hid.
+  const from = home.html.indexOf('id="top10"');
+  const top10 = home.html.slice(from, home.html.indexOf("</ol>", from));
+  assert.equal([...top10.matchAll(/role="img" aria-label="Tier [AB]( plus| minus)?"/g)].length, expected.slice(0, 10).filter((e, i) => isPublicTier(e.tier) && i !== 1).length);
+  // The Live card counts what /top counts, and says nothing about AI grading.
+  const homeText = mainOf(home.html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  // Its numbers roll in on the client (an odometer), so read the value the page hands the card.
+  assert.match(home.html, new RegExp(`Ranked by code checks[^}]{0,40}value[^}]{0,8}"${SITES.length}\\\\?"`), "the Live card counts the ranked portfolios");
+  assert.ok(!homeText.includes("Graded by AI"));
+  // No Gemini label or promise is left on the home page.
+  // (The About card sits beside the portfolio of the day, so it shows only when there is one.)
+  assert.ok(!homeText.includes("What Gemini judges"));
+  if (homeText.includes("About PortfolioRank")) assert.ok(homeText.includes("What the code checks"));
+  assert.ok(homeText.includes("Recently measured") && homeText.includes("Code checks"), "the recent card names code checks");
+  // Except the grade form's own note (components/grade/FreeTierNote.tsx): the grader does run on Gemini, and it
+  // shows only with GRADER_ENABLED, which this harness turns on and production has off.
+  const gemini = homeText.replace(/Grades run on Google Gemini\S{1,6}s free tier\.[^.]*your own Gemini key\./, "").search(/\bGemini\b/);
+  assert.equal(gemini, -1, `the home page names no AI model: "${homeText.slice(Math.max(0, gemini - 120), gemini + 60)}"`);
+  // The Top 10 shows the shared places as /top does.
+  for (const e of expected.slice(0, 10).filter((x) => x.tied)) assert.ok(top10.includes(`>=${e.place}<`), `the Top 10 shows "=${e.place}"`);
   for (const old of OLD_PROMISES) assert.doesNotMatch(mainOf(home.html), old);
 });
 
@@ -227,15 +296,24 @@ test("showing tiers creates no comparison table and asks no AI", { skip }, async
 });
 
 // Last, because it changes the order: people's votes are what refine a place after its start.
-test("a person's face-off vote refines the order: the winner passes the site it beat", { skip }, async () => {
-  const [above, below] = [expected[9], expected[10]];
-  assert.ok(await applyFaceoff(db, { winner: below.url, loser: above.url, at: new Date(NOW).toISOString() }));
-  const rows = (await (await fetch(`${base}/api/leaderboard`)).json()).rows;
-  const place = (url) => rows.find((r) => r.url === url);
-  assert.ok(place(below.url).rank < place(above.url).rank, "the winner is now above the loser");
-  assert.ok(place(below.url).rank < 11, "the winner moved up");
-  assert.ok(place(above.url).rank > 10, "the loser moved down");
-  assert.deepEqual([place(below.url).votes, place(above.url).votes], [1, 1]);
+test("one win never lifts a site into the top 10; from its fifth vote, people's votes refine the order", { skip }, async () => {
+  const rowsNow = async () => (await (await fetch(`${base}/api/leaderboard`)).json()).rows;
+  const place = (rows, url) => rows.find((r) => r.url === url);
+  const at = new Date(NOW).toISOString();
+  // The last site beats the first: one win, and it is still last (owner, 2026-12-13).
+  assert.ok(await applyFaceoff(db, { winner: WORST.url, loser: BEST.url, at }));
+  let rows = await rowsNow();
+  assert.equal(place(rows, WORST.url).rank, expected.at(-1).place, "one win: the place still comes from the code checks");
+  assert.equal(place(rows, BEST.url).rank, 1);
+  assert.deepEqual([place(rows, WORST.url).votes, place(rows, BEST.url).votes], [1, 1]);
+  assert.equal(place(rows, WORST.url).provisional, true);
+  // Four more wins against the top of the board: at its fifth vote all five count, and it climbs.
+  for (const e of expected.slice(1, 5)) assert.ok(await applyFaceoff(db, { winner: WORST.url, loser: e.url, at }));
+  rows = await rowsNow();
+  assert.equal(place(rows, WORST.url).votes, 5);
+  assert.equal(place(rows, WORST.url).provisional, false);
+  assert.ok(place(rows, WORST.url).rank < expected.at(-1).place, `the winner moved up, to ${place(rows, WORST.url).rank}`);
+  assert.equal(place(rows, WORST.url).tied, false, "with its own votes it shares a place with no one");
   // Nobody else's vote count changed.
-  assert.equal(rows.filter((r) => r.votes > 0).length, 2);
+  assert.equal(rows.filter((r) => r.votes > 0).length, 6);
 });

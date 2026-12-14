@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import { cachedResponse } from "@/lib/edge-cache";
-import { db, ensureSchema } from "@/lib/db";
-import { rankedSites } from "@/lib/tiers-board";
+import { ensureSchema } from "@/lib/db";
+import { countedVotes, rankedSites } from "@/lib/tiers-board";
 import { tiersShown } from "@/lib/tiers-view";
 import { eloOrder, nameOf } from "@/lib/leaderboard";
 import { isPublicTier } from "@/lib/tiers.mjs";
-import { ownerMarks } from "@/lib/ownership/same-site.mjs";
 
 // The leaderboard as JSON, read-only and public, like the method behind it
 // (RANKING.md): the same board /top shows.
@@ -25,21 +24,29 @@ const MAX_AGE = 300;
 // The answer is kept at the edge, so it reads which sites are hidden now, not the app's kept copy (lib/roster.ts).
 const FRESH = { fresh: true };
 
-type Row = { rank: number; url: string; name: string; tier: string | null; top: number | null; elo: number; votes: number };
+type Row = { rank: number; tied?: boolean; url: string; name: string; tier: string | null; top: number | null; elo: number; votes: number; provisional?: boolean };
 
-async function ranked(limit: number): Promise<{ total: number; rows: Row[] }> {
-  const [{ sites, total }, marks] = await Promise.all([rankedSites(limit, FRESH), ownerMarks(db())]);
+/**
+ * The ranked board: also the people's votes counted, when the places were last worked out, and each row's
+ * provisional mark, as /top states them. `rank` is shared by a tie (the same rating and code score), marked `tied`.
+ */
+async function ranked(limit: number): Promise<{ total: number; votes: number; updatedAt: string | null; rows: Row[] }> {
+  const [{ sites, total, updatedAt }, votes] = await Promise.all([rankedSites(limit, FRESH), countedVotes()]);
   return {
     total,
+    votes,
+    updatedAt,
     rows: sites.map((s) => ({
       rank: s.rank,
+      tied: s.tied,
       url: s.url,
       name: s.name,
-      // A letter only where a page would show one: a public tier, and not a grade its owner hid.
-      tier: isPublicTier(s.tier) && !marks.gradeHidden(s.url) ? s.tier : null,
+      // A letter only where a page would show one: a public tier (rankedSites already left out a grade its owner hid).
+      tier: isPublicTier(s.tier) ? s.tier : null,
       top: s.top,
       elo: s.elo,
       votes: s.votes,
+      provisional: s.provisional,
     })),
   };
 }
