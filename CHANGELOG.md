@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.23.0 - 2026-12-13
+
+### New
+
+- If you just made your GitHub account, your face-off votes now count straight away.
+
+### Fixed
+
+- Pages that load their last section as you scroll to it are now read in full when they are measured.
+
 ## 0.22.3 - 2026-12-13
 
 ### Fixed

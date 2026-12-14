@@ -82,9 +82,10 @@
     // numeric id (`gh api user --jq .id`; n8watkins), never by login, which
     // can be renamed and then taken by someone else (lib/admin.ts).
     "ADMIN_GITHUB_ID": "8055935",
-    // GitHub accounts younger than this many days can sign in, like and keep
-    // lists, but their votes don't count, their claims wait for a review and
-    // they can't remove or hide a portfolio (lib/rater.ts accountTooNew).
+    // GitHub accounts younger than this many days can sign in, vote (their
+    // votes count from the first day; owner, 2026-12-13), like and keep
+    // lists, but their claims wait for a review and they can't remove or
+    // hide a portfolio (lib/rater.ts accountTooNew).
     "MIN_GITHUB_ACCOUNT_AGE_DAYS": "30",
     // The free tools (/tools, lib/tools, docs/TOOLS.md): their pages and
     // APIs answer 404 until this is "true".
@@ -122,10 +123,17 @@
     // The Kit form sign-ups join: "Newsletter site". Set because the account has
     // more than one active form, so "the only active form" cannot pick it.
     "KIT_FORM_ID": "10184153",
-    // Games, badges, claims, live stats and report downloads (lib/games):
+    // Games, badges, live stats, re-grades and report downloads (lib/games):
     // every one of their routes answers 404 until this is "true", which
     // happens with the redesign.
     "GAMES_V2": "false",
+    // Claims on the profile (lib/claims/flag.mjs): with "true", a listed site's
+    // profile runs the whole claim in place (sign in with GitHub, prove it
+    // with a file or a meta tag, or at once for your own GitHub Pages site),
+    // then the owner's re-check, hide the report and remove. Claims alone:
+    // GAMES_V2 keeps the games, badges, live stats and reports, and /claim
+    // with removal stays open whatever either says.
+    "CLAIMS_ENABLED": "false",
     // The sender of every email (lib/email/gate.mjs).
     "EMAIL_FROM": "portfoliorank@n8builds.dev",
     // The content engine's kill switch (docs/CONTENT-ENGINE.md): "off",

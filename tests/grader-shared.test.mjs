@@ -138,7 +138,7 @@ test("email gate: report links can't spend the part of the day held back for sig
   assert.equal(capReason(caps, "report-link", { "report-link": 5 }), "cap:day");
   assert.equal(capReason(caps, "report-link", { "report-link": 3, signin: 6 }), "cap:day", "a reserve used up holds nothing back");
   assert.deepEqual(emailCaps('{"reserve":{"signin":50}}').reserve, { "owner-alert": 10, signin: 50 });
-  assert.deepEqual(DEFAULT_EMAIL_CAPS.reserve, { "owner-alert": 10, signin: 10 });
+  assert.deepEqual(DEFAULT_EMAIL_CAPS.reserve, { "owner-alert": 10, signin: 40 });
   assert.equal(DEFAULT_EMAIL_CAPS.kinds["grade-report"], undefined, "the retired grader's kind is gone");
 });
 
