@@ -104,8 +104,13 @@ after(async () => {
   server?.close();
 });
 
-/** The desktop reading of one page, as the capture makes it: at five seconds, then settled (`laterMs`). */
-async function desktopReading(p, { laterMs = 0, picture = false } = {}) {
+/**
+ * The desktop reading of one page, as the capture makes it: at five seconds, then settled. "Settled" is `laterMs`
+ * after the visit began and, when `settledWhen` (a page expression) is given, also once the page says it is true:
+ * a page's own timers start when its script runs, which under load is well after the visit began, so a fixed
+ * time alone can read the intro that is meant to be gone.
+ */
+async function desktopReading(p, { laterMs = 0, settledWhen = "", picture = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   const cdp = picture ? await ctx.newCDPSession(page) : null;
@@ -114,6 +119,7 @@ async function desktopReading(p, { laterMs = 0, picture = false } = {}) {
   await page.goto(`${base}${p}`, { waitUntil: "load" }).catch(() => {});
   const five = await at5;
   if (laterMs) await page.waitForTimeout(Math.max(0, startedAt + laterMs - Date.now()));
+  if (settledWhen) await page.waitForFunction(settledWhen, null, { timeout: 20000 });
   const later = await readNow(page, startedAt);
   await ctx.close();
   return { five, later };
@@ -135,7 +141,7 @@ test("a name in a big heading is the biggest text, and the name is seen", { time
 });
 
 test("an intro that holds the screen for 8 seconds is still an intro at five seconds", { timeout: 30000 }, async () => {
-  const { five, later } = await desktopReading("/intro8", { laterMs: 9000 });
+  const { five, later } = await desktopReading("/intro8", { laterMs: 9000, settledWhen: '!document.getElementById("intro") && !document.getElementById("site").hidden' });
   const r = screenReading(five.raw, { name: "Jane Doe", atMs: five.atMs });
   assert.match(String(r.biggest), /^Loading \d+%$/);
   assert.equal(r.nameHit, null);

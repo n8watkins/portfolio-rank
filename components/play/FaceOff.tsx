@@ -206,7 +206,6 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
         signIn(true);
         return undoPick("You're out of practice votes.");
       }
-      if (res.status === 403 && data.error === "account_too_new") return undoPick("Votes from GitHub accounts this new don't count yet. Thanks for looking!");
       if ((res.status === 403 && data.error === "stale_matchup") || res.status === 409) {
         setNote(res.status === 409 ? "You already voted on this pair. Here's a fresh one." : "That pair expired. Here's a fresh one.");
         load();
