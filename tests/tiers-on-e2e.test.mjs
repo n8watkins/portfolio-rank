@@ -88,8 +88,8 @@ before(async () => {
   await ensureRosterSchema(db);
   await db.batch(
     SITES.map((s, i) => ({
-      sql: "INSERT INTO portfolios (url, name, status, shot_key, captured_at, facts) VALUES (?, ?, 'live', ?, ?, ?)",
-      args: [s.url, s.name, `tiers-on-${i}`, CAPTURED, JSON.stringify(facts(basicsOf(i)))],
+      sql: "INSERT INTO portfolios (url, name, status, shot_key, captured_at, facts, facts_at) VALUES (?, ?, 'live', ?, ?, ?, ?)",
+      args: [s.url, s.name, `tiers-on-${i}`, CAPTURED, JSON.stringify(facts(basicsOf(i))), CAPTURED],
     })),
     "write"
   );
@@ -272,8 +272,14 @@ test("How grading works and the home page say a tier starts from code checks and
   assert.match(home.html, new RegExp(`Ranked by code checks[^}]{0,40}value[^}]{0,8}"${SITES.length}\\\\?"`), "the Live card counts the ranked portfolios");
   assert.ok(!homeText.includes("Graded by AI"));
   // No Gemini label or promise is left on the home page.
-  assert.ok(homeText.includes("What the code checks") && !homeText.includes("What Gemini judges"));
-  assert.ok(!/\bGemini\b/.test(homeText), "the home page names no AI model");
+  // (The About card sits beside the portfolio of the day, so it shows only when there is one.)
+  assert.ok(!homeText.includes("What Gemini judges"));
+  if (homeText.includes("About PortfolioRank")) assert.ok(homeText.includes("What the code checks"));
+  assert.ok(homeText.includes("Recently measured") && homeText.includes("Code checks"), "the recent card names code checks");
+  // Except the grade form's own note (components/grade/FreeTierNote.tsx): the grader does run on Gemini, and it
+  // shows only with GRADER_ENABLED, which this harness turns on and production has off.
+  const gemini = homeText.replace(/Grades run on Google Gemini\S{1,6}s free tier\.[^.]*your own Gemini key\./, "").search(/\bGemini\b/);
+  assert.equal(gemini, -1, `the home page names no AI model: "${homeText.slice(Math.max(0, gemini - 120), gemini + 60)}"`);
   // The Top 10 shows the shared places as /top does.
   for (const e of expected.slice(0, 10).filter((x) => x.tied)) assert.ok(top10.includes(`>=${e.place}<`), `the Top 10 shows "=${e.place}"`);
   for (const old of OLD_PROMISES) assert.doesNotMatch(mainOf(home.html), old);

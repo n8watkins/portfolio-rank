@@ -259,8 +259,9 @@ before(async () => {
     });
   }
   // The tier the ranking system stored for SITE (a library member), and its place in the daily meta: 79 sites above,
-  // 21 in its bucket, so place 90 of 200, in the top half. WEAK_SITE is a member too, a rating point lower, with the
-  // other 100 sites in its bucket: place 151 of 200, in the bottom 25%. The other sites have no tier row (not in the library).
+  // 21 in its bucket, so place 80 of 200 (a bucket shares its first place), in the top half. WEAK_SITE is a member too,
+  // a rating point lower: 50 sites between them and 50 in its bucket, so place 151 of 200, in the bottom 25%.
+  // The other sites have no tier row (not in the library).
   await seed(db, WEAK_SITE.url);
   await ensureTierSchema(db);
   await db.execute({ sql: "DELETE FROM tier_ratings WHERE url IN (?, ?, ?)", args: [PROD_SITE.url, JULIA.url, PICS.url] });
@@ -272,7 +273,7 @@ before(async () => {
   }
   // Keep what other tests' meta holds (the code checks' medians); only the library's size and histogram are set.
   const meta = (await readTierMeta(db)) ?? {};
-  await writeTierMeta(db, { ...meta, n: 200, hist: [[SITE_BUCKET + 1, 79], [SITE_BUCKET, 21], [bucketOf(cautious(WEAK_RATING)), 100]], perPoint: 4 });
+  await writeTierMeta(db, { ...meta, n: 200, hist: [[SITE_BUCKET + 1, 79], [SITE_BUCKET, 21], [bucketOf(cautious(WEAK_RATING)) + 2, 50], [bucketOf(cautious(WEAK_RATING)), 50]], perPoint: 4 });
 });
 
 /** SITE's stored rating (lib/tiers-db.mjs tier_ratings) and its bucket in the histogram; WEAK_SITE's, a point lower. */
