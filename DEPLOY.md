@@ -24,7 +24,7 @@ There is no staging site (removed 2026-11-22, [docs/DECISIONS.md](docs/DECISIONS
 - **Games (`GAMES_V2`, off):** the games, badges, live stats and report routes answer 404 until the variable `GAMES_V2` is `"true"` in `wrangler.jsonc`.
   Report links by email go through the same email gate and `SEND_EMAIL` binding as grade reports, so they need nothing more.
   Optional: `EARLY_SUPPORTER_UNTIL` (`YYYY-MM-DD`, Pacific), the last day the Early supporter badge is given.
-- **Claims on the profile (`CLAIMS_ENABLED`, off):** with `"true"` in `wrangler.jsonc`, a listed site's profile runs the whole claim and the owner's tools in place (`lib/claims/flag.mjs`); off, the profile links to `/claim`, which stays open either way so an owner can always remove a site.
+- **Claims on the profile (`CLAIMS_ENABLED`, on since 2026-12-13):** with `"true"` in `wrangler.jsonc`, a listed site's profile runs the whole claim and the owner's tools in place (`lib/claims/flag.mjs`); off, the profile links to `/claim`, which stays open either way so an owner can always remove a site.
 - **Cron Triggers and the Workflow:** `triggers.crons` and `workflows` in `wrangler.jsonc`; `npx wrangler triggers deploy` is not needed, a deploy registers them (they can take up to 15 minutes to reach every location).
   Check them in the dashboard (Workers & Pages, portfolio-rank, Settings, Triggers) or with `npx wrangler workflows instances list portfolio-rank-night`.
 - **Screenshots and favicons:** the Worker answers `/shots/<shot_key>/<file>` and `/favicon/<domain>` itself, before the app (`worker/assets.ts`), from the edge cache when it can.
