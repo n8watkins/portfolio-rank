@@ -88,8 +88,8 @@
     // hide a portfolio (lib/rater.ts accountTooNew).
     "MIN_GITHUB_ACCOUNT_AGE_DAYS": "30",
     // The free tools (/tools, lib/tools, docs/TOOLS.md): their pages and
-    // APIs answer 404 until this is "true".
-    "TOOLS_ENABLED": "false",
+    // APIs answer 404 until this is "true". On since 2026-12-13 (the owner's word).
+    "TOOLS_ENABLED": "true",
     // The portfolio builder (lib/builder, docs/BUILDER.md): résumé and GitHub
     // import and the three page designs. Every builder route answers 404
     // until this is "true"; the fixture preview (/build) also needs a local

@@ -80,7 +80,7 @@ Switch values are the ones in `wrangler.jsonc` on `main`; a switch added by an o
 | --- | --- | --- | --- |
 | Profiles with phone and desktop captures, code score, fixes and copyable prompts | Shipped | none | [GRADING_CRITERIA.md](../GRADING_CRITERIA.md) |
 | Whole-page preview on the report card | Shipped | `FULLPAGE_PREVIEW_ENABLED` (`true`) | [lib/fullpage-flag.ts](../lib/fullpage-flag.ts) |
-| `/add`: anyone adds a site, it is measured nightly and listed after the owner's OK; the one way to get a report for a new site | In progress | `TOOLS_ENABLED` (`false`) | [#386](https://github.com/n8watkins/portfolio-rank/pull/386), [TOOLS.md](TOOLS.md) |
+| `/add`: anyone adds a site, it is measured nightly and listed after the owner's OK; the one way to get a report for a new site | Shipped (v0.28.0) | `TOOLS_ENABLED` (`true`) | [#386](https://github.com/n8watkins/portfolio-rank/pull/386), [TOOLS.md](TOOLS.md) |
 | Old visitor grader (and its bring-your-own-key path) | Being retired; stays off | `GRADER_ENABLED` (`false`) | [TOOLS.md](TOOLS.md) "The old visitor grade" |
 | Bring-your-own-key for users | Not planned | none | owner decision 2026-12-13 |
 
