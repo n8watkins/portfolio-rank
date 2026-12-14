@@ -3,6 +3,7 @@ import GitHub from "next-auth/providers/github";
 import Credentials from "next-auth/providers/credentials";
 import { db, ensureSchema } from "@/lib/db";
 import { consumeToken } from "@/lib/signin/store.mjs";
+import { fetchVerifiedAddresses, linkGithubAccount } from "@/lib/signin/link.mjs";
 import { EMAIL_SIGNIN_ENABLED } from "@/lib/signin/flag";
 import { authLogger } from "@/lib/log";
 import { SESSION_VERSION, isCurrentSession } from "@/lib/session-version.mjs";
@@ -15,7 +16,8 @@ import { adminRaterId, revokedAt, sessionValid, signedInAt } from "@/lib/session
 //   page /signin/email asks for one click so mail scanners can't use it up);
 //   the "email-link" provider below consumes the link's token once, and
 //   raterId is em:<random account id>; login is the address, shown only to
-//   its owner.
+//   its owner. An address GitHub reports as verified for a GitHub account
+//   makes the two one account (gh:<id>, lib/signin/link.mjs), in either order.
 // Reads AUTH_GITHUB_ID / AUTH_GITHUB_SECRET / AUTH_SECRET from env.
 declare module "next-auth" {
   interface Session {
@@ -44,7 +46,8 @@ const emailLink = Credentials({
     const out = await consumeToken(db(), String(credentials?.token ?? ""), { secret: process.env.AUTH_SECRET });
     const account = "account" in out ? out.account : null;
     if (!account) return null;
-    return { id: account.id, email: account.email, createdAt: account.createdAt } as { id: string; email: string };
+    // linked: the address is a GitHub account's verified one, so this is that account (lib/signin/link.mjs).
+    return { id: account.id, email: account.email, createdAt: account.createdAt, login: account.login, linked: account.linked } as { id: string; email: string };
   },
 });
 
@@ -67,6 +70,29 @@ async function stillValid(token: Record<string, unknown>): Promise<boolean> {
   }
 }
 
+/**
+ * At a GitHub sign-in: the addresses GitHub reports as verified for this
+ * account link to the email account of the same address, if any
+ * (lib/signin/link.mjs). Only while email sign-in is on; never blocks signing in.
+ */
+async function linkEmailAccounts(token: Record<string, unknown>, accessToken: string | undefined) {
+  if (!EMAIL_SIGNIN_ENABLED) return;
+  try {
+    const addresses = await fetchVerifiedAddresses(accessToken);
+    if (!addresses.length) return;
+    await ensureSchema();
+    await linkGithubAccount(db(), {
+      ghId: String(token.raterId),
+      login: String(token.login),
+      createdAt: typeof token.accountCreatedAt === "string" ? token.accountCreatedAt : undefined,
+      addresses,
+      secret: process.env.AUTH_SECRET,
+    });
+  } catch (e) {
+    console.error(JSON.stringify({ event: "email_link_failed", error: String((e as Error)?.message ?? e).slice(0, 200) }));
+  }
+}
+
 const config: NextAuthConfig = {
   // The email link only while email sign-in is on (lib/signin/flag.ts).
   providers: EMAIL_SIGNIN_ENABLED ? [GitHub, emailLink] : [GitHub],
@@ -85,14 +111,17 @@ const config: NextAuthConfig = {
         if (typeof profile.created_at === "string") token.accountCreatedAt = profile.created_at;
         token.at = Date.now();
         token.provider = "github";
+        await linkEmailAccounts(token, account.access_token);
       }
       if (account?.provider === "email-link" && user?.id && user.email) {
         token.sv = SESSION_VERSION;
         token.raterId = user.id;
-        token.login = user.email;
+        const linked = (user as { linked?: boolean }).linked === true;
+        // Merged with a GitHub account: that account's login, as if signed in with GitHub.
+        token.login = linked ? ((user as { login?: string | null }).login ?? user.email) : user.email;
         token.accountCreatedAt = (user as { createdAt?: string }).createdAt;
         token.at = Date.now();
-        token.provider = "email";
+        token.provider = linked ? "github" : "email";
       }
       // Returning null ends the session (the cookie is cleared): a session
       // from before the current version is signed out, once.

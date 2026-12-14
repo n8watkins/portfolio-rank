@@ -82,9 +82,10 @@
     // numeric id (`gh api user --jq .id`; n8watkins), never by login, which
     // can be renamed and then taken by someone else (lib/admin.ts).
     "ADMIN_GITHUB_ID": "8055935",
-    // GitHub accounts younger than this many days can sign in, like and keep
-    // lists, but their votes don't count, their claims wait for a review and
-    // they can't remove or hide a portfolio (lib/rater.ts accountTooNew).
+    // GitHub accounts younger than this many days can sign in, vote (their
+    // votes count from the first day; owner, 2026-12-13), like and keep
+    // lists, but their claims wait for a review and they can't remove or
+    // hide a portfolio (lib/rater.ts accountTooNew).
     "MIN_GITHUB_ACCOUNT_AGE_DAYS": "30",
     // "Grade my portfolio" (lib/grader, AUTOMATION.md): its API and crons do
     // nothing until this is "true", which waits for the redesign's UI.

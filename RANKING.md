@@ -13,7 +13,7 @@ What is left to do in the database is in "Retiring the AI votes and the old tabl
 ## Status
 
 - The tier data is live in production: every library member has a place and a stored letter in `tier_ratings`, started from its Code checks points and moved by the votes cast so far.
-- Visitors see the letters only in the places that already read the stored letter (the profile at `/p/<address>/next`).
+- Visitors see the letters only in the places that already read the stored letter (the profile at `/p/<address>`).
 - The leaderboard at `/top` still shows the older ELO board while the Worker variable `RANKING_V2` is `"false"`.
 - Turning `RANKING_V2` on shows the tier ranking everywhere (see "What the switch changes").
   It starts no AI request.
