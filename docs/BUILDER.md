@@ -17,7 +17,8 @@ Everything here is behind `BUILDER_ENABLED` in `wrangler.jsonc`, `"false"` until
 | File | What it does |
 | --- | --- |
 | `lib/builder/schema.mjs` | The versioned content schema: `validateContent`, `publicProjection` (an allowlist), `publishBlockers`, `resolveConflict`, `emptyDraft`. |
-| `lib/builder/render.mjs` | `renderPortfolio(content, design)`: one self-contained HTML document with no script, for the designs `resume`, `gallery` and `casestudy`. |
+| `lib/builder/render.mjs` | `renderPortfolio(content, design, { images })`: one self-contained HTML document with no script, for the designs `resume` (Folio), `gallery` (Studio), `casestudy` (Casebook) and the not yet offered `night` (Night). `images` maps a project id to a data: screenshot. |
+| `lib/builder/designs/` | One file per design, `parts.mjs` (escaping, links, contact, the page shell) and the generated `fonts.mjs` (OFL fonts, Latin subsets, embedded as data: URIs so a page fetches nothing). |
 | `lib/builder/resume.mjs` | Résumé import: `extractResumeText` (PDF through unpdf, or text), `parseResumeDeterministic`, `importResume` with the Gemini step and `checkSupport`. |
 | `lib/builder/github.mjs` | GitHub import: `listRepos`, `importRepos` for the repositories the owner picks, `readmeSummary`, `mergeGithubProjects`. |
 | `lib/builder/flag.mjs` | The switch, and the rule that the fixture preview is local only. |
