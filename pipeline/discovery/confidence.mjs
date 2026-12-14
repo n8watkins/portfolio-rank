@@ -79,10 +79,12 @@ export const UNSURE = {
  * @param {ReturnType<typeof signalsOf>} s
  */
 export function confidence(s) {
+  // A page code could not read says nothing about its person, role, work or contact: its only reason is that.
+  if (s.unreadable) return { auto: false, why: ["unreadable"] };
   const why = [];
   for (const k of ["person", "role", "work", "contact"]) if (!s[k]) why.push(k);
-  for (const k of ["unreadable", "unreadLanguage"]) if (s[k]) why.push(k);
-  for (const k of ["product", "blog", "demo", "unclearField", "thin"]) if (s[k] && !(s.unreadable && k !== "product")) why.push(k);
+  if (s.unreadLanguage) why.push("unreadLanguage");
+  for (const k of ["product", "blog", "demo", "unclearField", "thin"]) if (s[k]) why.push(k);
   return { auto: why.length === 0, why };
 }
 
