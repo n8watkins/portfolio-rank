@@ -90,6 +90,8 @@ export type NextProfile = {
   recheck: boolean;
   /** A site added through "Add your portfolio" and not listed: how far it is (./added.mjs); null for a listed site. */
   added: AddedState | null;
+  /** The owner hid the grade from everyone else. Read without `includeHidden`, the grade fields above are then empty. */
+  hiddenByOwner: boolean;
 };
 
 /** What the code score is out of (lib/check-points.mjs CHECK_POINTS add up to it). */
@@ -112,9 +114,18 @@ const httpsLink = (v: unknown) => (typeof v === "string" && /^https:\/\//i.test(
 /** A saved result and when it was saved (the cache row's `at`, ms), as lib/cache.ts stores it. */
 type Saved = { v: Record<string, unknown> | null; at: number | null };
 
-export const loadNextProfile = cache(async (url: string): Promise<NextProfile | null> => {
-  const p = await loadPublicProfile(url);
-  if (!p) return null;
+/**
+ * `includeHidden` reads a grade the owner hid as if it were shown. Only the
+ * report download passes it, and only after proving the requester is the
+ * site's verified owner (app/report/print/route.ts); every page leaves it off,
+ * so nobody else ever sees a hidden grade. (A boolean, not an options object,
+ * so React's `cache` keys the two reads apart.)
+ */
+export const loadNextProfile = cache(async (url: string, includeHidden: boolean = false): Promise<NextProfile | null> => {
+  const loaded = await loadPublicProfile(url);
+  if (!loaded) return null;
+  // `p.hideGrade` drives every read below; the owner's own report reads past it, and the flag is kept in `hiddenByOwner`.
+  const p = includeHidden && loaded.hideGrade ? { ...loaded, hideGrade: false } : loaded;
   const client = db();
   const [row, rows, bases, full, review] = await Promise.all([
     client.execute({ sql: "SELECT ai_rubric, facts, shot_key, status, retry_at FROM portfolios WHERE url = ?", args: [url] }).then((r) => r.rows[0]),
@@ -228,5 +239,6 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
     // "Check again" is the verified owner's re-check (app/api/recheck), which exists only with claims by code on.
     recheck: codeClaimsEnabled(),
     added,
+    hiddenByOwner: loaded.hideGrade,
   };
 });
