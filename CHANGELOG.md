@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.0 - 2026-12-14
+
+### New
+
+- List engineering portfolios and more sites in other languages ([#405](https://github.com/n8watkins/portfolio-rank/pull/405))
+
 ## 0.28.0 - 2026-12-14
 
 ### New

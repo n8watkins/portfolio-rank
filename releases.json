@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.29.0",
+      "tag": "v0.29.0",
+      "date": "2026-12-14",
+      "time": "2026-12-14T15:54:58Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.29.0",
+      "previous": "v0.28.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "discovery",
+          "text": "List engineering portfolios and more sites in other languages",
+          "breaking": false,
+          "pr": 405,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/405",
+          "commit": "4df19163297ba407cc3a27016db2b02466c27ecf",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/4df19163297ba407cc3a27016db2b02466c27ecf"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.28.0",
       "tag": "v0.28.0",
       "date": "2026-12-14",
