@@ -25,6 +25,11 @@ async function freshDb() {
 test("addresses, masks and callbacks", () => {
   assert.equal(normalizeEmail("  Ada@Example.COM "), "ada@example.com");
   assert.equal(normalizeEmail("nope"), null);
+  // Odd addresses: anything that could break an email header, or isn't one, is refused.
+  for (const bad of ["a@b", "a b@example.com", "a@b@example.com", "a@example.com\r\nBcc: x@example.com", "<a@example.com>", "a,b@example.com", '"a"@example.com', "a@exa mple.com","@example.com", "a@example.c", "a@bücher.de", `${"a".repeat(250)}@example.com`, "", null, undefined, 42, {}]) {
+    assert.equal(normalizeEmail(bad), null, `refused: ${JSON.stringify(bad)}`);
+  }
+  assert.equal(normalizeEmail("first.last+tag@Sub.Example.co.uk"), "first.last+tag@sub.example.co.uk");
   assert.equal(maskEmail("ada@example.com"), "ad***@example.com");
   assert.equal(safeCallback("/top?x=1"), "/top?x=1");
   for (const bad of ["https://evil.example", "//evil.example", "/\\evil", "top"]) assert.equal(safeCallback(bad), null);
@@ -42,6 +47,8 @@ test("a link works once, for 15 minutes, and one address is one account", async 
   const t2 = await issueToken(db, { email: "ada@example.com", now: T0 + 10_000 });
   const second = await consumeToken(db, t2, { now: T0 + 11_000, secret: SECRET });
   assert.equal(second.account.id, first.account.id, "the same address finds the same account");
+  // Asking for a new link doesn't make the used one look like a stranger's: it still says "used".
+  assert.deepEqual(await consumeToken(db, t1, { now: T0 + 12_000, secret: SECRET }), { error: "used" });
 
   const t3 = await issueToken(db, { email: "ada@example.com", now: T0 });
   assert.deepEqual(await consumeToken(db, t3, { now: T0 + TOKEN_TTL_MS + 1, secret: SECRET }), { error: "expired" });
