@@ -309,11 +309,22 @@ test("claims: sign-in required, review by the site owner, then owner actions; st
   assert.equal((await call(admin, "POST", "/api/admin/claims", { id: mine.id, decision: "verified" })).body.claim.status, "verified");
   assert.equal((await call(admin, "POST", "/api/admin/claims", { id: mine.id, decision: "rejected" })).status, 409);
 
-  // The owner hides the grade: the report is the owner's alone.
-  assert.deepEqual((await call(j, "POST", "/api/owner/actions", { url: OWNED, action: "hide_grade" })).body.state, { hideGrade: true, removedAt: null, removeAfter: null });
+  // Before hiding, anyone signed in gets the full report, with no "only you" note.
   const stranger = jar((await account()).cookie);
-  assert.equal((await call(stranger, "GET", `/report/print?url=${encodeURIComponent(OWNED)}`)).status, 403);
-  assert.equal((await call(j, "GET", `/report/print?url=${encodeURIComponent(OWNED)}`)).status, 200);
+  const shown = await call(stranger, "GET", `/report/print?url=${encodeURIComponent(OWNED)}`);
+  assert.equal(shown.status, 200);
+  assert.ok(shown.text.includes("data-section=") && !shown.text.includes("data-hidden-grade"), "shown grade: full report, no private note");
+
+  // The owner hides the grade: the report is the owner's alone, and still the full one.
+  assert.deepEqual((await call(j, "POST", "/api/owner/actions", { url: OWNED, action: "hide_grade" })).body.state, { hideGrade: true, removedAt: null, removeAfter: null });
+  const refused = await call(stranger, "GET", `/report/print?url=${encodeURIComponent(OWNED)}`);
+  assert.equal(refused.status, 403);
+  assert.ok(!refused.text.includes("data-section=") && !refused.text.includes('data-stat="code"'), "a stranger sees nothing of a hidden grade");
+  const own = await call(j, "GET", `/report/print?url=${encodeURIComponent(OWNED)}`);
+  assert.equal(own.status, 200);
+  assert.ok(own.text.includes("data-hidden-grade"), "the owner is told only they can see it");
+  assert.ok(own.text.includes("data-section=") && own.text.includes('class="ways'), "the owner's hidden grade: the full report, sections and fixes");
+  assert.ok(own.text.includes('data-stat="code"'), "the owner's hidden grade: the code score");
   assert.equal((await call(stranger, "POST", "/api/owner/actions", { url: OWNED, action: "remove", confirm: true })).status, 403);
 
   const regrade = await call(j, "POST", "/api/owner/actions", { url: OWNED, action: "regrade" });

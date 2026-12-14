@@ -71,6 +71,7 @@ const profile = (over = {}) => ({
   report: richReport(),
   claim: { can: "", steps: "" },
   recheck: false,
+  hiddenByOwner: false,
   ...over,
 });
 
@@ -162,6 +163,11 @@ test("the tier and its place: shown with tiers on, provisional under the thresho
 test("a hidden grade shows no report, and nothing unsafe reaches the page", () => {
   const hidden = draw(profile({ p: { ...profile().p, hideGrade: true }, report: null, code: null }));
   assert.ok(hidden.includes("The owner of this portfolio chose to hide its report.") && !hidden.includes("ways to improve") && !hidden.includes('data-stat="code"'));
+  assert.ok(!draw(profile()).includes("data-hidden-grade"), "a shown grade has no private note");
+  // The verified owner's own download (loadNextProfile(url, true)): the full report, marked as theirs alone.
+  const own = draw(profile({ hiddenByOwner: true }));
+  assert.ok(own.includes("data-hidden-grade") && own.includes("Only you can see this report"));
+  assert.ok(own.includes("ways to improve") && own.includes('data-stat="code"') && own.includes('data-section="speed"'), "the owner's hidden grade: the full report");
   const bad = draw(profile({ socials: { github: "javascript:alert(1)", linkedin: null, x: null }, shots: { desktop: { src: "javascript:x", width: 1, height: 1, tall: false }, phone: null, thumb: "" } }));
   assert.ok(!bad.includes("javascript:"), "only web addresses are linked or shown");
 });

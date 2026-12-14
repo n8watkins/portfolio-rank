@@ -249,7 +249,7 @@ test("the report download shows the code checks only: it reads the profile, neve
   for (const f of ["app/report/print/route.ts", "lib/report-card.mjs"]) {
     assert.doesNotMatch(read(f), /ai_rubric|keptOutputs|judgmentLines|geminiAnswered|quality_score/, f);
   }
-  assert.match(read("app/report/print/route.ts"), /loadNextProfile\(url\)/, "the profile's own data");
+  assert.match(read("app/report/print/route.ts"), /loadNextProfile\(url, state\.hideGrade\)/, "the profile's own data (a hidden grade only past the owner check)");
 });
 
 test("no Gemini score or note reaches a page: the leaderboard chips, home and the search description read code facts only", () => {

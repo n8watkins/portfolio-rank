@@ -100,9 +100,10 @@ export async function GET(req: Request) {
     if (proof !== "control") return page(403, "Grade hidden", "The owner of this portfolio chose to hide its grade.");
   }
   // Exactly what the profile shows (lib/profile-next/load.ts), so the report gains whatever the profile gains.
-  const d = await loadNextProfile(url);
+  // Past the check above, a hidden grade is only ever read by its verified owner: their report is the full one.
+  const d = await loadNextProfile(url, state.hideGrade);
   if (!d) return page(404, "Not found", "That portfolio isn't on PortfolioRank.");
-  if (!d.report?.sections.length && !d.code && !d.p.hideGrade) return page(404, "No report yet", "This portfolio hasn't been measured yet.");
+  if (!d.report?.sections.length && !d.code) return page(404, "No report yet", "This portfolio hasn't been measured yet.");
   const html = renderReportCard({
     d,
     place: placeOf(d.tier),
