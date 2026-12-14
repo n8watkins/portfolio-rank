@@ -8,6 +8,7 @@ import { ScreenshotFrame } from "@/components/ui/ScreenshotFrame";
 import { btnPrimary, btnSecondary } from "@/components/ui/styles";
 import { useClientSession } from "@/lib/session-client";
 import { afterProof, scheduledAction } from "@/components/claim/flow-rules";
+import { eventHeaders } from "@/lib/events/client";
 
 type Claim = {
   url: string;
@@ -32,7 +33,7 @@ const stepIndex = (s: Step) => (s === "loading" || s === "signin" ? 0 : ["checki
 
 async function post(path: string, body: unknown): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
   try {
-    const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json", ...eventHeaders() }, body: JSON.stringify(body) });
     return { ok: res.ok, status: res.status, body: await res.json().catch(() => ({})) };
   } catch {
     return { ok: false, status: 0, body: { error: "network" } };

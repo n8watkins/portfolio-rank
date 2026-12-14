@@ -296,6 +296,7 @@ function Actions({ d, where }: { d: NextProfile; where: "hero" | "bar" }) {
       {/* An added site's page is shared too: its owner's way to show it. */}
       <ShareButton
         url={`${SITE_URL}${p.path}`}
+        reportOf={p.url}
         title={p.name}
         buttonClassName={s.act}
         ariaLabel="Share"
@@ -1135,6 +1136,7 @@ function ShareAndClaim({
           </p>
           <ShareButton
             url={`${SITE_URL}${p.path}`}
+            reportOf={p.url}
             title={p.name}
             buttonClassName={`${s.ctaShare} ${r.shareMain}`}
           >

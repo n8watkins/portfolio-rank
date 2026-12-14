@@ -150,7 +150,7 @@ Whether the key is set is not confirmed.
    4. counts what each stage has waiting.
 5. **Run the AI stages** below, in order, in batches of 20 requests.
 6. **Write the summary**, then purge cached profiles, then send the owner alerts (one email a day for each condition that holds).
-7. **Roll up and prune the log tables** (`pipeline/retention.mjs`).
+7. **Roll up and prune the log tables** (`pipeline/retention.mjs`), the measurement events older than 365 days among them (see "Measurement events" below).
 
 ### The AI stages
 
@@ -511,6 +511,22 @@ Always on; no switch.
 5. **What it changes: nothing.**
    A report never moves a site's rank, tier, score, votes or listing.
    Fixing what it points at is your own step: a re-capture, a review row or a removal.
+
+### Measurement events
+
+What people do, counted so a change can be judged by outcomes and not clicks (docs/COMMERCIALIZATION_PRD.md, "Instrumentation").
+On by default; `EVENTS_ENABLED=false` turns recording off (it is not in `wrangler.jsonc`, so it is unset and on).
+Nothing personal is stored: every id is a hash keyed with the server's secret, every other value is a code from a fixed list (`lib/events/core.mjs`).
+
+1. **The server records what it already does**, in the route that does it, after the action succeeds (`lib/events/server.ts` `track`):
+   a vote (`battle_completed`, `app/api/rank/route.ts`), a claim that becomes verified (`portfolio_claimed`, `lib/games/claims.mjs` `setClaimStatus`, whichever route or your review verifies it), an /add (`grade_started`, then `grade_completed` or `grade_failed` with the reason, `app/api/add/route.ts`), an owner's re-check (`portfolio_rechecked`, and `fix_verified` for each check that failed in the saved results and passes now, `app/api/recheck/route.ts`), a report download or a report link emailed (`report_shared`, `app/report/print/route.ts`, `app/api/report/email/route.ts`) and an account's first sign-in (`signup_completed`, `auth.ts`, `lib/events/signup.mjs`).
+2. **The browser sends the few the server can't see** (`lib/events/client.ts` to `POST /api/events`, checks in `lib/events/intake.mjs`): a home page view and which way in was followed (the home page is a cached render), a fix prompt copied, a profile link shared.
+   Same origin, exact fields only, at most 120 an hour per tab and 600 per network; anything else is refused and nothing is written.
+   A browser with Global Privacy Control or Do Not Track sends none of these.
+3. **Each event is counted once**: its id is a keyed hash of what makes it one event (the vote's row, the claim's id, the re-check's time, a download's person, site and day), and a repeat is ignored.
+4. **Bots and internal traffic are flagged, not mixed in**: crawlers, scripts and headless browsers are `bot`; the site's own jobs (a User-Agent naming portfolio-rank) and your own account are `internal`.
+5. **You read the summary** with `pass-env run -- node scripts/events-report.mjs` (`--days=30` by default, `--json` for the numbers): each rate with its numerator, denominator and sample size, people only, claim follow-ups only for claims at least 7 days old.
+6. **They are deleted after 365 days** by the nightly retention (`pipeline/retention.mjs`, step 7 of the run).
 
 ### Ranking
 

@@ -42,7 +42,7 @@ export function Ways({ ways, url, checkedOn, method }: { ways: WayCard[]; url: s
           {method}
         </div>
         {n > 0 && (
-          <PromptButton prompt={prompt} className={`${s.fixBtn} ${r.copyBtn}`} disabled={ticked.length === 0}>
+          <PromptButton prompt={prompt} site={url} className={`${s.fixBtn} ${r.copyBtn}`} disabled={ticked.length === 0}>
             <WandSparkles className={s.icS} aria-hidden />
             <span aria-live="polite">{ticked.length ? `Copy ${ticked.length} as a prompt` : "Tick one to copy"}</span>
           </PromptButton>

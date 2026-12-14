@@ -11,6 +11,7 @@ import { INTRO_COOKIE } from "@/components/play/intro";
 import { useStoredFlag } from "@/lib/client-state";
 import { isTextField } from "@/lib/dom";
 import { frameOf, hasPhoneFrame } from "@/lib/shot-url";
+import { eventHeaders } from "@/lib/events/client";
 
 // The face-off on the real votes (/api/rank): two portfolios, pick the one
 // you'd hire from, then see how the crowd leans on the cards themselves.
@@ -186,7 +187,7 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
       try {
         res = await fetch("/api/rank", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...eventHeaders() },
           body: JSON.stringify({ winner: pair[side].url, loser: pair[other].url, star, token: pair.token }),
         });
         data = await res.json();

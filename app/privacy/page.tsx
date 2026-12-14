@@ -49,6 +49,15 @@ export default function PrivacyPage() {
               don&apos;t store your IP address in PortfolioRank&apos;s database. Where the site limits how often a network can do something, it stores only a
               one-way hash of the address, never the address itself, and deletes those counters within a day.
             </>,
+            <>
+              <strong>Usage counts.</strong> To learn whether the site helps people, it counts a few steps: a home page view, which way in you followed, a
+              vote, a site added, a claim, a fix prompt copied, a re-check, a report shared, a first sign-in. Each count holds the step, the time, your device
+              type (phone, tablet or computer), how you arrived (search, social, another site, email or direct), how long the step took and whether it worked.
+              It never holds an address, an email, your IP address, a page you visited or anything you typed. Your account, your browser tab and the
+              portfolio involved are stored only as one-way hashes keyed with a secret the site keeps, so the counts can&apos;t be read back to you or to a
+              site without it. If your browser sends Global Privacy Control or Do Not Track, the browser sends none of these counts; the steps the server does
+              for you anyway (a vote, a claim, a re-check) are still counted. Counts from bots, scripts and my own account are marked and kept apart.
+            </>,
           ]}
         />
       </LegalSection>
@@ -79,7 +88,8 @@ export default function PrivacyPage() {
         />
         <p>
           Saved only in your browser, never sent to the site: the auto-open setting and whether the face-off shows scores. A few notes last only while the
-          tab is open, such as whether the sign-in reminder was shown.
+          tab is open, such as whether the sign-in reminder was shown, and a random id for the tab with how it arrived, so the usage counts above can tell
+          one visit from another; it is gone when you close the tab, and it is not a cookie.
         </p>
         <p>The bot check on some forms (Cloudflare Turnstile) sets no cookies on this site.</p>
       </LegalSection>
@@ -294,6 +304,7 @@ export default function PrivacyPage() {
             ["Claims and the claims audit log", "As long as the site runs; deleting your account removes your name from it"],
             ["Listed site data", "While listed, then deleted 30 days after it leaves the list"],
             ["Hashed network counters (rate limits)", "At most a day"],
+            ["Usage counts (hashed ids, no addresses)", "365 days, or until you delete your account"],
             ["Problem reports about a profile", "Until handled, then 180 days"],
             ["Reports from the retired grader and their screenshots", "Until they are cleaned up, or until you delete your account"],
             ["An email address for a report", "Not stored: used once to send the email"],
@@ -320,11 +331,13 @@ export default function PrivacyPage() {
           items={[
             <>
               <strong>Download my data:</strong> signed in, one click gives you a JSON file of everything stored against your account: votes, likes, lists,
-              badges, quiz plays, poll votes, claims, the portfolio actions you took and the grades you asked for while signed in.
+              badges, quiz plays, poll votes, claims, the portfolio actions you took, the grades you asked for while signed in and the usage counts recorded
+              while you were signed in.
             </>,
             <>
               <strong>Delete my account:</strong> signed in, type your GitHub username to confirm. Your votes, likes, lists, badges, quiz plays, poll votes,
-              claims and the grades you asked for while signed in are deleted together in one step, and you are signed out. The leaderboard drops your votes at
+              claims, the grades you asked for while signed in and the usage counts recorded while you were signed in are deleted together in one step, and you
+              are signed out. The leaderboard drops your votes at
               its next recompute. Kept, because they name no one: anonymous counts, and a portfolio&apos;s own state, so a removal or a hidden grade you made
               stays in force with your account struck from the record of who made it.
             </>,

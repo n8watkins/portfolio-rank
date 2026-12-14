@@ -9,6 +9,7 @@ import { rememberRecheckNotice } from "./CheckAgain";
 import s from "./profile-next.module.css";
 import r from "./report.module.css";
 import c from "./claim.module.css";
+import { eventHeaders } from "@/lib/events/client";
 
 // The claim on the profile itself (CLAIMS_ENABLED, lib/claims/flag.mjs), in
 // place of the link to /claim: sign in with GitHub, prove the site is yours
@@ -95,7 +96,7 @@ async function call(method: "GET" | "POST", path: string, body?: unknown): Promi
     const res = await fetch(path, {
       method,
       cache: "no-store",
-      ...(body ? { headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}),
+      ...(body ? { headers: { "content-type": "application/json", ...eventHeaders() }, body: JSON.stringify(body) } : {}),
     });
     return { ok: res.ok, status: res.status, body: await res.json().catch(() => ({})) };
   } catch {
