@@ -47,7 +47,7 @@ export default function TermsPage() {
 
       <LegalSection id="checking" title="Checking a site">
         <p>
-          Only check or grade sites that are public. Checking a site adds it to PortfolioRank; you can ask for removal at any time (see{" "}
+          Only check or add sites that are public. Checking a site adds it to PortfolioRank; you can ask for removal at any time (see{" "}
           <a href="/removal" className={linkClass}>
             Remove or don&apos;t name me
           </a>

@@ -6,10 +6,9 @@ import { hiddenUrls } from "@/lib/roster";
 import { CONTRIBUTOR_COUNT_LABEL } from "@/lib/portfolio-count";
 import { factLines } from "@/lib/grader/report.mjs";
 import { freshGrade } from "@/lib/fresh-facts.mjs";
-import { GEMINI_SAYS_PORTFOLIO_SQL } from "@/pipeline/rubric.mjs";
 import { liveCounts, siteStats } from "@/lib/games/stats.mjs";
 import { gamesEnabled } from "@/lib/games/server";
-import { rankedSites } from "@/lib/tiers-board";
+import { countedVotes, rankedSites } from "@/lib/tiers-board";
 import { eloOrder } from "@/lib/leaderboard";
 import { familyOf, isPublicTier, tierLabel } from "@/lib/tiers.mjs";
 import { peekTierMeta } from "@/lib/tiers-db.mjs";
@@ -48,8 +47,12 @@ const POOL_SIZE = 300;
 type PoolSite = {
   url: string;
   name: string;
-  /** Its place in the order /top shows (boardOrder). */
+  /** Its place in the order /top shows (boardOrder); a tie shares it (lib/tiers.mjs sameStanding). */
   rank: number;
+  /** True when another site shares the place ("=1"). */
+  tied?: boolean;
+  /** Its "top N%" as /top and its profile state it, with tiers shown (a tie counts whole); else null. */
+  top?: number | null;
   /** Its Tier (every letter) while tiers are shown, else null: shown only when public. Never Gemini's letter. */
   tier: string | null;
 };
@@ -69,7 +72,7 @@ const rankingV2 = () => /^true$/i.test(String(process.env.RANKING_V2 ?? ""));
 async function boardOrder(limit: number): Promise<{ sites: PoolSite[]; total: number }> {
   if (rankingV2()) {
     const { sites, total } = await rankedSites(limit);
-    return { sites: sites.map((s) => ({ url: s.url, name: s.name, rank: s.rank, tier: s.tier })), total };
+    return { sites: sites.map((s) => ({ url: s.url, name: s.name, rank: s.rank, tied: s.tied, top: s.top, tier: s.tier })), total };
   }
   // The whole ELO board (people's votes only, so a few hundred rows), so `total` is its size.
   const all = await eloOrder(100_000);
@@ -117,6 +120,8 @@ export type ShowItem = {
   /** The public Tier, or null (tiers hidden, or none). */
   tier: string | null;
   rank: number;
+  /** True when another site shares the place. */
+  tied?: boolean;
   href: string;
 };
 
@@ -134,6 +139,7 @@ async function showcase(pool: PoolSite[], count = 6): Promise<ShowItem[]> {
     hero: heroOf(shots.get(p.url)!),
     tier: letters.get(p.url) ?? null,
     rank: p.rank,
+    tied: p.tied === true,
     href: reportPath(p.url),
   }));
 }
@@ -163,13 +169,13 @@ export type TopTen =
  * Gemini's order or letter (owner, 2026-11-22).
  */
 async function topTen(): Promise<TopTen> {
-  const item = (url: string, rank: number, score: string): BoardItem => {
+  const item = (url: string, rank: number, score: string, tied = false): BoardItem => {
     const p = byUrl.get(url);
-    return { url, name: p?.name ?? domainOf(url), line: p?.tagline || domainOf(url), rank, tied: false, hero: null, score, href: reportPath(url) };
+    return { url, name: p?.name ?? domainOf(url), line: p?.tagline || domainOf(url), rank, tied, hero: null, score, href: reportPath(url) };
   };
   const shown = rankingV2();
   const rows: BoardItem[] = shown
-    ? (await rankedSites(10)).sites.map((s) => item(s.url, s.rank, isPublicTier(s.tier) ? s.tier : ""))
+    ? (await rankedSites(10)).sites.map((s) => item(s.url, s.rank, isPublicTier(s.tier) ? s.tier : "", s.tied))
     : (await eloOrder(10)).map((r, i) => item(r.url, i + 1, String(Math.round(r.elo))));
   const shots = await shotBases(rows.map((r) => r.url));
   for (const r of rows) r.hero = shots.has(r.url) ? heroOf(shots.get(r.url)!) : null;
@@ -177,22 +183,23 @@ async function topTen(): Promise<TopTen> {
 }
 
 /** `tier`: the site's public Tier while tiers are shown, else null; never Gemini's letter. */
-export type GradedItem = { url: string; name: string; domain: string; tier: string | null; at: string; hero: string | null; href: string };
+export type MeasuredItem = { url: string; name: string; domain: string; tier: string | null; at: string; hero: string | null; href: string };
 
-/** The newest Gemini grades that say portfolio; CASE forms, so text that is not JSON is skipped, never an error. */
-export const RECENT_GRADES_SQL = `SELECT url, at FROM (
-  SELECT url, CASE WHEN json_valid(ai_rubric) THEN json_extract(ai_rubric, '$.judged_at') END AS at
-  FROM portfolios
-  WHERE delisted_at IS NULL AND ai_rubric IS NOT NULL AND ${GEMINI_SAYS_PORTFOLIO_SQL("ai_rubric")}
-) WHERE at IS NOT NULL ORDER BY at DESC LIMIT 30`;
+/**
+ * The listed sites the code checks measured last (portfolios.facts_at, the
+ * newest measured facts): what the ranking starts from. No AI grade is read
+ * (the grader is off; owner, 2026-12-13: the home card says "Recently
+ * measured").
+ */
+export const RECENT_MEASURED_SQL = `SELECT url, facts_at AS at FROM portfolios
+  WHERE delisted_at IS NULL AND facts_at IS NOT NULL
+  ORDER BY facts_at DESC LIMIT 30`;
 
-/** The portfolios Gemini graded most recently. Cached an hour: it reads the whole list. */
-async function recentlyGraded(count = 6): Promise<GradedItem[]> {
+/** The portfolios the code checks measured most recently. Cached an hour: it reads the whole list. */
+async function recentlyMeasured(count = 6): Promise<MeasuredItem[]> {
   const hidden = await hiddenUrls();
-  const { items } = await cached<{ items: { url: string; at: string }[] }>("home", "recent-grades", { ttlMs: HOUR }, async () => {
-    const res = await db().execute(
-      RECENT_GRADES_SQL
-    );
+  const { items } = await cached<{ items: { url: string; at: string }[] }>("home", "recent-measured", { ttlMs: HOUR }, async () => {
+    const res = await db().execute(RECENT_MEASURED_SQL);
     return { items: res.rows.map((r) => ({ url: String(r.url), at: String(r.at) })) };
   });
   const list = items.filter((r) => byUrl.has(r.url) && !hidden.has(r.url)).slice(0, count);
@@ -226,18 +233,24 @@ async function liveStats(listed: number): Promise<LiveStat[]> {
     }),
   ]);
   const shown = tiersShown();
-  // Portfolios with an S Tier (earned with face-off wins), from the daily run's S band; never Gemini's S.
-  const sTiers = shown
-    ? await peekTierMeta(db()).then((m) => Object.values((m as { sBand?: { counts?: Record<string, number> } } | null)?.sBand?.counts ?? {}).reduce((a, b) => a + b, 0))
-    : 0;
+  // With tiers shown, the daily run's facts (the S band, the library size) and the people's votes the ranking counts,
+  // so this card says what /top says (lib/tiers-board.ts); never Gemini's S.
+  const [meta, counted] = shown
+    ? await Promise.all([peekTierMeta(db()) as Promise<{ n?: number; sBand?: { counts?: Record<string, number> } } | null>, countedVotes()])
+    : [null, 0];
+  // Portfolios with an S Tier (earned with face-off wins).
+  const sTiers = Object.values(meta?.sBand?.counts ?? {}).reduce((a, b) => a + b, 0);
   const n = (v: number) => v.toLocaleString("en-US");
   const out: (LiveStat | null)[] = [
     // The same count as the hero: listed and not hidden.
     { key: "portfolios", label: "Portfolios listed", value: n(listed), tone: 1 },
     // Beside it, the people who listed them (the community list's contributors).
     { key: "contributors", label: "Contributors to the list", value: CONTRIBUTOR_COUNT_LABEL, tone: 3 },
-    // Listed, not hidden, Gemini answered and did not say "not a portfolio" (lib/games/stats.mjs siteStats).
-    { key: "graded", label: "Graded by AI", value: n(site.graded), tone: 2 },
+    // With tiers shown, the portfolios ranked from code checks, as /top counts them: the page says no AI grades a page.
+    // Otherwise listed, not hidden, Gemini answered and did not say "not a portfolio" (lib/games/stats.mjs siteStats).
+    shown && meta?.n
+      ? { key: "ranked", label: "Ranked by code checks", value: n(meta.n), tone: 2 }
+      : { key: "graded", label: "Graded by AI", value: n(site.graded), tone: 2 },
     site.ownDomainPct == null ? null : { key: "own", label: "On their own domain", value: `${site.ownDomainPct}%`, tone: 4 },
     site.commonRole ? { key: "role", label: "Most common role", value: site.commonRole.label, tone: 3 } : null,
     // A quiet week would read as a dead site: then a number that is never 0.
@@ -246,7 +259,14 @@ async function liveStats(listed: number): Promise<LiveStat[]> {
       : sTiers > 0
         ? { key: "sTiers", label: "Portfolios in tier S", value: n(sTiers), tone: 3 }
         : null,
-    counts.votes > 0 ? { key: "votes", label: "Votes all time", value: n(counts.votes), tone: 1 } : null,
+    // With tiers shown, the people's votes that count, as /top states it; otherwise every vote cast, practice ones too.
+    shown
+      ? counted > 0
+        ? { key: "votes", label: "People's votes counted", value: n(counted), tone: 1 }
+        : null
+      : counts.votes > 0
+        ? { key: "votes", label: "Votes all time", value: n(counts.votes), tone: 1 }
+        : null,
     site.resumePct == null ? null : { key: "resume", label: "Link a resume", value: `${site.resumePct}%`, tone: 2 },
     shown && site.averageTier ? { key: "tier", label: "Average tier", value: tierLabel(site.averageTier.tier), tone: 4 } : null,
     site.gradedThisWeek > 0 ? { key: "week", label: "Graded this week", value: n(site.gradedThisWeek), tone: 2 } : null,
@@ -264,6 +284,10 @@ export type PortfolioOfTheDay = {
   /** The public Tier while tiers are shown, else null; never Gemini's letter. */
   tier: string | null;
   rank: number;
+  /** True when another site shares the place. */
+  tied: boolean;
+  /** "Top N%": as /top and the profile state it while tiers are shown (a tie counts whole), else from the place. */
+  top: number;
   total: number;
   /** What `rank` is a place in: /top's order in this flag state. */
   order: "code checks and votes" | "face-off votes";
@@ -306,6 +330,8 @@ async function portfolioOfTheDay(pool: PoolSite[], total: number, skip: Set<stri
       hero: heroOf(base),
       tier: (await lettersFor([p.url])).get(p.url) ?? null,
       rank: p.rank,
+      tied: p.tied === true,
+      top: p.top ?? topPct(p.rank, total),
       total,
       order: rankingV2() ? "code checks and votes" : "face-off votes",
       // No Gemini answer is shown (owner, 2026-11-23).
@@ -331,11 +357,13 @@ export async function homeData() {
   await ensureSchema();
   const { pool, total: ranked, hidden } = await visiblePool();
   const total = FEED.filter((p) => !hidden.has(p.url)).length;
-  const [show, top, recent, stats, poll] = await Promise.all([showcase(pool), topTen(), recentlyGraded(), liveStats(total), polls()]);
+  const [show, top, recent, stats, poll] = await Promise.all([showcase(pool), topTen(), recentlyMeasured(), liveStats(total), polls()]);
   const potd = await portfolioOfTheDay(pool, ranked, new Set(show.map((s) => s.url)));
   return {
     /** Listed portfolios anyone can see (the browse grid's count). */
     total,
+    /** With tiers shown, the portfolios ranked, as /top counts them (the library); null otherwise. */
+    ranked: tiersShown() ? ranked : null,
     showcase: show,
     top,
     recent,

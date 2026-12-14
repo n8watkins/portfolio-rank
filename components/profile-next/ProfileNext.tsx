@@ -17,6 +17,7 @@ import {
   Mail,
   Monitor,
   Palette,
+  Plus,
   Search,
   Share2,
   ShieldCheck,
@@ -39,7 +40,11 @@ import {
 import type { NextProfile } from "@/lib/profile-next/load";
 import { SITE_HOST, SITE_URL } from "@/lib/site";
 import { BASE_ELO } from "@/lib/elo";
+import { PROVISIONAL_BELOW, isProvisional } from "@/lib/tiers-copy";
+import { ROUTES } from "@/lib/nav";
+import { AddedSteps } from "./AddedSteps";
 import { CheckAgain } from "./CheckAgain";
+import { ClaimPanel } from "./ClaimPanel";
 import { FloatingBar } from "./FloatingBar";
 import { Rail } from "./Rail";
 import { Shots } from "./Shots";
@@ -286,16 +291,17 @@ function Actions({ d, where }: { d: NextProfile; where: "hero" | "bar" }) {
           >
             <Bookmark aria-hidden />
           </AddToListButton>
-          <ShareButton
-            url={`${SITE_URL}${p.path}`}
-            title={p.name}
-            buttonClassName={s.act}
-            ariaLabel="Share"
-          >
-            <Share2 aria-hidden />
-          </ShareButton>
         </>
       )}
+      {/* An added site's page is shared too: its owner's way to show it. */}
+      <ShareButton
+        url={`${SITE_URL}${p.path}`}
+        title={p.name}
+        buttonClassName={s.act}
+        ariaLabel="Share"
+      >
+        <Share2 aria-hidden />
+      </ShareButton>
       <a
         className={s.visit}
         href={p.visitUrl}
@@ -336,7 +342,13 @@ function Tier({ d }: { d: NextProfile }) {
         >
           <Info aria-hidden />
         </a>
-        <p className={s.tierP}>It joins the face-offs once it&apos;s graded.</p>
+        <p className={s.tierP}>
+          {d.added?.review === "declined"
+            ? "It was not added to the face-offs."
+            : d.code
+              ? "Once it is checked, it joins the face-offs where its code score puts it; people's votes move it from there."
+              : "Its code score comes with its first measure, and then it joins the face-offs."}
+        </p>
         <CodeScore code={d.code} />
       </div>
     );
@@ -345,10 +357,15 @@ function Tier({ d }: { d: NextProfile }) {
   const votes = t.votes.toLocaleString("en-US");
   // With tiers shown (RANKING_V2) the letter, as designed; otherwise what today's profile shows: the ELO, printed
   // as it prints it, and its votes.
+  // A place with fewer than PROVISIONAL_BELOW counted votes says so, as the leaderboard explains it (lib/tiers-copy.ts).
+  const provisional = t.tier && isProvisional(t.votes) ? ` Provisional: placed by its code checks until ${PROVISIONAL_BELOW} people's votes have counted.` : "";
+  // Its place and the pool it is ranked in, as /top and the portfolio of the day state them.
+  const place = t.tier && t.topPct != null && t.of ? `Top ${t.topPct}% of ${t.of.toLocaleString("en-US")} ranked portfolios. ` : "";
   const text = t.tier
-    ? t.seeded
-      ? "Started here from the code measurements; people's votes move it from here."
-      : "Placed by people's votes in face-offs; they move it from here."
+    ? place +
+      (t.seeded
+        ? "Started here from the code measurements; people's votes move it from here."
+        : "Placed by people's votes in face-offs; they move it from here.") + provisional
     : t.tiersShown
       ? `Not ranked yet, so no tier. Every site starts at an ELO of ${BASE_ELO}; it moves as people vote in face-offs.`
       : `Every site starts at an ELO of ${BASE_ELO}; it moves as people vote in face-offs.`;
@@ -388,10 +405,11 @@ function CodeScore({ code, letterAbove = false }: { code: NextProfile["code"]; l
   if (!code) return null;
   const tier = letterAbove ? null : code.tier;
   return (
-    <div className={s.code} data-code-score={code.points} data-code-tier={tier?.tier}>
+    <div className={s.code} data-code-score={code.points} data-code-tier={tier?.tier} data-code-estimate={code.estimate ? "" : undefined}>
       <div>
-        <p className={s.tierK}>Code score</p>
+        <p className={s.tierK}>{code.estimate ? "Estimated code score" : "Code score"}</p>
         <p className={s.tierV}>
+          {code.estimate && <span className={s.vh}>about </span>}
           {code.points}
           <small> / {code.max}</small>
         </p>
@@ -417,9 +435,11 @@ function CodeScore({ code, letterAbove = false }: { code: NextProfile["code"]; l
         </div>
       )}
       <p className={s.tierP}>
-        {tier
-          ? "Points and tier from the automated checks, the same for every site; people's votes will refine the tier."
-          : "Points from the automated checks, the same for every site."}
+        {code.estimate
+          ? "An estimate: the checks that need the browser visit count at the typical value of the listed sites until it is measured."
+          : tier
+            ? "Points and tier from the automated checks, the same for every site; people's votes will refine the tier."
+            : "Points from the automated checks, the same for every site."}
       </p>
     </div>
   );
@@ -1005,7 +1025,7 @@ function ReportSections({ d, report }: { d: NextProfile; report: Report }) {
           How we check
         </a>
         {" · "}
-        <CheckAgain url={d.p.url} enabled={d.recheck} />
+        <CheckAgain url={d.p.url} enabled={d.recheck} claimHref={d.claimsInline ? "#pn-claim" : undefined} />
       </span>
     </p>
   );
@@ -1155,20 +1175,43 @@ function ShareAndClaim({
           </ShareButton>
         </div>
       </div>
-      <div className={r.claimrow}>
-        <div>
-          <h2 className={r.shareH}>Is this your portfolio?</h2>
-          <p className={r.shareP}>{d.claim.can}</p>
-          <p className={r.claimSteps}>{d.claim.steps}</p>
+      {d.claimsInline ? (
+        // CLAIMS_ENABLED: the whole claim, and then the owner's tools, right here.
+        <ClaimPanel
+          url={p.url}
+          domain={p.domain}
+          can={d.claim.can}
+          steps={d.claim.steps}
+          recheck={d.recheck}
+        />
+      ) : (
+        <div className={r.claimrow}>
+          <div>
+            <h2 className={r.shareH}>Is this your portfolio?</h2>
+            <p className={r.shareP}>{d.claim.can}</p>
+            <p className={r.claimSteps}>{d.claim.steps}</p>
+          </div>
+          <a
+            className={s.ctaClaim}
+            href={`/claim?url=${encodeURIComponent(p.url)}`}
+          >
+            <ShieldCheck aria-hidden />
+            Claim
+          </a>
         </div>
-        <a
-          className={s.ctaClaim}
-          href={`/claim?url=${encodeURIComponent(p.url)}`}
-        >
-          <ShieldCheck aria-hidden />
-          Claim
-        </a>
-      </div>
+      )}
+      {ROUTES.add && (
+        <div className={r.claimrow}>
+          <div>
+            <h2 className={r.shareH}>Have a portfolio of your own?</h2>
+            <p className={r.shareP}>Add it for free: the same checks, a page like this one, and a place in the face-offs.</p>
+          </div>
+          <a className={s.ctaShare} href={ROUTES.add}>
+            <Plus aria-hidden />
+            Add yours
+          </a>
+        </div>
+      )}
     </section>
   );
 }
@@ -1267,6 +1310,7 @@ export function ProfileNext({
                 />
               </div>
             </section>
+            {d.added && <AddedSteps added={d.added} />}
             {shown ? (
               <ReportSections d={d} report={shown} />
             ) : (

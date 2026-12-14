@@ -13,6 +13,8 @@ import { broadcastMode, newsletterTick as tick } from "../lib/newsletter/send.mj
 import { emailSender } from "../pipeline/alerts.mjs";
 import { testStandInsAllowed } from "../lib/test-mode.mjs";
 
+/** The five-minute Cron Trigger (wrangler.jsonc) this tick runs on (./index.ts, ./crons.ts "five-minute"). */
+export const NEWSLETTER_CRON = "*/5 * * * *";
 
 export type NewsletterEnv = {
   NEWSLETTER_ENABLED?: string;

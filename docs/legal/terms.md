@@ -25,7 +25,7 @@ I can remove votes, lists, claims or accounts that break these rules, and block 
 
 ## Checking a site
 
-Only check or grade sites that are public.
+Only check or add sites that are public.
 Checking a site adds it to PortfolioRank; you can ask for removal at any time (see [removal.md](removal.md)).
 
 ## Grades are opinions

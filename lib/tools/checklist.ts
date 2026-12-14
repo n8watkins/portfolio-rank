@@ -2,9 +2,9 @@ import type { QuickFacts } from "@/lib/grader/quick";
 // Relative, so the unit tests can import this file under plain Node.
 import { MIN_PROJECT_LINKS, newProjectRule, projectLinksText } from "../../pipeline/facts.mjs";
 
-// The portfolio checklist (app/api/tools/checklist): the free code checks of
-// "grade my portfolio" (lib/grader/quick.ts, saved under the grader's own
-// "grader:quick:<site>" key), plus HTTPS, each with a plain fix.
+// The portfolio checklist (app/api/tools/checklist): the free code checks
+// (lib/grader/quick.ts, saved under the "grader:quick:<site>" key), plus
+// HTTPS, each with a plain fix.
 
 export type ChecklistItem = {
   id: string;

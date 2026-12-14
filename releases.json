@@ -4,6 +4,114 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.25.0",
+      "tag": "v0.25.0",
+      "date": "2026-12-13",
+      "time": "2026-12-14T04:31:05Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.25.0",
+      "previous": "v0.24.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "report",
+          "text": "Download your portfolio's full report card from its profile, with every check and how to fix it, ready to print.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "4be247f264659e1c47ba727e94a9aee347d10c10",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/4be247f264659e1c47ba727e94a9aee347d10c10"
+        },
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "play",
+          "text": "Play now has a Badges tab with 18 badges to earn from face-offs and the quiz, and My page shows how many you have.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "1ca302a300b210e7676147dbfd1b9167f1d69db6",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/1ca302a300b210e7676147dbfd1b9167f1d69db6"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
+      "version": "0.24.0",
+      "tag": "v0.24.0",
+      "date": "2026-12-13",
+      "time": "2026-12-14T04:01:57Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.24.0",
+      "previous": "v0.23.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "profile",
+          "text": "Own a portfolio on PortfolioRank? Claim it right on its profile, then check it again after a fix, hide its report or remove it.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "8f00691f4dd0147915f71dcdc37b9df1d76f9e65",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/8f00691f4dd0147915f71dcdc37b9df1d76f9e65"
+        },
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "ranking",
+          "text": "The leaderboard now ranks every portfolio by tier: it starts from what the code checks and people's votes move it, with shared places for true ties and the old votes-only board at its own page.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "c0824e94f7df0d179b685b83984645a995fd320c",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/c0824e94f7df0d179b685b83984645a995fd320c"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
+      "version": "0.23.0",
+      "tag": "v0.23.0",
+      "date": "2026-12-13",
+      "time": "2026-12-13T23:57:39Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.23.0",
+      "previous": "v0.22.3",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "play",
+          "text": "If you just made your GitHub account, your face-off votes now count straight away.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "69e8250e7e65d921fc257ee73550916b17e9e3f9",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/69e8250e7e65d921fc257ee73550916b17e9e3f9"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "reading",
+          "text": "Pages that load their last section as you scroll to it are now read in full when they are measured.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "1e258732d32e7225e5db1133b2db91851fb95033",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/1e258732d32e7225e5db1133b2db91851fb95033"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.22.3",
       "tag": "v0.22.3",
       "date": "2026-12-13",

@@ -11,10 +11,12 @@ import { rankBand, type RankBand } from "./rank-band.mjs";
 import { TIER_LADDER, tierLabel } from "@/lib/tiers.mjs";
 import { fullPagePreview, heroOf, mobileOf, mshotsUrl, shotBases } from "@/lib/shots";
 import { hasPhoneFrame } from "@/lib/shot-url";
-import { toolsEnabled } from "@/lib/tools/server";
+import { claimsEnabled, codeClaimsEnabled } from "@/lib/claims/flag.mjs";
 import { psiKey } from "@/lib/tools/keys";
 import { profileReport, shareImageUrl } from "./report.mjs";
 import { claimCopy } from "./claim-copy.mjs";
+import { addedState, type AddedState } from "./added.mjs";
+import { addedReview } from "@/lib/reviews/added.mjs";
 
 // Everything the profile (app/p/[slug]) shows, read once per
 // render (React cache: the page and its metadata share one load): the profile
@@ -24,7 +26,14 @@ import { claimCopy } from "./claim-copy.mjs";
 // cached at the edge per site.
 
 /** One picture of the site for the screenshots: a tall full-page image that pans, or the top screenful (a still). */
-export type ShotView = { src: string; width: number; height: number; tall: boolean };
+export type ShotView = {
+  src: string;
+  width: number;
+  height: number;
+  tall: boolean;
+  /** The site's own share image standing in for a capture not taken yet (an added site): not a screenshot. */
+  share?: boolean;
+};
 
 export type NextTier = {
   /** The tier letter as shown (a real minus sign), or null while tiers are not shown (RANKING_V2 off) or the site has none. */
@@ -39,6 +48,9 @@ export type NextTier = {
   seeded: boolean;
   /** Tiers by ELO are shown at all (RANKING_V2). */
   tiersShown: boolean;
+  /** With tiers shown, its place as a top percentage and the portfolios ranked, as /top counts them; else null. */
+  topPct: number | null;
+  of: number | null;
   /** The site is in the face-offs (listed); an added site that is not shows "?" as today's profile does. */
   inFaceoffs: boolean;
 };
@@ -56,6 +68,11 @@ export type CodeScore = {
    * first daily run); null for a site outside the library.
    */
   tier: { tier: string; letter: string; band: RankBand | null; of: number | null } | null;
+  /**
+   * An added site not captured yet: the items only a capture measures count at the library's typical value
+   * (lib/check-points.mjs), so the score is shown as an estimate.
+   */
+  estimate?: boolean;
 };
 
 export type NextProfile = {
@@ -68,7 +85,13 @@ export type NextProfile = {
   own: { image: string | null; title: string };
   report: ReturnType<typeof profileReport> | null;
   claim: ReturnType<typeof claimCopy>;
+  /** CLAIMS_ENABLED: the claim runs on the profile (components/profile-next/ClaimPanel.tsx). */
+  claimsInline: boolean;
   recheck: boolean;
+  /** A site added through "Add your portfolio" and not listed: how far it is (./added.mjs); null for a listed site. */
+  added: AddedState | null;
+  /** The owner hid the grade from everyone else. Read without `includeHidden`, the grade fields above are then empty. */
+  hiddenByOwner: boolean;
 };
 
 /** What the code score is out of (lib/check-points.mjs CHECK_POINTS add up to it). */
@@ -91,17 +114,28 @@ const httpsLink = (v: unknown) => (typeof v === "string" && /^https:\/\//i.test(
 /** A saved result and when it was saved (the cache row's `at`, ms), as lib/cache.ts stores it. */
 type Saved = { v: Record<string, unknown> | null; at: number | null };
 
-export const loadNextProfile = cache(async (url: string): Promise<NextProfile | null> => {
-  const p = await loadPublicProfile(url);
-  if (!p) return null;
+/**
+ * `includeHidden` reads a grade the owner hid as if it were shown. Only the
+ * report download passes it, and only after proving the requester is the
+ * site's verified owner (app/report/print/route.ts); every page leaves it off,
+ * so nobody else ever sees a hidden grade. (A boolean, not an options object,
+ * so React's `cache` keys the two reads apart.)
+ */
+export const loadNextProfile = cache(async (url: string, includeHidden: boolean = false): Promise<NextProfile | null> => {
+  const loaded = await loadPublicProfile(url);
+  if (!loaded) return null;
+  // `p.hideGrade` drives every read below; the owner's own report reads past it, and the flag is kept in `hiddenByOwner`.
+  const p = includeHidden && loaded.hideGrade ? { ...loaded, hideGrade: false } : loaded;
   const client = db();
-  const [row, rows, bases, full] = await Promise.all([
-    client.execute({ sql: "SELECT ai_rubric, facts, shot_key FROM portfolios WHERE url = ?", args: [url] }).then((r) => r.rows[0]),
+  const [row, rows, bases, full, review] = await Promise.all([
+    client.execute({ sql: "SELECT ai_rubric, facts, shot_key, status, retry_at FROM portfolios WHERE url = ?", args: [url] }).then((r) => r.rows[0]),
     client
       .execute({ sql: "SELECT k, v, at FROM cache WHERE k IN (?, ?, ?)", args: [`inspect:${url}`, psiKey("mobile", url), psiKey("desktop", url)] })
       .then((r) => r.rows),
     shotBases([url]),
     fullPagePreview(url).catch(() => null),
+    // An added site's place in the owner's review (pipeline/added.mjs); a listed site has none to read.
+    p.listed ? null : addedReview(client, url),
   ]);
   const saved = (k: string): Saved => {
     const r = rows.find((x) => String(x.k) === k);
@@ -143,9 +177,17 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
     : profileReport({ url, inspect: inspect.v, facts, psi: psi.v, psiDesktop: psiDesktop.v, firstFive, design, inspectAt: inspect.at, psiAt: psi.at, psiDesktopAt: psiDesktop.at, picturesBase });
 
   const base = bases.get(url);
+  const ins = inspect.v?.ok === true ? inspect.v : null;
+  const ownImage = ins?.ogImageLoads === true ? shareImageUrl(ins.ogImage, ins.finalUrl ?? url) : null;
+  // Before its first capture (an added site), the site's own share image when it loads, as a posted link shows it;
+  // else mShots' picture of the page.
   const desktop: ShotView = full
     ? { src: full.desktop.src, width: full.desktop.width, height: full.desktop.height, tall: full.desktop.height > full.desktop.topHeight }
-    : { src: base ? heroOf(base) : mshotsUrl(url, 1200), width: 1440, height: 900, tall: false };
+    : base
+      ? { src: heroOf(base), width: 1440, height: 900, tall: false }
+      : ownImage
+        ? { src: ownImage, width: 1200, height: 630, tall: false, share: true }
+        : { src: mshotsUrl(url, 1200), width: 1440, height: 900, tall: false };
   // A capture whose phone view was missing has no phone picture (lib/shot-url.ts): the laptop alone, never a broken image.
   const phone: ShotView | null = full
     ? full.phone
@@ -156,7 +198,15 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
       : null;
 
   const ladder = t?.shown ? TIER_LADDER.find((x) => x.tier === t.shown) : null;
-  const ins = inspect.v?.ok === true ? inspect.v : null;
+  const checkedAt = Math.max(0, ...[p.saved.quick?.at, inspect.at, psi.at].map((n) => (Number.isFinite(n) ? Number(n) : 0)));
+  const added = addedState({
+    listed: Boolean(p.listed),
+    captured: Boolean(row?.shot_key && String(row.status ?? "") === "live"),
+    failedUntil: row && String(row.status ?? "") !== "live" && row.retry_at != null ? String(row.retry_at) : null,
+    review,
+    addedAt: p.addedAt,
+    checkedAt: checkedAt || null,
+  });
   return {
     p,
     tier: {
@@ -168,20 +218,27 @@ export const loadNextProfile = cache(async (url: string): Promise<NextProfile | 
       elo: t ? t.elo : p.standing.elo,
       seeded: Boolean(t?.seeded),
       tiersShown: t != null,
-      // A site added through "Add your portfolio" is not in the face-offs until it is graded and listed.
+      topPct: t?.shown ? t.top : null,
+      of: t?.shown ? t.of : null,
+      // A site added through "Add your portfolio" is not in the face-offs until the owner OKs it and it is listed.
       inFaceoffs: Boolean(p.listed),
     },
-    code,
+    // Before an added site's first capture its score counts the unmeasured items at the library's typical value: an estimate.
+    code: code && added && added.stage !== "measured" ? { ...code, estimate: true } : code,
     shots: { desktop, phone, thumb: full ? full.desktop.thumb : desktop.src },
     socials: ins ? { github: httpsLink(ins.githubUrl), linkedin: httpsLink(ins.linkedinUrl), x: httpsLink(ins.xUrl) } : { github: null, linkedin: null, x: null },
     // The site's own share card, as a posted link to it shows: its share image (only one that loads, over https) and its title.
     own: {
-      image: ins?.ogImageLoads === true ? shareImageUrl(ins.ogImage, ins.finalUrl ?? url) : null,
+      image: ownImage,
       title: [ins?.ogTitle, ins?.title].map((v) => (typeof v === "string" ? v.trim() : "")).find(Boolean) ?? p.name,
     },
     report,
-    claim: claimCopy({ tools: toolsEnabled() }),
-    // "Check again" is the verified owner's re-check (app/api/recheck), which exists only with the tools on.
-    recheck: toolsEnabled(),
+    claim: claimCopy({ code: codeClaimsEnabled(), inline: claimsEnabled() }),
+    // CLAIMS_ENABLED: the claim runs on the profile itself (./ClaimPanel.tsx) instead of a link to /claim.
+    claimsInline: claimsEnabled(),
+    // "Check again" is the verified owner's re-check (app/api/recheck), which exists only with claims by code on.
+    recheck: codeClaimsEnabled(),
+    added,
+    hiddenByOwner: loaded.hideGrade,
   };
 });

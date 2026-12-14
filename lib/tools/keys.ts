@@ -7,5 +7,5 @@ export const psiKey = (strategy: "mobile" | "desktop", url: string) => (strategy
 /** The share preview checker. */
 export const shareKey = (url: string) => `share:${url}`;
 
-/** "Grade my portfolio"'s free checks (lib/grader/quick.ts quickFacts), keyed by site key. */
+/** The free checks (lib/grader/quick.ts quickFacts), keyed by site key. */
 export const quickKey = (siteKey: string) => `grader:quick:${siteKey}`;

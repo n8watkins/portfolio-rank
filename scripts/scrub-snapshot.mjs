@@ -30,9 +30,9 @@ import { SNAPSHOT_FORMAT, countsOf, restoreSnapshot, upgradeSnapshot } from "./l
 export const KEEP = {
   portfolios: {
     why: "the sites themselves: address, name, status, capture facts, the grade, health marks (no owner or account column exists)",
-    columns: ["url", "name", "status", "reason", "shot_key", "meta", "checked_at", "captured_at", "ai_rubric", "delisted_at", "health", "health_reason", "health_fails", "health_first_fail_at", "health_checked_at", "final_url", "capture_attempts", "retry_at", "signals", "needs_review", "page_text", "facts", "facts_at"],
+    columns: ["url", "name", "status", "reason", "shot_key", "meta", "checked_at", "captured_at", "ai_rubric", "delisted_at", "health", "health_reason", "health_fails", "health_first_fail_at", "health_checked_at", "final_url", "capture_attempts", "retry_at", "signals", "needs_review", "page_text", "facts", "facts_at", "added_at"],
   },
-  tier_ratings: { why: "each site's tier rating and place (counts only, no voter)", columns: ["url", "mu", "sigma", "rating", "bucket", "faceoffs", "votes", "wins", "member", "seeded", "points", "gkey", "first", "tier", "dirty", "updated_at"] },
+  tier_ratings: { why: "each site's tier rating and place (counts only, no voter)", columns: ["url", "mu", "sigma", "rating", "bucket", "faceoffs", "votes", "wins", "member", "seeded", "points", "gkey", "first", "seed", "tier", "dirty", "updated_at"] },
   tier_hist: { why: "how many sites sit in each tier bucket", columns: ["bucket", "n"] },
   tier_meta: { why: "tier bookkeeping (key, value)", columns: ["k", "v", "at"] },
   ratings: { why: "per-site rating totals, an aggregate of the votes (no rater)", columns: ["url", "elo", "votes", "updated_at"] },
@@ -45,7 +45,10 @@ export const KEEP = {
   site_freshness: { why: "public change checks of each site (hash, etag, dates)", columns: ["url", "hash", "raw", "etag", "last_modified", "assets", "checked_at", "attempted_at", "changed_at", "change_reason", "forced_at", "error"] },
   refresh_failures: { why: "failed re-measure attempts per site", columns: ["url", "attempts", "failed_at", "retry_at", "reason"] },
   psi_attempts: { why: "PageSpeed attempts per site and device", columns: ["url", "device", "at", "fails"] },
-  discovery_sites: { why: "candidate sites found by discovery, with status", columns: ["id", "status", "reason", "source", "first_seen", "checked_at", "recheck_at", "tries", "url"] },
+  discovery_sites: {
+    why: "candidate sites found by discovery, with status, the filter's notes (language, template), the trial tag and which rules admitted it, the page's name, who cleared it and when it was listed",
+    columns: ["id", "status", "reason", "source", "first_seen", "checked_at", "recheck_at", "tries", "url", "notes", "trial", "trial_rules", "name", "decided_by", "listed_at"],
+  },
   schema_meta: { why: "the schema fingerprint, so the copy migrates cleanly", columns: ["k", "v"] },
 };
 
@@ -108,7 +111,10 @@ export const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A
 const CELL_PATTERNS = [
   ["an email address", EMAIL_RE],
   ["a GitHub or email-account id (gh:123, em:123)", /\b(?:gh|em):\d+/],
-  ["a session token", /eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}|\b(?:pr_session|pr_anon)\b|session-token/i],
+  // A token's value, not a cookie's name: the cookie check stores the names
+  // of the cookies a portfolio sets (a site on Auth.js sets one called
+  // "__Secure-next-auth.session-token"), and a name alone is no secret.
+  ["a session token", /eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}|\b(?:pr_session|pr_anon|session-token)=[^;\s"',]+/i],
 ];
 const COLUMN_PATTERN = /(^|_)(email|oauth|github_id|gh_id|login|rater_id|rater|session|token|password|secret|owner)(_|$)/i;
 

@@ -1,48 +1,17 @@
 // Browser tests for the home page (app/page.tsx), its hero card deck
 // (components/home/Showcase.tsx, shown on /ui-kit with stand-in frames) and
-// the visitor's portfolio page (app/me/page.tsx), against the production
-// build scripts/test-e2e.sh starts with GRADER_ENABLED and GAMES_V2 on. A
-// grade starts from the home form for real, with a local stand-in for the
-// portfolio site and GitHub's API (as tests/grader-api.test.mjs does); this
-// test then finishes it in the database the way the grade workflow would.
+// the visitor's own page (app/me/page.tsx), against the production build
+// scripts/test-e2e.sh starts (TOOLS_ENABLED on; tests/retired-grader.test.mjs
+// covers the redirects with production's switches).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import http from "node:http";
 import { chromium } from "playwright";
-import { createClient } from "@libsql/client";
-// A person's own grade still runs on the frozen v2 prompt (pipeline/rubric-v2.mjs) until the owner decides.
-import { V2_AI_CRITERIA as AI_CRITERIA } from "../pipeline/rubric-v2.mjs";
-import { buildReport } from "../lib/grader/report.mjs";
-import { listen } from "./helpers/listen.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
-const DB_URL = process.env.E2E_DB_URL ?? `file:${process.cwd()}/data/portfoliorank.db`;
-const MOCK_PORT = Number(process.env.E2E_GRADER_MOCK_PORT ?? 7693);
-const grading = process.env.GRADER_ENABLED === "true";
-const db = createClient({ url: DB_URL, timeout: 10000 });
+const games = process.env.GAMES_V2 === "true";
 let browser;
-let mock;
-
-const SITE_HTML = `<!doctype html><html><head><title>Home Tester</title></head><body>
-<h1>Home Tester, designer</h1><p>I design calm, fast interfaces.</p>
-<a href="https://github.com/home-tester">GitHub</a> <a href="mailto:home@example.com">Email</a>
-<footer>© 2026 Home Tester</footer></body></html>`;
 
 before(async () => {
-  mock = http.createServer((req, res) => {
-    const url = new URL(req.url, `http://127.0.0.1:${MOCK_PORT}`);
-    req.resume();
-    req.on("end", () => {
-      if (url.pathname === "/site") {
-        const host = new URL(url.searchParams.get("u")).hostname;
-        if (host.startsWith("home-e2e")) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(SITE_HTML);
-        return res.writeHead(404).end();
-      }
-      if (url.pathname.endsWith("/dispatches")) return res.writeHead(200, { "content-type": "application/json" }).end('{"workflow_run_id":1}');
-      res.writeHead(404).end();
-    });
-  });
-  await listen(mock, MOCK_PORT);
   for (let i = 0; i < 60; i++) {
     try {
       if ((await fetch(BASE + "/api/rank")).ok) break;
@@ -53,7 +22,6 @@ before(async () => {
 });
 after(async () => {
   await browser?.close();
-  mock?.close();
 });
 
 async function freshPage(width, height = 900, options = {}) {
@@ -168,86 +136,38 @@ test("old browse links land on /browse with their filters", async () => {
   await context.close();
 });
 
-test("the home grade form: the free-tier note where a grade starts, and a plain error for a bad address", { skip: !grading }, async () => {
-  const { page, context } = await freshPage(1440);
-  await page.goto(BASE + "/");
-  await page.getByRole("heading", { level: 1, name: /How good is your portfolio/ }).waitFor();
-  const form = page.locator("#grade form");
-  await form.getByText(/Grades run on Google Gemini's free tier/).waitFor();
-  await form.getByLabel("Your portfolio address").fill("not a site");
-  await form.getByRole("button", { name: "Grade it" }).click();
-  await form.getByRole("alert").filter({ hasText: "Paste your portfolio's address" }).waitFor();
-  assert.equal(await form.getByLabel("Your portfolio address").getAttribute("aria-invalid"), "true");
-  // "Use your own key" opens the key field in the same form.
-  await form.getByRole("button", { name: "Use your own key" }).click();
-  assert.ok(await form.getByLabel("Your Gemini API key").isVisible());
+test("/me stays the visitor's page, with no old-grade parts", async () => {
+  const res = await fetch(BASE + "/me", { redirect: "manual" });
+  assert.equal(res.status, 200);
+  const html = (await res.text()).replaceAll("<!-- -->", "");
+  assert.match(html, /Add your portfolio to see it here/);
+  assert.match(html, /href="\/add"/);
+  assert.doesNotMatch(html, /on the AI grade alone|What Gemini saw|re-grade/i);
+  // The badges live on Play; /me only links to them (with the games on, as in production).
+  if (games) assert.match(html, /href="\/play\?mode=badges"/);
+  else assert.doesNotMatch(html, /mode=badges/);
+});
+
+test("/me links to the Badges tab with how many are earned", { skip: !games }, async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await context.newPage();
+  await p.goto(BASE + "/me");
+  const link = p.getByRole("link", { name: /^Your badges/ });
+  await link.getByText(/^\d+ of 18$/).waitFor();
+  await link.click();
+  await p.waitForURL(/\/play\?mode=badges$/);
+  await p.getByRole("heading", { name: "Badges" }).waitFor();
   await context.close();
 });
 
-test("a grade from home: its progress page, and /me follows it to the report", { skip: !grading }, async () => {
-  const { page, context, errors } = await freshPage(1440);
-  // A first visit to /me offers the grade form.
-  await page.goto(BASE + "/me");
-  await page.getByRole("heading", { level: 1, name: /lives here once it's graded/ }).waitFor();
-
-  await page.goto(BASE + "/");
-  const form = page.locator("#grade form");
-  await form.getByLabel("Your portfolio address").fill("home-e2e.dev");
-  await form.getByRole("button", { name: "Grade it" }).click();
-  // The form leads to the grade's own page, which follows it.
-  await page.waitForURL(/\/grade\/[A-Za-z0-9_-]{16,}$/, { timeout: 20000 });
-  await page.getByRole("heading", { level: 1, name: "home-e2e.dev" }).waitFor();
-  await page.getByRole("progressbar", { name: "Grade progress" }).waitFor();
-  // /me shows the same grade.
-  await page.goto(BASE + "/me");
-  await page.getByRole("heading", { level: 1, name: "Your report on home-e2e.dev is being prepared" }).waitFor();
-  const bar = page.getByRole("progressbar", { name: "Report progress" });
-  assert.equal(await bar.getAttribute("aria-valuenow"), "1");
-  await page.getByText("Measuring: resume, GitHub, links, domain").waitFor();
-
-  // The grade workflow's part: the capture lands and Gemini grades it.
-  const job = (await db.execute("SELECT id, url FROM grade_jobs WHERE url LIKE 'https://home-e2e.dev%' ORDER BY created_at DESC LIMIT 1")).rows[0];
-  assert.ok(job, "the job exists");
-  const grade = {
-    is_portfolio: true,
-    tier: "B",
-    roles: ["designer"],
-    checks: { github: true, contact: true, resume: false, own_domain: true, fresh_footer: true },
-    facts: { footer_year: 2026 },
-    ...Object.fromEntries(AI_CRITERIA.map((c) => [c.id, { score: c.id === "writing" ? 2 : 4, note: `${c.name} note` }])),
-    judged_at: new Date().toISOString(),
-    model: "gemini-e2e",
-  };
-  const report = buildReport(grade, [], {});
-  const now = new Date().toISOString();
-  await db.execute({
-    sql: "UPDATE grade_jobs SET status = 'done', reason = NULL, result = ?, report = ?, done_at = ?, captured_at = ? WHERE id = ?",
-    args: [JSON.stringify(grade), JSON.stringify(report), now, now, String(job.id)],
-  });
-
-  // The page notices on its next look and shows the report.
-  await page.getByRole("heading", { level: 1, name: "home-e2e.dev" }).waitFor({ timeout: 15000 });
-  await page.getByText("Tier B").first().waitFor();
-  const fixes = page.getByRole("region", { name: "What to improve" });
-  assert.ok((await fixes.getByRole("listitem").count()) >= 1);
-  assert.match(await fixes.textContent(), /Tighten the writing|Link your resume/);
-  assert.match(await page.getByRole("region", { name: "Latest face-offs" }).textContent(), /Not on the leaderboard yet/);
-  // Re-grades wait a week: the button says so and stays off.
-  assert.ok(await page.getByRole("button", { name: "Request a re-grade" }).isDisabled());
-  await page.getByText(/Next re-grade available in 7 days/).waitFor();
-
-  // On a phone the badges show what's earned and the next three; the rest wait behind a button.
-  await page.setViewportSize({ width: 390, height: 844 });
-  const badges = page.getByRole("region", { name: /Badges/ });
-  const show = badges.getByRole("button", { name: /Show all \d+ badges/ });
-  await show.waitFor();
-  // Plain li, not the listitem role: hidden items have no role, and these count them.
-  const visible = () => badges.locator("li").evaluateAll((els) => els.filter((el) => el.offsetParent !== null).length);
-  const total = await badges.locator("li").count();
-  assert.ok((await visible()) < total, "some badges wait behind the button");
-  await show.click();
-  assert.equal(await visible(), total);
-  assert.equal(await show.count(), 0);
-  assert.deepEqual(errors, []);
-  await context.close();
+test("the retired grader's pages redirect to /add while it is on", async () => {
+  for (const path of ["/grade", "/api/grade/link?t=x"]) {
+    const res = await fetch(BASE + path, { redirect: "manual" });
+    assert.equal(res.status, 308, path);
+    assert.equal(new URL(res.headers.get("location") ?? "", BASE).pathname, "/add", path);
+  }
+  // A report id that was never on record lands on /add too.
+  const res = await fetch(BASE + "/grade/neverRecordedReport000", { redirect: "manual" });
+  assert.equal(res.status, 308);
+  assert.equal(new URL(res.headers.get("location") ?? "", BASE).pathname, "/add");
 });

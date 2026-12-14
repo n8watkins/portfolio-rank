@@ -31,7 +31,7 @@ import { buildPool } from "../lib/games/pool.mjs";
 import { siteKeyOf } from "../lib/grader/url.mjs";
 import { OWNER_REMOVED_MESSAGE, OWNER_TTL_MS, addRefusal, forgetOwnerRows, markedOwnerRows, ownerMarks, ownerSiteKey, removalOf } from "../lib/ownership/same-site.mjs";
 import { addFound, queue, seen, seenKey, settle } from "../lib/discovery/sites.mjs";
-import { handoff } from "../pipeline/discovery/handoff.mjs";
+import { route } from "../pipeline/discovery/route.mjs";
 
 const T0 = new Date("2026-11-16T18:00:00Z");
 const at = (ms) => new Date(T0.getTime() + ms);
@@ -211,16 +211,17 @@ test("a database without the owner table has no removals; a broken read is an er
   await assert.rejects(removalOf(broken, ["https://jane.dev"]));
 });
 
-test("discovery's hand-off: an applied removal (stored with a fragment) is dropped for good; a held one stays pending; others are handed off", async () => {
+test("discovery's route: an applied removal (stored with a fragment) is dropped for good; a held one stays pending; others are routed", async () => {
   const db = await freshDb();
   await removed(db, "https://jane.dev/#home");
   await held(db, "https://held.dev");
   const urls = ["https://www.jane.dev/", "https://held.dev/", "https://ok.dev/"];
   for (const [i, url] of urls.entries()) await addFound(db, [{ url, source: "github" }], { now: new Date(T0.getTime() + i) });
-  await settle(db, urls.map((u) => ({ key: seenKey(u), status: "pending" })), { now: T0 });
-  const out = await handoff(db, { perDay: 10, waiting: 10, reserve: 0, now: T0 });
-  assert.deepEqual([out.handed, out.ownerRemoved, out.ownerHeld], [1, 1, 1]);
-  assert.deepEqual((await db.execute("SELECT url FROM grade_jobs")).rows.map((r) => r.url), ["https://ok.dev/"]);
+  const work = { evidence: { title: "A site" }, field: "software" };
+  await settle(db, urls.map((u) => ({ key: seenKey(u), status: "pending", work })), { now: T0 });
+  const out = await route(db, { now: T0 });
+  assert.deepEqual([out.review, out.ownerRemoved, out.ownerHeld], [1, 1, 1]);
+  assert.deepEqual((await db.execute("SELECT url FROM status_reviews WHERE batch = 'discovery'")).rows.map((r) => r.url), ["https://ok.dev/"]);
   assert.equal((await seen(db, "https://jane.dev"))?.reason, "owner_removed");
   assert.equal((await seen(db, "https://held.dev"))?.status, "pending", "the owner may still cancel");
   assert.deepEqual((await queue(db, "pending", 10)).map((r) => r.url), ["https://held.dev/"]);

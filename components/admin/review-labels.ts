@@ -12,6 +12,7 @@
 //   relist, delisted            back on the list after the next daily sync (data/additions.json)
 //   relist, broken or hidden    shows again after its next capture
 //   relist, never graded        ranked after its first nightly grade
+//   relist, discovery_unsure    on the list after the next daily sync (pipeline/discovery/list.mjs)
 // The other button (decideReviews "reject") changes nothing on the site and
 // moves the row to Decided; on a removal it also counts as the owner's keep, so
 // no rule removes the site again (keepsSite), and a held grade is settled as
@@ -24,6 +25,9 @@ type Row = { proposed: "relist" | "remove" | "review"; group: string; current: s
 export function outcomeOf(r: Row): { key: string; verb: string; label: string; question: string; when: string } {
   if (r.proposed === "review") return { key: "check", verb: "mark checked", label: "Mark checked", question: "Confirm: mark checked?", when: "Nothing changes on the site." };
   if (r.proposed === "remove") return { key: "remove", verb: "take off", label: "Take off the list", question: "Confirm: take this site off?", when: "Off the list at once." };
+  // A site discovery found and was unsure about (pipeline/discovery/route.mjs): never listed yet.
+  if (r.group === "discovery_unsure")
+    return { key: "add", verb: "add", label: "Add to the list", question: "Confirm: add this site to the list?", when: "On the list after the next daily sync, then measured that night." };
   const ungraded = r.group === "delisted_ungraded" || r.group === "broken" || r.group === "live_ungraded";
   const graded = ungraded ? " It is ranked after its first nightly grade." : "";
   let when: string;
@@ -59,6 +63,7 @@ export function declineOf(r: Row): { label: string; question: string; does: stri
       done: "Kept on the list",
     };
   }
+  if (r.proposed === "relist" && r.group === "discovery_unsure") return { label: "Leave it off", question: "Confirm: leave this site off?", does: "never listed, and discovery does not suggest it again.", done: "Left off" };
   if (r.proposed === "relist") {
     const does = r.current === "delisted" || r.group.startsWith("delisted") ? "stays off the list." : r.current === "hidden" || r.group === "broken" ? "stays hidden." : "stays as it is.";
     return { label: "Leave it off", question: "Confirm: leave this site off?", does, done: "Left off" };
@@ -103,14 +108,17 @@ export function bulkWords(rows: Row[]): { button: string; timing: { when: string
   const back = by("bring back");
   const off = by("take off");
   const checked = by("mark checked");
-  const parts = [back && `bring back ${back}`, off && `take off ${off}`, checked && `mark ${checked} checked`].filter(Boolean) as string[];
+  const add = by("add");
+  const parts = [back && `bring back ${back}`, add && `add ${add}`, off && `take off ${off}`, checked && `mark ${checked} checked`].filter(Boolean) as string[];
   const one = n === 1 ? "this site" : "these sites";
   const button =
     parts.length === 1 && back
       ? `Confirm ${n}: bring ${one} back`
       : parts.length === 1 && off
         ? `Confirm ${n}: take ${one} off`
-        : `Confirm ${n}: ${parts.join(", ")}`;
+        : parts.length === 1 && add
+          ? `Confirm ${n}: add ${one} to the list`
+          : `Confirm ${n}: ${parts.join(", ")}`;
   const timing = new Map<string, number>();
   for (const r of rows) {
     const when = outcomeOf(r).when;

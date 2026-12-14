@@ -206,6 +206,8 @@ test("scanner probes and file-like paths that are not routes get a small, briefl
     "/backup.sql", "/images/gone.png", "/_next/static/chunks/gone.js", "/api/config.json",
     "/blog/x.zip", "/shot.jpg", "/sitemap.xml.bak", "/sitemap/other.xml", "/sitemap/profiles-0.xml",
     "/api/grade/abc/shot/other.jpg", "/api/grade/abc/shot/hero.png", "/.well-known/.env",
+    // The retired grader's screenshots (app/api/grade/[id]/shot) are gone with it.
+    "/api/grade/0123456789abcdef/shot/hero.jpg", "/api/grade/0123456789abcdef/shot/mobile.jpg",
     "/.well-known/security.txt", "/favicon.ico",
   ]) {
     const response = probeAnswer(get(path));
@@ -220,11 +222,10 @@ test("scanner probes and file-like paths that are not routes get a small, briefl
 test("every real route, dotted or not, is left to the app", () => {
   for (const path of [
     "/", "/top", "/healthz", "/nope", "/blog/some-post", "/blog/media/0123456789abcdef/hero",
-    "/api/polls", "/api/grade/abc", "/_next/image", "/opengraph-image", "/twitter-image",
-    "/grade/abc/opengraph-image", "/report/print",
+    "/api/polls", "/grade/abc", "/_next/image", "/opengraph-image", "/twitter-image",
+    "/report/print",
     "/sitemap.xml", "/robots.txt", "/manifest.webmanifest", "/icon.png", "/icon.svg", "/blog/rss.xml",
     "/sitemap/pages.xml", "/sitemap/blog.xml", "/sitemap/profiles-1.xml", "/sitemap/profiles-12.xml",
-    "/api/grade/0123456789abcdef/shot/hero.jpg", "/api/grade/0123456789abcdef/shot/mobile.jpg",
     "/p/example.com", "/p/https%3A%2F%2Fexample.com", "/favicon/example.com",
     "/shots/0123456789abcdef/hero.jpg",
   ]) {

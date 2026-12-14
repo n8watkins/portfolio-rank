@@ -26,7 +26,7 @@ Measured in production's Workers Logs, 2026-11-06 to 2026-11-13 (sampled, so cou
 | Edge miss, ISR copy still fresh (under 5 minutes old) | about 30 ms (median of `/p/` 200s was 32 ms) | 0 | 1 Class B read (often absorbed by the regional cache) | 2 |
 | Edge miss, ISR copy stale (the usual case for a crawler) | about 300 to 400 ms (`CachedPages` misses: median 197 to 329 ms; Amazonbot's averaged 392 ms) | about 8 | 1 Class B read, 1 Class A write, 1 Durable Object queue request | 2 |
 | The page's screenshot (`/shots/<key>/hero.jpg?v=`) | a few ms on a miss | 0 | 1 Class B read on a miss; cached a year at the edge after that | 1 |
-| The browser's `/api/inspect` and `/api/psi` calls (DetailDiagnostics, Socials) | 10 to 50 ms each | about 4 each | 0 | 1 each |
+| A direct `/api/inspect` or `/api/psi` call (measured while the old profile's browser code made them; the profile now only reads stored results) | 10 to 50 ms each | about 4 each | 0 | 1 each |
 
 Notes:
 
@@ -244,11 +244,11 @@ This is the change that removes the cost line.
   Make it `noindex, follow` until it has a grade, and leave it out of the sitemap.
   Since 2026-11-23 "a grade" is a code test, as no model runs in normal running: a listed site that PortfolioRank shows (not down, and a failed recapture, a rate-limited one included, counts only while the health check is not "live", as `lib/hidden.mjs` `HIDDEN_WHERE`), with a stored screenshot, that the daily run made a ranked library member (`lib/tiers-store.mjs` `IN_LIBRARY_SQL`), or a stored Gemini "yes"; a Gemini "not a portfolio" on record still keeps it out, and so does an address the address rule names (a code host, Substack, Medium or a link-in-bio page, on the listed or the final address; `addressNotPortfolio`), held for the owner or not.
   Counting the change on a database, read only: `node scripts/count-sitemap-change.mjs [--list]`.
-  The same test decides the profile's index tag (`lib/profile-seo.ts` `indexable`), the sitemap (`lib/sitemap-profiles.mjs`), the printable report (`app/report/print`) and the blog's fact sheets.
+  The same test decides the profile's index tag (`lib/profile-seo.ts` `indexable`), the sitemap (`lib/sitemap-profiles.mjs`) and the blog's fact sheets; the report download (`app/report/print`, never indexed) shows whatever the profile shows.
 - A site the health check hides (down, dead, parked) still answers 200 and is indexable: make it `noindex` while hidden (it is already out of the sitemap).
 - A removed profile is a 404 today; a 410 tells crawlers faster that it is gone for good.
 - Public lists (`/list/<slug>`) are user-made: `noindex` until a list has, say, 5 portfolios and a title.
-- Already right: grade reports, claims, `/me`, `/profile`, `/votes`, `/settings`, the admin and staging all say noindex.
+- Already right: old grade report addresses (now redirects), claims, `/profile`, `/votes`, `/settings`, the admin and staging all say noindex.
 
 ### Crawl-budget hygiene
 

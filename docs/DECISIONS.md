@@ -43,7 +43,7 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
   Free quota first; billing with a Google budget alert and an in-app daily cap only when grades outgrow it.
   Revisit at the public launch of the grader or when traffic grows (see "Free tier everywhere").
   Why: a grade costs about $0.001 on rubric v2 at paid rates, so paid is cheap, but free covers today's volume.
-- **Free tier everywhere: no region blocking, a clear notice and your own key** (owner, 2026-11-10). Status: the own-key option's back end is building (#81, "Grade my portfolio" below); the notice comes with the redesign's grade pages.
+- **Free tier everywhere: no region blocking, a clear notice and your own key** (owner, 2026-11-10). Status: free tier and no region blocking stand; the own-key option is superseded (2026-12-13, "No own-key grading; one report path through /add" under "Grade my portfolio").
   PortfolioRank stays on Gemini's free tier and blocks no region.
   Google's terms allow only Paid Services when an API client is offered to people in the EEA, Switzerland or the UK, and ask free-tier users not to send personal information ([ASSUMPTIONS.md](ASSUMPTIONS.md) summary item 1, A9); the owner accepts that risk for now.
   In its place: wherever a visitor starts AI work (the future grader and re-grade requests), a clear notice that the AI runs on Google Gemini's free tier and that people shouldn't submit private details, and a bring-your-own-key option so a visitor can grade on their own Gemini key.
@@ -136,6 +136,28 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
   The sync fails rather than write a list more than 5% smaller.
   Since 2026-11-22 it also fails when the community list drops more than 5% of our list in one night, since such sites now stay on the feed (agent).
   Why: a broken upstream file should never wipe the site, or fill the record of sites the community list dropped.
+
+### Discovery (2026-12-13)
+
+- **Discovery remembers what it checked, and its rules widen** (owner, 2026-12-13: "we need to turn on remembering what we checked"; "expand the scope beyond just software development ... really anything technical that has a digital footprint that they are responsible for, blogs do not count"). Status: building (#387).
+  Any technical field counts (design, product and project management, video editing, motion and 3D, data, QA), each with its own signals: a Behance, Dribbble or Vimeo link counts like a GitHub link.
+  A blog with no work shown is left out.
+  A page not in English is kept with a note on whether it offers an English version, and a template is a note, not a drop ("not that big of a deal ... not necessarily reliable").
+  Every site checked is remembered in the seen-set, so it is never fetched twice ([DISCOVERY.md](DISCOVERY.md)).
+- **The wider rules are a trial, tagged and reversible** (owner, 2026-12-13: "I'd like to make a note to track these specific additions to see if we can compare the portfolios from these instances; I want to consider this a trial for the data that we can clean up later if the examples are poor"). Status: building (#387).
+  A kept site that needed one of that day's rules (a field other than software, a work link that is not GitHub or LinkedIn, or only the new work words) carries `trial = 'scope-2026-12'` and the rules that let it in, on its seen-set row, for good.
+  Not English and a template are never trial reasons (agent): the owner made them notes outright.
+  The tag is private: the review page and the collaborators' data copy may show it, no public page, share card or public file does.
+  `scripts/discovery-trial-report.mjs` compares trial sites with regular ones by field; `scripts/discovery-trial-cleanup.mjs` takes them off (all, or one field) through the review queue's normal removal, with Undo, after a dry run, and never deletes.
+- **A found site is listed automatically when it clearly is a portfolio; anything unclear waits for the owner** (owner, 2026-12-13: "discovery should just be automatic unless there's a question that it's a portfolio, which you can have some condition for; then it goes to me for review"). Status: building (#387).
+  The condition is code, no AI: a person's name, a role, work shown and a way to contact, and no product, blog, template-demo, unclear-field or thin-page signs (`pipeline/discovery/confidence.mjs`, thresholds as named constants).
+  Anything else goes to `/admin/review` with the reasons, at most 25 waiting at once.
+  A listed found site is measured nightly like the rest and starts from its code score; people's votes move it from there.
+  This replaces the grader hand-off, which never ran.
+  Why: a person checks only the doubtful ones, and code decides the rest the same way every time.
+- **At most 150 found sites join the list a day, oldest first** (owner, 2026-12-13; the agent first proposed 50). Status: building (#387).
+  The owner's own confirmations are not capped.
+  Why: the nightly capture takes new sites before its 150 re-captures and the speed check warms 400 a day, and the whole list was re-measured in one go on 2026-12-09, so 150 a day stays inside what they do, and the pilot's clear sites (about 2,300) come in over about two and a half weeks instead of in one night.
 
 ## Grading
 
@@ -271,6 +293,7 @@ AI grading was paused in production until these rules were built ([lib/reviews/d
   Why: a site is asked "is it a portfolio" once, at the door, and with one model there is nothing to compare.
 - **Confirmed, and discovery's AI screen goes too** (owner, 2026-11-22: "you can remove these" and "yeah we can remove the discover screen ask to gemini"). Status: building (#273).
   The rule: never ask Gemini what code can answer, and never ask it about a site twice; discovery checks a site with code first, then hands it to grading.
+  Changed on 2026-12-13: discovery lists a clear site itself, with no grading step, and sends the rest to the owner (see "Discovery (2026-12-13)" under Cleanup and the list).
   Rows that waited for the screen stay as they are, inert ([DISCOVERY.md](DISCOVERY.md)).
 - **A person may still ask for a re-grade** (owner, 2026-11-22). Status: building (#273).
   A listed site's verified owner's "Re-grade" asks for a new capture; the night's "grade new sites" stage grades the site once from a capture newer than the request, ahead of new sites and inside the same cap, keeps the old grade in `rubric_history` and closes the request, so it can be asked again later.
@@ -385,6 +408,9 @@ AI grading was paused in production until these rules were built ([lib/reviews/d
 
 ## Ranking
 
+- **A new GitHub account's votes count from the first day** (owner, 2026-12-13: "yeah we can drop the 30 day wait"). Status: building.
+  `MIN_GITHUB_ACCOUNT_AGE_DAYS` (30) no longer gates face-off votes or claimed practice votes; it still holds a new account's portfolio claim for review and keeps it from removing or hiding a portfolio.
+  Why: email accounts already voted from the first day, and an email address is easier to make than a GitHub account, so the wait guarded little; the per-network and per-account vote limits apply to every account.
 - **Ranking starts from code checks; people's votes refine it** (owner, 2026-12-08: "It's code-only ranking at the start. And eventually people can vote... That's the whole point of the website."). Status: building.
   A site's first place and tier letter come from code checks of the page, its speed and its share card, and people's face-off votes move it from there ([RANKING.md](../RANKING.md)).
   What is out is AI: no AI model grades a page, no AI comparison runs, and no Gemini letter moves a rank.
@@ -521,7 +547,14 @@ AI grading was paused in production until these rules were built ([lib/reviews/d
 
 ## Grade my portfolio
 
-How it works is in [AUTOMATION.md](../AUTOMATION.md#grade-my-portfolio); the redesign preview (`preview/redesign`) shows the screens.
+The visitor grader is retired; [AUTOMATION.md](../AUTOMATION.md#grade-my-portfolio-retired) says what was removed and what stays.
+
+- **No own-key grading; one report path through /add** (owner, 2026-12-13: "Yeah, retire the old grader", "we're killing BYOK in favor of a paid product"). Status: building (the old grader's code is removed; its tables and rows stay until the owner approves a cleanup).
+  /add is the only way to get a report on a new site, and no user is asked for their own Gemini key.
+  The old visitor grader goes entirely: its pages, API, people queue, `grade.yml` capture, five-minute tick, the discovery hand-off and the `GRADER_ENABLED` and `DISCOVERY_HANDOFF` switches.
+  `/grade` and old report addresses redirect to `/add` (home while /add is off) or to the site's profile, so no link breaks or lands on a 404; `/me` (My page) stays, without its old-grade parts.
+  The entries below are kept for their history; they no longer describe running code.
+  Why: a paid product replaces bring-your-own-key, and one report path is simpler to run and to explain.
 
 - **To do when the grader is turned on: the capture's second visit** (owner, 2026-11-29: "go with your recommendations"). Status: planned.
   After #300 the capture of a listed site makes no second visit, but the public "Grade my portfolio" capture (`pipeline/grade-capture.mjs`, the 390 px part after the desktop capture) still opens the site again at 390 px.
@@ -788,7 +821,7 @@ The owner's overall rule (2026-11-10): keep it simple, don't overbuild.
   Why: Kit owns consent, deliverability and unsubscribes, which a side project should not rebuild, and two switches let the owner stop it without a deploy.
 - **All email goes through one shared gate with hard caps** (owner, 2026-11-10). Status: building (#81, `lib/email/gate.mjs`; the games' report links use it too).
   Newsletter, queued grade reports, the games' report links and owner updates all pass one module that counts every send and stops at a daily cap.
-  The caps (agent): 100 emails a day in all, 80 grade reports, 40 report links, 20 owner alerts and 3 to any one address; a refused or failed send counts too, and the log keeps a keyed hash, never the address (`EMAIL_CAPS` changes them).
+  The caps (agent; the day total is 300 and sign-in links have their own 200 since 2026-12-13, below): 100 emails a day in all, 80 grade reports, 40 report links, 20 owner alerts and 3 to any one address; a refused or failed send counts too, and the log keeps a keyed hash, never the address (`EMAIL_CAPS` changes them).
   Why: the same hard-cap pattern as Wren's demo budget; no bug or abuse can send unbounded email.
 - **All email goes through Cloudflare Email Service** (owner, 2026-11-10). Status: building (#81): the Worker's `send_email` binding, from `portfoliorank@n8builds.dev`; owner alerts go to `OWNER_EMAIL` once the owner sets it.
   Newsletter, queued grade reports, report links and owner alerts all send through Cloudflare Email Service, still behind the one gate with hard caps.
@@ -803,6 +836,16 @@ The owner's overall rule (2026-11-10): keep it simple, don't overbuild.
 - **Queue and email past the daily cap** (owner, 2026-11-10). Status: building (#81): a request past the day's share waits for a later day, and one Gemini 3.5 can't answer waits in the people queue; both are emailed when ready.
   Every "grade my portfolio" request goes through a queue; with quota left it runs at once and the person watches, past the cap it waits and the report is emailed when ready (on the Batch API at half price once billing is on).
   Why: an email costs about 1/50 of a grade, so the queue lets free quota and Batch carry the load instead of refusing people.
+- **Sign-in emails: 200 a day** (owner, 2026-12-13). Status: built (#381), off with `EMAIL_SIGNIN_ENABLED`.
+  The sign-in kind's daily cap rose from 40 to 200, with 40 of the day's emails kept for it; the day's total rose from 100 to 300 to hold it.
+  Why: 40 a day would lock everyone out of sign-in after a few dozen requests.
+- **An email account and a GitHub account with the same verified address become one account** (owner, 2026-12-13: "if it's the same email the accounts should be linked automatically"). Status: built (#381), off with `EMAIL_SIGNIN_ENABLED`.
+  An address links only when GitHub reports it as verified for the account signing in (`GET /user/emails`, `verified: true`, with the `user:email` scope the sign-in already asks for); a public or unverified address never links, and neither does an address already verified by a different GitHub account.
+  It works in both orders: an email account that exists when the GitHub account signs in is merged into it, and a GitHub account that signed in first makes the first email sign-in for its verified address that account.
+  The account that goes on is the GitHub one (`gh:<id>`), so claims and everything else that needs GitHub keep working; the admin's GitHub account is never linked, so the admin pages stay behind a GitHub sign-in.
+  A merge keeps both accounts' votes, likes, lists, quiz plays, visits, watched gems, badges and poll votes under the GitHub account; where both have the same row the GitHub one stays, so a pair voted on by both counts once; game counters are added; the email account's matchup draw and badge check are dropped.
+  Deleting the GitHub account deletes the merged email account and the address records with it.
+  Why: one person should not have two accounts, two sets of votes and two lists because they signed in two ways.
 
 ## Infrastructure
 

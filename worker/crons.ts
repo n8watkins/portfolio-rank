@@ -24,11 +24,10 @@ export const SCHEDULED_TASKS: Readonly<Record<string, readonly string[]>> = {
     "edge purge",
     "email caps",
     "night watch",
-    "people queue",
     "tiers",
     "review auto-apply",
     "image library",
   ],
   weekly: ["goals", "model watch"],
-  "five-minute": ["grader", "newsletter"],
+  "five-minute": ["newsletter"],
 };

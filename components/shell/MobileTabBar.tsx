@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Ellipsis, Gamepad2, LayoutGrid, Newspaper, Plus, Settings, ShieldCheck, Sparkles, Trophy, User, Vote, X } from "lucide-react";
+import { BookOpen, Ellipsis, Gamepad2, LayoutGrid, Newspaper, Plus, Settings, ShieldCheck, Trophy, User, Vote, X } from "lucide-react";
 import { ROUTES, navKeyFor, type NavKey, type PrimaryAction } from "@/lib/nav";
 import { useClientSession } from "@/lib/session-client";
 import { useSignIn } from "@/components/SignInModal";
@@ -22,7 +22,6 @@ const TABS: Tab[] = ROUTES.add
   : [
       { key: "top", href: ROUTES.top, label: "Top", Icon: Trophy },
       { key: "play", href: ROUTES.play, label: "Play", Icon: Gamepad2 },
-      { key: "grade", href: null, label: "Grade", Icon: Sparkles },
       { key: "browse", href: ROUTES.browse, label: "Browse", Icon: LayoutGrid },
     ];
 
@@ -30,7 +29,7 @@ const tab =
   "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium text-mute transition aria-[current=page]:text-ink";
 
 /**
- * Phones and tablets: Top, Play, Grade, Browse and More along the bottom.
+ * Phones and tablets: Play, Top, Add and More along the bottom (Top, Play, Browse and More while /add is off).
  * Client navigation without prefetch, like the header (HeaderNav).
  */
 export function MobileTabBar({ action }: { action: PrimaryAction | null }) {
@@ -72,10 +71,10 @@ export function MobileTabBar({ action }: { action: PrimaryAction | null }) {
               if (!action) return null;
               return (
                 <Link key={key} href={action.href} prefetch={false} aria-current={current === "grade" ? "page" : undefined} className={tab}>
-                  <span className={`grid h-7 w-11 place-items-center rounded-full ${action.done ? "bg-accent-soft text-accent" : "bg-fill text-on-fill"}`}>
+                  <span className="grid h-7 w-11 place-items-center rounded-full bg-fill text-on-fill">
                     <Icon className="h-4 w-4" aria-hidden />
                   </span>
-                  <span className={action.done ? "text-accent" : "text-ink"}>{action.done ? "Yours" : label}</span>
+                  <span className="text-ink">{label}</span>
                 </Link>
               );
             }

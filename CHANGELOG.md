@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.25.0 - 2026-12-13
+
+### New
+
+- Download your portfolio's full report card from its profile, with every check and how to fix it, ready to print.
+- Play now has a Badges tab with 18 badges to earn from face-offs and the quiz, and My page shows how many you have.
+
+## 0.24.0 - 2026-12-13
+
+### New
+
+- Own a portfolio on PortfolioRank? Claim it right on its profile, then check it again after a fix, hide its report or remove it.
+- The leaderboard now ranks every portfolio by tier: it starts from what the code checks and people's votes move it, with shared places for true ties and the old votes-only board at its own page.
+
+## 0.23.0 - 2026-12-13
+
+### New
+
+- If you just made your GitHub account, your face-off votes now count straight away.
+
+### Fixed
+
+- Pages that load their last section as you scroll to it are now read in full when they are measured.
+
 ## 0.22.3 - 2026-12-13
 
 ### Fixed

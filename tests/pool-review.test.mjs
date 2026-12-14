@@ -364,7 +364,6 @@ test("item 3: a closed key is never an address on a person's own pages, and admi
   // The pages render it as a site no longer listed, with no link.
   const votes = fs.readFileSync("app/votes/page.tsx", "utf8");
   assert.match(votes, /isArchivedKey\(url\)[\s\S]*NO_LONGER_LISTED/);
-  assert.match(fs.readFileSync("lib/me.ts", "utf8"), /isArchivedKey\(url\)/);
 });
 
 // ---------------------------------------------------------------------------

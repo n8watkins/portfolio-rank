@@ -21,7 +21,10 @@ name: Discover portfolios
 # DISCOVERY_TARGET is "production" (the owner's word); without it every run
 # stops at its first step and writes nothing. There is no other database since
 # staging was removed (docs/DECISIONS.md, 2026-11-22). Switch (a repository
-# variable, off until the owner turns it on): DISCOVERY_HANDOFF=on (grading). DISCOVERY_CAPS (JSON) lowers or raises the
+# variable, off until the owner turns it on): DISCOVERY_HANDOFF=on routes the sites
+# that pass: clearly a portfolio -> cleared for the list (listed by the daily
+# sync, pipeline/discovery/list.mjs), anything unsure -> the owner's
+# /admin/review (pipeline/discovery/route.mjs). DISCOVERY_CAPS (JSON) lowers or raises the
 # caps in pipeline/discovery/run.mjs.
 on:
   workflow_dispatch:
@@ -64,7 +67,6 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
       DISCOVERY_HANDOFF: ${{ vars.DISCOVERY_HANDOFF || 'off' }}
       DISCOVERY_CAPS: ${{ inputs.caps || vars.DISCOVERY_CAPS }}
-      GRADER_CAPS: ${{ vars.GRADER_CAPS }}
     steps:
       - name: Check the target
         run: |
