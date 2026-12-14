@@ -380,18 +380,18 @@ The automatic blog's back end ([docs/CONTENT-ENGINE.md](docs/CONTENT-ENGINE.md),
 - **Tables:** `posts` (body, fact sheet, checks, images with source, licence and credit, claims with sources, `publish_at`, `newsletter_pending`) and `content_runs` (each night's picks and drafts, and the Gemini, Tavily and Workers AI calls they used).
 - **The owner:** `GET /api/admin/content[?status=draft|published|dropped|unpublished|all]` (admin only) lists posts with their fact sheet, checks and images, the latest runs and the mode; on Sunday nights while the engine is on, an owner alert `content-weekly` summarises the week.
 
-## Games, badges, claims, live stats and reports (built, off)
+## Games, badges, claims, live stats and reports (built, on)
 
 Owner decisions of 2026-11-10 ([docs/DECISIONS.md](docs/DECISIONS.md#games-badges-and-claims)).
 The back end is built in [lib/games](lib/games); the screens come with the redesign (branch `preview/redesign`).
-Every route below answers 404 until the Worker variable `GAMES_V2` is `"true"` (`wrangler.jsonc`, `"false"` today); the end-to-end tests run with it on.
+Every route below answers 404 unless the Worker variable `GAMES_V2` is `"true"` (`wrangler.jsonc`, `"true"` since 2026-12-14); the end-to-end tests run with it on.
 
 - **Who plays:** the signed-in account (`gh:<id>`), else the guest's signed `pr_anon` cookie (issued on a guest's first write).
   At sign-in, `/api/claim` moves a guest's quizzes, badges and badge counters to the account ([lib/games/merge.mjs](lib/games/merge.mjs)); where both have the same quiz, the account's answers stand.
 - **The quiz pool** ([lib/games/pool.mjs](lib/games/pool.mjs)): every graded site, ranked by the rating its stored grade stands for.
   A "top X%" is that rank over the number of graded sites.
   People's view is the site's place among the sites people have voted on, by the ELO board; a site nobody voted on has none.
-  The People, AI and Merged boards the pool once read were removed on 2026-12-13; the pool should move to the tier ranking before `GAMES_V2` is switched on.
+  The People, AI and Merged boards the pool once read were removed on 2026-12-13; moving the pool to the tier ranking is still open.
   Sites whose owners removed them or hid their grade are never quizzed.
   The pool is rebuilt at most every 3 hours (the `cache` table) and kept 5 minutes per isolate.
 - **Quizzes** ([lib/games/quiz.mjs](lib/games/quiz.mjs)): five portfolios, one drawn from each fifth of the board, in shuffled order.
@@ -399,15 +399,18 @@ Every route below answers 404 until the Worker variable `GAMES_V2` is `"true"` (
   A random quiz (`r-` and 10 random characters) is stored too, so its challenge link replays the same five.
   A guess is checked on the server: a hit is within 15 points, points are 100 minus 2.5 per point off (never below 20), each round counts once, and the fifth answer finishes the play.
   No response carries a percentile before its guess.
-- **Badges** ([lib/games/badges.mjs](lib/games/badges.mjs)): 24, each a target on one counter.
-  Counters come from votes, quiz plays and guesses, poll votes (last 5 weeks), lists and likes (signed in only), plus `player_counters` (shares; grade requests counted there until the old visitor grader was retired on 2026-12-13) and `player_visits` (up to 50).
+- **Badges** ([lib/games/badges.mjs](lib/games/badges.mjs)): 18, each a target on one counter.
+  Counters come from votes, quiz plays and guesses, poll votes (last 5 weeks), lists and likes (signed in only), plus `player_counters` (shares) and `player_visits` (up to 50).
+  The six grade badges (First grade, Reviewer, Top 25%, Top 10%, Top 5%, S tier) were retired with the visitor grader on 2026-12-13, since nothing counts grades or grade levels any more; awards already given stay in the `badges` table but are no longer listed.
   Night owl is a vote between midnight and 5 a.m. Pacific.
   Hidden gem compares a saved site's percentile when a check first saw it saved with its percentile now.
   Early supporter goes to anyone active on or before `EARLY_SUPPORTER_UNTIL` (a Worker variable, `YYYY-MM-DD`; unset gives none).
   Awards are idempotent (the `badges` primary key) and stay when a counter drops.
   A check is reused for 15 seconds (`badge_checks`), and each read is capped (1,000 votes, plays and guesses).
 - **Your eye:** the share of a player's face-off votes whose winner ranks higher on the People board (or the grade board), plus quiz guesses within 15 points of that view's percentile.
-  Since the AI judge was retired (2026-12-13) the "AI" and "Merged" percentiles are the same number, the rank by the stored grade; the quiz result card and "Agree with the AI" still show both, which waits for the owner's decision on the games preview before `GAMES_V2` is switched on.
+  Since the AI judge was retired (2026-12-13) the stored "AI" and "Merged" percentiles are the same number, the rank by the stored grade.
+  The screens show "Code checks" (that rank) and "People" only, and "Your eye" shows only "Agree with the crowd" (the API still answers an `ai` share, which nothing reads).
+  Badges are on `/play?mode=badges` for any player, signed in or not, and `/me` links to them.
 - **Save to list:** the games use the existing lists API (`/api/lists`, `/api/lists/<id>/items`); nothing new.
 - **Claims** ([lib/games/claims.mjs](lib/games/claims.mjs)): signed in with GitHub, a claim is verified automatically when the portfolio is `<login>.github.io` (`github_pages`: GitHub itself says whose site it is), or when its home page links to `github.com/<login>` (not for a site built from a known template, not on another account's github.io site, and only if the page didn't redirect elsewhere; the current login comes from the GitHub API by numeric id, cached a day, `GITHUB_API_TOKEN` optional).
   Every proof is checked on the listed address's own page, so a fork or copy at another address (the copier's github.io or domain) can't claim or remove the original.

@@ -117,8 +117,8 @@ Switch values are the ones in `wrangler.jsonc` on `main`; a switch added by an o
 
 | Capability | Status | Switch | Where |
 | --- | --- | --- | --- |
-| Games, badges, live stats, re-grades and report downloads | Built, switched off | `GAMES_V2` (`false`) | [lib/games](../lib/games) |
-| Badges tab on Play; quiz results as Code checks and People rows | In progress | `GAMES_V2` | [#384](https://github.com/n8watkins/portfolio-rank/pull/384) |
+| Games, badges, live stats, re-grades and report downloads | Built, switched on | `GAMES_V2` (`true`) | [lib/games](../lib/games) |
+| Badges tab on Play; quiz results as Code checks and People rows | Built, in review | `GAMES_V2` | [#384](https://github.com/n8watkins/portfolio-rank/pull/384) |
 | Report download rebuilt from the profile's data | In progress (decided, not built) | `GAMES_V2` | none yet |
 
 ### Content

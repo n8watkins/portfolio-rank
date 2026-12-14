@@ -288,7 +288,7 @@ Each chain is a list of steps in the order they happen.
    Your decision (2026-11-23): the five-second test will be measured by code, so the model is not asked it; older grades' five-second scores stay in the database, unread and unshown.
    Grades made before v3 keep their old fields in the database, and no site is graded again because of v3.
    No profile, list, stat, rank or tier reads those fields.
-   Two readers still use an older grade's letter, neither shown while `GAMES_V2` is off: the games' percentiles (`lib/games/pool.mjs`) and the report builder's comparison pool (`lib/grader/report.mjs` `gradedPool`).
+   Two readers still use an older grade's letter, neither showing the letter itself: the games' percentiles (`lib/games/pool.mjs`) and the report builder's comparison pool (`lib/grader/report.mjs` `gradedPool`).
    The openskill views that also seeded from it (People, AI, Merged) are retired: no page and no API reads them, and turning `RANKING_V2` on does not build them (RANKING.md).
    A stored screenshot that does not show the site is checked first and set aside.
    Paused.
@@ -677,7 +677,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `model watch` | weekly model list check | Running |
 | `newsletter` | sends each new post through Kit, 10 minutes after it is live | Waits for the `KIT_API_KEY` secret and your switch on `/admin/blog/newsletter` (`NEWSLETTER_ENABLED` true) |
 
-Other settings, per `wrangler.jsonc`: `RANKING_V2` false, `GAMES_V2` false, `TOOLS_ENABLED` false, `CLAIMS_ENABLED` false, `EMAIL_SIGNIN_ENABLED` false, `CONTENT_MODE` `dry-run`, `KIT_BROADCAST_MODE` `send`, `POLL_GENERATION_ENABLED` false.
+Other settings, per `wrangler.jsonc`: `RANKING_V2` false, `GAMES_V2` true, `TOOLS_ENABLED` false, `CLAIMS_ENABLED` false, `EMAIL_SIGNIN_ENABLED` false, `CONTENT_MODE` `dry-run`, `KIT_BROADCAST_MODE` `send`, `POLL_GENERATION_ENABLED` false.
 
 ### Decided, not yet done
 
