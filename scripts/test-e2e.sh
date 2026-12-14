@@ -116,20 +116,23 @@ for _ in $(seq 1 120); do
 done
 echo "e2e: app on port $PORT, stand-ins on $E2E_PSI_PORT, $E2E_GRADER_MOCK_PORT and $E2E_GAMES_GH_PORT; server log $E2E_SERVER_LOG"
 # A test or hook that never settles (a stand-in port taken by another run,
-# say) fails after five minutes instead of stalling the whole run.
+# say) fails after five minutes instead of stalling the whole run, and
+# --test-force-exit ends each file once its tests are done, even when a timed-out
+# test left a browser or a server open (without it the run waited on that
+# handle until CI's time limit cancelled the job, and no failure was reported).
 # Every test by default. E2E_TESTS=site runs only the ones that need this
 # server, for CI, where npm run test:unit has already run the rest.
 # E2E_ONLY="tests/a.test.mjs tests/b.test.mjs" runs just those files.
 if [ -n "${E2E_ONLY:-}" ]; then
   read -r -a only_tests <<< "$E2E_ONLY"
-  node --test --test-concurrency=1 --test-timeout=300000 "${only_tests[@]}"
+  node --test --test-concurrency=1 --test-timeout=300000 --test-force-exit "${only_tests[@]}"
 elif [ "${E2E_TESTS:-all}" = "site" ]; then
   mapfile -t site_tests < <(node scripts/test-unit.mjs --list-site)
   if [ "${#site_tests[@]}" -eq 0 ]; then
     echo "e2e: no tests that need the site were found" >&2
     exit 1
   fi
-  node --test --test-concurrency=1 --test-timeout=300000 "${site_tests[@]}"
+  node --test --test-concurrency=1 --test-timeout=300000 --test-force-exit "${site_tests[@]}"
 else
-  node --test --test-concurrency=1 --test-timeout=300000 "tests/*.test.mjs"
+  node --test --test-concurrency=1 --test-timeout=300000 --test-force-exit "tests/*.test.mjs"
 fi
