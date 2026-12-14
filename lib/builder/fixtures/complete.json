@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "theme": "resume",
+  "profile": {
+    "name": "Rowan Vale",
+    "headline": "Frontend engineer who builds fast, accessible maps and data tools",
+    "summary": "I build web interfaces for public data: transit maps, budget explorers and the forms people use to report problems in their city. I care about pages that load quickly on a cheap phone and work with a keyboard and a screen reader.\n\nLately I have been working with WebGL map layers and server-rendered charts.",
+    "location": "Portland, OR"
+  },
+  "projects": [
+    {
+      "id": "transit-map",
+      "title": "Night Bus Map",
+      "summary": "A live map of late-night bus routes with arrival times that stays readable on small screens.",
+      "role": "Solo project",
+      "url": "https://nightbus.example.org",
+      "repoUrl": "https://github.com/rowan-vale-example/night-bus-map",
+      "tags": ["TypeScript", "MapLibre", "WebGL"],
+      "highlights": ["Draws 2,000 stops without dropping frames on a mid-range phone", "Keyboard and screen-reader route picker"],
+      "stars": 214,
+      "visible": true,
+      "source": { "kind": "github", "ref": "rowan-vale-example/night-bus-map" },
+      "story": {
+        "problem": "Riders waiting after midnight could not tell which buses still ran; the agency's timetable was a PDF.",
+        "approach": "Parsed the public GTFS feed into vector tiles and drew only the routes running in the next hour, with a list view for screen readers.",
+        "outcome": "Used by the local riders' union in its night-service campaign."
+      }
+    },
+    {
+      "id": "budget-explorer",
+      "title": "City Budget Explorer",
+      "summary": "Interactive breakdown of a city's yearly budget, from department down to line item.",
+      "role": "Lead developer, team of three",
+      "url": "https://budget.example.org",
+      "tags": ["React", "D3", "Postgres"],
+      "highlights": ["Server-rendered charts that work without JavaScript"],
+      "visible": true,
+      "source": { "kind": "resume" },
+      "story": {
+        "problem": "The budget was published as 400 pages of tables.",
+        "approach": "Built a drill-down treemap with plain-language labels and a table fallback.",
+        "outcome": "Linked from the city's own budget page."
+      }
+    },
+    {
+      "id": "form-kit",
+      "title": "Accessible Form Kit",
+      "summary": "Small library of form fields with error messages that screen readers announce.",
+      "repoUrl": "https://github.com/rowan-vale-example/form-kit",
+      "tags": ["React", "a11y"],
+      "stars": 58,
+      "visible": true,
+      "source": { "kind": "github", "ref": "rowan-vale-example/form-kit" }
+    },
+    {
+      "id": "dotfiles",
+      "title": "dotfiles",
+      "summary": "Personal editor settings.",
+      "repoUrl": "https://github.com/rowan-vale-example/dotfiles",
+      "visible": false,
+      "source": { "kind": "github", "ref": "rowan-vale-example/dotfiles" }
+    }
+  ],
+  "experience": [
+    {
+      "id": "civic-studio",
+      "title": "Senior Frontend Engineer",
+      "org": "Civic Studio",
+      "location": "Remote",
+      "start": "2022-04",
+      "end": "Present",
+      "highlights": ["Lead the map and chart components shared by four public-data products", "Cut the main dashboard's load time from 6.1s to 2.3s on 4G"],
+      "visible": true,
+      "source": { "kind": "resume" }
+    },
+    {
+      "id": "harbor",
+      "title": "Frontend Developer",
+      "org": "Harbor Analytics",
+      "location": "Portland, OR",
+      "start": "2019-06",
+      "end": "2022-03",
+      "highlights": ["Built the reporting UI in React and TypeScript", "Introduced automated accessibility checks in CI"],
+      "visible": true,
+      "source": { "kind": "resume" }
+    },
+    {
+      "id": "freelance",
+      "title": "Web Developer",
+      "org": "Freelance",
+      "start": "2017",
+      "end": "2019",
+      "highlights": ["Sites for small nonprofits"],
+      "visible": true,
+      "source": { "kind": "resume" }
+    }
+  ],
+  "education": [
+    { "id": "psu", "school": "Portland State University", "credential": "B.S. Computer Science", "start": "2013", "end": "2017", "visible": true, "source": { "kind": "resume" } }
+  ],
+  "skills": ["TypeScript", "React", "Next.js", "MapLibre", "D3", "WebGL", "Accessibility", "Postgres", "Node.js", "Playwright"],
+  "contact": [
+    { "kind": "email", "value": "rowan@example.org", "visible": true, "source": { "kind": "resume" } },
+    { "kind": "github", "value": "https://github.com/rowan-vale-example", "visible": true, "source": { "kind": "github" } },
+    { "kind": "linkedin", "value": "https://www.linkedin.com/in/rowan-vale-example", "visible": true, "source": { "kind": "resume" } },
+    { "kind": "phone", "value": "+1 555 0100 2233", "source": { "kind": "resume" } },
+    { "kind": "address", "value": "1234 Example Street, Portland, OR 97201", "source": { "kind": "resume" } }
+  ],
+  "sectionOrder": ["projects", "experience", "education", "skills"],
+  "conflicts": [],
+  "directoryOptIn": false
+}

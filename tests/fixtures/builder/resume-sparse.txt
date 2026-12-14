@@ -1,0 +1,7 @@
+Sam Okafor
+sam.okafor@example.com
+
+Self-taught developer. I like small tools that solve one problem.
+
+Skills
+JavaScript, HTML, CSS
