@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { db, ensureSchema } from "@/lib/db";
 import { PRIVATE, fail, keyed } from "@/lib/grader/server";
@@ -10,6 +11,8 @@ import { seen } from "@/lib/discovery/sites.mjs";
 import { OWNER_REMOVED_MESSAGE, removalOf } from "@/lib/ownership/same-site.mjs";
 import { rateLimit } from "@/lib/polls/store.mjs";
 import { profilePath } from "@/lib/profile";
+import { contextOf, track } from "@/lib/events/server";
+import { RUBRIC_VERSION } from "@/pipeline/rubric.mjs";
 
 // "Add your portfolio" (/add): one address, every check at once, then the
 // portfolio's profile (docs/TOOLS.md "Add your portfolio").
@@ -44,6 +47,11 @@ import { profilePath } from "@/lib/profile";
 // Lighthouse runs while the visitor waits (about a minute): Workers can't
 // finish it in the background after answering. Past the day's speed checks
 // it is skipped and the profile says so.
+//
+// Measurement (lib/events): a new address that gets this far records
+// grade_started, then grade_completed when its checks come back or
+// grade_failed with the reason (a cap, the site not really there, the
+// checks unable to load it). Already listed or already added starts nothing.
 export const dynamic = "force-dynamic";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -71,27 +79,50 @@ export async function POST(req: Request) {
   const before = await seen(db(), g.url);
   if (before && before.status !== "dropped") return NextResponse.json({ url: g.url, listed: false, path: profilePath(g.url), already: "added" }, { headers: PRIVATE });
 
+  // One attempt, one key: its start and its end are each counted once.
+  const attempt = randomUUID();
+  const started = Date.now();
+  const ctx = contextOf(req);
+  const event = { actor: g.player, site: g.url, stage: "add", rubric: RUBRIC_VERSION };
+  await track(ctx, { ...event, name: "grade_started", key: ["add", attempt] });
+  const failed = (reason: string) => track(ctx, { ...event, name: "grade_failed", key: ["add", attempt], reason, durationMs: Date.now() - started });
+
   // Against spam: 25 adds a day per account, 5 per address signed out.
   const signedIn = /^(gh|em):/.test(g.player);
   const limit = signedIn
     ? await rateLimit(db(), `add:a:${keyed("visitor", g.player)}`, { limit: ADDS_PER_DAY.account, windowMs: DAY })
     : await rateLimit(db(), `add:ip:${keyed("ip", g.ip || "none")}`, { limit: ADDS_PER_DAY.ip, windowMs: DAY });
   if (!limit.ok) {
+    await failed("add_limit");
     const message = signedIn ? `That's ${ADDS_PER_DAY.account} sites added today. Try again tomorrow.` : `That's ${ADDS_PER_DAY.ip} sites added today. Sign in to add more.`;
     return fail("add_limit", 429, { message }, { "retry-after": String(limit.retryAfterSec) });
   }
 
   // Really there: one GET, 200 with HTML that isn't a parked or for-sale page.
   const exists = await siteExists({ url: g.url, hop: siteHop(EXISTS_TIMEOUT_MS) });
-  if (!exists.ok) return fail(String(exists.reason), 422, { message: exists.message });
+  if (!exists.ok) {
+    await failed(String(exists.reason));
+    return fail(String(exists.reason), 422, { message: exists.message });
+  }
 
   const refused = await reserve(g, "page");
-  if (refused) return refused;
-  const run = await runAllChecks({ url: g.url, siteKey: g.siteKey }, g);
+  if (refused) {
+    await failed("daily_limit");
+    return refused;
+  }
+  let run: Awaited<ReturnType<typeof runAllChecks>>;
+  try {
+    run = await runAllChecks({ url: g.url, siteKey: g.siteKey }, g);
+  } catch (e) {
+    await failed("error");
+    throw e;
+  }
   if (!run.quick.ok && !run.share.ok) {
+    await failed("unreachable");
     return NextResponse.json({ error: "unreachable", message: run.quick.message ?? "We couldn't load that page." }, { status: 422, headers: PRIVATE });
   }
   await remember(g, true);
+  await track(ctx, { ...event, name: "grade_completed", key: ["add", attempt], durationMs: Date.now() - started });
 
   return NextResponse.json(
     {

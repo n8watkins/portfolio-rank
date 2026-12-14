@@ -11,6 +11,8 @@ import { authSecret } from "@/lib/grader/server";
 import { loadNextProfile, type NextTier } from "@/lib/profile-next/load";
 import { PEOPLE_VOTES_NOTE, PROVISIONAL_BELOW } from "@/lib/tiers-copy";
 import { renderReportCard } from "@/lib/report-card.mjs";
+import { siteKeyOf } from "@/lib/grader/url.mjs";
+import { contextOf, track } from "@/lib/events/server";
 
 // The report download (GAMES_V2): the portfolio's profile as a report card
 // (lib/report-card.mjs), from the data the profile shows, as a page the
@@ -33,6 +35,8 @@ function placeOf(tier: NextTier): { top: number | null; of: number | null } | nu
 // 401 without either, 404 for a site not on the list or removed by its
 // owner, 403 when the owner hid the grade (except for the owner), 410 for a
 // used, expired or forged link.
+// A report served records report_shared (stage "download", lib/events) once a
+// day per person and portfolio, so reloading the page counts nothing more.
 export const dynamic = "force-dynamic";
 const PASS_COOKIE = "pr_report";
 const PASS_MS = 60 * 60 * 1000;
@@ -106,6 +110,13 @@ export async function GET(req: Request) {
     baseElo: BASE_ELO,
     siteUrl: SITE_URL,
     now: new Date(),
+  });
+  await track(contextOf(req), {
+    name: "report_shared",
+    key: ["download", session?.raterId ?? `pass:${pass}`, siteKeyOf(url), new Date().toISOString().slice(0, 10)],
+    actor: session?.raterId ?? null,
+    site: url,
+    stage: "download",
   });
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "referrer-policy": "no-referrer" } });
 }

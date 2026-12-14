@@ -162,7 +162,24 @@ Internal checks and bots are kept apart, and completion events are counted once,
 | Revenue (when it exists) | `ad_impression`, `upgrade_clicked`, `checkout_started`, `package_paid` | Does revenue come without hurting the rules above? |
 
 Every rate is reported with its numerator, denominator and sample size, and only for cohorts old enough to measure.
-None of these events is built yet.
+
+**Status:** the Arrival, Existing site and Votes events are built and recording (`lib/events`, the `events` table; HOW-IT-RUNS.md, "Measurement events", has where each one fires).
+`reason_submitted` is not: the face-off asks for no reason, so there is nothing to count until it does.
+The Builder and Revenue events wait for those features.
+How they map to what exists today:
+
+- `grade_started`, `grade_completed` and `grade_failed` are an /add: the address accepted, then its checks come back, or fail with the reason (a cap, the site not really there, the checks unable to load it).
+  The nightly capture that measures an added site later is not counted as part of it.
+- `fix_verified` is an owner's re-check in which a code check that failed in the saved results now passes, one event per check.
+  A site with no saved results before its re-check has nothing to compare against.
+- `report_shared` is a report downloaded (once a day per person and site), a report link emailed, or the profile's link shared or copied.
+- `signup_completed` is an account's first sign-in; an account that already voted, liked, made a list or claimed a site before the events existed records nothing.
+- Identifiers are keyed hashes: the actor (account or practice id), the browser tab's session (a random id kept in that tab only, no cookie) and the portfolio's site key.
+  Every other value comes from a fixed list; the guard in `lib/events/core.mjs` refuses a row with anything else.
+- Device class comes from the User-Agent; the entry source (direct, search, social, referral, email) is worked out in the browser from the landing page's referrer and only the code is sent.
+- Bots, scripts and headless browsers are flagged `bot`, the site's own jobs and the owner's account `internal`; the report counts people only.
+- Events are kept 365 days.
+  The owner's summary is `scripts/events-report.mjs`.
 
 ## Later
 

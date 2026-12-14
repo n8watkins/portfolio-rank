@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { track } from "@/lib/events/client";
 
 /**
  * Copy text to the clipboard, degrading gracefully: the async Clipboard API
@@ -46,6 +47,7 @@ export function ShareButton({
   buttonClassName,
   ariaLabel,
   children,
+  reportOf,
 }: {
   url?: string;
   title?: string;
@@ -56,6 +58,8 @@ export function ShareButton({
   ariaLabel?: string;
   /** With buttonClassName: the button's content (an icon, or an icon and a word). */
   children?: React.ReactNode;
+  /** The portfolio whose profile (its report) this shares: a share or copy records report_shared (lib/events). */
+  reportOf?: string;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -67,6 +71,7 @@ export function ShareButton({
     if (typeof navigator !== "undefined" && navigator.share) {
       try {
         await navigator.share({ title, url: href });
+        if (reportOf) track("report_shared", { stage: "link", site: reportOf });
         return;
       } catch (e) {
         // Dismissing the share sheet is a choice, not a failure: don't copy.
@@ -75,6 +80,7 @@ export function ShareButton({
       }
     }
     if (await copyToClipboard(href)) {
+      if (reportOf) track("report_shared", { stage: "link", site: reportOf });
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     } else {

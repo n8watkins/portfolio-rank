@@ -8,6 +8,8 @@ import { EMAIL_SIGNIN_ENABLED } from "@/lib/signin/flag";
 import { authLogger } from "@/lib/log";
 import { SESSION_VERSION, isCurrentSession } from "@/lib/session-version.mjs";
 import { adminRaterId, revokedAt, sessionValid, signedInAt } from "@/lib/session-revocation.mjs";
+import { recordSignup } from "@/lib/events/signup.mjs";
+import { currentContext } from "@/lib/events/server";
 
 // JWT sessions (no DB adapter). Two ways in:
 // - GitHub: raterId is the stable GitHub identity (gh:<github numeric id>);
@@ -93,6 +95,16 @@ async function linkEmailAccounts(token: Record<string, unknown>, accessToken: st
   }
 }
 
+/** Records signup_completed for an account's first sign-in (lib/events/signup.mjs); never blocks signing in. */
+async function countSignup(raterId: string, provider: "github" | "email") {
+  try {
+    await ensureSchema();
+    await recordSignup(db(), { raterId, provider, ctx: await currentContext(), internal: raterId === adminRaterId(), secret: process.env.AUTH_SECRET ?? "" });
+  } catch {
+    // recordSignup logs its own failures.
+  }
+}
+
 const config: NextAuthConfig = {
   // The email link only while email sign-in is on (lib/signin/flag.ts).
   providers: EMAIL_SIGNIN_ENABLED ? [GitHub, emailLink] : [GitHub],
@@ -123,6 +135,8 @@ const config: NextAuthConfig = {
         token.at = Date.now();
         token.provider = linked ? "github" : "email";
       }
+      // A sign-in just happened (account is only there then): an account's first one is a signup (lib/events/signup.mjs).
+      if (account && typeof token.raterId === "string") await countSignup(token.raterId, account.provider === "github" ? "github" : "email");
       // Returning null ends the session (the cookie is cleared): a session
       // from before the current version is signed out, once.
       if (!isCurrentSession(token)) return null;

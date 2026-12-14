@@ -10,6 +10,7 @@ import { siteHop } from "@/lib/ownership/hop";
 import { loadClaimableProfile } from "@/lib/profile-next/public";
 import { codeClaimsEnabled } from "@/lib/claims/flag.mjs";
 import { accountTooNew, guardConfig } from "@/lib/rater";
+import { contextOf } from "@/lib/events/server";
 
 // Prove you own a portfolio with code you deploy (lib/ownership/verify.mjs),
 // while claims on the profile (CLAIMS_ENABLED) or "Add your portfolio"
@@ -130,7 +131,7 @@ export async function POST(req: Request) {
     const hold = me.tooNew ? `proof ${proof}; the GitHub account is younger than ${guardConfig().minAccountAgeDays} days` : atLimit ? `proof ${proof}; over the automatic limit of ${MAX_VERIFIED}` : null;
     // Already waiting for that review: proving it again changes nothing.
     if (hold && claim.status === "review") return claim;
-    return (await setClaimStatus(db(), { claim, status: hold ? "review" : "verified", method: proof, note: hold, actor: owner, now })) as Claim;
+    return (await setClaimStatus(db(), { claim, status: hold ? "review" : "verified", method: proof, note: hold, actor: owner, now, event: contextOf(req) })) as Claim;
   };
 
   if (method === "start") {

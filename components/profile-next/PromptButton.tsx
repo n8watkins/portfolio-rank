@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Copy, X } from "lucide-react";
 import { copyToClipboard } from "@/components/ShareButton";
+import { track } from "@/lib/events/client";
 import s from "./profile-next.module.css";
 
 // "Copy N as a prompt": the ticked recommendations as one prompt for an AI
@@ -10,7 +11,8 @@ import s from "./profile-next.module.css";
 // read and copy. Written by code from the measurements on the page, never by
 // a model. Disabled while nothing is ticked.
 
-export function PromptButton({ prompt, className, disabled = false, children }: { prompt: string; className: string; disabled?: boolean; children: React.ReactNode }) {
+/** `site`: the portfolio the prompt is for; a copy records fix_prompt_copied (lib/events). */
+export function PromptButton({ prompt, site, className, disabled = false, children }: { prompt: string; site: string; className: string; disabled?: boolean; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState("");
   const ref = useRef<HTMLDialogElement>(null);
@@ -24,7 +26,9 @@ export function PromptButton({ prompt, className, disabled = false, children }: 
   }, [open]);
 
   const copy = async () => {
-    setStatus((await copyToClipboard(prompt)) ? "Copied. Paste it into your AI coding tool." : "Could not copy. Select the text and copy it.");
+    const copied = await copyToClipboard(prompt);
+    if (copied) track("fix_prompt_copied", { site });
+    setStatus(copied ? "Copied. Paste it into your AI coding tool." : "Could not copy. Select the text and copy it.");
   };
 
   return (

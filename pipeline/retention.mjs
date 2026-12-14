@@ -34,12 +34,15 @@
 //   email_signin_tokens  sign-in links (lib/signin/store.mjs), with the
 //                    address they were for, a day after they expire or once
 //                    used (each new request also clears them).
+//   events           the measurement events (lib/events/core.mjs) are kept
+//                    EVENT_DAYS (365) days.
 import { pruneTokens } from "../lib/signin/store.mjs";
 import { GEMINI_DAILY_TABLES, applyTables } from "../lib/pipeline-schema.mjs";
 import { quotaDay } from "./quota-day.mjs";
 import { WEEK_ROW_KEEP_MS } from "../lib/content/tavily-credits.mjs";
 import { pruneLinks } from "../lib/grader/links.mjs";
 import { pruneCaps } from "../lib/grader/caps.mjs";
+import { pruneEvents } from "../lib/events/core.mjs";
 
 export const GEMINI_RAW_DAYS = 90;
 export const NIGHT_RUN_DAYS = 180;
@@ -161,6 +164,10 @@ export async function pruneLogs(db, { now = new Date() } = {}) {
   if (await tableExists(db, "problem_reports")) {
     // Visitors' reports (lib/problem-reports/store.mjs): open ones stay until the owner handles them.
     out.problemReports = (await db.execute({ sql: "DELETE FROM problem_reports WHERE status = 'handled' AND handled_at < ?", args: [before(HANDLED_REPORT_DAYS)] })).rowsAffected;
+  }
+  if (await tableExists(db, "events")) {
+    // The measurement events (lib/events/core.mjs EVENT_DAYS).
+    out.events = await pruneEvents(db, { now });
   }
   if (await tableExists(db, "badge_checks")) {
     out.badgeChecks = (await db.execute({ sql: "DELETE FROM badge_checks WHERE at < ?", args: [now.getTime() - DAY_MS] })).rowsAffected;

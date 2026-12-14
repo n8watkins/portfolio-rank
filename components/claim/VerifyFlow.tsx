@@ -7,6 +7,7 @@ import { CopyButton } from "@/components/ui/CopyButton";
 import { btnPrimary } from "@/components/ui/styles";
 import { useClientSession } from "@/lib/session-client";
 import { ClaimFlow } from "@/components/claim/ClaimFlow";
+import { eventHeaders } from "@/lib/events/client";
 
 type Verify = {
   url: string;
@@ -34,7 +35,7 @@ const ERRORS: Record<string, string> = {
 
 async function post(body: unknown): Promise<{ ok: boolean; body: Record<string, unknown> }> {
   try {
-    const res = await fetch("/api/owner/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const res = await fetch("/api/owner/verify", { method: "POST", headers: { "content-type": "application/json", ...eventHeaders() }, body: JSON.stringify(body) });
     return { ok: res.ok, body: await res.json().catch(() => ({})) };
   } catch {
     return { ok: false, body: { error: "network" } };
