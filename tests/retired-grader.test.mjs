@@ -10,13 +10,18 @@ import { RETIRED_GRADER_PATHS, retiredGraderRedirects, retiredGraderTarget } fro
 
 const prodToolsOn = /^true$/i.test(String(parseJsonc(fs.readFileSync("wrangler.jsonc", "utf8")).vars.TOOLS_ENABLED));
 
-test("with production switches, the old grader's addresses go home, not to /add (a 404 while TOOLS_ENABLED is off)", () => {
-  assert.equal(prodToolsOn, false, "production still has /add off; update this test when it opens");
-  assert.deepEqual(retiredGraderTarget(prodToolsOn), { destination: "/", permanent: false });
+test("with production switches (/add on since 2026-12-13), the old grader's addresses go to /add for good", () => {
+  assert.equal(prodToolsOn, true, "production has /add on");
+  assert.deepEqual(retiredGraderTarget(prodToolsOn), { destination: "/add", permanent: true });
   assert.deepEqual(
     retiredGraderRedirects(prodToolsOn),
-    RETIRED_GRADER_PATHS.map((source) => ({ source, destination: "/", permanent: false }))
+    RETIRED_GRADER_PATHS.map((source) => ({ source, destination: "/add", permanent: true }))
   );
+});
+
+test("while /add is off, they go home, not to /add (a 404 then)", () => {
+  assert.deepEqual(retiredGraderTarget(false), { destination: "/", permanent: false });
+  for (const r of retiredGraderRedirects(false)) assert.equal(r.destination, "/");
 });
 
 test("once /add is on, they go there for good", () => {
