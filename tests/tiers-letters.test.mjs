@@ -13,8 +13,6 @@ import { migrate } from "../lib/schema.mjs";
 import { ensureTierSchema, readSiteRow, readTierMeta, standingOf } from "../lib/tiers-db.mjs";
 import { refreshTiers } from "../lib/tiers-store.mjs";
 import { publicLetters, reportTier, withEloLetters } from "../lib/tiers-letters.mjs";
-import { requestEmail, reportEmail, sendDueEmails } from "../lib/grader/notify.mjs";
-import { createJob } from "../lib/grader/jobs.mjs";
 import { isPublicTier } from "../lib/tiers.mjs";
 
 const grade = (axis, letter = "B", extra = {}) => ({
@@ -88,22 +86,4 @@ test("a public job gets its letters by ELO, marked, and nothing else changes", a
   assert.equal(out.report.better[0].sites[0].tier, pub.get(url(9)) ?? "");
   // The input is left as it was.
   assert.equal(job.report.tier, "S");
-});
-
-test("the report email names the tier by ELO with RANKING_V2, Gemini's letter without", async () => {
-  // Gemini's plain letters read as before.
-  assert.match(reportEmail({ url: url(1), link: "https://x/l", status: "done", tier: "A" }).text, /tier A\b/);
-  assert.match(reportEmail({ url: url(1), link: "https://x/l", status: "done", tier: "A-" }).text, /tier A−/);
-  for (const eloTiers of [false, true]) {
-    const db = await library();
-    const id = await createJob(db, { url: url(10), siteKey: "site10.example", status: "done", now: Date.parse("2026-11-13T00:00:00Z") });
-    await db.execute({ sql: "UPDATE grade_jobs SET result = ? WHERE id = ?", args: [JSON.stringify(grade(1, "S")), id] });
-    await requestEmail(db, { jobId: id, email: "jane@example.com", secret: "s", now: Date.parse("2026-11-13T00:00:00Z") });
-    const sent = [];
-    const gate = { send: async (m) => (sent.push(m), { sent: true }) };
-    await sendDueEmails(db, { gate, secret: "s", base: "https://pr.test", now: Date.parse("2026-11-13T00:01:00Z"), eloTiers });
-    assert.equal(sent.length, 1);
-    const want = eloTiers ? standingOf(await readSiteRow(db, url(10)), await readTierMeta(db)).tier.replace(/-$/, "−") : "S";
-    assert.ok(sent[0].text.includes(`tier ${want}`), `${eloTiers}: ${sent[0].text.split("\n")[0]}`);
-  }
 });

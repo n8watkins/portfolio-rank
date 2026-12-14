@@ -17,9 +17,9 @@
 // and tier come only from code measurements and votes. Older grades
 // keep the dropped outputs in the database; no profile, list, stat, rank or
 // tier reads them (DROPPED_OUTPUTS, keptOutputs). Two readers still use an
-// older grade's letter, neither shown while GAMES_V2 and GRADER_ENABLED are
-// off: lib/games/pool.mjs (the quiz percentiles) and lib/grader/report.mjs
-// gradedPool (a person's report's comparisons). The People, AI and
+// older grade's letter, neither shown while GAMES_V2 is off (the visitor
+// grader that showed the second is retired): lib/games/pool.mjs (the quiz
+// percentiles) and lib/grader/report.mjs gradedPool. The People, AI and
 // Merged boards that also seeded from it were removed on 2026-12-13
 // (docs/DECISIONS.md, RANKING.md).
 //
@@ -28,8 +28,8 @@
 // as they are: a site is graded once and never re-graded automatically
 // (owner, 2026-11-21); every grade records its rubric_version.
 //
-// A person's own "Grade my portfolio" request still uses the frozen v2
-// prompt (./rubric-v2.mjs) until the owner decides what its report shows.
+// The frozen v2 prompt (./rubric-v2.mjs) was the retired visitor grader's
+// ("Grade my portfolio", retired 2026-12-13); nothing asks it now.
 import { redactContacts } from "./redact.mjs";
 import { SITE_DATA_MARKER } from "./site-data.mjs";
 import { guardVerdict } from "./portfolio-guard.mjs";

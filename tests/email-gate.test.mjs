@@ -32,7 +32,7 @@ test("owner mail is not held to the visitors' per-recipient cap, but has its own
   assert.deepEqual(results, [true, true, true, true, true, true], "the 4th owner email of a day goes out");
   // A visitor address keeps the plain cap of 3.
   const visitor = [];
-  for (let i = 0; i < 4; i++) visitor.push((await gate.send({ kind: "grade-report", to: "v@example.com", subject: "s", text: "t" })).reason ?? "sent");
+  for (let i = 0; i < 4; i++) visitor.push((await gate.send({ kind: "report-link", to: "v@example.com", subject: "s", text: "t" })).reason ?? "sent");
   assert.deepEqual(visitor, ["sent", "sent", "sent", "cap:recipient"]);
   // The owner's own ceiling still stops a flood.
   const own = DEFAULT_EMAIL_CAPS.perRecipientByKind["owner-alert"];

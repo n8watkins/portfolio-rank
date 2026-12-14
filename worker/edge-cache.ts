@@ -8,9 +8,9 @@
 //
 // Only a short list of public paths may be cached, and only for a visitor who carries
 // none of PortfolioRank's own cookies: no Auth.js session, no practice voter (pr_anon),
-// no owned grade reports (pr_grades), no face-off intro flag. Those visitors may see
+// no owned grade reports (pr_grades, left by the retired grader), no face-off intro flag. Those visitors may see
 // something of their own, so they always reach Next.js. A response is kept only if it is
-// a 200 that sets no cookie. POSTs, the API, grade reports, the admin and every page for
+// a 200 that sets no cookie. POSTs, the API, the admin and every page for
 // one person are never cached. Nor is a response Next.js marks STALE (x-nextjs-cache):
 // it is the old copy Next.js serves once while it renders the page again in the
 // background, and OpenNext asks a CDN to keep it for 2 seconds, not a day. Nor is
@@ -300,10 +300,9 @@ const DOTTED_ROUTES = new Set([
   "/blog/rss.xml",
 ]);
 
-/** Dotted routes with a variable part: the sitemap's parts and a grade's screenshots. */
+/** Dotted routes with a variable part: the sitemap's parts. */
 const DOTTED_PATTERNS = [
   /^\/sitemap\/(?:pages|blog|profiles-[1-9]\d{0,3})\.xml$/, // app/sitemap/[part], lib/sitemaps.mjs parsePart
-  /^\/api\/grade\/[^/]+\/shot\/(?:hero|mobile)\.jpg$/, // app/api/grade/[id]/shot/[file]
 ];
 
 /**

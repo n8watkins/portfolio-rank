@@ -19,8 +19,7 @@ import { useNewsletterOn } from "@/components/newsletter/useNewsletterOn";
 /** Cookies: needed for what you do on the site, never for tracking. */
 const COOKIES = [
   { what: "Sign-in session", why: `Keeps you signed in. Only after you sign in with GitHub${EMAIL_SIGNIN_ENABLED ? " or an email link" : ""}, with two short-lived helpers for the sign-in itself.` },
-  { what: "Browser id", why: "A random, signed id so a vote, poll answer or quiz counts once. Set the first time you vote, play or grade." },
-  { what: "Your reports", why: "Which grade reports this browser asked for, so only you see the owner's tools." },
+  { what: "Browser id", why: "A random, signed id so a vote, poll answer or quiz counts once. Set the first time you vote or play." },
   { what: "Print pass", why: "A one-hour pass to print a portfolio's report." },
   { what: "Face-off intro seen", why: "So the how-to-play card doesn't show again." },
 ];
@@ -29,7 +28,6 @@ const COOKIES = [
 const LOCAL = [
   { key: "pr_autoopen", what: "Auto-open both sites", why: "The switch above." },
   { key: "pr-show-scores", what: "Show scores in the face-off", why: "Your choice on the Play page." },
-  { key: "pr_celebrated", what: "Celebrations seen", why: "So a report celebrates once." },
 ];
 
 /**
@@ -139,7 +137,8 @@ function SignOutEverywhere() {
   );
 }
 
-const LOCAL_KEYS =[...LOCAL.map((l) => l.key), "pr-faceoff-intro"];
+// pr_celebrated: left by the retired grade report's celebration; still forgotten here.
+const LOCAL_KEYS =[...LOCAL.map((l) => l.key), "pr-faceoff-intro", "pr_celebrated"];
 
 /** A setting: its name and note, the control at the right (under it on phones, unless `inline`, for a small control like a switch). */
 function Row({ id, title, desc, inline, children }: { id: string; title: string; desc?: string; inline?: boolean; children: React.ReactNode }) {
@@ -284,7 +283,7 @@ export default function SettingsPage() {
                 </div>
               ))}
             </dl>
-            <p className="mt-2 text-mute">A few notes last only while the tab is open: whether the sign-in reminder was shown, and your own Gemini key if you grade with one, until the grade is done.</p>
+            <p className="mt-2 text-mute">A few notes last only while the tab is open, such as whether the sign-in reminder was shown.</p>
             <p className="mt-2 text-mute">The bot check on some forms (Cloudflare Turnstile) sets no cookies on this site.</p>
           </details>
           {/* Only while the newsletter is live (useNewsletterOn). */}

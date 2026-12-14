@@ -43,8 +43,8 @@ Times below are Pacific, with UTC in brackets, for winter.
    Per-minute limits are separate and reset on their own short windows.
    This is Google's published rule (checked 2026-11-22) and Google can change it.
    Unused requests are lost, which is why the AI work runs at the end of the day.
-2. **Every 5 minutes**: the grader's tick and the newsletter tick (`worker/grader.ts`, `worker/newsletter.ts`).
-   Both are Off today.
+2. **Every 5 minutes**: the newsletter tick (`worker/newsletter.ts`).
+   Off today.
 3. **Every hour at :15**: the hourly tasks in section 3 (`worker/index.ts` `scheduled()`).
    Running.
 4. **Every hour at :40**: the GitHub fallback for the re-check of failing sites (`recheck.yml`).
@@ -52,7 +52,7 @@ Times below are Pacific, with UTC in brackets, for winter.
 5. **01:00 (09:15 UTC)**: warm the speed and polish scores of listed sites, up to 400 a day (`prewarm.yml`).
    The Worker's hourly task starts it in the 09 UTC hour (`worker/prewarm-start.ts`), because GitHub's own schedule ran it 7 to 12 hours late.
    The GitHub schedule stays as the fallback and skips when a run was already started that UTC day, so the day's PageSpeed calls are never spent twice.
-   Every site Gemini graded "a portfolio" or the capture measured is included, so sites ranked from the code checks get their own Lighthouse.
+   Every site Gemini graded "a portfolio" or the capture measured is included, so sites ranked from the code checks get their own Lighthouse; so is every captured site added through /add that you have not turned down.
    This job is the only thing that measures the stored Lighthouse results, and it measures directly: it calls Google PageSpeed from the GitHub runner and writes the results to the database with the Turso credentials it already has.
    It needs one secret, the repository Actions secret `PSI_API_KEY` (a Google PageSpeed key), given to the prewarm step only; without it the job stops with an error that says so.
    The app's own secrets (`AUTH_SECRET`) are never given to it.
@@ -118,17 +118,15 @@ Each task runs on its own, so one that fails is reported to Sentry and the rest 
    Running.
 6. **Night watch** (`night watch`, `worker/night-watch.ts`): an alert when last night's run never started, or started and died.
    Running.
-7. **Queued visitor requests** (`people queue`, `worker/night.ts` `drainPeople`): finishes visitor grade requests that waited for Gemini.
-   The task runs, and there is nothing for it to do while visitor grading is Off.
-8. **Tiers** (`tiers`, `worker/tiers.ts`, `lib/tiers-store.mjs` `dailyRun`): once a day, when due, first gives a Starting rank to every listed site measured since that may join and has none (at most 300 a day), then finds the tier cutoffs and rewrites only the letters that changed.
+7. **Tiers** (`tiers`, `worker/tiers.ts`, `lib/tiers-store.mjs` `dailyRun`): once a day, when due, first gives a Starting rank to every listed site measured since that may join and has none (at most 300 a day), then finds the tier cutoffs and rewrites only the letters that changed.
    The other ticks that day do nothing.
    The letters stay hidden from visitors while `RANKING_V2` is false (per `wrangler.jsonc`).
    Running.
-9. **Apply review decisions** (`review auto-apply`, `worker/review.ts`): applies waiting rows in the review queue that pass the owner's rule.
+8. **Apply review decisions** (`review auto-apply`, `worker/review.ts`): applies waiting rows in the review queue that pass the owner's rule.
    On with `REVIEW_AUTO_APPLY` true (per `wrangler.jsonc`).
    Running.
-10. **Image library** (`image library`, `worker/library.ts`): does something only in the UTC hour `LIBRARY_RUN_HOUR_UTC` (23, so 23:15 UTC, 15:15 Pacific in winter), and nothing in the other 23 hours.
-    Its Gemini checks use the `library` AI budget, so it is Paused.
+9. **Image library** (`image library`, `worker/library.ts`): does something only in the UTC hour `LIBRARY_RUN_HOUR_UTC` (23, so 23:15 UTC, 15:15 Pacific in winter), and nothing in the other 23 hours.
+   Its Gemini checks use the `library` AI budget, so it is Paused.
 
 Nothing checks pages for changes.
 The hourly change fingerprints were removed on 2026-11-22, before they ever ran in production.
@@ -166,7 +164,7 @@ A `GEMINI_BUDGET` key for a stage that no longer exists (the production one stil
 | ---: | --- | --- | ---: | ---: | --- |
 | 1 | Grade new sites (`grade_new`) | listed, captured, healthy, not yet graded; and re-grades people asked for | 300 | 60 min | Paused |
 | 2 | Content (`content`) | poll writing, then blog picks and drafts | 100 | 30 min | Paused |
-| 3 | Image library (`library`) | nothing at night | 40 | 25 min | Off at night, see the hourly task 10 |
+| 3 | Image library (`library`) | nothing at night | 40 | 25 min | Off at night, see the hourly task 9 |
 | 4 | Experiments (`experiment`) | nothing scheduled | 50 | 15 min | Off |
 
 The run begins at 20:30, the AI stages get going after the free checks (by 21:15 at the latest), and nothing starts after 23:30.
@@ -195,6 +193,7 @@ Each chain is a list of steps in the order they happen.
 5. **Capture** (`sync-upstream.yml`, `pipeline/capture.mjs`).
    The database roster is synced first: rows not on the list are marked delisted, and rows back on it are listed again, with a 15% safety limit.
    A browser then visits each new site, takes the screenshots, and saves the page text and the facts code can measure, read from both the desktop and the phone view (`pipeline/facts.mjs`, facts version 4).
+   After the list's own sites it takes up to 100 sites added through /add, kept off the list (see "A site added through /add" below).
    The phone view is the same page made 390 wide, not a second visit (`pipeline/capture.mjs` `narrowView`): many sites' protection answers a repeat visit seconds after the first with a bot check.
    When the phone view still does not show the site (a page that reloads itself at the new width into a bot check or an error, or goes to another site), the desktop capture is stored without it and the reason is kept in the capture's `phoneMissing`.
    No phone frame is stored then: the face-off and the other pages show the desktop frame on a phone, the admin review's Phone tab says "No phone view", and the "fits a phone" check counts only its console-errors half, so the site loses no points.
@@ -289,7 +288,7 @@ Each chain is a list of steps in the order they happen.
    Your decision (2026-11-23): the five-second test will be measured by code, so the model is not asked it; older grades' five-second scores stay in the database, unread and unshown.
    Grades made before v3 keep their old fields in the database, and no site is graded again because of v3.
    No profile, list, stat, rank or tier reads those fields.
-   Two readers still use an older grade's letter, neither shown while `GAMES_V2` and `GRADER_ENABLED` are off: the games' percentiles (`lib/games/pool.mjs`) and a person's grade report's comparison pool (`lib/grader/report.mjs` `gradedPool`).
+   Two readers still use an older grade's letter, neither shown while `GAMES_V2` is off: the games' percentiles (`lib/games/pool.mjs`) and the report builder's comparison pool (`lib/grader/report.mjs` `gradedPool`).
    The openskill views that also seeded from it (People, AI, Merged) are retired: no page and no API reads them, and turning `RANKING_V2` on does not build them (RANKING.md).
    A stored screenshot that does not show the site is checked first and set aside.
    Paused.
@@ -315,7 +314,7 @@ Each chain is a list of steps in the order they happen.
    A site out of the tiers comes back only through the membership rule, at the next daily tiers task, with the rating and votes it had (`seedNewcomers`).
 11. **Apply the removal.**
     With `REVIEW_AUTO_APPLY` true (per `wrangler.jsonc`), the night applies a recorded removal at once.
-    The hourly task (hourly task 9) applies any that were left waiting, and also confirms waiting relist rows when both graders say portfolio.
+    The hourly task (hourly task 8) applies any that were left waiting, and also confirms waiting relist rows when both graders say portfolio.
     Every automatic decision shows on your review page with Undo.
     A removed site leaves the order.
     An undone removal brings it back with its rank: at once when the grade it had comes back, or, when that grade is set aside for one fresh grade, once the fresh grade says it is a portfolio.
@@ -466,8 +465,10 @@ The 25 sites the community list had dropped before this rule were put back into 
 ### An owner removes their site
 
 1. **Prove control.**
-   The owner signs in with GitHub (an account at least 30 days old) and proves the site is theirs: the meta tag, the GitHub Pages address, a file at the site root (only while "Add your portfolio" is on, which is Off), or a claim you reviewed.
+   The owner signs in with GitHub (an account at least 30 days old) and proves the site is theirs: the meta tag, the GitHub Pages address, a file at the site root (only while claims on the profile, `CLAIMS_ENABLED`, on since 2026-12-13, or "Add your portfolio", still off, is on), or a claim you reviewed.
    A link from the page is not enough to remove.
+   With `CLAIMS_ENABLED` on, all of this happens on the site's own profile (`components/profile-next/ClaimPanel.tsx`): Claim it, the file or the meta tag with Verify, then Check again, Hide the report and Remove.
+   A proof from a GitHub account younger than 30 days, or from an account that already manages 3 sites, waits for your review on `/admin`.
 2. **Ask for removal** (`app/api/owner/actions`, `lib/games/claims.mjs`).
    The request is held for 24 hours.
    Removing is always on, whatever the other switches say.
@@ -528,7 +529,7 @@ Every place that shows the Code checks score shows each item and the total to on
    The 75 votes the old AI judge cast until 2026-11-10 count for nothing in any rebuild.
    Their rows are still in the vote log, and the six old tables are still in the database, until you run the one-time cleanup (`scripts/retire-ai-ranking.mjs`, a dry run and then `--apply`, which takes a backup first; the two commands are in `RANKING.md`, "Retiring the AI votes and the old tables"): it deletes those rows, rebuilds the ELO board and the tier ranking from people's votes, and drops the tables.
    Waiting for you.
-3. **Tiers** (hourly task 8).
+3. **Tiers** (hourly task 7).
    Once a day the cutoffs are found: sites are put in one order and cut into bands, SSS and S at the top (earned: 3 wins and the top 1%), then A, B and C.
    D is reserved and nobody is D yet.
    The order starts as the Code checks order and people's votes refine it; with 10 people's votes so far, all but 170 sites are still where their points put them.
@@ -536,22 +537,28 @@ Every place that shows the Code checks score shows each item and the total to on
 4. **Whether a win should be needed to climb** (a decision called R1) is a decision record, not code.
    It is not confirmed here.
 
-### Visitor grading ("Grade my portfolio")
+### A site added through /add
 
-The whole chain is Off: `GRADER_ENABLED` is false (per `wrangler.jsonc`).
-The routes answer 404 and the five-minute tick returns at once.
-To do before it is turned on: the capture (`pipeline/grade-capture.mjs`) still opens the visitor's site a second time at 390 px; the owner ruled on 2026-11-29 to fix that when the grader is turned on.
+Off while `TOOLS_ENABLED` is off (per `wrangler.jsonc`); the chain is in `pipeline/added.mjs` and docs/TOOLS.md "What happens to an added site".
+No step calls an AI.
 
-1. **A visitor submits a site** (`app/api/grade/route.ts`), limited to 3 a day per visitor.
-2. **Capture** (`grade.yml`, started by the Worker for each request, `scripts/grade-jobs.mjs`).
-   The same browser capture, behind a filtering proxy.
-3. **Grade** (`pipeline/people.mjs`).
-   One Gemini request from the day's quota, or the visitor's own key.
-   It still uses the frozen v2 prompt (`pipeline/rubric-v2.mjs`: Gemini's letter and five scores), because the visitor's report is built on them; listed sites use v3.
-   What that report shows under v3 waits for your decision.
-   A request that cannot be answered waits, and the hourly task 7 finishes it.
-4. **Report and email** (the five-minute tick, `worker/grader.ts`).
-   The visitor gets a report page and, if they asked, a one-time link by email.
+1. **A visitor adds a site** (`/add`, `app/api/add/route.ts`).
+   The basics, the link preview, the polish check and Lighthouse run while they wait, and the site's unlisted profile opens with its code score marked "Estimated".
+   A site we took off the list (`data/excluded.json`) is refused with the reason, and nothing runs.
+2. **The nightly capture measures it** (step 5 of the run above), up to 100 a night, oldest first, never an excluded site.
+   Its row is written delisted, so the roster sync and the list's jobs leave it alone, also when the run is killed mid-queue; a row left unmarked is marked at the start of the next run.
+3. **The daily speed refresh measures it** (01:00, `prewarm.yml`), without the polish lookup.
+4. **It waits for your OK** on `/admin/review` (group "Added through /add, measured"); no rule applies it.
+   Confirm lists it through `data/additions.json` with the next daily list update; its code score seeds its tier and people's votes move it.
+   Reject leaves it unlisted.
+
+### Visitor grading ("Grade my portfolio"): retired
+
+Retired on 2026-12-13 (your decision: /add is the one way to get a report, and there is no own-key option).
+Its pages, API, capture workflow (`grade.yml`), people queue, five-minute tick and the discovery hand-off are gone.
+`/grade` and `/api/grade/link` redirect to `/add`, or home while /add is off; an old report address redirects to its site's profile.
+`/me` stays, without the old report parts.
+Its tables and old rows stay until you approve a cleanup (docs/TOOLS.md "The old visitor grader").
 
 ### Blog, polls, image library and newsletter
 
@@ -569,7 +576,7 @@ To do before it is turned on: the capture (`pipeline/grade-capture.mjs`) still o
    Paused.
    `CONTENT_MODE` is `dry-run` (per `wrangler.jsonc`), which allows drafts for review only, so nothing publishes without you.
    Whether the writer has ever produced a real draft is not confirmed.
-5. **Images** (hourly task 10, once a day at 15:15 Pacific, `worker/library.ts`).
+5. **Images** (hourly task 9, once a day at 15:15 Pacific, `worker/library.ts`).
    Makes images from the image library's queue, up to what is left of 40 a day.
    Paused.
 6. **Your review, then publish.**
@@ -592,13 +599,11 @@ Off, and the last step has never been connected to the list.
    A manual run works only when the repository variable `DISCOVERY_TARGET` is `production`, and then writes to the production database; without it the run stops at its first step.
 2. **Read the sources** (`pipeline/discovery/sources`): GitHub topics, Hacker News and two directories.
 3. **Free check and filter** (`pipeline/discovery/check.mjs`, `filter.mjs`): code drops known sites and obvious junk.
-   A site that passes waits for the hand-off (`pending`).
+   A site that passes waits (`pending`).
    There is no AI screen: Gemini is asked about a site once, when it is graded.
-   Sites an earlier run left waiting for the removed screen stay where they are and are never handed off (`docs/DISCOVERY.md` says how to check them again by hand).
-4. **Hand-off to grading** (`handoff.mjs`).
-   Runs only with `DISCOVERY_HANDOFF` on.
-   Off.
-   Found sites are handed to the visitor grading queue, not to the list, so discovery cannot add a site to the list today.
+   Sites an earlier run left waiting for the removed screen stay where they are (`docs/DISCOVERY.md` says how to check them again by hand).
+4. **No hand-off.**
+   The hand-off to the visitor grading queue is retired with that grader, so found sites wait as `pending`, and discovery cannot add a site to the list today.
 
 ## 6. Keeping watch
 
@@ -608,7 +613,7 @@ Each one watches the jobs above.
 | When | What | State |
 | --- | --- | --- |
 | a failed run | The jobs with their own failure notice file or update a GitHub issue: `sync-upstream.yml`, `health.yml`, `recheck.yml`, `backup.yml`, `limits.yml`, `prewarm.yml`, `discover.yml`. | Running |
-| a failed run | The others file nothing: `grade.yml`, `security.yml`, `regrade-not-portfolio.yml`. | Running |
+| a failed run | The others file nothing: `security.yml`, `regrade-not-portfolio.yml`. | Running |
 | hourly | Night watch: an alert when last night's run never started or died. | Running |
 | hourly | Email caps: an alert at 80% of a cap. | Running |
 | after each night | Owner alerts: quota used up, a stage stopped, parked items, traction, a missing or expiring dispatch token. | Running |
@@ -628,7 +633,6 @@ Each one watches the jobs above.
 | `sync-upstream.yml` (Sync upstream + ingest) | started by the night at 20:30 Pacific; fallback 06:00 UTC; manual | the free checks: list, capture, evidence | Running |
 | `health.yml` (Nightly health check + cleanup) | started by the night; fallback 12:00 UTC; manual | health check, owner removals, weekly exclusions, purge | Running |
 | `recheck.yml` (Hourly re-check of sites that stopped working) | started by the hourly task when due; fallback :40; manual | re-checks failing sites | Running |
-| `grade.yml` (Grade my portfolio) | started by the Worker per request | captures visitor requests | Off |
 | `regrade-not-portfolio.yml` (Re-check not-a-portfolio grades) | manual only | a one-off re-check tool | Off |
 | `remeasure-all.yml` (Re-capture and re-measure the whole list) | manual only | re-captures every listed site in parallel shards after the measuring code changed, no AI | Off |
 | `discover.yml` (Discover portfolios) | daily 22:00 UTC, gated; manual | finds new sites | Off |
@@ -650,9 +654,9 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | Cron (UTC) | Group | Tasks, in order | State today |
 | --- | --- | --- | --- |
 | `30 3 * * *` and `30 4 * * *` | nightly | `night start` (only the one that is 20:30 Pacific acts) | Running |
-| `15 * * * *` | hourly | the ten tasks in section 3 | Running, with the states in section 3 |
+| `15 * * * *` | hourly | the nine tasks in section 3 | Running, with the states in section 3 |
 | `0 16 * * MON` | weekly | `goals`, then `model watch` | Running |
-| `*/5 * * * *` | five-minute | `grader`, then `newsletter` | Running; `grader` is Off, `newsletter` waits for your switch |
+| `*/5 * * * *` | five-minute | `newsletter` | Running; waits for your switch |
 
 ### Worker tasks
 
@@ -666,16 +670,14 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `edge purge` | clears cached pages | Running |
 | `email caps` | alerts at 80% of a cap | Running |
 | `night watch` | alerts when a night is missing | Running |
-| `people queue` | finishes queued visitor requests | Running, idle while grading is Off |
 | `tiers` | daily tier cutoffs | Running (letters hidden) |
 | `review auto-apply` | applies passing review rows | Running (`REVIEW_AUTO_APPLY` true) |
 | `image library` | one daily batch of images | Paused |
 | `goals` | weekly goals email | Running |
 | `model watch` | weekly model list check | Running |
-| `grader` | report emails, stuck captures | Off (`GRADER_ENABLED`) |
 | `newsletter` | sends each new post through Kit, 10 minutes after it is live | Waits for the `KIT_API_KEY` secret and your switch on `/admin/blog/newsletter` (`NEWSLETTER_ENABLED` true) |
 
-Other settings, per `wrangler.jsonc`: `RANKING_V2` false, `GAMES_V2` false, `TOOLS_ENABLED` false, `EMAIL_SIGNIN_ENABLED` false, `CONTENT_MODE` `dry-run`, `KIT_BROADCAST_MODE` `send`, `POLL_GENERATION_ENABLED` false.
+Other settings, per `wrangler.jsonc`: `RANKING_V2` false, `GAMES_V2` false, `TOOLS_ENABLED` false, `CLAIMS_ENABLED` false, `EMAIL_SIGNIN_ENABLED` false, `CONTENT_MODE` `dry-run`, `KIT_BROADCAST_MODE` `send`, `POLL_GENERATION_ENABLED` false.
 
 ### Decided, not yet done
 
@@ -703,7 +705,6 @@ When a job changes, re-check the file that holds the truth, then change this pag
 | owner removals | `lib/games/claims.mjs`, `worker/owner-removals.ts`, `pipeline/owner-removals.mjs` |
 | ranking and tiers | `app/api/rank/route.ts`, `lib/tiers.mjs`, `worker/tiers.ts` |
 | visitor reports | `lib/problem-reports/intake.mjs`, `lib/problem-reports/store.mjs` |
-| visitor grading | `worker/grader.ts`, `.github/workflows/grade.yml`, `pipeline/people.mjs` |
 | blog, polls, library, newsletter | `pipeline/content/**`, `pipeline/polls.mjs`, `worker/library.ts`, `worker/newsletter.ts` |
 | discovery | `pipeline/discovery/**`, `.github/workflows/discover.yml` |
 

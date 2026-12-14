@@ -4,8 +4,8 @@
 // address it was asked under (portfolio_owner); every read treats another
 // spelling of the same site as that site, by the key the app resolves a site
 // by (siteKeyOf: scheme, www, case, trailing slash, query and fragment
-// ignored). Adding a removed site again (POST /api/add, the free tools,
-// discovery's hand-off) is refused.
+// ignored). Adding a removed site again (POST /api/add, the free tools) is
+// refused.
 // Offline: a throwaway SQLite file per test, no server, no network.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -30,8 +30,7 @@ import {
 import { buildPool } from "../lib/games/pool.mjs";
 import { siteKeyOf } from "../lib/grader/url.mjs";
 import { OWNER_REMOVED_MESSAGE, OWNER_TTL_MS, addRefusal, forgetOwnerRows, markedOwnerRows, ownerMarks, ownerSiteKey, removalOf } from "../lib/ownership/same-site.mjs";
-import { addFound, queue, seen, seenKey, settle } from "../lib/discovery/sites.mjs";
-import { handoff } from "../pipeline/discovery/handoff.mjs";
+import { seen } from "../lib/discovery/sites.mjs";
 
 const T0 = new Date("2026-11-16T18:00:00Z");
 const at = (ms) => new Date(T0.getTime() + ms);
@@ -209,19 +208,4 @@ test("a database without the owner table has no removals; a broken read is an er
   assert.equal(await removalOf(empty, ["https://jane.dev"]), null);
   const broken = { execute: async () => Promise.reject(new Error("SQLITE_ERROR: no such column: remove_after")) };
   await assert.rejects(removalOf(broken, ["https://jane.dev"]));
-});
-
-test("discovery's hand-off: an applied removal (stored with a fragment) is dropped for good; a held one stays pending; others are handed off", async () => {
-  const db = await freshDb();
-  await removed(db, "https://jane.dev/#home");
-  await held(db, "https://held.dev");
-  const urls = ["https://www.jane.dev/", "https://held.dev/", "https://ok.dev/"];
-  for (const [i, url] of urls.entries()) await addFound(db, [{ url, source: "github" }], { now: new Date(T0.getTime() + i) });
-  await settle(db, urls.map((u) => ({ key: seenKey(u), status: "pending" })), { now: T0 });
-  const out = await handoff(db, { perDay: 10, waiting: 10, reserve: 0, now: T0 });
-  assert.deepEqual([out.handed, out.ownerRemoved, out.ownerHeld], [1, 1, 1]);
-  assert.deepEqual((await db.execute("SELECT url FROM grade_jobs")).rows.map((r) => r.url), ["https://ok.dev/"]);
-  assert.equal((await seen(db, "https://jane.dev"))?.reason, "owner_removed");
-  assert.equal((await seen(db, "https://held.dev"))?.status, "pending", "the owner may still cancel");
-  assert.deepEqual((await queue(db, "pending", 10)).map((r) => r.url), ["https://held.dev/"]);
 });

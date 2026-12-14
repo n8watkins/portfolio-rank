@@ -20,7 +20,7 @@
 // wide screen and at the end of the page below that, and no sideways scroll
 // anywhere (PN_SHOTS_DIR saves screenshots, of a site like juliacodes.com too).
 // Two more servers on the same build: production's switches (TOOLS_ENABLED,
-// GAMES_V2 and RANKING_V2 off), where it says only what is true there and a
+// CLAIMS_ENABLED, GAMES_V2 and RANKING_V2 off), where it says only what is true there and a
 // site that is not listed has no page; and an images address set, where the
 // first five seconds' pictures show.
 import { after, before, test } from "node:test";
@@ -35,6 +35,8 @@ import { migrate } from "../lib/schema.mjs";
 import { bucketOf, ensureTierSchema, readTierMeta, writeTierMeta } from "../lib/tiers-db.mjs";
 import { cautious } from "../lib/tiers.mjs";
 import { makeReading, withReading } from "../pipeline/cookie-check.mjs";
+import { addPending } from "../lib/discovery/sites.mjs";
+import { markAdded, queueAddedReviews } from "../pipeline/added.mjs";
 import { chromium } from "playwright";
 
 const cookieFixtures = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "fixtures", "cookie-check", "readings.json"), "utf8"));
@@ -56,6 +58,10 @@ const PICS = feed[1307];
 const ADDED = "https://profile-next-added.example";
 // Another, which only the server with production's switches is asked for (the servers share the build's page cache).
 const ADDED_PROD = "https://profile-next-added-prod.example";
+// Added through /add with its checks saved, not captured yet: an estimated code score.
+const ADDED_EST = "https://profile-next-added-est.example";
+// Added, captured by the nightly run (pipeline/added.mjs) and waiting for the owner's OK.
+const ADDED_MEASURED = "https://profile-next-added-measured.example";
 const profilePath = (url) => `/p/${encodeURIComponent(url)}`;
 const hostOf = (url) => new URL(url).hostname.replace(/^www\./, "");
 // When the checks were saved: the row's `at`, as lib/cache.ts stores it.
@@ -258,6 +264,14 @@ before(async () => {
       args: [id, added, new URL(added).hostname, now, now],
     });
   }
+  // Added through /add as it is now: the seen-set row, the checks it ran while the visitor waited, and for one the
+  // nightly capture and its review row.
+  for (const url of [ADDED_EST, ADDED_MEASURED]) await addPending(db, { url, source: "tools" });
+  await seed(db, ADDED_EST);
+  await db.execute({ sql: "DELETE FROM portfolios WHERE url = ?", args: [ADDED_EST] });
+  await seed(db, ADDED_MEASURED, { shotKey: "profile-next-added-measured" });
+  await markAdded(db, [ADDED_MEASURED], { listed: new Set() });
+  await queueAddedReviews(db);
   // The tier the ranking system stored for SITE (a library member), and its place in the daily meta: 79 sites above,
   // 21 in its bucket, so place 80 of 200 (a bucket shares its first place), in the top half. WEAK_SITE is a member too,
   // a rating point lower: 50 sites between them and 50 in its bucket, so place 151 of 200, in the bottom 25%.
@@ -302,12 +316,35 @@ test("a site added through the tools and not in the face-offs shows \"?\", as to
   assert.equal(res.status, 200);
   const main = mainOf(html);
   assert.ok(main.includes("Not ranked yet"), "not ranked");
-  assert.ok(main.includes("It joins the face-offs once it&#x27;s graded."));
+  assert.ok(main.includes("Its code score comes with its first measure, and then it joins the face-offs."));
+  // Its steps: checked, then tonight's capture, then the face-offs; and who can see the page.
+  assert.ok(main.includes('data-added-stage="waiting"') && main.includes("Waiting to be measured"), "its capture is waiting");
+  assert.ok(main.includes("anyone with the link can open it"), "unlisted, not private");
   assert.ok(!main.includes("votes so far") && !main.includes(">ELO<"), "no ELO for a site not in the face-offs");
   // Nothing measured: no report and no table of contents, but the share cards and Claim.
   assert.ok(main.includes("No measurements of this site are saved yet.") && !main.includes("ways to improve") && !main.includes('aria-label="On this page"'));
   assert.ok(!main.includes("Code score"), "no code score for a site with nothing measured");
   assert.ok(main.includes("Share this profile") && main.includes("Is this your portfolio?"));
+});
+
+test("an added site with its checks saved and no capture yet shows its code score as an estimate", { skip }, async () => {
+  const { res, html } = await page(BASE, ADDED_EST);
+  assert.equal(res.status, 200);
+  const main = mainOf(html);
+  assert.ok(main.includes('data-added-stage="waiting"'));
+  assert.ok(main.includes("data-code-estimate") && main.includes("Estimated code score"), "labelled an estimate");
+  assert.ok(main.includes("An estimate: the checks that need the browser visit count at the typical value"));
+  assert.ok(main.includes("Once it is checked, it joins the face-offs where its code score puts it"));
+});
+
+test("an added site the nightly run captured waits for the owner's OK, its code score no longer an estimate", { skip }, async () => {
+  const { res, html } = await page(BASE, ADDED_MEASURED);
+  assert.equal(res.status, 200);
+  const main = mainOf(html);
+  assert.ok(main.includes('data-added-stage="measured"') && main.includes('data-added-review="waiting"'));
+  assert.ok(main.includes(">Measured") && main.includes("Waiting for a check"));
+  assert.ok(main.includes("Code score") && !main.includes("data-code-estimate") && !main.includes("Estimated code score"));
+  assert.ok(main.includes("Not ranked yet"), "not in the face-offs until it is listed");
 });
 
 test("the profile: ways to improve said once, the five sections from the saved checks, share and claim; what search engines read", { skip }, async () => {
@@ -356,8 +393,8 @@ test("the profile: ways to improve said once, the five sections from the saved c
     // The newest saved check shown, from the rows' `at`.
     "Checked 23 Nov 2026 by code, the same checks for every site.",
     'href="/grading">How we check</a>',
-    // Not the owner: "Check again" goes to the claim page.
-    `href="/claim?url=${encodeURIComponent(SITE.url)}" title="The site&#x27;s owner can check it again after claiming it">Check again</a>`,
+    // Not the owner: "Check again" goes to the claim, on this page with CLAIMS_ENABLED (production's switches below: /claim).
+    `href="#pn-claim" title="The site&#x27;s owner can check it again after claiming it">Check again</a>`,
     "Tick the ones to work on, then copy them.",
     "Copy 7 as a prompt",
   ]) {
@@ -555,10 +592,11 @@ test("the profile: ways to improve said once, the five sections from the saved c
     // This site has no share image of its own.
     "No share image",
     "Is this your portfolio?",
-    // TOOLS_ENABLED is on in this run: the newer claim flow.
+    // TOOLS_ENABLED and CLAIMS_ENABLED are on in this run: the newer claim flow, run right here (ClaimPanel.tsx).
     "First prove it&#x27;s yours: put a short code we give you on your site. Then you can re-check it, hide its grade or remove it.",
+    "Sign in with GitHub to claim it right here.",
     "press Verify.",
-    `href="/claim?url=${encodeURIComponent(SITE.url)}"`,
+    'id="pn-claim"',
   ]) {
     assert.ok(share.includes(text), `the bottom shows "${text}"`);
   }
@@ -625,16 +663,22 @@ async function wholePage(p, name, width) {
   await p.evaluate(() => window.scrollTo(0, 0));
   await shot(p, name);
 }
-/** Every picture on the page loaded (lazy ones too): scroll through it, then wait for them. */
+/**
+ * Every picture on the page loaded, the lazy ones too, before anything is measured. A lazy picture starts only once
+ * the browser draws a frame with it near the window; this used to scroll through the page 30 ms a step, and on a busy
+ * CI runner no frame was drawn at the last steps, so the share cards and the maker's icon at the bottom never started
+ * and the wait for them never ended (the test's 300 s, then the browser kept the run alive until the job's time
+ * limit). Each lazy picture is now asked for at once, and the wait is bounded: one that does not answer fails by name.
+ */
 async function settle(p) {
-  await p.evaluate(async () => {
-    for (let y = 0; y < document.documentElement.scrollHeight; y += 600) {
-      window.scrollTo(0, y);
-      await new Promise((r) => setTimeout(r, 30));
-    }
-    window.scrollTo(0, 0);
-    await Promise.all([...document.images].map((img) => (img.complete ? null : new Promise((r) => ((img.onload = r), (img.onerror = r))))));
+  const left = await p.evaluate(async () => {
+    const pending = [...document.images].filter((img) => !img.complete);
+    const done = pending.map((img) => new Promise((r) => (img.addEventListener("load", r, { once: true }), img.addEventListener("error", r, { once: true }))));
+    for (const img of pending) img.loading = "eager";
+    await Promise.race([Promise.all(done), new Promise((r) => setTimeout(r, 20_000))]);
+    return [...document.images].filter((img) => !img.complete).map((img) => img.src);
   });
+  assert.deepEqual(left, [], "every picture on the page loaded within 20 s");
 }
 
 test("the layout on a phone and a desktop: the table of contents on its own side a third of the way down and the hero as wide as the report on wide screens, nothing on a phone, the maker's card beside the report only on a very wide screen, no sideways scroll", { skip }, async () => {
@@ -1131,8 +1175,8 @@ async function startServer(env) {
   throw new Error("the server did not start");
 }
 
-test("production's switches: the older claim flow, the ELO in the tier block, Check again as a link, no page for a site that is not listed", { skip: skip || !built }, async () => {
-  const base = await startServer({ TOOLS_ENABLED: "false", GAMES_V2: "false", RANKING_V2: "false", FULLPAGE_PREVIEW_ENABLED: "false", IMAGES_BASE_URL: "" });
+test("every launch switch off: the older claim flow, the ELO in the tier block, Check again as a link, no page for a site that is not listed", { skip: skip || !built }, async () => {
+  const base = await startServer({ TOOLS_ENABLED: "false", CLAIMS_ENABLED: "false", GAMES_V2: "false", RANKING_V2: "false", FULLPAGE_PREVIEW_ENABLED: "false", IMAGES_BASE_URL: "" });
   const { res, html } = await page(base, PROD_SITE.url);
   assert.equal(res.status, 200);
   const main = mainOf(html);

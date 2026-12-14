@@ -77,7 +77,9 @@ test("admin quota API: today's and the last 30 days' use by job and model, the a
   );
   assert.equal(typeof body.now.people, "number");
   assert.ok(Array.isArray(body.nights) && Array.isArray(body.parked) && Array.isArray(body.alerts));
-  assert.equal(typeof body.peopleQueue, "object");
+  // The retired grader's queues are no longer read.
+  assert.equal(body.peopleQueue, undefined);
+  assert.equal(body.gradeJobs, undefined);
   // Tavily credits this month against the cap (200 by default; the e2e run sets none).
   assert.match(body.tavily.month, /^\d{4}-\d{2}$/);
   assert.equal(typeof body.tavily.used, "number");
@@ -131,7 +133,6 @@ test("admin usage page: plain-language meters for the admin, a 404 for everyone 
       await page.getByRole("meter", { name: "Grade new sites" }).waitFor();
       await page.getByRole("meter", { name: "AI images today" }).or(page.getByText("No AI images yet.")).first().waitFor();
       await page.getByRole("meter", { name: "Tavily credits" }).waitFor();
-      await page.getByRole("heading", { name: "Grades on their way" }).waitFor();
       await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Images" }).waitFor();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.equal(overflow, 0, `no sideways scroll at ${width}px`);

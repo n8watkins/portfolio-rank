@@ -9,7 +9,7 @@ Every number here is an estimate from the stated assumptions; the tests in ASSUM
 | | Today | Modest | Popular |
 | --- | --- | --- | --- |
 | Portfolios on the list | 2,100 | 2,100 | 2,100 |
-| Public grades a month ("grade my portfolio") | 0 | 1,000 | 10,000 |
+| Sites added a month (/add; the old "grade my portfolio" is retired) | 0 | 1,000 | 10,000 |
 | Visitors a month | about 300 (10 a day) | 10,000 | 100,000 |
 | Gemini tier | free | paid Tier 1 | paid Tier 1 |
 
