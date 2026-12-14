@@ -119,7 +119,8 @@ export async function route(db, { now = new Date(), limit = 1000, waitingMax = R
       continue;
     }
     reviews.push(reviewRow(row, c.why, { now }));
-    outcomes.push({ key: row.key, status: "review" });
+    // The reasons go to the decision log (lib/discovery/sites.mjs decisionLog); the row keeps none.
+    outcomes.push({ key: row.key, status: "review", reason: c.why.join(",") });
     waitingNow++;
     out.review++;
   }

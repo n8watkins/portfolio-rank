@@ -33,6 +33,7 @@ import path from "node:path";
 import { createClient } from "@libsql/client";
 import { addFound, ensureDiscoveryTables, adoptRedirects, queue, reopenDue, seenKey, seenMany, settle } from "../../lib/discovery/sites.mjs";
 import { siteKeyOf } from "../../lib/grader/url.mjs";
+import { DISCOVERY_WEEK, weekOpen } from "../../lib/discovery/trial-week.mjs";
 import { asKnown, siteScope } from "./known.mjs";
 import { guardedFetch } from "../net-guard-node.mjs";
 import { checkPage } from "./check.mjs";
@@ -289,6 +290,11 @@ function arg(name) {
 
 async function main() {
   const env = process.env;
+  // The trial week is over (lib/discovery/trial-week.mjs): a production run writes nothing.
+  if (env.TURSO_DATABASE_URL && !weekOpen()) {
+    console.log(`Discovery's trial week ${DISCOVERY_WEEK.id} ended on ${DISCOVERY_WEEK.until} (lib/discovery/trial-week.mjs). Nothing was run.`);
+    return;
+  }
   const db = env.TURSO_DATABASE_URL
     ? createClient({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN })
     : createClient({ url: `file:${env.LOCAL_DB_FILE ?? path.join(process.cwd(), "data", "portfoliorank.db")}` });

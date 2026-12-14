@@ -175,15 +175,20 @@ The retired hand-off's caps (`handoffPerDay`, `handoffWaiting`, `handoffReserve`
 
 - `DISCOVERY_SCHEDULE`: `on` lets the daily schedule (22:00 UTC) run. Off until the owner turns it on: until then nothing runs unless someone starts the workflow by hand.
 - `DISCOVERY_TARGET`: `production` points the job at the production database; without it (the default) the job stops at its first step and writes nothing, since staging was removed on 2026-11-22.
-- `DISCOVERY_UNTIL`: a date (YYYY-MM-DD, UTC), the last day a run may write; past it every run, scheduled or by hand, stops before it starts and writes nothing.
-  The first production week runs from 2026-12-14 through 2026-12-20, seven daily runs (owner, 2026-12-14: "automatically turn off discovery after a week to see progress"); move the date to run again.
 - `DISCOVERY_HANDOFF`: `on` routes the sites that pass: clear ones are cleared for the list, unsure ones go to the owner's review page. Off until the owner turns it on; while it is off nothing is cleared, so the daily sync's listing step has nothing to list.
 
 
 ### The decision log
 
-Every decision discovery makes on its own is kept in `discovery_decisions`: a site a rule cleared for the list (`listed`) or dropped (`dropped`, with its reason), with its address and the time.
-The owner's own review decisions are not logged there.
+Every decision discovery makes on its own is kept in `discovery_decisions` (owner, 2026-12-14: "keeping track of all things we put through discovering whether it passes or not or goes to review"): a site a rule cleared for the list (`listed`), dropped (`dropped`, with its reason) or sent to the owner's review (`review`, with the rule's reasons), with its address and the time.
+The owner's own review decisions are not logged there; `lib/discovery/decisions.mjs` reads them from `status_reviews` (approved, rejected or still waiting).
+
+### The trial week
+
+Discovery runs for one week at a time, set in `lib/discovery/trial-week.mjs` (`DISCOVERY_WEEK`, the one place the dates live): the first is 2026-12-14 through 2026-12-20, seven daily runs.
+After its last day a production run writes nothing (`pipeline/discovery/run.mjs`), whatever the switches say.
+From 00:00 UTC on the second day after it, the hourly Worker task "discovery week end" (`worker/discovery-trial.ts`, `pipeline/discovery/trial-end.mjs`) emails the owner once that discovery is switched off, with every site of the week in four lists (added: listed on its own or approved by him; removed: rejected by him; dropped, by reason; still waiting for his review) and the same as a CSV attachment; `discovery_week_reports` records that it went out.
+To run discovery again, set a new week there and release.
 `scripts/discovery-decisions.mjs` lists them for a window (`--since`, `--until`, `--json FILE`), the latest decision per site, so the owner can check them after the trial week (owner, 2026-12-14); `confirmed` holds his later verdict.
 The site as it was before discovery first ran in production is the nightly backup of 2026-12-13 (`backups/portfoliorank-2026-12-13.json.gz` in the backup bucket).
 ## The pilot
