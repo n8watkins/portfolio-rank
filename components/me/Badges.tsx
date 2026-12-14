@@ -12,7 +12,7 @@ type Status = BadgeDef & { progress: number; earned: boolean; new: boolean };
  * their progress. The list renders at once (all locked) and fills from
  * /api/badges, so nothing moves; a badge earned since the last look says New.
  */
-export function Badges({ defs }: { defs: BadgeDef[] }) {
+export function Badges({ defs, expanded = false }: { defs: BadgeDef[]; expanded?: boolean }) {
   const [list, setList] = useState<Status[]>(() => defs.map((b) => ({ ...b, progress: 0, earned: false, new: false })));
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   useEffect(() => {
@@ -29,7 +29,7 @@ export function Badges({ defs }: { defs: BadgeDef[] }) {
       alive = false;
     };
   }, []);
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState(expanded);
   const earned = list.filter((b) => b.earned);
   // Locked ones closest to done first: on a phone only the next three show until asked.
   const locked = list.filter((b) => !b.earned).sort((a, b) => b.progress / b.target - a.progress / a.target);
@@ -61,8 +61,7 @@ export function Badges({ defs }: { defs: BadgeDef[] }) {
                 {b.new && <span className="pop-in shrink-0 rounded-full bg-fill px-1.5 text-[10px] font-bold uppercase text-on-fill">New</span>}
               </span>
               <span className="block text-xs text-mute">{b.how}</span>
-              {/* A grade level is reached at once, never counted up to. */}
-              {!b.earned && b.target > 1 && b.counter !== "gradeLevel" && (
+              {!b.earned && b.target > 1 && (
                 <span className="mt-1 block text-[11px] tabular-nums text-mute">
                   {b.progress.toLocaleString("en-US")} / {b.target.toLocaleString("en-US")}
                 </span>

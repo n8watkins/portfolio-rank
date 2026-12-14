@@ -152,6 +152,11 @@ test("guess the percentile: no percentile before the guess, five rounds, the end
     const status = page.getByRole("status").filter({ hasText: "points" });
     await status.waitFor();
     assert.match(await status.textContent(), /You said top (10|75)%/);
+    // The answer shows the code-check rank and People's, never the retired AI or a merged view.
+    const result = page.getByRole("region", { name: "Result" });
+    await result.getByText("Code checks", { exact: true }).waitFor();
+    await result.getByText("People", { exact: true }).waitFor();
+    assert.equal(await result.getByText(/^(Merged|AI)$/).count(), 0);
     await page.getByRole("link", { name: /^Details for / }).waitFor();
     // The last round leads to the result; every other one to the next portfolio.
     const last = k === quiz.rounds.length - 1;
@@ -163,6 +168,8 @@ test("guess the percentile: no percentile before the guess, five rounds, the end
   assert.match(await page.getByText(/^Score \d+ of 500$/).textContent(), /Score \d+ of 500/);
   assert.equal(await page.getByRole("list", { name: "Each guess" }).getByRole("listitem").count(), 5);
   await page.getByRole("heading", { name: "Your eye" }).waitFor();
+  await page.getByText("Agree with the crowd").waitFor();
+  assert.equal(await page.getByText(/Agree with the AI/).count(), 0);
   // A replay of the same link shows the same end card: each round counts once.
   await page.goto(BASE + quiz.challenge);
   await head.waitFor();
@@ -178,4 +185,21 @@ test("a broken quiz link says so and offers today's Daily 5", async () => {
   await page.getByRole("button", { name: /^Lock in/ }).waitFor();
   assert.equal(new URL(page.url()).search, "?mode=guess");
   await context.close();
+});
+
+test("badges tab: any player, signed out too, sees every badge and what it takes", async () => {
+  for (const [w, h] of [[390, 844], [1280, 800]]) {
+    const { page, context, errors } = await freshPage(w, h);
+    await page.goto(BASE + "/play?mode=badges");
+    const nav = page.getByRole("navigation", { name: "Game mode" });
+    assert.equal(await nav.getByRole("link", { name: /Badges/ }).getAttribute("aria-current"), "page");
+    await page.getByRole("heading", { name: "Badges" }).waitFor();
+    // All of them at once on this tab, earned or not, each with how to earn it.
+    assert.equal(await page.locator("section[aria-labelledby=badges] li").count(), 18);
+    await page.getByText("Vote in a face-off.").waitFor();
+    await page.getByText("Saved in this browser. Sign in to keep your badges.").waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), w);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
 });

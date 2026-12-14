@@ -349,11 +349,11 @@ test("CLAIMS_ENABLED gates claims alone: on, claims by code and the re-check ope
   assert.equal(codeClaimsEnabled({ CLAIMS_ENABLED: "true" }), true);
   assert.equal(codeClaimsEnabled({ TOOLS_ENABLED: "true" }), true);
   assert.equal(codeClaimsEnabled({ GAMES_V2: "true" }), false);
-  // Production has it on since 2026-12-13, as its own variable beside GAMES_V2, and the build reads it like the other launch switches.
+  // Production has claims on since 2026-12-13 and the games on since 2026-12-14, each its own variable, and the build reads them like the other launch switches.
   const root = path.join(import.meta.dirname, "..");
   const wrangler = fs.readFileSync(path.join(root, "wrangler.jsonc"), "utf8");
   assert.match(wrangler, /"CLAIMS_ENABLED": "true"/);
-  assert.match(wrangler, /"GAMES_V2": "false"/);
+  assert.match(wrangler, /"GAMES_V2": "true"/);
   assert.match(fs.readFileSync(path.join(root, "next.config.ts"), "utf8"), /\["GAMES_V2", "RANKING_V2", "TOOLS_ENABLED", "CLAIMS_ENABLED"\]/);
   // Every claim route and screen asks the flag, never GAMES_V2 (only the re-grade does).
   for (const f of ["app/api/owner/verify/route.ts", "app/api/recheck/route.ts", "app/claim/page.tsx", "lib/profile-next/load.ts"]) {

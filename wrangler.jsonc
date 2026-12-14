@@ -124,9 +124,9 @@
     // more than one active form, so "the only active form" cannot pick it.
     "KIT_FORM_ID": "10184153",
     // Games, badges, live stats, re-grades and report downloads (lib/games):
-    // every one of their routes answers 404 until this is "true", which
-    // happens with the redesign.
-    "GAMES_V2": "false",
+    // every one of their routes answers 404 unless this is "true" (on since
+    // 2026-12-14, owner's call after the games preview).
+    "GAMES_V2": "true",
     // Claims on the profile (lib/claims/flag.mjs): with "true", a listed site's
     // profile runs the whole claim in place (sign in with GitHub, prove it
     // with a file or a meta tag, or at once for your own GitHub Pages site),

@@ -232,7 +232,7 @@ What changes for visitors when it is applied:
 - `AI_VOTE_WEIGHT`: an AI vote counts for nothing.
 - The blog's "leaderboard movement" story kind, which read the old boards' history.
 - What is kept in `lib/ranking/`: the rating settings and the OpenSkill update the tier rating uses (`config.mjs`, `engine.mjs`), the vote log reader (`vote-log.mjs`), and two small helpers other features use (`places.mjs`, `prng.mjs`).
-- The quiz pool (behind `GAMES_V2`, off) now ranks by the stored grades, with the ELO board as people's view ([lib/games/pool.mjs](lib/games/pool.mjs)); it should move to the tier ranking before the quiz is switched on.
+- The quiz pool (`GAMES_V2`, on) ranks by the stored grades ("Code checks"), with the ELO board as people's view ("People") ([lib/games/pool.mjs](lib/games/pool.mjs)); moving it to the tier ranking is still open.
 - The boards' own description (the seeding table, the three views, matchmaking, the stability analytics and the simulation of 2026-11-10) is in this file's history before 2026-12-08.
 
 ## Tests
