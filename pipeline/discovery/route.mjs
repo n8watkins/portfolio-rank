@@ -45,7 +45,7 @@ export async function syncReviewDecisions(db, { now = new Date() } = {}) {
   const moves = rows.map((r) => {
     if (String(r.status) === "rejected") {
       out.rejected++;
-      return { key: String(r.k), status: "dropped", reason: "not_portfolio" };
+      return { key: String(r.k), status: "dropped", reason: "not_portfolio", decidedBy: r.decided_by == null ? "owner" : String(r.decided_by) };
     }
     out.approved++;
     return { key: String(r.k), status: "approved", decidedBy: r.decided_by == null ? "owner" : String(r.decided_by) };

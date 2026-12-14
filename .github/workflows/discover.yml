@@ -74,6 +74,19 @@ jobs:
             echo "::error::Discovery writes to the production database only when the repository variable DISCOVERY_TARGET is \"production\" (the owner's word). Nothing was run."
             exit 1
           fi
+      # A trial ends on its own (owner, 2026-12-14: "automatically turn off discovery after a week"):
+      # DISCOVERY_UNTIL (YYYY-MM-DD, UTC) is the last day a run may write. Past it, every run,
+      # scheduled or by hand, skips the rest and writes nothing; move the date to run again.
+      - name: Check the end date
+        id: until
+        env:
+          UNTIL: ${{ vars.DISCOVERY_UNTIL }}
+        run: |
+          today=$(date -u +%F)
+          if [ -n "$UNTIL" ] && [[ "$today" > "$UNTIL" ]]; then
+            echo "::notice::Discovery's trial ended on $UNTIL (repository variable DISCOVERY_UNTIL). Nothing was run."
+            echo "ended=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -86,9 +99,12 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+        if: steps.until.outputs.ended != 'true'
       # A real browser for the pages a plain fetch can't read (pages built by JavaScript): check.mjs needsBrowser.
       - run: npx playwright install --with-deps chromium
+        if: steps.until.outputs.ended != 'true'
       - name: Discover (${{ env.TARGET }})
+        if: steps.until.outputs.ended != 'true'
         env:
           SOURCES: ${{ inputs.sources || 'all' }}
         run: node pipeline/discovery/run.mjs --sources "$SOURCES" --summary "$RUNNER_TEMP/discovery.json"
