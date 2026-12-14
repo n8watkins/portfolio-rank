@@ -56,12 +56,14 @@ before(async () => {
   await (await import("../lib/db.ts")).ensureSchema();
 });
 
-test("the recently graded list skips text that is not JSON instead of failing", async () => {
-  const { RECENT_GRADES_SQL } = await import("../lib/home.ts");
-  await db().execute({ sql: "INSERT OR REPLACE INTO portfolios (url, status, ai_rubric) VALUES (?, 'live', ?)", args: ["https://broken-json.dev", "{not json"] });
-  await db().execute({ sql: "INSERT OR REPLACE INTO portfolios (url, status, ai_rubric) VALUES (?, 'live', ?)", args: ["https://graded.dev", JSON.stringify({ rubric_version: 3, is_portfolio: true, judged_at: "2026-11-20T00:00:00Z" })] });
-  const rows = (await db().execute(RECENT_GRADES_SQL)).rows.map((r) => String(r.url));
-  assert.ok(rows.includes("https://graded.dev") && !rows.includes("https://broken-json.dev"), rows.join(","));
+test("the recently measured list is the newest code measurements of listed sites, never an AI grade", async () => {
+  const { RECENT_MEASURED_SQL } = await import("../lib/home.ts");
+  await db().execute({ sql: "INSERT OR REPLACE INTO portfolios (url, status, facts_at) VALUES (?, 'live', ?)", args: ["https://measured.dev", "2099-01-02T00:00:00Z"] });
+  await db().execute({ sql: "INSERT OR REPLACE INTO portfolios (url, status, facts_at, delisted_at) VALUES (?, 'live', ?, '2026-11-01')", args: ["https://delisted.dev", "2099-01-03T00:00:00Z"] });
+  await db().execute({ sql: "INSERT OR REPLACE INTO portfolios (url, status, ai_rubric) VALUES (?, 'live', ?)", args: ["https://graded-only.dev", JSON.stringify({ rubric_version: 3, is_portfolio: true, judged_at: "2099-01-04T00:00:00Z" })] });
+  const rows = (await db().execute(RECENT_MEASURED_SQL)).rows.map((r) => String(r.url));
+  assert.equal(rows[0], "https://measured.dev", rows.join(","));
+  assert.ok(!rows.includes("https://delisted.dev") && !rows.includes("https://graded-only.dev"), rows.join(","));
 });
 
 test("a site hidden after the home pool was cached is not on the home page; the hide paths drop the cached pool", async () => {

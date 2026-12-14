@@ -108,7 +108,7 @@ export function Showcase({ items }: { items: ShowItem[] }) {
       <div className="mt-4 flex items-center justify-between gap-3">
         {/* The caption names the front card; it isn't a second link. */}
         <p className="flex min-w-0 items-center gap-2.5" aria-live={stopped ? "polite" : "off"}>
-          <RankBadge rank={cur.rank} />
+          <RankBadge rank={cur.rank} tied={cur.tied} />
           <span className="min-w-0">
             <span className="block truncate text-sm font-semibold">{cur.name}</span>
             <span className="block truncate text-xs text-mute">

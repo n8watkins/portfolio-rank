@@ -1,4 +1,4 @@
-import { Check, Sparkles, Swords, Trophy, X } from "lucide-react";
+import { Check, Info, Sparkles, Swords, Trophy, X } from "lucide-react";
 import { BoardCard } from "@/components/top/BoardCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { EloTierBadge, RankBadge } from "@/components/ui/badges";
@@ -12,8 +12,10 @@ import type { Why } from "@/lib/leaderboard";
 
 // The leaderboard as one ranked board (RANKING_V2 only): the order code
 // checks start and people's votes refine (lib/tiers-board.ts), each row with its
-// letter (public tiers only), its votes and its ELO. With the flag off /top
-// is the ELO board (components/top/Leaderboard.tsx).
+// letter (public tiers only), its votes and its ELO. Two share a place ("=12")
+// only with the same rating and code score (owner, 2026-12-13). With the flag
+// off /top is the ELO board (components/top/Leaderboard.tsx); with it on, that
+// board is "Votes only" at /top/votes, linked from here.
 
 const FIRST_PAGE = 50;
 
@@ -32,6 +34,10 @@ export function RankedBoard({ board }: { board: Board }) {
           Your tier comes from your place.{" "}
           <a href="/grading#tiers" className="font-medium text-accent underline-offset-4 hover:underline">
             How it&apos;s scored
+          </a>
+          <span aria-hidden> · </span>
+          <a href="/top/votes" className="font-medium text-accent underline-offset-4 hover:underline">
+            Votes only
           </a>
         </p>
         {/* The pool, the votes that count and when it was last worked out (docs/COMMERCIALIZATION_PRD.md 4.3). */}
@@ -68,17 +74,22 @@ export function RankedBoard({ board }: { board: Board }) {
         </EmptyState>
       ) : (
         <>
-          <ul className="rise mt-5 flex flex-wrap gap-x-6 gap-y-1.5 text-xs text-mute" style={{ "--d": "60ms" } as React.CSSProperties} aria-label="How to read this">
+          {/* Provisional, said once for the whole board (owner, 2026-12-13), not marked on each row. */}
+          <p className="rise mt-5 flex items-start gap-2 rounded-xl border border-edge bg-raised px-3.5 py-2.5 text-sm text-pretty" style={{ "--d": "40ms" } as React.CSSProperties} data-provisional-note>
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-mute" aria-hidden />
+            <span>{PROVISIONAL_NOTE}</span>
+          </p>
+          <ul className="rise mt-4 flex flex-wrap gap-x-6 gap-y-1.5 text-xs text-mute" style={{ "--d": "60ms" } as React.CSSProperties} aria-label="How to read this">
             <li>
               <strong className="font-semibold text-ink">Start</strong> a place from the Code checks score, out of 100
             </li>
             <li>
               <strong className="font-semibold text-ink">Votes</strong> people&apos;s face-off votes move it from there; sign in for yours to count
             </li>
-            <li>{PEOPLE_VOTES_NOTE}</li>
             <li>
-              <ProvisionalTag /> {PROVISIONAL_NOTE.replace(/^Provisional: /, "")}
+              <strong className="font-semibold text-ink">=12</strong> a shared place: the same points and the same votes
             </li>
+            <li>{PEOPLE_VOTES_NOTE}</li>
           </ul>
           <BoardCard
             head={<Head />}
@@ -103,7 +114,7 @@ function Head() {
       <span className="w-10 text-right">#</span>
       <span className="flex-1">Portfolio</span>
       <span className="w-12 text-center">Tier</span>
-      <span className="w-36 text-right">Votes</span>
+      <span className="w-16 text-right">Votes</span>
       <span className="w-16 text-right">ELO</span>
     </div>
   );
@@ -112,10 +123,10 @@ function Head() {
 function Row({ r }: { r: RankedRow }) {
   const votes = `${r.votes.toLocaleString("en-US")} ${r.votes === 1 ? "vote" : "votes"}`;
   return (
-    <li className="border-b border-edge last:border-b-0" data-provisional={r.provisional || undefined}>
+    <li className="border-b border-edge last:border-b-0">
       <a href={`/p/${encodeURIComponent(r.url)}`} className="group flex items-center gap-3 px-3 py-3 transition hover:bg-raised focus-visible:-outline-offset-2 md:gap-5 md:px-5 md:py-4">
         <span className="flex w-9 shrink-0 justify-end md:w-10">
-          <RankBadge rank={r.rank} size={r.rank <= 3 ? "lg" : "md"} />
+          <RankBadge rank={r.rank} tied={r.tied} size={r.rank <= 3 && !r.tied ? "lg" : "md"} />
         </span>
         <span className="w-20 shrink-0 max-sm:hidden md:w-44 lg:w-52">
           <ScreenshotFrame src={r.shot} alt="" domain={r.domain} eager={r.rank <= 3} className="rounded-lg border border-edge transition group-hover:border-edge-strong" />
@@ -126,9 +137,8 @@ function Row({ r }: { r: RankedRow }) {
           {r.why && <WhyChips why={r.why} />}
         </span>
         <span className="flex w-8 justify-center md:w-12">{isPublicTier(r.tier) && <EloTierBadge tier={r.tier} />}</span>
-        <span className="hidden w-36 shrink-0 items-center justify-end gap-2 text-sm tabular-nums text-mute md:flex">
+        <span className="hidden w-16 shrink-0 text-right text-sm tabular-nums text-mute md:block">
           <span className="sr-only">{votes}</span>
-          {r.provisional && <ProvisionalTag />}
           <span aria-hidden>{r.votes.toLocaleString("en-US")}</span>
         </span>
         <span className="w-[6.5rem] shrink-0 text-right md:w-16">
@@ -137,23 +147,9 @@ function Row({ r }: { r: RankedRow }) {
             {r.elo}
           </span>
           <span className="block whitespace-nowrap text-[11px] tabular-nums text-mute md:hidden">{votes}</span>
-          {r.provisional && (
-            <span className="mt-1 flex justify-end md:hidden">
-              <ProvisionalTag />
-            </span>
-          )}
         </span>
       </a>
     </li>
-  );
-}
-
-/** The mark on a place with fewer than PROVISIONAL_BELOW counted votes (lib/tiers-copy.ts). */
-function ProvisionalTag() {
-  return (
-    <span className="inline-flex items-center rounded-full border border-dashed border-edge-strong px-1.5 py-px text-[10px] font-medium uppercase tracking-wider text-mute" title={PROVISIONAL_NOTE}>
-      Provisional
-    </span>
   );
 }
 

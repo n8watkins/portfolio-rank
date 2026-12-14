@@ -24,9 +24,12 @@ const MAX_AGE = 300;
 // The answer is kept at the edge, so it reads which sites are hidden now, not the app's kept copy (lib/roster.ts).
 const FRESH = { fresh: true };
 
-type Row = { rank: number; url: string; name: string; tier: string | null; top: number | null; elo: number; votes: number; provisional?: boolean };
+type Row = { rank: number; tied?: boolean; url: string; name: string; tier: string | null; top: number | null; elo: number; votes: number; provisional?: boolean };
 
-/** The ranked board: also the people's votes counted, when the places were last worked out, and each row's provisional mark, as /top states them. */
+/**
+ * The ranked board: also the people's votes counted, when the places were last worked out, and each row's
+ * provisional mark, as /top states them. `rank` is shared by a tie (the same rating and code score), marked `tied`.
+ */
 async function ranked(limit: number): Promise<{ total: number; votes: number; updatedAt: string | null; rows: Row[] }> {
   const [{ sites, total, updatedAt }, votes] = await Promise.all([rankedSites(limit, FRESH), countedVotes()]);
   return {
@@ -35,6 +38,7 @@ async function ranked(limit: number): Promise<{ total: number; votes: number; up
     updatedAt,
     rows: sites.map((s) => ({
       rank: s.rank,
+      tied: s.tied,
       url: s.url,
       name: s.name,
       // A letter only where a page would show one: a public tier (rankedSites already left out a grade its owner hid).
