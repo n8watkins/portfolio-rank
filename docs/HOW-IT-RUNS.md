@@ -544,8 +544,9 @@ No step calls an AI.
 
 1. **A visitor adds a site** (`/add`, `app/api/add/route.ts`).
    The basics, the link preview, the polish check and Lighthouse run while they wait, and the site's unlisted profile opens with its code score marked "Estimated".
-2. **The nightly capture measures it** (step 5 of the run above), up to 100 a night, oldest first.
-   Its row stays delisted, so the roster sync and the list's jobs leave it alone.
+   A site we took off the list (`data/excluded.json`) is refused with the reason, and nothing runs.
+2. **The nightly capture measures it** (step 5 of the run above), up to 100 a night, oldest first, never an excluded site.
+   Its row is written delisted, so the roster sync and the list's jobs leave it alone, also when the run is killed mid-queue; a row left unmarked is marked at the start of the next run.
 3. **The daily speed refresh measures it** (01:00, `prewarm.yml`), without the polish lookup.
 4. **It waits for your OK** on `/admin/review` (group "Added through /add, measured"); no rule applies it.
    Confirm lists it through `data/additions.json` with the next daily list update; its code score seeds its tier and people's votes move it.

@@ -27,6 +27,7 @@ import { listen } from "./helpers/listen.mjs";
 import { sessionCookie, sessionToken } from "./helpers/session.mjs";
 import { SESSION_VERSION } from "../lib/session-version.mjs";
 import { openClaim, setClaimStatus } from "../lib/games/claims.mjs";
+import { addPending } from "../lib/discovery/sites.mjs";
 
 const BASE = process.env.E2E_BASE_URL;
 const DB_URL = process.env.E2E_DB_URL;
@@ -132,7 +133,8 @@ test("looking never opens a claim; Claim it does, and the file proves it; anothe
   assert.equal((await call(BASE, "GET", `/api/owner/verify?url=${encodeURIComponent(API)}`)).status, 401, "signed in with GitHub only");
   assert.equal((await call(BASE, "GET", `/api/owner/verify?url=${encodeURIComponent(API)}`, undefined, await emailCookie())).status, 401, "an email account can't claim");
   const look = await call(BASE, "GET", `/api/owner/verify?url=${encodeURIComponent(API)}`, undefined, owner);
-  assert.deepEqual([look.status, look.body], [200, { claim: null, others: false }]);
+  // The review rule's numbers come with every answer (MIN_GITHUB_ACCOUNT_AGE_DAYS is 30 in scripts/test-e2e.sh).
+  assert.deepEqual([look.status, look.body], [200, { claim: null, others: false, rules: { minAccountAgeDays: 30, maxVerified: 3 } }]);
   assert.equal(await claimRows(API), 0, "a look opens nothing");
 
   const start = await call(BASE, "POST", "/api/owner/verify", { url: API, method: "start" }, owner);
@@ -148,7 +150,7 @@ test("looking never opens a claim; Claim it does, and the file proves it; anothe
   assert.deepEqual((await call(BASE, "GET", `/api/recheck?url=${encodeURIComponent(API)}`, undefined, owner)).body, { owner: true, nextAt: null });
 
   const theirs = await call(BASE, "GET", `/api/owner/verify?url=${encodeURIComponent(API)}`, undefined, other);
-  assert.deepEqual(theirs.body, { claim: null, others: true }, "someone else's, never whose");
+  assert.deepEqual([theirs.body.claim, theirs.body.others], [null, true], "someone else's, never whose");
   assert.equal((await call(BASE, "GET", `/api/owner/verify?url=${encodeURIComponent(API)}`, undefined, owner)).body.others, false, "not to the owner");
 });
 
@@ -182,6 +184,7 @@ test("a GitHub account younger than MIN_GITHUB_ACCOUNT_AGE_DAYS, or past 3 sites
   deploy(s2.body.claim);
   const over = await call(BASE, "POST", "/api/owner/verify", { url: LIMIT, method: "file" }, busy);
   assert.deepEqual([over.body.claim.status, over.body.claim.review], ["review", "limit"]);
+  assert.deepEqual(over.body.rules, { minAccountAgeDays: 30, maxVerified: 3 }, "the numbers the panel says");
 });
 
 // ---------------------------------------------------------------------------
@@ -205,6 +208,25 @@ test("CLAIMS_ENABLED alone: the claim, the re-check and /claim's code flow answe
   assert.ok(claim.includes("Prove it&#x27;s yours: put a code we give you on your site"), "/claim's code flow");
   const find = await (await fetch(`${base}/claim`)).text();
   assert.ok(find.includes("First prove it&#x27;s yours: put a short code we give you on your site."), "/claim's own introduction says the same");
+});
+
+test("CLAIMS_ENABLED with TOOLS_ENABLED off: a discovered site that is not listed can't be claimed; with the tools on it can", { skip: skip || !built }, async () => {
+  const base = await claimsServer();
+  const url = "https://unlisted-claim-e2e.dev";
+  // Known to PortfolioRank (a pending row of the seen-set), not on the list: it has no public page while the tools are off.
+  await addPending(db, { url, source: "tools" });
+  const cookie = await sessionCookie({ id: 7781, login: "unlisted-claimer" });
+  const look = await call(base, "GET", `/api/owner/verify?url=${encodeURIComponent(url)}`, undefined, cookie);
+  assert.deepEqual([look.status, look.body?.error], [400, "unknown_portfolio"]);
+  const start = await call(base, "POST", "/api/owner/verify", { url, method: "start" }, cookie);
+  assert.deepEqual([start.status, start.body?.error], [400, "unknown_portfolio"]);
+  assert.equal(await claimRows(url), 0, "no claim opened");
+  assert.equal((await fetch(`${base}${profilePath(url)}`)).status, 404, "the same rule as its page");
+  // A listed site still answers on the same server.
+  assert.equal((await call(base, "GET", `/api/owner/verify?url=${encodeURIComponent(WALK_PHONE)}`, undefined, cookie)).status, 200);
+  // With "Add your portfolio" on (the test run's server), the added site has a page and can be claimed.
+  const on = await call(BASE, "POST", "/api/owner/verify", { url, method: "start" }, cookie);
+  assert.deepEqual([on.status, on.body.claim?.status], [200, "pending"]);
 });
 
 test("everything off (production today): no claim API, no re-check, and the profile links to /claim", { skip: skip || !built }, async () => {
@@ -339,17 +361,19 @@ test("the panel's states in a browser, on a phone and a wide screen, with CLAIMS
     await walk(browser, base, 1280, WALK_WIDE, 7762);
     for (const width of [390, 1280]) {
       const tag = width < 600 ? "phone" : "wide";
-      const look = async (cookie, url, name) => {
+      const look = async (cookie, url, name, says = "") => {
         const ctx = await windowOf(browser, base, width, cookie);
         const page = await ctx.newPage();
         await page.goto(`${base}${profilePath(url)}`, { waitUntil: "load" });
         await state(page, name);
+        // The rule's own number (MIN_GITHUB_ACCOUNT_AGE_DAYS), from the answer.
+        if (says) assert.ok((await page.locator("#pn-claim").textContent()).includes(says), `${name} says "${says}"`);
         await snap(page, `${name}-${tag}`);
         await ctx.close();
       };
       await look(await emailCookie(), WALK_PHONE, "email");
       await look(await sessionCookie({ id: 7770 + width, login: `visitor-${width}` }), SOMEONE, "someone-else");
-      await look(young, SOMEONE, "review");
+      await look(young, SOMEONE, "review", "Your GitHub account is less than 30 days old");
       await look(`authjs.session-token=${await sessionToken({ id: 7752, login: "refused" })}`, REJECTED, "rejected");
     }
   } finally {

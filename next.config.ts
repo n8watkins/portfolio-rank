@@ -78,9 +78,14 @@ const nextConfig: NextConfig = {
   // A second build beside the usual one, for a test that needs the site built with other launch switches
   // (tests/tiers-on-e2e.test.mjs builds with RANKING_V2 on); unset everywhere else.
   distDir: process.env.NEXT_DIST_DIR || ".next",
-  // `next dev` would otherwise append its own block to AGENTS.md on every
-  // start, leaving a change in the working tree; AGENTS.md is ours.
+  // `next dev` would otherwise append its own blocks to AGENTS.md on every
+  // start, leaving a change in the working tree; AGENTS.md is ours. Two
+  // switches, one per block: agentRules for the documentation rules, and
+  // experimental.agentUpgrade for "Next.js upgrade reminders" (on by default
+  // since Next.js 16.5; false also turns off the upgrade prompts during
+  // `next dev` and `next build`, Dependabot proposes upgrades instead).
   agentRules: false,
+  experimental: { agentUpgrade: false },
   // Browser source maps only for the deploy that uploads them to Sentry; the
   // deploy deletes them before publishing, so they're never public.
   productionBrowserSourceMaps: process.env.SENTRY_UPLOAD_SOURCEMAPS === "1",
