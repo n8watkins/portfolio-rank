@@ -1,33 +1,25 @@
 import { createHmac } from "crypto";
-import { cookies } from "next/headers";
 import { cloudflareContext } from "@/lib/cloudflare-context";
 import { NextResponse } from "next/server";
 import { siteUrl } from "@/lib/site";
 import { clientIp, currentVoter, sameOrigin } from "@/lib/polls/server";
-import { OWNER_COOKIE, ownerCookieValue, readOwnerCookie } from "./links.mjs";
-import { network48Of, networkOf, trustedAccount } from "./caps.mjs";
-import { auth } from "@/auth";
+import { network48Of, networkOf } from "./caps.mjs";
 import { createEmailGate, emailCaps, emailTransport } from "@/lib/email/gate.mjs";
 import { testStandInsAllowed } from "@/lib/test-mode.mjs";
 import type { Fetcher } from "./quick";
 import { publicFetcher } from "./quick";
 
-// Request-side helpers for the grader API (app/api/grade): the feature flag,
-// who is asking (visitor and network, as keyed hashes), the report-owner
-// cookie, the Worker's bindings, and the test stand-ins.
+// Request-side helpers shared by the API routes (the old visitor grader's
+// API, which they came from, is retired): who is asking (visitor and
+// network, as keyed hashes), JSON bodies, the Worker's bindings, the
+// screenshots bucket, and the test stand-ins.
 
 export { clientIp, sameOrigin };
-
-/** "Grade my portfolio" answers only when GRADER_ENABLED is "true" (off until the redesign ships its UI). */
-export const graderEnabled = () => /^true$/i.test(String(process.env.GRADER_ENABLED ?? ""));
 
 export const PRIVATE = { "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow" } as const;
 
 export const fail = (error: string, status: number, extra: Record<string, unknown> = {}, headers: Record<string, string> = {}) =>
   NextResponse.json({ error, ...extra }, { status, headers: { ...PRIVATE, ...headers } });
-
-/** The 404 every grader route answers while the flag is off: nothing about the feature is exposed. */
-export const disabled = () => fail("not_found", 404);
 
 const secret = () => process.env.AUTH_SECRET ?? "";
 export const authSecret = secret;
@@ -57,43 +49,20 @@ export const keyed = (scope: string, value: string) => createHmac("sha256", secr
 /**
  * Who is asking: the visitor (signed-in account, else the signed browser
  * cookie, issued when missing), the network and its IPv6 /48, all as keyed
- * hashes, plus the raw player id the games count badges for (never stored
- * by the grader) and whether it's a trusted account (caps.mjs
- * trustedAccount: signed in with a GitHub account at least 30 days old).
+ * hashes, plus the raw player id (never stored).
  */
-export async function requester(req: Request): Promise<{ visitor: string; network: string; network48: string; ip: string; player: string; trusted: boolean }> {
+export async function requester(req: Request): Promise<{ visitor: string; network: string; network48: string; ip: string; player: string }> {
   const voter = (await currentVoter({ create: true }))!;
   const ip = clientIp(req);
   const net = networkOf(ip);
   const net48 = network48Of(ip);
-  const session = voter.signedIn ? await auth() : null;
   return {
     visitor: keyed("visitor", voter.voter),
     network: net ? keyed("network", net) : "",
     network48: net48 ? keyed("network48", net48) : "",
     ip,
     player: voter.voter,
-    trusted: trustedAccount({ raterId: session?.raterId, accountCreatedAt: session?.accountCreatedAt }),
   };
-}
-
-/** The report ids this browser owns (the signed pr_grades cookie). */
-export async function ownedJobs(): Promise<string[]> {
-  const jar = await cookies();
-  return readOwnerCookie(jar.get(OWNER_COOKIE)?.value, secret());
-}
-
-/** Adds a report to this browser's owner cookie. */
-export async function addOwnedJob(id: string): Promise<void> {
-  const jar = await cookies();
-  const ids = [...readOwnerCookie(jar.get(OWNER_COOKIE)?.value, secret()), id];
-  jar.set(OWNER_COOKIE, ownerCookieValue(ids, secret()), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production" && !/^http:/.test(process.env.SITE_URL ?? ""),
-    maxAge: 60 * 60 * 24 * 180,
-    path: "/",
-  });
 }
 
 /** The site's own address for links in emails (lib/site.ts siteUrl). */
@@ -108,7 +77,7 @@ export function siteBase(): string {
  * reroute real traffic.
  */
 export function testSeam(
-  name: "GRADER_TEST_SITE" | "GRADER_TEST_GITHUB_API" | "GRADER_TEST_GEMINI_API" | "GRADER_TEST_SHOTS_DIR" | "GAMES_TEST_GITHUB_API" | "BLOG_TEST_MEDIA_DIR"
+  name: "GRADER_TEST_SITE" | "GRADER_TEST_SHOTS_DIR" | "GAMES_TEST_GITHUB_API" | "BLOG_TEST_MEDIA_DIR"
 ): string | undefined {
   if (!testStandInsAllowed(process.env)) return undefined;
   return process.env[name] || undefined;

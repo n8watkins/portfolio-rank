@@ -13,7 +13,6 @@ import { blogLiveAtRender } from "@/lib/blog-live";
  * width) or their own narrower column.
  */
 export async function AppShell({ children }: { children: React.ReactNode }) {
-  // The visitor's grade state joins here when the grade pages ship.
   const action = primaryAction();
   // The Blog links are part of the server's HTML once a post is live (lib/blog-live.ts).
   const blogLive = await blogLiveAtRender();

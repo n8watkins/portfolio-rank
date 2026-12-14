@@ -7,12 +7,10 @@ import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
 import { DISCOVERY_TABLES, addFound, queue, reopenDue, seenKey, seenMany, settle } from "../lib/discovery/sites.mjs";
 import { GRADER_TABLES } from "../lib/grader/schema.mjs";
-import { countWaiting, createJob, waitingJobs } from "../lib/grader/jobs.mjs";
 import { extractLinks, normalizeCandidate } from "../pipeline/discovery/normalize.mjs";
 import { filterPage, pageLanguage } from "../pipeline/discovery/filter.mjs";
 import { isDue, moveWatermark, readWatermark } from "../pipeline/discovery/watermark.mjs";
 import { judgePage, readmeTemplate, robotsBlocksRoot } from "../pipeline/discovery/check.mjs";
-import { handoff, handoffRoom } from "../pipeline/discovery/handoff.mjs";
 import { plan } from "../pipeline/discovery/sources/github.mjs";
 import { postLinks } from "../pipeline/discovery/sources/hn.mjs";
 import { dataJsUrls, yamlUrl } from "../pipeline/discovery/sources/lists.mjs";
@@ -193,10 +191,10 @@ test("watermark: a source is due after its interval, and the cursor round-trips"
 
 // ---------------------------------------------------------------- the old screen queue
 
-test("old screen rows stay inert: readable, never handed off, never written again", async () => {
+test("old screen rows stay inert: readable, never moved by a run, never written again", async () => {
   const db = await fresh();
   for (const s of ["old1", "old2", "kept"]) await addFound(db, [{ url: `https://${s}.dev/`, source: "github" }], { now: NOW });
-  // Two rows the removed AI screen never got to, as the old code left them, and one waiting for the hand-off.
+  // Two rows the removed AI screen never got to, as the old code left them, and one pending.
   for (const s of ["old1", "old2"]) {
     const id = BigInt(seenKey(`https://${s}.dev/`));
     await db.batch([
@@ -208,42 +206,10 @@ test("old screen rows stay inert: readable, never handed off, never written agai
   // A whole run leaves them where they are.
   const s = await runDiscovery({ db, io: { fetchPage: async () => new Response("", { status: 404 }) }, caps: discoveryCaps('{"found": 0}'), sources: [], now: NOW, log: () => {} });
   assert.deepEqual(s.queues, { found: 0, pending: 1, queued: 0 });
-  // The hand-off takes only the pending row.
-  const out = await handoff(db, { perDay: 10, waiting: 10, reserve: 0, now: NOW });
-  assert.equal(out.handed, 1);
-  assert.deepEqual((await db.execute("SELECT url FROM grade_jobs")).rows.map((r) => r.url), ["https://kept.dev/"]);
   // Still readable, with their evidence.
   assert.deepEqual((await queue(db, "screen", 10)).map((r) => r.work.evidence.title).sort(), ["old1", "old2"]);
   // Nothing can settle a row into `screen` again.
   await assert.rejects(settle(db, [{ key: seenKey("https://kept.dev/"), status: "screen" }], { now: NOW }), /no longer written/);
-});
-
-// ---------------------------------------------------------------- hand-off
-
-test("hand-off: capped per day, by the waiting line and by people's reserve; people start first", async () => {
-  assert.equal(handoffRoom({ perDay: 10, handedToday: 4, waitingNow: 0, waitingCap: 10, shareLeft: 100, reserve: 40 }), 6);
-  assert.equal(handoffRoom({ perDay: 10, handedToday: 0, waitingNow: 8, waitingCap: 10, shareLeft: 100, reserve: 40 }), 2);
-  assert.equal(handoffRoom({ perDay: 10, handedToday: 0, waitingNow: 0, waitingCap: 10, shareLeft: 45, reserve: 40 }), 5);
-  assert.equal(handoffRoom({ perDay: 10, handedToday: 0, waitingNow: 0, waitingCap: 10, shareLeft: 20, reserve: 40 }), 0);
-
-  const db = await fresh();
-  for (const [i, s] of ["p1", "p2", "p3"].entries()) await addFound(db, [{ url: `https://${s}.dev/`, source: "github" }], { now: new Date(NOW.getTime() - (3 - i) * 1000) });
-  await settle(db, ["p1", "p2", "p3"].map((s) => ({ key: seenKey(`https://${s}.dev/`), status: "pending", work: { evidence: { title: "p" } } })), { now: NOW });
-  const first = await handoff(db, { perDay: 2, waiting: 10, reserve: 40, now: NOW });
-  assert.equal(first.handed, 2);
-  assert.equal((await handoff(db, { perDay: 2, waiting: 10, reserve: 40, now: NOW })).handed, 0);
-  const jobs = (await db.execute("SELECT id, url, status, visitor FROM grade_jobs ORDER BY url")).rows;
-  assert.deepEqual(jobs.map((j) => [j.url, j.status, j.visitor]), [["https://p1.dev/", "waiting", "discovery"], ["https://p2.dev/", "waiting", "discovery"]]);
-  assert.equal((await queue(db, "queued", 10)).length, 2);
-  // A person who waits later still starts first, and discovery doesn't fill people's waiting line.
-  const person = await createJob(db, { url: "https://me.dev/", siteKey: "me.dev", status: "waiting", visitor: "v1", now: NOW.getTime() + 60000 });
-  assert.equal((await waitingJobs(db))[0], person);
-  assert.equal(await countWaiting(db), 1);
-  // Finished grades are recorded: done -> graded, "not a portfolio" -> dropped.
-  await db.execute({ sql: "UPDATE grade_jobs SET status = 'done', result = ? WHERE url = ?", args: [JSON.stringify({ is_portfolio: true }), "https://p1.dev/"] });
-  await db.execute({ sql: "UPDATE grade_jobs SET status = 'done', result = ? WHERE url = ?", args: [JSON.stringify({ is_portfolio: false }), "https://p2.dev/"] });
-  const next = await handoff(db, { perDay: 2, waiting: 10, reserve: 40, now: new Date("2026-11-14T22:00:00Z") });
-  assert.deepEqual([next.graded, next.notPortfolio, next.handed], [1, 1, 1]);
 });
 
 // ---------------------------------------------------------------- the pilot import
@@ -311,5 +277,7 @@ test("caps: DISCOVERY_CAPS overrides the defaults, junk is ignored", () => {
   assert.equal(discoveryCaps('{"recheck": -3}').recheck, 0);
   // The removed AI screen's cap, still in an old DISCOVERY_CAPS, is ignored.
   assert.equal("screenRequests" in discoveryCaps('{"screenRequests": 25}'), false);
-  assert.equal(discoveryCaps("nope").handoffPerDay, 10);
+  assert.equal(discoveryCaps("nope").found, 600);
+  // The retired hand-off's caps, still in an old DISCOVERY_CAPS, are ignored too.
+  assert.equal("handoffPerDay" in discoveryCaps('{"handoffPerDay": 25}'), false);
 });

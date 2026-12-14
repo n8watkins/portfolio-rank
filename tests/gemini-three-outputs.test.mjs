@@ -318,7 +318,7 @@ test("the night grader asks v3 and nothing else; a dropped field in the answer i
   assert.equal(grade.portfolio_reason, "Shows a weather app she built");
 });
 
-test("a person's own grade (people queue, own key) still asks the frozen v2 prompt, unchanged", async () => {
+test("the frozen v2 prompt is unchanged when asked for (its callers, the old visitor grader's, are retired)", async () => {
   const answer = { is_portfolio: true, tier: "B", ...Object.fromEntries(["visual_design", "five_second_test", "storytelling", "writing", "memorability"].map((k) => [k, { score: 3, note: "ok" }])), roles: [] };
   const g = fakeGemini(answer);
   const grade = await gradeFromEvidence(g, { row: ROW, image: { inline_data: { mime_type: "image/jpeg", data: "AA" } }, now: new Date(NOW), rubric: RUBRIC_V2 });
@@ -327,9 +327,6 @@ test("a person's own grade (people queue, own key) still asks the frozen v2 prom
   assert.equal(grade.rubric_version, 2);
   assert.equal(grade.tier, "B");
   assert.equal(grade.quality_score, 3);
-  // pipeline/people.mjs and lib/grader/own-key.mjs are the two callers of v2.
-  assert.match(fs.readFileSync(new URL("../pipeline/people.mjs", import.meta.url), "utf8"), /rubric: RUBRIC_V2/);
-  assert.match(fs.readFileSync(new URL("../lib/grader/own-key.mjs", import.meta.url), "utf8"), /from "\.\.\/\.\.\/pipeline\/rubric-v2\.mjs"/);
 });
 
 test("SQL over ai_rubric never throws on text that is not JSON: prewarm, fresh grade due, owner keeps", async () => {

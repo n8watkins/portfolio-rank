@@ -43,11 +43,11 @@ export PSI_API_BASE="http://127.0.0.1:$E2E_PSI_PORT/runPagespeed"
 unset PSI_API_KEY
 # No 30 s wait between a device's two Lighthouse runs against the stand-in.
 export PSI_RUN_GAP_MS=0
-# "Grade my portfolio" (tests/grader-api.test.mjs): on, with local stand-ins
-# for the portfolio sites, GitHub's API and Gemini served by that test, the
-# screenshots in a local folder and emails kept in the email_outbox table.
-# lib/grader/server.ts ignores the stand-ins on the deployed Workers.
-export GRADER_ENABLED=true
+# A local stand-in for the portfolio sites (GRADER_TEST_SITE, named for the
+# retired grader that first used it), served by the test that needs it
+# (tests/tools-api.test.mjs, tests/ownership-e2e.test.mjs); screenshots from a
+# local folder (GRADER_TEST_SHOTS_DIR) and emails kept in the email_outbox
+# table. lib/grader/server.ts ignores the stand-ins on the deployed Workers.
 export E2E_GRADER_MOCK_PORT="${E2E_GRADER_MOCK_PORT:-$FREE_GRADER}"
 # The free tools (tests/tools-api.test.mjs), with PageSpeed from the stand-in above.
 export TOOLS_ENABLED=true
@@ -67,15 +67,12 @@ unset KIT_FORM_ID KIT_BROADCAST_MODE
 # A low speed cap, so tests/tools-api.test.mjs can reach it (it can only lower the defaults).
 export TOOLS_CAPS='{"speed":{"network":3}}'
 export GRADER_TEST_SITE="http://127.0.0.1:$E2E_GRADER_MOCK_PORT"
-export GRADER_TEST_GITHUB_API="http://127.0.0.1:$E2E_GRADER_MOCK_PORT/github"
-export GRADER_TEST_GEMINI_API="http://127.0.0.1:$E2E_GRADER_MOCK_PORT/gemini"
 export GRADER_TEST_SHOTS_DIR="$PWD/data/e2e-shots"
-export GITHUB_DISPATCH_TOKEN="e2e-dispatch-token"
 export EMAIL_TRANSPORT=outbox
 # Not "production": the local Cloudflare context would otherwise fill it in
 # from wrangler.jsonc, and the outbox refuses to run on a deployed Worker.
 export SITE_ENV=test
-unset GEMINI_API_KEY TURNSTILE_SECRET_KEY SEND_EMAIL
+unset GEMINI_API_KEY TURNSTILE_SECRET_KEY SEND_EMAIL GITHUB_DISPATCH_TOKEN
 # Games, badges, claims, live stats and reports (lib/games), off in
 # production until the redesign ships, are tested switched on, with a local
 # stand-in for the GitHub API served by tests/games-api.test.mjs on its own

@@ -67,10 +67,7 @@ export default function PrivacyPage() {
               <strong>Sign-in session:</strong> keeps you signed in, only after you sign in with GitHub, plus two short-lived helpers used during sign-in.
             </>,
             <>
-              <strong>Browser id:</strong> a random, signed id so a vote, poll answer or quiz counts once, set the first time you vote, play or grade.
-            </>,
-            <>
-              <strong>Your reports:</strong> which grade reports this browser asked for, so only you see a report&apos;s owner tools.
+              <strong>Browser id:</strong> a random, signed id so a vote, poll answer or quiz counts once, set the first time you vote or play.
             </>,
             <>
               <strong>Print pass:</strong> a one-hour pass to print a portfolio&apos;s report.
@@ -81,9 +78,8 @@ export default function PrivacyPage() {
           ]}
         />
         <p>
-          Saved only in your browser, never sent to the site: the auto-open setting, whether the face-off shows
-          scores, and which reports already celebrated. A few notes last only while the tab is open, such as whether the sign-in reminder was shown, and, if you
-          grade with your own Gemini key, that key until the grade is done.
+          Saved only in your browser, never sent to the site: the auto-open setting and whether the face-off shows scores. A few notes last only while the
+          tab is open, such as whether the sign-in reminder was shown.
         </p>
         <p>The bot check on some forms (Cloudflare Turnstile) sets no cookies on this site.</p>
       </LegalSection>
@@ -218,8 +214,8 @@ export default function PrivacyPage() {
         />
       </LegalSection>
 
-      <LegalSection id="checking" title="If you check or grade a site">
-        <p>Checking and grading a site are opening soon; this is how they work.</p>
+      <LegalSection id="checking" title="If you check or add a site">
+        <p>Checking and adding a site are opening soon; this is how they work.</p>
         <p>
           <strong>Checking a site adds it to PortfolioRank; you can ask for removal at any time.</strong> A site that is already listed gets its results
           refreshed. Any other site waits, privately, to be graded: it&apos;s shown on PortfolioRank only once it&apos;s graded, and never if it turns out not
@@ -228,9 +224,9 @@ export default function PrivacyPage() {
         <Bullets
           items={[
             "I store the address you submit, its screenshots, page text, measured facts and the report.",
-            "To stop abuse, I count requests per browser and per network. Both are stored only as one-way hashes, with the request.",
-            "If you ask for the report by email, your address is used only to send it: it's erased as soon as the email goes out, or after 30 days if it never does. Report links in those emails stop working after 7 days.",
-            "A grade request, its hashes, its report and its screenshots are deleted 180 days after the request.",
+            "To stop abuse, I count requests per browser and per network. Both are stored only as one-way hashes, in counters kept at most a day.",
+            "If you ask for a report by email, your address is used only to send it and is not stored. The link in that email works once, within 24 hours.",
+            "Reports made by the earlier grader, which is retired, are kept until they are cleaned up, and are deleted with your account if you asked for them while signed in.",
           ]}
         />
       </LegalSection>
@@ -268,7 +264,7 @@ export default function PrivacyPage() {
         <p>
           PortfolioRank uses Gemini&apos;s <strong>free tier</strong>. Under Google&apos;s terms for unpaid services, Google may use what is sent to improve
           its products, and human reviewers may read it. Only public web pages and aggregate data are sent, so I&apos;m comfortable with that, but you should
-          know. If you grade with your own Gemini key, the request goes to Google under your key&apos;s terms instead.
+          know. PortfolioRank never asks for your own Gemini key.
         </p>
       </LegalSection>
 
@@ -299,8 +295,8 @@ export default function PrivacyPage() {
             ["Listed site data", "While listed, then deleted 30 days after it leaves the list"],
             ["Hashed network counters (rate limits)", "At most a day"],
             ["Problem reports about a profile", "Until handled, then 180 days"],
-            ["Grade requests, reports and their screenshots", "180 days after the request"],
-            ["An email address for a report", "Until the email is sent, or 30 days if it never is"],
+            ["Reports from the retired grader and their screenshots", "Until they are cleaned up, or until you delete your account"],
+            ["An email address for a report", "Not stored: used once to send the email"],
             ["A newsletter address (kept by Kit, not here)", "Until you ask me to erase it; unsubscribing stops the emails at once"],
             ["Gemini request log (which job asked, when, tokens used; no visitor data)", "90 days, then only daily totals"],
             ["Nightly database backups", "35 days"],

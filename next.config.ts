@@ -2,13 +2,14 @@ import type { NextConfig } from "next";
 import { readFileSync } from "node:fs";
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 import { parseJsonc } from "./scripts/check-worker-exports.mjs";
+import { retiredGraderRedirects } from "./lib/retired-grader.mjs";
 
 // The launch switches are Worker variables, but pages prerendered at build
 // time (the home page, /top and its views, the sitemap: ISR) read them too,
 // so the build must see the values the Worker will run with: the variable
 // when the build environment sets it (the test runs), else wrangler.jsonc's
 // value. Flipping one in wrangler.jsonc ships with a deploy, which rebuilds.
-function launchSwitch(name: "GRADER_ENABLED" | "GAMES_V2" | "RANKING_V2" | "TOOLS_ENABLED" | "CLAIMS_ENABLED" | "EMAIL_SIGNIN_ENABLED" | "NEWSLETTER_ENABLED" | "FULLPAGE_PREVIEW_ENABLED"):"true" | "false" {
+function launchSwitch(name: "GAMES_V2" | "RANKING_V2" | "TOOLS_ENABLED" | "CLAIMS_ENABLED" | "EMAIL_SIGNIN_ENABLED" | "NEWSLETTER_ENABLED" | "FULLPAGE_PREVIEW_ENABLED"):"true" | "false" {
   if (process.env[name] !== undefined) return /^true$/i.test(String(process.env[name])) ? "true" : "false";
   try {
     const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"));
@@ -21,9 +22,9 @@ function launchSwitch(name: "GRADER_ENABLED" | "GAMES_V2" | "RANKING_V2" | "TOOL
 // GAMES_V2, RANKING_V2, TOOLS_ENABLED and CLAIMS_ENABLED are read on the server (lib/games/server.ts,
 // lib/leaderboard.ts, lib/home.ts, lib/tools/server.ts, lib/claims/flag.mjs), from process.env: setting them here
 // reaches the build's prerender, and the Worker sets the same values at run
-// time. "Grade my portfolio" is also read in the browser (lib/nav.ts
-// ROUTES.grade), so it is inlined as NEXT_PUBLIC_GRADER_ENABLED below, and
-// so are the free tools (ROUTES.tools, NEXT_PUBLIC_TOOLS_ENABLED).
+// time. "Add your portfolio" and the free tools are also read in the browser
+// (lib/nav.ts ROUTES.add and ROUTES.tools), so they are inlined as
+// NEXT_PUBLIC_TOOLS_ENABLED below.
 for (const name of ["GAMES_V2", "RANKING_V2", "TOOLS_ENABLED", "CLAIMS_ENABLED"] as const) process.env[name] = launchSwitch(name);
 
 // Defense-in-depth response headers applied to every route: HSTS (the site is
@@ -89,7 +90,6 @@ const nextConfig: NextConfig = {
   // deploy deletes them before publishing, so they're never public.
   productionBrowserSourceMaps: process.env.SENTRY_UPLOAD_SOURCEMAPS === "1",
   env: {
-    NEXT_PUBLIC_GRADER_ENABLED: launchSwitch("GRADER_ENABLED"),
     NEXT_PUBLIC_TOOLS_ENABLED: launchSwitch("TOOLS_ENABLED"),
     // Email sign-in (lib/signin/flag.ts): the option in the sign-in dialog and its routes.
     NEXT_PUBLIC_EMAIL_SIGNIN_ENABLED: launchSwitch("EMAIL_SIGNIN_ENABLED"),
@@ -99,8 +99,8 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_NEWSLETTER_ENABLED: launchSwitch("NEWSLETTER_ENABLED"),
   },
   async headers() {
-    // Grade reports are unlisted (shareable by link only) and claims are
-    // personal: never indexed, whatever a page's own metadata says.
+    // The retired grade reports' addresses (they only redirect now) and claims,
+    // which are personal: never indexed, whatever a page's own metadata says.
     const noindex = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
     return [
       { source: "/:path*", headers: securityHeaders },
@@ -115,6 +115,10 @@ const nextConfig: NextConfig = {
       // The redesigned profile was tried out at /p/<address>/next before it became the profile (2026-12-08).
       { source: "/p/:slug/next", destination: "/p/:slug", permanent: true },
       { source: "/p/:slug/next/card", destination: "/p/:slug/card", permanent: true },
+      // The old visitor grader is retired (owner, 2026-12-13): its start page and its email links
+      // land on /add while TOOLS_ENABLED is on, else home, never a 404 (lib/retired-grader.mjs).
+      // A report's own address (/grade/<id>) goes to the site's profile (app/grade/[id]/route.ts).
+      ...retiredGraderRedirects(launchSwitch("TOOLS_ENABLED") === "true"),
       // The free tools' pages became "Add your portfolio" (owner, 2026-11-12).
       ...(launchSwitch("TOOLS_ENABLED") === "true"
         ? [
