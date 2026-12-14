@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.27.0",
+      "tag": "v0.27.0",
+      "date": "2026-12-13",
+      "time": "2026-12-14T06:14:17Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.27.0",
+      "previous": "v0.26.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "discovery",
+          "text": "Find portfolios in other languages and JavaScript-built pages",
+          "breaking": false,
+          "pr": 402,
+          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/402",
+          "commit": "f75cc622a59cda6400731527efe82866678e965f",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/f75cc622a59cda6400731527efe82866678e965f"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.26.0",
       "tag": "v0.26.0",
       "date": "2026-12-13",

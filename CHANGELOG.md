@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.0 - 2026-12-13
+
+### New
+
+- Find portfolios in other languages and JavaScript-built pages ([#402](https://github.com/n8watkins/portfolio-rank/pull/402))
+
 ## 0.26.0 - 2026-12-13
 
 ### New
