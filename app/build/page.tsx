@@ -21,7 +21,7 @@ export default function BuilderPreview() {
   return (
     <div className="wrap py-10">
       <h1 className="text-2xl font-semibold">Builder preview</h1>
-      <p className="mt-2 max-w-2xl text-mute">Three designs drawn by code from synthetic drafts. Open one alone to check it at any width.</p>
+      <p className="mt-2 max-w-2xl text-mute">Four designs drawn by code from synthetic drafts. Open one alone to check it at any width.</p>
       {FIXTURE_NAMES.map((fixture) => {
         const blockers = publishBlockers(FIXTURES[fixture]);
         return (

@@ -1,16 +1,19 @@
 // The portfolio builder's content schema and page designs (lib/builder,
 // docs/BUILDER.md): validation and its caps, the public projection (private
-// fields never reach a page), conflicts that block publishing, and the three
-// designs drawn from the synthetic fixtures with every string escaped and
-// empty sections left out. Offline; the browser check of the designs at
+// fields never reach a page), conflicts that block publishing, project
+// screenshots and the accent colour, and the four designs drawn from the
+// synthetic fixtures with every string escaped and empty sections left out. Offline; the browser check of the designs at
 // 360px is tests/builder-ui.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
+  DEFAULT_DESIGN,
   DESIGNS,
   LIMITS,
   SCHEMA_VERSION,
+  cleanAccent,
+  cleanScreenshot,
   cleanUrl,
   emptyDraft,
   publicProjection,
@@ -18,7 +21,12 @@ import {
   resolveConflict,
   validateContent,
 } from "../lib/builder/schema.mjs";
-import { dateRange, esc, renderPortfolio } from "../lib/builder/render.mjs";
+import { CREDIT_URL, DESIGN_NAMES, dateRange, esc, renderPortfolio } from "../lib/builder/render.mjs";
+import { contrast, pageAccent } from "../lib/builder/designs/color.mjs";
+import { STUDIO_ACCENT } from "../lib/builder/designs/studio.mjs";
+import { FOLIO_ACCENT } from "../lib/builder/designs/folio.mjs";
+import { CASEBOOK_ACCENT } from "../lib/builder/designs/casebook.mjs";
+import { NIGHT_ACCENT } from "../lib/builder/designs/night.mjs";
 import { builderEnabled, builderPreviewAllowed } from "../lib/builder/flag.mjs";
 
 const fixture = (name) => JSON.parse(fs.readFileSync(new URL(`../lib/builder/fixtures/${name}.json`, import.meta.url), "utf8"));
@@ -56,7 +64,7 @@ test("validation never throws, keeps what it can and says what it dropped", () =
   assert.equal(r.value.experience[0].start, "");
   assert.equal(r.value.experience[0].end, "Present");
   assert.equal(r.value.contact.length, 0);
-  assert.equal(r.value.theme, "resume");
+  assert.equal(r.value.theme, "gallery"); // Studio, the default design
   const paths = r.errors.map((e) => e.path);
   for (const p of ["profile.name", "projects[0].title", "projects[1].url", "projects[1].repoUrl", "experience[0]", "experience[1].start", "contact[0].kind", "contact[1].value", "theme"])
     assert.ok(paths.includes(p), `expected an error at ${p}: ${paths.join(", ")}`);
@@ -176,6 +184,122 @@ test("every string is escaped and every link checked again at render time", () =
     assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"), design);
   }
   assert.equal(esc(`<a href="x">'&`), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;");
+});
+
+test("four designs, Studio first and the default, each with a name", () => {
+  assert.deepEqual(DESIGNS, ["gallery", "resume", "casestudy", "night"]);
+  assert.equal(DEFAULT_DESIGN, "gallery");
+  assert.equal(validateContent({ profile: { name: "A" } }).value.theme, "gallery");
+  assert.equal(validateContent({ profile: { name: "A" }, theme: "night" }).value.theme, "night");
+  for (const d of DESIGNS) assert.ok(DESIGN_NAMES[d], d);
+  // An unknown design asked for draws the draft's own.
+  assert.match(renderPortfolio({ ...complete, theme: "night" }, "neon"), /design night"/);
+});
+
+// Real file headers, so the type check on the bytes passes; the rest is filler.
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 7)]).toString("base64");
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 7)]).toString("base64");
+const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4, 1), Buffer.from("WEBP"), Buffer.alloc(64, 7)]).toString("base64");
+const shot = (type, b64) => `data:image/${type};base64,${b64}`;
+
+test("screenshots: only a PNG, JPEG or WebP the builder stored, never a link, within the size caps", () => {
+  for (const ok of [shot("png", PNG), shot("jpeg", JPEG), shot("webp", WEBP)]) assert.equal(cleanScreenshot(ok).value, ok);
+  assert.deepEqual(cleanScreenshot(""), { value: "", bytes: 0 });
+  for (const bad of [
+    "https://example.org/shot.png",
+    "//example.org/shot.png",
+    "javascript:alert(1)",
+    `data:image/svg+xml;base64,${Buffer.from("<svg onload=alert(1)>").toString("base64")}`,
+    `data:image/gif;base64,${Buffer.from("GIF89a").toString("base64")}`,
+    `data:image/png,${PNG}`, // not base64-marked
+    shot("png", JPEG), // says PNG, is a JPEG
+    shot("jpeg", "not base64!"),
+    `${shot("png", PNG)}"><script>`,
+    42,
+    { src: shot("png", PNG) },
+  ])
+    assert.ok(cleanScreenshot(bad).error, `should refuse ${String(bad).slice(0, 40)}`);
+  const big = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(LIMITS.screenshotBytes)]).toString("base64");
+  assert.match(cleanScreenshot(shot("png", big)).error, /larger than/);
+
+  // In a draft: kept on its project, dropped with an error when bad, and the draft's total is capped.
+  const r = validateContent({
+    profile: { name: "A" },
+    projects: [
+      { title: "One", screenshot: shot("png", PNG) },
+      { title: "Two", screenshot: "https://example.org/x.png" },
+    ],
+  });
+  assert.equal(r.value.projects[0].screenshot, shot("png", PNG));
+  assert.equal(r.value.projects[1].screenshot, undefined);
+  assert.ok(r.errors.some((e) => e.path === "projects[1].screenshot"));
+  const near = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(LIMITS.screenshotBytes - 10)]).toString("base64");
+  const many = validateContent({ profile: { name: "A" }, projects: Array.from({ length: 8 }, (_, i) => ({ title: `P${i}`, screenshot: shot("jpeg", near) })) });
+  const kept = many.value.projects.filter((p) => p.screenshot).length;
+  assert.equal(kept, Math.floor(LIMITS.screenshotsBytes / (LIMITS.screenshotBytes - 6)));
+  assert.ok(many.errors.some((e) => /past/.test(e.message)));
+});
+
+test("the public projection keeps a screenshot, and every design shows it or falls back to a poster", () => {
+  const draft = validateContent({ ...complete, projects: complete.projects.map((p, i) => (i === 0 ? { ...p, screenshot: shot("webp", WEBP) } : p)) }).value;
+  const pub = publicProjection(draft);
+  assert.equal(pub.projects[0].screenshot, shot("webp", WEBP));
+  assert.equal(pub.projects[1].screenshot, undefined);
+  for (const design of DESIGNS) {
+    const html = renderPortfolio(draft, design);
+    assert.ok(html.includes(`<img src="${shot("webp", WEBP)}" alt="Screenshot of ${esc(draft.projects[0].title)}"`), `${design}: shows the screenshot`);
+    assert.equal((html.match(/<img /g) ?? []).length, 1, `${design}: no picture for projects without one`);
+    const plain = renderPortfolio(complete, design);
+    assert.ok(!/<img /.test(plain), `${design}: no picture without a screenshot`);
+  }
+  // Studio and Night draw a poster from the project's name instead.
+  for (const design of ["gallery", "night"]) assert.match(renderPortfolio(complete, design), /aria-hidden="true"><div class="(?:poster|mark)"/);
+  // A screenshot slipped into a projection by hand is checked again when drawn.
+  const p0 = publicProjection(complete).projects[0];
+  const forged = { ...publicProjection(complete), projects: [{ ...p0, screenshot: "https://evil.example/x.png" }] };
+  for (const design of DESIGNS) assert.ok(!renderPortfolio(forged, design).includes("evil.example"), design);
+});
+
+test("accent colour: from the name unless the owner picks one that reads; never below AA", () => {
+  assert.equal(cleanAccent("#2A6DF4"), "#2a6df4");
+  assert.equal(cleanAccent("#abc"), "#aabbcc");
+  for (const bad of ["red", "#12345", "rgb(1,2,3)", "#ggg000", "", null, "#2a6df4; background:url(x)"]) assert.equal(cleanAccent(bad), "");
+  const r = validateContent({ profile: { name: "A" }, accent: "url(javascript:x)" });
+  assert.equal(r.value.accent, undefined);
+  assert.ok(r.errors.some((e) => e.path === "accent"));
+  assert.equal(validateContent({ profile: { name: "A" }, accent: "#2A6DF4" }).value.accent, "#2a6df4");
+  assert.equal(publicProjection({ profile: { name: "A" }, accent: "#2a6df4" }).accent, "#2a6df4");
+
+  const all = { gallery: STUDIO_ACCENT, resume: FOLIO_ACCENT, casestudy: CASEBOOK_ACCENT, night: NIGHT_ACCENT };
+  const reads = (spec, a) => {
+    for (const mode of ["light", "dark"]) if (spec[mode]) for (const bg of spec[mode].against) assert.ok(contrast(a[mode], bg) >= 4.5, `${a[mode]} on ${bg}: ${contrast(a[mode], bg).toFixed(2)}`);
+  };
+  // Whatever the name, the derived accent reads in every mode of every design.
+  for (const name of ["Rowan Vale", "Sam Okafor", "A", "Ζωή", "李雷", "x".repeat(120)]) for (const spec of Object.values(all)) reads(spec, pageAccent({ name, accent: "" }, spec));
+  // A readable choice is used; an unreadable one falls back per mode.
+  const deep = pageAccent({ name: "A", accent: "#1f3fbf" }, STUDIO_ACCENT);
+  assert.equal(deep.light, "#1f3fbf");
+  assert.notEqual(deep.dark, "#1f3fbf"); // too dark on the night background
+  assert.deepEqual(deep.own, { light: true, dark: false });
+  reads(STUDIO_ACCENT, deep);
+  const pale = pageAccent({ name: "A", accent: "#ffe066" }, CASEBOOK_ACCENT);
+  assert.equal(pale.light, "#2347d6"); // the design's own cobalt
+  assert.equal(pale.dark, "#ffe066");
+  for (const accent of ["#000000", "#ffffff", "#777777", "#ff0000", "#00ff00"]) for (const spec of Object.values(all)) reads(spec, pageAccent({ name: "A", accent }, spec));
+  // And it reaches the page.
+  assert.match(renderPortfolio({ ...complete, accent: "#1f3fbf" }, "gallery"), /--accent:#1f3fbf/);
+});
+
+test("free pages carry a small Made with PortfolioRank link; a paid plan can drop it", () => {
+  for (const [name, f] of Object.entries({ complete, sparse, bare: { profile: { name: "Bare Name" } } })) {
+    for (const design of DESIGNS) {
+      const on = renderPortfolio(f, design);
+      assert.equal(on.split(`href="${CREDIT_URL}"`).length - 1, 1, `${name}/${design}: one credit link`);
+      assert.match(on, /<footer[\s\S]*Made with <a [^>]*>PortfolioRank<\/a>[\s\S]*<\/footer>/, `${name}/${design}: in the footer`);
+      const off = renderPortfolio(f, design, { credit: false });
+      assert.ok(!off.includes("Made with") && !off.includes(CREDIT_URL), `${name}/${design}: none when turned off`);
+    }
+  }
 });
 
 test("dates read as people write them", () => {

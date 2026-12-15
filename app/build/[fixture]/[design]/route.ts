@@ -20,7 +20,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ fixture
       "cache-control": "no-store",
       "x-robots-tag": "noindex",
       // The page's own policy: no script, no outside requests. Hosted pages get the same.
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
     },
   });
 }
