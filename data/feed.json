@@ -137,11 +137,6 @@
     "tagline": "Developer | Freelancer | Problem Solver"
   },
   {
-    "name": "Aayush Mishra",
-    "url": "https://aayush-mishra.xyz",
-    "tagline": "Front-End Developer"
-  },
-  {
     "name": "Aayush Raj",
     "url": "https://ayushcmd.me",
     "tagline": "Full Stack Developer | Problem Solver | AI & ML | React & Node.js Developer"
@@ -182,10 +177,6 @@
     "name": "Abdul Hanan",
     "url": "https://funkyscientist.vercel.app",
     "tagline": "Software Engineer"
-  },
-  {
-    "name": "Abdul Jaber",
-    "url": "https://ajseven.me"
   },
   {
     "name": "Abdul Malik",
@@ -272,6 +263,11 @@
   {
     "name": "Abdusamad Malikov",
     "url": "https://www.abdusamad.uz"
+  },
+  {
+    "name": "Abhay Jadhav",
+    "url": "https://abhay.runs-on.dev",
+    "tagline": "Full Stack Developer | JavaScript | TypeScript | React | Next.js | Node.js | Python | FastAPI | AI Integration | Automation"
   },
   {
     "name": "Abhay Rana",
@@ -940,11 +936,6 @@
     "url": "https://www.alvalens.my.id"
   },
   {
-    "name": "Álvaro Rodríguez Saborit",
-    "url": "https://www.alvarodriguezsabor.it",
-    "tagline": "Software Developer | Full Stack & Integrations"
-  },
-  {
     "name": "Aman Anku",
     "url": "http://amananku26.github.io"
   },
@@ -999,10 +990,6 @@
   {
     "name": "Amir Akbulut",
     "url": "https://amirdev.nl"
-  },
-  {
-    "name": "Amir Sohail",
-    "url": "http://portfolio.proaikit.com"
   },
   {
     "name": "Amisha Pandey",
@@ -1814,10 +1801,6 @@
     "tagline": "Full Stack Developer"
   },
   {
-    "name": "Ayush Kumar",
-    "url": "https://ayushj.is-a.dev"
-  },
-  {
     "name": "Ayush Nighoskar",
     "url": "https://ayushn.netlify.app"
   },
@@ -1830,6 +1813,11 @@
     "name": "Ayush Pradhan",
     "url": "https://ayushpradhan29.netlify.app",
     "tagline": "Full Stack Developer | Computer Vision Engineer | Well-versed in modern tech stacks"
+  },
+  {
+    "name": "Ayush Verma",
+    "url": "https://ayush.ca",
+    "tagline": "Site Reliability & Cloud Infrastructure Engineer | AWS • Azure • Terraform • Kubernetes"
   },
   {
     "name": "Ayush Yadav",
@@ -1849,6 +1837,11 @@
     "name": "Azwad Fawad Hasan",
     "url": "https://azwadfawadhasan.github.io/resume/",
     "tagline": "SWE | Researcher | Tech Enthusiast"
+  },
+  {
+    "name": "Álvaro Rodríguez Saborit",
+    "url": "https://www.alvarodriguezsabor.it",
+    "tagline": "Software Developer | Full Stack & Integrations"
   },
   {
     "name": "Badhon Ai",
@@ -2663,6 +2656,11 @@
     "name": "DeenFoool",
     "url": "https://deenfoool.github.io/portfolio/",
     "tagline": "Software Developer | Windows Apps, Web Tools & Games"
+  },
+  {
+    "name": "Deepak Chauhan",
+    "url": "https://deepak-chauhan-portfolio-flax.vercel.app",
+    "tagline": "Full Stack Developer | React, Next.js & MERN"
   },
   {
     "name": "Deepak Chawla",
@@ -3575,9 +3573,9 @@
     "tagline": "Full Stack Web2/Web3 Developer"
   },
   {
-    "name": "Gurveerpartap singh",
+    "name": "Gurveerpartap Singh",
     "url": "https://gurveer.vercel.app",
-    "tagline": "FullStack Developer | Intern"
+    "tagline": "Full Stack Developer | Intern"
   },
   {
     "name": "Gustavo Gutierrez",
@@ -3689,6 +3687,11 @@
     "tagline": "Ai/Ml & Software Engineer"
   },
   {
+    "name": "Harsh Kumar Tiwari",
+    "url": "https://portfolio-geld-zuersts-projects.vercel.app/",
+    "tagline": "Full Stack Developer | AI Enthusiast"
+  },
+  {
     "name": "Harsh Prajapati",
     "url": "https://harsh-prajapati54-github-io.vercel.app",
     "tagline": "AI|ML Engineer"
@@ -3696,11 +3699,6 @@
   {
     "name": "Harsh Singhvi",
     "url": "https://harshsinghvi.com"
-  },
-  {
-    "name": "Harsh Kumar Tiwari",
-    "url": "https://portfolio-geld-zuersts-projects.vercel.app/",
-    "tagline": "Full Stack Developer | AI Enthusiast"
   },
   {
     "name": "Harsh Vardhan Singh",
@@ -4846,11 +4844,6 @@
     "url": "https://kyson.dev"
   },
   {
-    "name": "kenTom",
-    "url": "https://kentom.co.ke",
-    "tagline": "Software Developer"
-  },
-  {
     "name": "Laercio Rios",
     "url": "https://laerciorios.com",
     "tagline": "Full Stack Developer | Software Engineer"
@@ -5577,7 +5570,7 @@
   {
     "name": "Merdekiyos Tasew",
     "url": "https://merdekiyos-tasew-portofolio.vercel.app/",
-    "tagline": "Full-Stack & Software Engineer | C#, Next.js, Flutter, TypeScript"
+    "tagline": "Full Stack & Software Engineer | C#, Next.js, Flutter, TypeScript"
   },
   {
     "name": "Mertcan Kose",
@@ -5626,6 +5619,11 @@
     "name": "Mihir Chauhan",
     "url": "https://chauhan-mihir.vercel.app",
     "tagline": "ML / AI Engineer | Data Science"
+  },
+  {
+    "name": "Mike",
+    "url": "https://mikegrid.com",
+    "tagline": "Independent Product Developer"
   },
   {
     "name": "Milan Milanovic",
@@ -5822,7 +5820,7 @@
   {
     "name": "Muhammad Awwab Khan",
     "url": "https://mawwabkhan.com",
-    "tagline": "Software Engineer | Full-Stack & AI Engineering"
+    "tagline": "Software Engineer | Full Stack & AI Engineering"
   },
   {
     "name": "Muhammad Azlaan Zubair",
@@ -5906,8 +5904,9 @@
     "tagline": "Sr. Software Engineer | Full Stack Developer | Chrome Extension Expert"
   },
   {
-    "name": "Muhammed Ijlan",
-    "url": "https://ijlan.dev"
+    "name": "Muhammad Usman Shafaqat",
+    "url": "https://usmancodes.netlify.app",
+    "tagline": "Full-Stack & AI Engineer"
   },
   {
     "name": "Muhammet Fatih Di̇Nç",
@@ -6417,6 +6416,11 @@
     "url": "https://myportfolio-b-type.onrender.com"
   },
   {
+    "name": "PRAS Samin",
+    "url": "https://pras.me",
+    "tagline": "Software Engineer | Full Stack Developer"
+  },
+  {
     "name": "Paal Stakvik",
     "url": "https://paalss.vercel.app"
   },
@@ -6710,10 +6714,6 @@
     "name": "Praneeth Reddy",
     "url": "https://praneeth-portfolio-silk.vercel.app",
     "tagline": "Java Backend Developer"
-  },
-  {
-    "name": "Pranshu Patel",
-    "url": "https://pranshu05.vercel.app"
   },
   {
     "name": "Prarit Sidana",
@@ -7102,6 +7102,11 @@
     "tagline": "Full Stack Developer"
   },
   {
+    "name": "Redoyanul Haque",
+    "url": "https://red1-for-hek.vercel.app",
+    "tagline": "Full Stack Developer | AI Engineer"
+  },
+  {
     "name": "Reeya Gupta",
     "url": "https://reeyadev.vercel.app",
     "tagline": "Full Stack Developer"
@@ -7263,6 +7268,11 @@
   {
     "name": "Robiul Hasan",
     "url": "https://www.robiulhasan.dev"
+  },
+  {
+    "name": "Rohit Fernantez",
+    "url": "https://www.rfernz.biz",
+    "tagline": "AI ML Developer | Founder | Designer"
   },
   {
     "name": "Rohit Kumar Ranjan",
@@ -7448,6 +7458,11 @@
   {
     "name": "Sachin Srinivasan",
     "url": "https://s8sachin.github.io"
+  },
+  {
+    "name": "Sadat Riyad",
+    "url": "https://sadatriyad.com",
+    "tagline": "Software Engineer"
   },
   {
     "name": "Saeid Doroudi",
@@ -8686,6 +8701,11 @@
     "url": "https://tanishagupta1.github.io/Tanisha-Gupta-portfolio"
   },
   {
+    "name": "Tarek Alam Bhuiyan",
+    "url": "https://tarek-dev.vercel.app",
+    "tagline": "Software Engineer | AI-Native Full-Stack Developer"
+  },
+  {
     "name": "Tarikur Rahman",
     "url": "https://yourtarikur.vercel.app",
     "tagline": "Robotics Inventor & Tech Researcher"
@@ -9495,6 +9515,11 @@
     "url": "https://yogeshpaliyal.com"
   },
   {
+    "name": "Yogesh K",
+    "url": "http://ygsh.me/",
+    "tagline": "Software Developer | DevOps"
+  },
+  {
     "name": "Yogesh Saini",
     "url": "https://saini-yogesh.github.io/Portfolio"
   },
@@ -9737,10 +9762,6 @@
   {
     "name": "Rathod Ramraj",
     "url": "https://rathodram.vercel.app"
-  },
-  {
-    "name": "Aaabaad Al Aziz",
-    "url": "https://red1-for-hek.vercel.app"
   },
   {
     "name": "Rito Chabalala",
@@ -10065,5 +10086,635 @@
     "name": "Sayed Anowar",
     "url": "https://sayedanowar.netlify.app",
     "tagline": "Freelance Web Developer"
+  },
+  {
+    "name": "Алинур Стахан",
+    "url": "https://arionustan.github.io/portfolio"
+  },
+  {
+    "name": "Levent Kurt",
+    "url": "https://reachdevel.com/"
+  },
+  {
+    "name": "Víctor Buendía",
+    "url": "https://scp-00.github.io/"
+  },
+  {
+    "name": "Cristian Sánchez",
+    "url": "https://portfolio.0xcris.dev/"
+  },
+  {
+    "name": "Usama Khaki",
+    "url": "https://usamakhaki.com/"
+  },
+  {
+    "name": "Priyanshi Goyal",
+    "url": "https://drain-is-she.github.io/portfolio"
+  },
+  {
+    "name": "Lavil Saldanha",
+    "url": "https://lavil-portfolio.vercel.app/"
+  },
+  {
+    "name": "Daniel Wisky",
+    "url": "https://danielwisky.com.br/"
+  },
+  {
+    "name": "Syeda Minhajul Sajideen",
+    "url": "https://syeda-minhajul-sajideen-portfolio.vercel.app/"
+  },
+  {
+    "name": "Vlad Bondarenko",
+    "url": "https://vlad.yt/"
+  },
+  {
+    "name": "Kyle Zoleta",
+    "url": "https://moekoworks.vercel.app/"
+  },
+  {
+    "name": "Destian Aldi Nugraha",
+    "url": "https://dealnu.vercel.app/"
+  },
+  {
+    "name": "Ronald Estrada",
+    "url": "https://estradaronald.github.io/"
+  },
+  {
+    "name": "Jason Gilmore",
+    "url": "https://wjgilmore.com/"
+  },
+  {
+    "name": "Abbas Raza",
+    "url": "https://abbas0444.github.io/"
+  },
+  {
+    "name": "熊阳",
+    "url": "https://kongqindichang.github.io/homepage"
+  },
+  {
+    "name": "Md Rafi Islam",
+    "url": "https://mdrafiislam.github.io/"
+  },
+  {
+    "name": "Brescia Siti",
+    "url": "https://ikodaistudio.github.io/"
+  },
+  {
+    "name": "Juno Nguyen",
+    "url": "https://junongx.com/"
+  },
+  {
+    "name": "Ujwal Singh",
+    "url": "https://ujwalsingh.tech/"
+  },
+  {
+    "name": "Ippokratis Pantelidis",
+    "url": "https://ipantelidis.github.io/"
+  },
+  {
+    "name": "Christian Dixon",
+    "url": "https://portfolio.dimedata.cloud/"
+  },
+  {
+    "name": "Yan Naung Ko",
+    "url": "https://yannaungko.github.io/"
+  },
+  {
+    "name": "Bruno Aguiar",
+    "url": "https://btaguiar.com.br/"
+  },
+  {
+    "name": "Advanced Armor Stands",
+    "url": "https://parsa3323.github.io/"
+  },
+  {
+    "name": "Sistem Mühendisliği",
+    "url": "https://toikron.github.io/"
+  },
+  {
+    "name": "Emanuel Guzman",
+    "url": "https://emanuel250.dev.ar/"
+  },
+  {
+    "name": "Artur Bruno",
+    "url": "https://brunoskyy.github.io/"
+  },
+  {
+    "name": "Chawaphong Khunsoongnoen",
+    "url": "https://earthcha.com/"
+  },
+  {
+    "name": "Fuzzy Time Fu",
+    "url": "https://octobanana.com/"
+  },
+  {
+    "name": "Gautam Gupta",
+    "url": "https://guptagautam768.github.io/"
+  },
+  {
+    "name": "Deepak Chillakuru",
+    "url": "https://deepakchillakuru0506.github.io/deepak-portfolio"
+  },
+  {
+    "name": "Nicholas Birochi",
+    "url": "https://nicholasbirochi.com.br/"
+  },
+  {
+    "name": "Gustavo Eklund",
+    "url": "https://eklund.com.br/"
+  },
+  {
+    "name": "Philip Young",
+    "url": "https://philipyoungg.com/"
+  },
+  {
+    "name": "Divino Al Ricafort",
+    "url": "https://thebaynal.github.io/"
+  },
+  {
+    "name": "Óscar Castro",
+    "url": "https://oscarfunk.github.io/"
+  },
+  {
+    "name": "Andrea Zinno",
+    "url": "https://bobolsky.github.io/"
+  },
+  {
+    "name": "Алексей Жарков",
+    "url": "https://voobrazhenie21-lab.github.io/"
+  },
+  {
+    "name": "Luis Fernando Meza",
+    "url": "https://aluiscard-develop.github.io/"
+  },
+  {
+    "name": "Seán Bardon",
+    "url": "https://seanwbardon.github.io/"
+  },
+  {
+    "name": "Tauan Dias",
+    "url": "https://julgado010.github.io/portfolio-web-tauan-dias"
+  },
+  {
+    "name": "Wakhile Keiren Mavimbela",
+    "url": "https://wakhilekeiren.github.io/portfolio"
+  },
+  {
+    "name": "Mojolaoluwa Olanusi",
+    "url": "https://mojolaoluwa.vercel.app/"
+  },
+  {
+    "name": "Live Beat",
+    "url": "https://yoshik.xyz/"
+  },
+  {
+    "name": "Explore Training",
+    "url": "https://mackinzes.github.io/"
+  },
+  {
+    "name": "Rushil Pandya",
+    "url": "https://rushil1356.github.io/"
+  },
+  {
+    "name": "Krittika Nandy",
+    "url": "https://krittikanandy06-ctrl.github.io/krittika-portfolio"
+  },
+  {
+    "name": "张颖",
+    "url": "https://iu0123.github.io/"
+  },
+  {
+    "name": "Miroslaw Shpak",
+    "url": "https://miroslaw-shpak.dev/"
+  },
+  {
+    "name": "Letticia Mallory",
+    "url": "https://letticiamallory.github.io/Portfolio"
+  },
+  {
+    "name": "Mohamed Abd El",
+    "url": "https://mohamed-zizo-sketch.github.io/portfolio"
+  },
+  {
+    "name": "Ravindran Risapan",
+    "url": "https://risapan.github.io/"
+  },
+  {
+    "name": "Varun Jain",
+    "url": "https://varunjain2409.github.io/portfolio"
+  },
+  {
+    "name": "Distributed Systems",
+    "url": "https://dnwest.dev/"
+  },
+  {
+    "name": "Shree Hari",
+    "url": "https://shreehari.onrender.com/"
+  },
+  {
+    "name": "Stephanie Eze",
+    "url": "https://quiet-youtiao-d553f1.netlify.app/"
+  },
+  {
+    "name": "Ahmed Abo Bakr",
+    "url": "https://ahmed-abo-bakr.pages.dev/"
+  },
+  {
+    "name": "Urmia University",
+    "url": "https://aliebrahiminiya01.github.io/"
+  },
+  {
+    "name": "Menu Close Toggle",
+    "url": "https://wltziff.nl/"
+  },
+  {
+    "name": "Iván Gómez",
+    "url": "https://ivangomezr.github.io/personal-portfolio"
+  },
+  {
+    "name": "Florent Val",
+    "url": "https://flrntvl.dev/"
+  },
+  {
+    "name": "Experience Education",
+    "url": "https://ganapathi.vercel.app/"
+  },
+  {
+    "name": "Juan Cruz Viotti",
+    "url": "https://jviotti.com/"
+  },
+  {
+    "name": "Sermon Clips Uploader",
+    "url": "https://bfiadonu.github.io/"
+  },
+  {
+    "name": "Waldo Ibarra",
+    "url": "https://waldo.love/"
+  },
+  {
+    "name": "Anish Bhattarai",
+    "url": "https://anishbhattarai-asm.github.io/"
+  },
+  {
+    "name": "Muhammad Moiz",
+    "url": "https://muhammad-moiz-dev.vercel.app/"
+  },
+  {
+    "name": "Camm Zhang",
+    "url": "https://cammtt.github.io/"
+  },
+  {
+    "name": "Ryan Wien",
+    "url": "https://ryanwien.github.io/FintechPortfolio"
+  },
+  {
+    "name": "Troy Yu",
+    "url": "https://troyyu527.github.io/ReactWebsite"
+  },
+  {
+    "name": "Find Developers Jobs",
+    "url": "https://remotedevelopers.com/"
+  },
+  {
+    "name": "Arshpreet Singh",
+    "url": "https://arsh-space-portfolio.vercel.app/"
+  },
+  {
+    "name": "Erickson Queiroz",
+    "url": "https://erickson45.github.io/Meu-Portifolio"
+  },
+  {
+    "name": "Jad Obeid",
+    "url": "https://jad-obeidd.github.io/"
+  },
+  {
+    "name": "Rostyslav Karmanskyi",
+    "url": "https://sek1rovich.github.io/portfolio"
+  },
+  {
+    "name": "Jonathon Toon",
+    "url": "https://jonathontoon.com/"
+  },
+  {
+    "name": "Mahsa Shariati Najafabadi",
+    "url": "https://mahsashariati.github.io/"
+  },
+  {
+    "name": "Muhammad Audrey",
+    "url": "https://odreproject.github.io/"
+  },
+  {
+    "name": "Trent Prynn",
+    "url": "https://trentprynn.com/"
+  },
+  {
+    "name": "Maksym Synenko",
+    "url": "https://devmaxxx.github.io/"
+  },
+  {
+    "name": "Premium Construction",
+    "url": "https://awanafnan17.github.io/Uraib-Dost"
+  },
+  {
+    "name": "Rinto Saha",
+    "url": "https://saha-rinto-604.github.io/rinto-portfolio"
+  },
+  {
+    "name": "Dennis Snellenberg",
+    "url": "https://dennissnellenberg.com/"
+  },
+  {
+    "name": "Fabián Vélez Vicente",
+    "url": "https://novu.works/"
+  },
+  {
+    "name": "Yasin Taqavi",
+    "url": "https://yasintqvi.github.io/"
+  },
+  {
+    "name": "Hugo Jasmin",
+    "url": "https://hugo801104.github.io/cv"
+  },
+  {
+    "name": "Kauan Inacio",
+    "url": "https://portfolio-kauan-inacio.netlify.app/"
+  },
+  {
+    "name": "Natali Boeva",
+    "url": "https://nataliboeva.github.io/"
+  },
+  {
+    "name": "Nestor Cremm Contatori",
+    "url": "https://ncontatori.github.io/"
+  },
+  {
+    "name": "Shailesh Mishra",
+    "url": "https://shailesh-mishra.com/"
+  },
+  {
+    "name": "Mohammad Tahlil Al",
+    "url": "https://tahlilalraiyan.me/"
+  },
+  {
+    "name": "Sanjay Bala",
+    "url": "https://my-portfolio-eight-virid-38.vercel.app/"
+  },
+  {
+    "name": "Christian Fernández",
+    "url": "https://porfolio-web-phi.vercel.app/"
+  },
+  {
+    "name": "Jay Gopal Tripathy",
+    "url": "https://jayeeh.xyz/"
+  },
+  {
+    "name": "Shivshankar Gupta",
+    "url": "https://itz-shiva-29.github.io/"
+  },
+  {
+    "name": "Arpon Sarker",
+    "url": "https://arponsarker.bond/"
+  },
+  {
+    "name": "Ron Sloan",
+    "url": "https://generalkaos666.github.io/"
+  },
+  {
+    "name": "Pamudi Punsala",
+    "url": "https://pamudipunsala.github.io/"
+  },
+  {
+    "name": "Mohamed Rashed",
+    "url": "https://rashed2dev.com/"
+  },
+  {
+    "name": "Борис Костюхин",
+    "url": "https://kostyukhinboris.ru/"
+  },
+  {
+    "name": "David Galvis",
+    "url": "https://davidgv-ux.github.io/david-galvis-portfolio"
+  },
+  {
+    "name": "Joshua Sajor",
+    "url": "https://joshua-sajor-portfolio.vercel.app/"
+  },
+  {
+    "name": "Carlo Lombardi",
+    "url": "https://carlo-lombardi.github.io/whoami"
+  },
+  {
+    "name": "Nikolaos Kallieros",
+    "url": "https://nikolaskallieros.github.io/"
+  },
+  {
+    "name": "Андрей Коршунов",
+    "url": "https://yazychok.github.io/"
+  },
+  {
+    "name": "Ring Out",
+    "url": "https://eisuke29.github.io/portfolio/work2.html"
+  },
+  {
+    "name": "Peace Jinadu",
+    "url": "https://pjpportfolio.netlify.app/"
+  },
+  {
+    "name": "Venkat Ram Kumar",
+    "url": "https://ramgubbala333-byte.github.io/portfolio"
+  },
+  {
+    "name": "Digi Fluss Soluzioni",
+    "url": "https://digifluss.com/"
+  },
+  {
+    "name": "Harshita Adlakha",
+    "url": "https://harshitaadlakha.github.io/"
+  },
+  {
+    "name": "Musa Berk Gümüş",
+    "url": "https://interraksiyon.github.io/CV"
+  },
+  {
+    "name": "Shopify Agencies Hospitality",
+    "url": "https://theaiworkroom.com/"
+  },
+  {
+    "name": "Daylise Baber",
+    "url": "https://daylise-developer-portfolio.vercel.app/"
+  },
+  {
+    "name": "Mathish Sasmitha",
+    "url": "https://mathishsasmitha.github.io/"
+  },
+  {
+    "name": "Khaled Ahmed",
+    "url": "https://khaled2092002-alt.github.io/khaled-portfolio"
+  },
+  {
+    "name": "Andika Putra Perdana",
+    "url": "https://andikaputra-portfolio.vercel.app/"
+  },
+  {
+    "name": "Gabriel Soares Segatto",
+    "url": "https://gabrielssegatto.com.br/"
+  },
+  {
+    "name": "Bridget Pais",
+    "url": "https://bridget-pais.github.io/bridget-portfolio"
+  },
+  {
+    "name": "Johan Rujano",
+    "url": "https://jrujano.github.io/"
+  },
+  {
+    "name": "Júlia Mesquita",
+    "url": "https://meskitadev.github.io/Portifolio-MeskDev/home.html"
+  },
+  {
+    "name": "Close Howdy",
+    "url": "https://miler.codeberg.page/"
+  },
+  {
+    "name": "Jihyeon Yoo",
+    "url": "https://who0oami.github.io/"
+  },
+  {
+    "name": "Daniel's Homepage",
+    "url": "https://danieljones.au/"
+  },
+  {
+    "name": "Systems Ask",
+    "url": "https://praveena-portfolio-two.vercel.app/"
+  },
+  {
+    "name": "Alex Morgan",
+    "url": "https://iengphogit.github.io/portfolio-template"
+  },
+  {
+    "name": "Harshil Prashant Shah",
+    "url": "https://harshil-prashant-shah.vercel.app/"
+  },
+  {
+    "name": "Zeynep Ataca",
+    "url": "https://lissuin.github.io/portfolio-website"
+  },
+  {
+    "name": "Jurol James R. Cabaluna",
+    "url": "https://jurol-james-portfolio.vercel.app/"
+  },
+  {
+    "name": "Oza Ekin Selcuk",
+    "url": "https://kekspeare.github.io/"
+  },
+  {
+    "name": "Maya Torres",
+    "url": "https://bootform.github.io/vitepress-portfolio"
+  },
+  {
+    "name": "Aisha Habib",
+    "url": "https://aisha-habib.github.io/"
+  },
+  {
+    "name": "Kauã Araujo",
+    "url": "https://kauaaraujo.com.br/"
+  },
+  {
+    "name": "Randhir Singh",
+    "url": "https://randhirsingh77.github.io/portfolio"
+  },
+  {
+    "name": "Vlad Petrariu",
+    "url": "https://vlad-alexandru03.github.io/"
+  },
+  {
+    "name": "Kiran Naragund",
+    "url": "https://kirannaragund.com/"
+  },
+  {
+    "name": "Muhammad Huzaifa",
+    "url": "https://huzaifaalvi19-source.github.io/Personal-Portfolio"
+  },
+  {
+    "name": "Raphaël Anselin",
+    "url": "https://raphoc-hub.github.io/"
+  },
+  {
+    "name": "Saransh Sharma",
+    "url": "https://saranshcloud.github.io/"
+  },
+  {
+    "name": "Haotian Li",
+    "url": "https://yicenzzu.github.io/"
+  },
+  {
+    "name": "Ranz Cuarto",
+    "url": "https://rnzcrt.github.io/"
+  },
+  {
+    "name": "홍정의",
+    "url": "https://justicehong.github.io/web-porfolio"
+  },
+  {
+    "name": "Utilities Articles Real",
+    "url": "https://ethan.dev/"
+  },
+  {
+    "name": "Muiz Musa",
+    "url": "https://muizmusa.github.io/"
+  },
+  {
+    "name": "Ebrahem Mohamed",
+    "url": "https://ebra-flame.vercel.app/"
+  },
+  {
+    "name": "Matheus Mattos Chaves",
+    "url": "https://matheusdev-lovat.vercel.app/"
+  },
+  {
+    "name": "Alfiz Ilham",
+    "url": "https://alfizilham.vercel.app/"
+  },
+  {
+    "name": "Sahla Sharmeen",
+    "url": "https://shahalasharmeen.github.io/"
+  },
+  {
+    "name": "Arya Krishnan",
+    "url": "https://arya-portfolio-dusky.vercel.app/"
+  },
+  {
+    "name": "Tarun Kullolli",
+    "url": "https://tarun-kullolli-portfolio.vercel.app/"
+  },
+  {
+    "name": "Aayush Mishra",
+    "url": "https://aayush-mishra.xyz",
+    "tagline": "Front-End Developer"
+  },
+  {
+    "name": "Abdul Jaber",
+    "url": "https://ajseven.me"
+  },
+  {
+    "name": "Amir Sohail",
+    "url": "http://portfolio.proaikit.com"
+  },
+  {
+    "name": "Ayush Kumar",
+    "url": "https://ayushj.is-a.dev"
+  },
+  {
+    "name": "kenTom",
+    "url": "https://kentom.co.ke",
+    "tagline": "Software Developer"
+  },
+  {
+    "name": "Muhammed Ijlan",
+    "url": "https://ijlan.dev"
+  },
+  {
+    "name": "Pranshu Patel",
+    "url": "https://pranshu05.vercel.app"
   }
 ]
