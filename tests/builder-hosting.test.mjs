@@ -64,7 +64,7 @@ test("no cookie the site sets has a Domain attribute, so none reaches a subdomai
   const writes = cookieWrites();
   // The scan must see the cookies we know of, or it is checking nothing.
   const files = new Set(writes.map(([f]) => f));
-  for (const f of ["lib/rater.ts", "lib/grader/server.ts", "app/report/print/route.ts"]) assert.ok(files.has(f), `the scan should find the cookie set in ${f}`);
+  for (const f of ["lib/rater.ts", "lib/polls/server.ts", "app/report/print/route.ts"]) assert.ok(files.has(f), `the scan should find the cookie set in ${f}`);
   for (const [file, code] of writes) {
     assert.ok(!/\bdomain\b\s*[:=]/i.test(code), `${file} sets a cookie with a Domain attribute: ${code.trim().slice(0, 200)}`);
   }
