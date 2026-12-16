@@ -466,7 +466,7 @@ const sideways = (page) => page.evaluate(() => document.documentElement.scrollWi
 /** The headings of the page, as "h1 Name", in document order. */
 const headings = (page) => page.evaluate(() => [...document.querySelectorAll("main h1, main h2, main h3")].map((h) => `${h.tagName.toLowerCase()} ${h.textContent.replace(/\s+/g, " ").trim()}`));
 
-test("in a browser: signed out and signed in, phone and wide, light and dark, with nothing sideways and every control named", { skip, timeout: 240000 }, async () => {
+test("in a browser: signed out and signed in, phone and wide, on a light and a dark device, with nothing sideways and every control named", { skip, timeout: 240000 }, async () => {
   const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
   try {
     for (const view of ["phone", "wide"]) {
@@ -487,7 +487,7 @@ test("in a browser: signed out and signed in, phone and wide, light and dark, wi
         assert.equal(await sideways(fresh.page), 0, `signed in, ${view}: no sideways scroll`);
         assert.deepEqual(await nameless(fresh.page), []);
         const bg = await fresh.page.evaluate(() => getComputedStyle(document.querySelector(".presence-page")).getPropertyValue("--color-bg").trim());
-        assert.equal(bg, scheme === "light" ? "#f3efe6" : "#070709", `${scheme}: the page takes the device's colour scheme`);
+        assert.equal(bg, "#070709", `${scheme}: the page is dark only, like the rest of the site, whatever the device asks for`);
         // The score's place starts inside the first screen (the preview had it about 540px down on a phone).
         const top = await fresh.page.evaluate(() => document.querySelector('[data-presence-state="not-audited"]').getBoundingClientRect().top);
         assert.ok(top < (view === "phone" ? 440 : 400), `${view}: "Not audited yet" starts ${Math.round(top)}px down`);

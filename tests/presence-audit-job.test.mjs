@@ -13,7 +13,7 @@ import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
 import { accountData, deleteAccount } from "../lib/account.mjs";
 import { PresenceAiError } from "../lib/presence/audit/ai.mjs";
-import { CRITERIA } from "../lib/presence/audit/criteria.mjs";
+import { CRITERIA, aiKeys } from "../lib/presence/audit/criteria.mjs";
 import { bucketStore, contentTypeOf, folderStore, loadCapture, localName, manifestImages, s3Store, saveCapture } from "../lib/presence/audit/artifacts.mjs";
 import { installCapture, recordCapture, recordStage, replayStage } from "../lib/presence/audit/fixture.mjs";
 import { GOALS, outlineInput, siteTargets, stageInput } from "../lib/presence/audit/inputs.mjs";
@@ -39,6 +39,7 @@ import {
   startedToday,
   stepsAfter,
 } from "../lib/presence/audit/jobs.mjs";
+import { createState, runStage as engineRunStage } from "../lib/presence/audit/run.mjs";
 import { SHOWN, avatarUserId, discoverPhotos, pickPortraits, portraitScore } from "../lib/presence/audit/pictures.mjs";
 import { makeCheck } from "../lib/presence/audit/score.mjs";
 import { auditChanges, ownerResult, publicScoreView, runningView } from "../lib/presence/audit/view.mjs";
@@ -785,6 +786,66 @@ test("photos are found, not labelled: each picture once, with every place it is 
   assert.deepEqual(await discoverPhotos({}), []);
   const only = await discoverPhotos({ portraits: [sitePortrait(1)], siteHost: "" });
   assert.deepEqual(only.map((p) => [p.image.id, p.shownOn, p.found]), [["site-portrait-1", ["their site first screen"], true]]);
+});
+
+test("the photo stage keeps a picture found on the site only when the model sees one person in it", async () => {
+  const verdicts = aiKeys("photo").map((criterion) => ({ criterion, status: "pass", note: `${criterion} looked at.`, evidence: [] }));
+  const image = async (id, label) => ({ id, label, data: await makeJpeg(400, 400) });
+  const photos = async () => [
+    { image: await image("avatar-github", "GitHub avatar"), shownOn: ["GitHub avatar"] },
+    { image: await image("site-portrait-1", "picture on their site"), shownOn: ["their site first screen", "their site about section"], found: true },
+    { image: await image("site-portrait-2", "picture on their site"), shownOn: ["their site work section"], found: true },
+  ];
+  const run = async (judged) => {
+    const asked = [];
+    const ai = {
+      model: "scripted",
+      calls: [],
+      judge: async (req) => {
+        asked.push(req);
+        return { summary: "s", photos: judged, same_picture_groups: [], advice: [], verdict: "v", findings: [], caveats: [] };
+      },
+    };
+    const state = await engineRunStage({ subject: {}, photos: await photos() }, createState(new Date(T0)), "photo", { ai, fetcher: async () => null, now: () => new Date(T0), onProgress: () => {} });
+    return { photo: state.surfaces.photo, asked };
+  };
+
+  // The likeliest picture on the site is a team photo, and another is a product screenshot: both are left out and said so.
+  const { photo, asked } = await run([
+    { id: "avatar-github", kind: "photograph", people: 1, description: "A headshot.", verdicts },
+    { id: "site-portrait-1", kind: "photograph", people: 4, description: "Four people at a table.", verdicts },
+    { id: "site-portrait-2", kind: "not_a_person", people: 0, description: "A screenshot of an app.", verdicts },
+  ]);
+  const listing = asked[0].parts.filter((p) => p.type === "text").map((p) => p.text).join("\n");
+  assert.equal(listing.match(/We found this one on their site/g)?.length, 2, "the model is told which pictures were found by layout, not given");
+  assert.equal(photo.status, "read");
+  assert.equal(photo.facts.primary, "avatar-github", "a left-out picture is never the one the person is scored on, however many places show it");
+  assert.deepEqual(photo.facts.photos.map((p) => [p.id, Boolean(p.found), Boolean(p.leftOut)]), [["avatar-github", false, false], ["site-portrait-1", true, true], ["site-portrait-2", true, true]]);
+  assert.deepEqual(photo.caveats, [
+    "A picture found on your site was left out, because it does not look like a picture of one person: Four people at a table. (their site first screen, their site about section).",
+    "A picture found on your site was left out, because it does not look like a picture of one person: A screenshot of an app. (their site work section).",
+  ]);
+  assert.match(photo.checks.find((c) => c.id === "photo.same_image").note, /^We know of only one place this picture is shown/, "and it does not count as a place the person's photo is shown");
+
+  // One person in it: it stays, and being shown in the most places it is the one scored.
+  const kept = await run([
+    { id: "avatar-github", kind: "illustration", people: 1, description: "A drawing.", verdicts },
+    { id: "site-portrait-1", kind: "photograph", people: 1, description: "A headshot.", verdicts },
+    { id: "site-portrait-2", kind: "illustration", people: 1, description: "A drawn portrait.", verdicts },
+  ]);
+  assert.equal(kept.photo.facts.primary, "site-portrait-1");
+  assert.deepEqual(kept.photo.facts.photos.map((p) => Boolean(p.leftOut)), [false, false, false]);
+  assert.deepEqual(kept.photo.caveats, []);
+
+  // Nothing but pictures that are not a person: the surface fails with a plain reason instead of scoring a logo.
+  const none = await engineRunStage(
+    { subject: {}, photos: (await photos()).slice(1) },
+    createState(new Date(T0)),
+    "photo",
+    { ai: { model: "scripted", calls: [], judge: async () => ({ summary: "s", photos: [{ id: "site-portrait-1", kind: "logo_or_graphic", people: 0, description: "A logo.", verdicts }, { id: "site-portrait-2", kind: "not_a_person", people: 0, description: "A room.", verdicts }], same_picture_groups: [], advice: [], verdict: "v", findings: [], caveats: [] }) }, fetcher: async () => null, now: () => new Date(T0), onProgress: () => {} }
+  );
+  assert.equal(none.surfaces.photo.status, "failed");
+  assert.equal(none.surfaces.photo.error, "No picture of a person was found: add a photo to your profile.");
 });
 
 // ---------------------------------------------------------------------------

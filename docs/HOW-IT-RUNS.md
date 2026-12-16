@@ -680,6 +680,7 @@ Each one watches the jobs above.
 | `commits.yml` (Commit messages) | push to main; pull requests; manual | checks commit style | Running |
 | `auto-merge.yml` (Auto-merge) | update pull requests, and after CI | merges Dependabot and kit updates | Running |
 | `direct-push.yml` (Direct push alarm) | push to main; tags; deletes | reports a push that skipped a pull request | Running |
+| `presence-capture.yml` (Presence audit browser capture) | started by the Worker when a person starts their presence audit; no schedule | opens that person's own sites in a browser and stores the capture in the private bucket (`docs/PRESENCE-AUDIT.md`) | Never starts: the presence profile is switched off in production |
 
 Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit and weekly for other packages.
 

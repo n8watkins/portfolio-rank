@@ -87,7 +87,8 @@ export class PresenceAuditWorkflow extends WorkflowEntrypoint<PresenceAuditEnv, 
     try {
       for (let n = 1; n <= MAX_STEPS; n++) {
         out = await step.do(`advance ${n}`, STEP, () => advance(ctx, id));
-        if (out.status === "wait") await step.sleep(`wait for the capture ${n}`, out.ms);
+        // A wait is for the capture, or (rarely) for another runner's hold on the audit to end.
+        if (out.status === "wait") await step.sleep(`wait ${n}`, out.ms);
         else if (out.status !== "continue") break;
       }
       if (out.status === "continue" || out.status === "wait") throw new Error(`the audit did not finish in ${MAX_STEPS} steps`);
