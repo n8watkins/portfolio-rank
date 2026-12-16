@@ -26,7 +26,7 @@ import feed from "../data/feed.json" with { type: "json" };
 import { listen } from "./helpers/listen.mjs";
 import { sessionCookie, sessionToken } from "./helpers/session.mjs";
 import { SESSION_VERSION } from "../lib/session-version.mjs";
-import { openClaim, setClaimStatus } from "../lib/games/claims.mjs";
+import { openClaim, pagesAccount, setClaimStatus } from "../lib/games/claims.mjs";
 import { addPending } from "../lib/discovery/sites.mjs";
 
 const BASE = process.env.E2E_BASE_URL;
@@ -38,15 +38,20 @@ const SHOTS = process.env.CLAIM_SHOTS_DIR;
 const db = skip ? null : createClient({ url: DB_URL, timeout: 10000 });
 
 // Listed sites no other test claims (each server renders its own: they share the build's page cache).
-const WALK_PHONE = feed[1400].url; // https://paramsc.dev
+const WALK_PHONE = feed[1400].url;
 const SOMEONE = feed[1401].url;
 const REVIEW = feed[1402].url;
 const OFF_SITE = feed[1403].url;
-const PAGES = feed[1404].url; // https://parthkaul-bit.github.io/portfolio
 const LIMIT = feed[1405].url;
 const WALK_WIDE = feed[1406].url;
 const REJECTED = feed[1407].url;
 const API = feed[1408].url;
+// A <login>.github.io site, found by what it is rather than where it sits: the nightly sync inserts
+// sites in the list's order, so a fixed index drifts onto another site (the 2026-12-16 sync put
+// parkky.vercel.app where parthkaul-bit.github.io had been, and this test failed on its data PR).
+const taken = new Set([WALK_PHONE, SOMEONE, REVIEW, OFF_SITE, LIMIT, WALK_WIDE, REJECTED, API]);
+const PAGES = feed.slice(1404).map((p) => p.url).find((u) => !taken.has(u) && pagesAccount(u));
+const PAGES_LOGIN = PAGES && pagesAccount(PAGES);
 const profilePath = (url) => `/p/${encodeURIComponent(url)}`;
 const hostOf = (url) => new URL(url).hostname.replace(/^www\./, "");
 
@@ -155,9 +160,10 @@ test("looking never opens a claim; Claim it does, and the file proves it; anothe
 });
 
 test("your own GitHub Pages site is verified at once; another account's is not", { skip }, async () => {
+  assert.ok(PAGES, "the feed lists a <login>.github.io site after index 1404");
   const stranger = await call(BASE, "POST", "/api/owner/verify", { url: PAGES, method: "start" }, await sessionCookie({ id: 7711, login: "someone-else" }));
   assert.equal(stranger.body.claim.status, "pending");
-  const mine = await call(BASE, "POST", "/api/owner/verify", { url: PAGES, method: "start" }, await sessionCookie({ id: 7712, login: "parthkaul-bit" }));
+  const mine = await call(BASE, "POST", "/api/owner/verify", { url: PAGES, method: "start" }, await sessionCookie({ id: 7712, login: PAGES_LOGIN }));
   assert.deepEqual([mine.body.claim.status, mine.body.claim.method], ["verified", "github_pages"]);
 });
 

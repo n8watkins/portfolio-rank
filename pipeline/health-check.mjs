@@ -83,8 +83,9 @@ try {
     const ex = await weeklyExport({ db, excluded: readJson(excludedPath, []), feed, additions, render, dryRun: DRY, log: console.log });
     if (ex.files && !DRY) {
       fs.writeFileSync(excludedPath, `${JSON.stringify(ex.files.excluded, null, 2)}\n`);
-      if (ex.plan.added.length) fs.writeFileSync(path.join(ROOT, "data", "feed.json"), `${JSON.stringify(ex.files.feed, null, 2)}\n`);
-      // Sites back from the archive: recorded so the next sync lists them again (exclusions.mjs applyExport).
+      // Archived sites leave the feed; sites back from the archive are listed again at once (exclusions.mjs applyExport).
+      if (JSON.stringify(ex.files.feed) !== JSON.stringify(feed)) fs.writeFileSync(path.join(ROOT, "data", "feed.json"), `${JSON.stringify(ex.files.feed, null, 2)}\n`);
+      // Sites back from the archive: recorded so the community list's sync keeps them (exclusions.mjs applyExport).
       if (ex.files.additions && ex.files.additions.length !== additions.length) fs.writeFileSync(additionsPath, `${JSON.stringify(ex.files.additions, null, 2)}\n`);
     }
     const p = ex.plan;
