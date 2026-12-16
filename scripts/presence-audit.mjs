@@ -379,6 +379,8 @@ async function main() {
   console.log(`${result.fixes.length} top fixes, ${result.alsoWorthDoing.length} more, ${result.critic.removed.length} removed.`);
   console.log(`${result.usage.calls.length} model calls, ${result.usage.inputTokens} tokens in, ${result.usage.outputTokens} out, ${result.usage.usd == null ? "cost unknown" : `$${result.usage.usd.toFixed(2)}`}.`);
   console.log(`Wrote ${path.join(out, "audit.json")} and ${path.join(out, "audit.md")}`);
+  // An audit that read nothing is a failed run, whatever it wrote.
+  if (result.overall.surfacesRead === 0) process.exitCode = 3;
 }
 
 await main();
