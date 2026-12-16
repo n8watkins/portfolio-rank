@@ -227,7 +227,19 @@ export type SiteCapture = {
   contrast?: { measured: number; failing: { text: string; ratio: number; need: number }[] };
   /** How far down the first project starts, in screens. */
   firstProjectScreens?: { desktop?: number; phone?: number };
+  /** What went wrong while the page loaded in a browser: console errors and requests that failed or answered 4xx/5xx. */
+  pageErrors?: { console: string[]; failedRequests: { url: string; status: number | null }[] };
+  /**
+   * What is visible above the fold at desktop width: the largest type size
+   * the person's full name and first name are set in (null when not there),
+   * and every link and button, with whether it is drawn as a button (filled
+   * or outlined) rather than as plain text.
+   */
+  firstScreen?: { fullNamePx: number | null; firstNamePx: number | null; actions: { text: string; href: string; button: boolean }[] };
 };
+
+/** Another site of the same person (a second domain): read for its text, links and first screen, not scored on its own. */
+export type ExtraSite = { url: string; capture?: Pick<SiteCapture, "desktopTop" | "renderedHtml"> };
 
 export type PhotoInput = {
   image: ImageRef;
@@ -267,7 +279,7 @@ export type PeerInput = {
 
 export type AuditInput = {
   subject: { name?: string; goal?: Goal; field?: string; oneLine?: string };
-  site?: { url: string; capture?: SiteCapture };
+  site?: { url: string; capture?: SiteCapture; also?: ExtraSite[] };
   github?: { login: string; screenshots?: ImageRef[] };
   photos?: PhotoInput[];
   linkedin?: LinkedInInput;

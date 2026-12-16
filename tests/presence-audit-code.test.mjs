@@ -15,8 +15,9 @@ import { customUrlCheck, matchesResumeCheck, parseCsv, profileSlug, readExport }
 import { primaryPhoto, sameImageCheck, sizeCheck } from "../lib/presence/audit/photo.mjs";
 import { linksInText, readResume, resumeCodeChecks } from "../lib/presence/audit/resume.mjs";
 import { parseResumeDeterministic } from "../lib/builder/resume.mjs";
-import { altFacts, checkAllLinks, headFacts, linkVerdict, measureSite, profileLinks, siteCodeChecks } from "../lib/presence/audit/site.mjs";
-import { surfaceScore } from "../lib/presence/audit/score.mjs";
+import { candidateLines, conflictingClaims, numericClaims } from "../lib/presence/audit/claims.mjs";
+import { FIRST_SCREEN, altFacts, checkAllLinks, fiveSecondCheck, headFacts, linkVerdict, measureSite, profileLinks, siteCodeChecks, unnamedControls } from "../lib/presence/audit/site.mjs";
+import { makeCheck, surfaceScore } from "../lib/presence/audit/score.mjs";
 import { crossLinksCheck } from "../lib/presence/audit/together.mjs";
 import fs from "node:fs";
 
@@ -333,4 +334,135 @@ test("evidence: a quote must be in the text the model was shown; a screenshot mu
   // A criterion the model skipped is unsure, never a silent pass; a repeat is ignored.
   const checks = checksFromVerdicts("together", [{ criterion: "one_story", status: "fail", note: "Two stories.", evidence: [] }, { criterion: "one_story", status: "pass", note: "again", evidence: [] }], known);
   assert.deepEqual(checks.map((c) => [c.id, c.status]), [["together.one_story", "fail"], ["together.same_identity", "unsure"]]);
+});
+
+// ---------------------------------------------------------------- links and buttons a screen reader cannot name
+
+test("the site: a link or button with no text, label, title or described image has no name", async () => {
+  const html = `<body>
+    <a href="https://a.example/"><img src="a.png" alt=""></a>
+    <a href="https://b.example/"><img src="b.png"></a>
+    <a href="https://c.example/"><svg viewBox="0 0 1 1"><path d="M0 0"/></svg></a>
+    <button class="menu-toggle"><svg><path d="M0 0"/></svg></button>
+    <button id="close"></button>
+    <a href="https://named-1.example/"><img src="a.png" alt="Riverwood Ranch"></a>
+    <a href="https://named-2.example/" aria-label="GitHub"><svg></svg></a>
+    <a href="https://named-3.example/" title="LinkedIn"><svg></svg></a>
+    <a href="https://named-4.example/"><svg><title>Email me</title><path/></svg></a>
+    <a href="https://named-5.example/"><img src="a.png" alt=""><span class="sr-only">riverwoodranch.web.app</span></a>
+    <a href="https://named-6.example/"><svg aria-label="X"></svg></a>
+    <button aria-labelledby="t">&nbsp;</button>
+    <button>Send</button>
+    <a href="https://hidden-1.example/" aria-hidden="true"><img src="a.png" alt=""></a>
+    <a href="https://hidden-2.example/" tabindex="-1"><svg></svg></a>
+    <button disabled><svg></svg></button>
+    <a name="anchor"></a>
+  </body>`;
+  assert.deepEqual(unnamedControls(html), [
+    { tag: "a", target: "https://a.example/" },
+    { tag: "a", target: "https://b.example/" },
+    { tag: "a", target: "https://c.example/" },
+    { tag: "button", target: "menu-toggle" },
+    { tag: "button", target: "close" },
+  ]);
+
+  const page = (body) => async (url) => ({ res: new Response(`<html><head><title>T</title></head><body>${body}</body></html>`, { status: 200 }), finalUrl: url });
+  const alt = async (body) => byId(siteCodeChecks(await measureSite({ url: "https://x.example/" }, { fetcher: page(body), now: NOW }), {}))["site.alt_text"];
+  const two = await alt(`<img src="p.png" alt="Me"><a href="/a"><img src="a.png" alt=""></a><button><svg></svg></button>`);
+  assert.equal(two.status, "partial");
+  assert.equal(two.note, "2 images: 0 without an alt attribute, 1 with an empty one. 2 links or buttons have no text, label or described image a screen reader could read (/a, button).");
+  assert.equal((await alt(`<img src="p.png" alt="Me"><a href="/a"><img src="a.png" alt="">Riverwood</a>`)).status, "pass", "an empty alt beside visible text is correct: the text names the link");
+  assert.equal((await alt(`<a href="/a"><svg></svg></a>`)).status, "partial", "a page with no <img> at all is still checked for unnamed controls");
+  assert.equal((await alt(`<p>Words only.</p>`)).status, "not_checked");
+
+  // The recorded site: its client links wrap an image with alt="" and visible text (the host name), so every one has a name.
+  const recorded = await measureSite({ url: fixture.site }, { fetcher: replay().fetcher, now: NOW });
+  assert.deepEqual(recorded.unnamed, []);
+});
+
+// ---------------------------------------------------------------- the first screen, the first project, a clean load
+
+test("the site: the first screen has your name at heading size and one obvious next step", async () => {
+  const m = await measureSite({ url: fixture.site }, { fetcher: replay().fetcher, now: NOW });
+  const checks = (capture, name = "Nathan Watkins") => byId(siteCodeChecks(m, capture, { name }));
+  const screen = (more) => ({ firstScreen: { fullNamePx: null, firstNamePx: null, actions: [], ...more } });
+  assert.equal(FIRST_SCREEN.namePx, 20);
+
+  const name = (more, who) => checks(screen(more), who)["site.name_visible"];
+  assert.deepEqual([name({ fullNamePx: 20 }).status, name({ fullNamePx: 48 }).note], ["pass", '"Nathan Watkins" is on the first screen at 48px.']);
+  assert.deepEqual([name({ fullNamePx: 19.9, firstNamePx: 60 }).status, name({ fullNamePx: 14, firstNamePx: 60 }).note], ["partial", '"Nathan Watkins" is on the first screen, but only at 14px, smaller than a heading (20px or more). Your first name alone is at 60px.']);
+  assert.deepEqual([name({ firstNamePx: 60 }).status, name({ firstNamePx: 60 }).note], ["partial", 'Only your first name is on the first screen (at 60px). "Nathan Watkins" in full is not.']);
+  assert.deepEqual([name({}).status, name({}).value], ["fail", 0]);
+  assert.equal(name({ fullNamePx: 48 }, "").status, "not_checked", "without a name to look for there is nothing to measure");
+  assert.equal(checks({})["site.name_visible"].status, "not_checked");
+
+  const action = (actions) => checks(screen({ actions }))["site.primary_action"];
+  const link = (text, href, button = false) => ({ text, href, button });
+  assert.deepEqual([action([link("Resume", "/resume.pdf", true), link("Get in touch", "#contact", true)]).status, action([link("Get in touch", "#contact", true)]).note], ["pass", 'The first screen has a button to contact you: "Get in touch".']);
+  assert.match(action([link("See my work", "#projects", true)]).note, /a button to see your work: "See my work"/);
+  assert.equal(action([link("Say hello", "mailto:a@b.example", true)]).status, "pass");
+  assert.equal(action([link("→", "#projects", true)]).status, "pass", "where it points counts when the words do not say");
+  const plain = action([link("Contact", "#contact"), link("Resume", "/resume.pdf", true), link("GitHub", "https://github.com/x", true)]);
+  assert.deepEqual([plain.status, plain.value], ["partial", 0.5]);
+  assert.equal(plain.note, '"Contact" is on the first screen, but as a plain text link, not a button (3 links and buttons are on the first screen; the buttons are "Resume", "GitHub").');
+  const none = action([link("Resume", "/resume.pdf", true), link("GitHub", "https://github.com/x")]);
+  assert.deepEqual([none.status, none.note], ["fail", 'Nothing on the first screen says "contact me" or "see my work" (2 links and buttons are on the first screen; the buttons are "Resume").']);
+  assert.equal(checks({})["site.primary_action"].status, "not_checked");
+});
+
+test("the site: how far down the first project is on a phone, and whether the page loaded cleanly", async () => {
+  const m = await measureSite({ url: fixture.site }, { fetcher: replay().fetcher, now: NOW });
+  const checks = (capture) => byId(siteCodeChecks(m, capture));
+  assert.deepEqual(FIRST_SCREEN.projectScreens, { good: 1.5, poor: 3 });
+  const depth = (phone, desktop) => checks({ firstProjectScreens: { phone, desktop } })["site.first_project_depth"];
+  assert.deepEqual([0.9, 1.5, 1.6, 3, 3.1, 4.3].map((d) => depth(d).status), ["pass", "pass", "partial", "partial", "fail", "fail"]);
+  assert.equal(depth(4.3, 2.1).note, "On a phone your first project starts 4.3 screens down (2.1 on desktop). Within 1.5 is a pass, up to 3 a partial.");
+  assert.equal(checks({ firstProjectScreens: { desktop: 2 } })["site.first_project_depth"].status, "not_checked", "the line is drawn at phone width");
+  assert.equal(checks({ phoneTop: { id: "p", label: "p", data: new Uint8Array(1) } })["site.first_project_depth"].note, "No projects or work section was found on the page to measure to.");
+  assert.equal(checks({})["site.first_project_depth"].note, "No phone-width browser measurement of this page yet.");
+
+  const load = (failedRequests, logged = []) => checks({ pageErrors: { console: logged, failedRequests } })["site.clean_load"];
+  assert.deepEqual([load([]).status, load([]).note], ["pass", "The page loaded in a browser with no failed requests and no console errors."]);
+  const one = load([{ url: "https://x.example/monitoring", status: 404 }]);
+  assert.deepEqual([one.status, one.note], ["partial", "1 failed requests and 0 console errors while the page loaded: https://x.example/monitoring (404)."]);
+  assert.equal(load([{ url: "https://x.example/a", status: null }], ["TypeError: x is undefined"]).status, "partial");
+  assert.match(load([{ url: "https://x.example/a", status: null }], ["TypeError: x is undefined"]).note, /https:\/\/x\.example\/a \(no answer\), console: TypeError: x is undefined\.$/);
+  assert.equal(load([{ url: "https://x.example/a", status: 500 }, { url: "https://x.example/b", status: 404 }], ["boom"]).status, "fail", "three or more is a fail");
+  assert.equal(checks({})["site.clean_load"].status, "not_checked");
+});
+
+test("the five-second test: three answers, held to what code measured, make the result", () => {
+  const model = makeCheck("site", "five_second", "pass", { note: "Reads clearly." });
+  const five = (who, what, next) => ({ who: { answer: who, saw: "W." }, what: { answer: what, saw: "T." }, next: { answer: next, saw: "N." } });
+  const measured = (nameStatus, actionStatus) => [makeCheck("site", "name_visible", nameStatus), makeCheck("site", "primary_action", actionStatus)];
+  const got = (answers, code) => {
+    const c = fiveSecondCheck(model, answers, code);
+    return [c.status, c.value === null ? null : Math.round(c.value * 100) / 100];
+  };
+  assert.deepEqual(got(five("yes", "yes", "yes"), measured("pass", "pass")), ["pass", 1]);
+  assert.deepEqual(got(five("yes", "partly", "yes"), measured("pass", "pass")), ["partial", 0.83], "a slogan or a bare job title for \"what\" is not a pass, whatever the model's own verdict said");
+  assert.deepEqual(got(five("partly", "yes", "no"), measured("pass", "pass")), ["partial", 0.5]);
+  assert.deepEqual(got(five("no", "partly", "no"), measured("pass", "pass")), ["fail", 0]);
+  assert.deepEqual(got(five("no", "yes", "no"), measured("pass", "pass")), ["fail", 0], "a third or less is a fail");
+  // Code measured the name in small print and no button: "yes" for those two counts as "partly".
+  assert.deepEqual(got(five("yes", "yes", "yes"), measured("partial", "fail")), ["partial", 0.67]);
+  assert.deepEqual(got(five("yes", "yes", "yes"), measured("not_checked", "not_checked")), ["pass", 1], "nothing measured, nothing capped");
+  assert.equal(fiveSecondCheck(model, five("yes", "partly", "yes"), measured("partial", "pass")).note, "Reads clearly. Who: partly (measured). W. What: partly. T. What next: yes. N.");
+  assert.deepEqual(fiveSecondCheck(model, undefined, []), model, "no answers: the model's line stands");
+});
+
+// ---------------------------------------------------------------- numbers that disagree
+
+test("numbers repeated across places: every 'number, then a thing' is read, and the ones that disagree are listed", () => {
+  const readme = numericClaims("Ranks 1,700+ community-curated portfolios with 60 checks. Built in 2024. Loads in 300 ms, 99.9% uptime, v2.3 of 1200px wide. 5 projects.", "README of rank");
+  assert.deepEqual(readme.map((c) => [c.value, c.plus, c.thing, c.quote]), [[1700, true, "portfolios", "1,700+ community-curated portfolios"], [60, false, "checks", "60 checks"]], "years, measures, versions, percentages and small counts are not claims");
+  const site = numericClaims("Browse 2,000+ developer portfolios. 2250 portfolios ranked so far, by 60 checks. Trusted by 3k developers and 1.5k stars.", "site a.example");
+  assert.deepEqual(site.map((c) => [c.value, c.thing]), [[2000, "portfolios"], [2250, "portfolios"], [60, "checks"], [3000, "developers"], [1500, "stars"]]);
+  assert.deepEqual(numericClaims("", "x"), []);
+
+  const conflicts = conflictingClaims([...readme, ...site]);
+  assert.deepEqual(conflicts, [{ thing: "portfolios", values: [{ source: "README of rank", value: 1700, quote: "1,700+ community-curated portfolios" }, { source: "site a.example", value: 2000, quote: "2,000+ developer portfolios" }, { source: "site a.example", value: 2250, quote: "2250 portfolios" }] }], "the same number in both places (60 checks) is not a conflict; a thing only one place counts is not either");
+  assert.equal(candidateLines(conflicts), '- "portfolios": README of rank says "1,700+ community-curated portfolios"; site a.example says "2,000+ developer portfolios"; site a.example says "2250 portfolios"');
+  assert.deepEqual(conflictingClaims(site), [], "two numbers in one place are not a disagreement between places");
+  assert.equal(candidateLines([]), "");
 });

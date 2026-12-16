@@ -27,7 +27,7 @@ They are editorial choices, kept in that one file.
 | Place | The model judges | Code measures |
 |---|---|---|
 | Photo | Real photo of a person, framing, light, background, expression and fit | Pixel size, the same image everywhere |
-| Site | Five-second test, best work first, voice, visual craft, nothing stale | Speed, phone width, HTTPS, broken links, head tags, alt text, contrast, own domain and contact |
+| Site | Five-second test, best work first, voice, visual craft, nothing stale | Full name on the first screen, a primary action on the first screen, how far down the first project is on a phone, speed, phone width, HTTPS, broken links, head tags, alt text and named links, contrast, a clean load, own domain and contact |
 | GitHub | Pins are the strongest work, READMEs explain and show, same story as the site | Profile README, photo, bio and site link; pin descriptions, topics and demo links; recent activity |
 | LinkedIn | Headline, About, banner, experience and Featured, skills fit | Custom address, dates and titles against the resume |
 | Resume | Results not duties, fit and a ten-second skim | Reads as text, page count, links |
@@ -55,6 +55,64 @@ The first five are `fixes` and the rest are `alsoWorthDoing`.
 
 The photo's score is for the picture shown in the most places.
 `potentialScore` is what the best real photograph given would score if it were used everywhere.
+
+## Verdicts and fixes must agree
+
+A fix is worth what its criterion is short of a pass.
+So a criterion the model passes while also writing a fix against it would make that fix worth nothing, and it would sink to the bottom of the list.
+Code does not allow the two to disagree (`lowerPassesWithOpenFixes` in `common.mjs`, applied after every stage in `run.mjs`).
+A criterion the model passed that has a fix open against it becomes a partial worth 0.75, and its note says so.
+Only the model's own verdicts are lowered; a measured pass stays a pass.
+A fix that resolves no criterion still has a gain of zero, so the model is told to name the criterion nearly every time.
+
+The photo has the same rule for advice (`applyAdvice` in `photo.mjs`).
+Each piece of advice names the picture it is about and the criterion it would improve.
+A criterion cannot pass for a picture while the advice asks to change it: it becomes a partial worth 0.75.
+So a headshot whose framing "passes" cannot also be told to leave more room above the head and still score 100.
+
+## The first screen
+
+Three things about the first screen have one right answer, so code measures them from the browser capture (`FIRST_SCREEN` in `site.mjs`).
+
+- Your full name: a pass when it is on the first screen at 20px or more, a partial when it is smaller or only the first name is there, a fail when it is absent.
+  Body text is 16px by default, so 20px is the smallest size that reads as a heading.
+- A primary action: a pass when a link or button to contact you or to see your work is drawn as a button, a partial when it is only a plain text link, a fail when there is none.
+- The first project on a phone: a pass within 1.5 screens of the top, a partial up to 3, a fail beyond.
+
+The five-second test stays the model's, but it no longer answers it with one verdict.
+It answers who, what and what next, each with yes, partly or no.
+The brief sets the bar: a full name in heading-size type, a role with something specific about it, and one action that stands out.
+A bare job title or a slogan that could sit on anyone's site is "partly", and the model is shown the peers' first screens to hold it to.
+Code turns the three answers into the result (`fiveSecondCheck`): all yes is a pass, a mean of a third or less a fail, anything between a partial worth the mean.
+"Who" and "what next" cannot count for more than "partly" when code measured that the name or the action is not there.
+
+## A clean load
+
+While the browser loads the page the script records console errors, uncaught errors, and requests that fail or answer 4xx or 5xx.
+None is a pass, one or two a partial, three or more a fail.
+
+## Links and buttons without a name
+
+`unnamedControls` in `site.mjs` lists every link and button a screen reader could not name.
+A control has a name when it has text, an `aria-label`, `aria-labelledby` or `title`, an image with alt text, or an SVG with a title.
+An image with `alt=""` beside visible text is correct and is not counted.
+One or more unnamed controls makes `site.alt_text` a partial.
+
+## Numbers that disagree
+
+People repeat numbers about their work, and the copies drift: "1,700+ portfolios" in a README, "2,000+" on the site.
+`claims.mjs` reads every "number, then a thing" out of the site's text, the GitHub profile, and the pinned repositories' descriptions and READMEs.
+It lists the things that two different places count differently, leaving out years, measures, versions, percentages and numbers under 50.
+Code cannot tell whether two numbers count the same thing, so these are candidates, not findings.
+The "together" stage hands them to the model, which confirms each from the words around it, drops the ones that count different things, and writes one fix per real disagreement.
+
+## More than one site
+
+A person can have a second site: a portfolio and a studio page, say.
+`input.site.also` takes up to three more addresses (`--also-site <url>` in the script, repeatable).
+Each is fetched, its links are checked with the main site's, and its text and first screen are shown to the model as "another site of the same person".
+Its numbers join the candidates above, and its title and opening go to the "together" stage.
+It is not scored on its own: the site score is the main site's.
 
 ## Evidence and the second pass
 
@@ -142,7 +200,7 @@ The site stage checks at most 150 links, six at a time, to stay inside a Worker'
 
 ## What needs a browser
 
-Speed, sideways scrolling on a phone, text contrast and screenshots come from a browser.
+Speed, sideways scrolling on a phone, text contrast, the first screen's measurements, the first project's depth, load errors and screenshots come from a browser.
 The engine takes them as input (`SiteCapture` in `types.ts`).
 Without a capture those checks are "not checked" and are left out of the score, and the model judges the site from its text alone.
 `scripts/presence-audit.mjs` captures with headless Playwright.
@@ -166,7 +224,9 @@ It writes `audit.json` (the result), `audit.md` (the same, readable), `state.jso
 - Whether two different pictures show the same person.
 - LinkedIn as a visitor sees it. Only what the person uploads is read.
 - Field speed data. Speed is one load in one browser.
-- Pages of the site other than the one given.
+- Pages of a site other than the one given. A second site is read only when it is given.
+- Whether two numbers that differ count the same thing, until the model has confirmed it.
+- Which element is the first project. Its depth is measured to the first projects or work section or heading the page has.
 - Peers' repositories, LinkedIn profiles and resumes.
 
 ## Tests

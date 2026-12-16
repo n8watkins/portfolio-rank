@@ -2,7 +2,9 @@
 // Runs a full presence audit from the command line and writes the result
 // (docs/PRESENCE-AUDIT.md). The same engine the site calls
 // (lib/presence/audit), with a real browser doing the capture the engine
-// takes as input: screenshots, speed, phone layout and text contrast.
+// takes as input: screenshots, speed, phone layout, text contrast, what is
+// on the first screen, how far down the first project is, and what failed
+// while the page loaded.
 //
 //   pass-env run -e ANTHROPIC_API_KEY=portfolio-rank/ANTHROPIC_API_KEY -- \
 //     node scripts/presence-audit.mjs --github n8watkins --site https://portfolio.n8builds.dev \
@@ -11,6 +13,7 @@
 //
 //   --github <login>             GitHub username
 //   --site <url>                 the personal site
+//   --also-site <url>            another site of the same person (read, not scored); repeat
 //   --photo <file>[=<where>,..]  a picture and where it is shown; repeat
 //   --resume <file>              resume, PDF or text
 //   --role <role>                a role the resume is for; repeat
@@ -149,6 +152,93 @@ async function measureContrast(/** @type {import("playwright").Page} */ page) {
   return { measured, failing: failing.slice(0, 12) };
 }
 
+/**
+ * What is above the fold: the type size the person's name is set in, and
+ * every link and button with whether it is drawn as a button.
+ * @param {import("playwright").Page} page
+ * @param {string} name the person's full name, or ""
+ */
+const measureFirstScreen = (page, name) =>
+  page.evaluate((fullName) => {
+    const onScreen = (/** @type {Element} */ el) => {
+      const b = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      return b.width > 1 && b.height > 1 && b.top < innerHeight && b.bottom > 0 && b.left < innerWidth && b.right > 0 && cs.visibility !== "hidden" && cs.display !== "none" && Number(cs.opacity) > 0.05;
+    };
+    const flat = (/** @type {string} */ s) => s.toLowerCase().replace(/\s+/g, " ").trim();
+    const alpha = (/** @type {string} */ col) => {
+      const m = /rgba?\(([^)]+)\)/.exec(col);
+      if (!m) return 0;
+      const p = m[1].split(/[,/ ]+/).filter(Boolean);
+      return p.length >= 4 ? Number(p[3]) : 1;
+    };
+    /** The largest size some on-screen element shows `needle` at, or null. */
+    const sizeOf = (/** @type {string} */ needle) => {
+      if (!needle) return null;
+      let best = null;
+      for (const el of document.querySelectorAll("body *")) {
+        if (!(el instanceof HTMLElement) || !onScreen(el)) continue;
+        const text = flat(el.innerText || "");
+        if (!text.includes(needle) || text.length > 240) continue;
+        // The deepest element holding it: skip one whose child holds it too.
+        if ([...el.children].some((c) => c instanceof HTMLElement && flat(c.innerText || "").includes(needle))) continue;
+        // When the name is split over child elements, the smallest of them is how small part of it is.
+        const parts = [...el.querySelectorAll("*")].filter((c) => c instanceof HTMLElement && needle.split(" ").some((w) => flat(c.innerText || "") === w));
+        const px = Math.min(parseFloat(getComputedStyle(el).fontSize), ...parts.map((c) => parseFloat(getComputedStyle(c).fontSize)));
+        if (best == null || px > best) best = Math.round(px * 10) / 10;
+      }
+      return best;
+    };
+    const full = flat(fullName);
+    const actions = [];
+    const seen = new Set();
+    for (const el of document.querySelectorAll("a[href], button, [role=button]")) {
+      if (!(el instanceof HTMLElement) || !onScreen(el)) continue;
+      const text = (el.innerText || el.getAttribute("aria-label") || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 60);
+      const href = el.getAttribute("href") ?? "";
+      if (!text || seen.has(`${text}|${href}`)) continue;
+      seen.add(`${text}|${href}`);
+      const cs = getComputedStyle(el);
+      const b = el.getBoundingClientRect();
+      const drawn = alpha(cs.backgroundColor) > 0.1 || cs.backgroundImage !== "none" || (parseFloat(cs.borderTopWidth) >= 1 && alpha(cs.borderTopColor) > 0.2);
+      actions.push({ text, href, button: drawn && b.height >= 28 && b.height <= 90 && b.width <= 420 });
+    }
+    return { fullNamePx: sizeOf(full), firstNamePx: sizeOf(full.split(" ")[0] ?? ""), actions: actions.slice(0, 40) };
+  }, name);
+
+/** How many screens down the first project starts, or undefined when the page has no projects or work section we can find. */
+const firstProjectScreens = (/** @type {import("playwright").Page} */ page) =>
+  page.evaluate(() => {
+    const byId = document.querySelector("#projects, #project, #work, #portfolio, #case-studies, [id*='project' i], section[id*='work' i]");
+    const heading = [...document.querySelectorAll("h1, h2, h3")].find((h) => /\b(projects?|selected work|my work|recent work|case studies|portfolio|things i(?:'ve| have) (?:built|made))\b/i.test(h.textContent ?? "") && (h.textContent ?? "").trim().length < 60);
+    const tops = [byId, heading].filter((el) => el instanceof HTMLElement && el.getBoundingClientRect().height > 0).map((el) => /** @type {Element} */ (el).getBoundingClientRect().top + scrollY);
+    return tops.length ? Math.round((Math.min(...tops) / innerHeight) * 10) / 10 : undefined;
+  });
+
+/** Collects what goes wrong while a page loads: console errors, and requests that fail or answer 4xx/5xx. */
+function watchErrors(/** @type {import("playwright").Page} */ page) {
+  /** @type {string[]} */
+  const logged = [];
+  /** @type {{ url: string, status: number | null }[]} */
+  const failed = [];
+  const add = (/** @type {string} */ url, /** @type {number | null} */ status) => {
+    if (!/^https?:/i.test(url) || failed.some((f) => f.url === url)) return;
+    failed.push({ url: url.slice(0, 200), status });
+  };
+  page.on("console", (msg) => {
+    // The browser logs every failed request as a console error too: those are counted once, as requests.
+    if (msg.type() === "error" && !/Failed to load resource/i.test(msg.text()) && !logged.includes(msg.text().slice(0, 200))) logged.push(msg.text().slice(0, 200));
+  });
+  page.on("pageerror", (e) => logged.push(`uncaught: ${String(e?.message ?? e).slice(0, 200)}`));
+  page.on("response", (res) => {
+    if (res.status() >= 400) add(res.url(), res.status());
+  });
+  page.on("requestfailed", (req) => {
+    if (!/ERR_ABORTED|NS_BINDING_ABORTED/i.test(req.failure()?.errorText ?? "")) add(req.url(), null);
+  });
+  return () => ({ console: logged.slice(0, 20), failedRequests: failed.slice(0, 20) });
+}
+
 /** Scrolls the whole page once so lazy content loads, then returns to the top. */
 const settle = (/** @type {import("playwright").Page} */ page) =>
   page.evaluate(async () => {
@@ -182,15 +272,17 @@ async function sectionShots(/** @type {import("playwright").Page} */ page, /** @
  * phone, the rendered HTML, one load's speed, the phone layout and contrast.
  * @param {import("playwright").Browser} browser
  * @param {string} url
+ * @param {string} name the person's name, looked for on the first screen
  * @returns {Promise<import("../lib/presence/audit/types").SiteCapture>}
  */
-async function captureSite(browser, url) {
+async function captureSite(browser, url, name) {
   const host = new URL(url).host;
   const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", userAgent: UA });
   /** @type {import("../lib/presence/audit/types").SiteCapture} */
   const capture = {};
   try {
     const page = await desktop.newPage();
+    const errors = watchErrors(page);
     await page.addInitScript(() => {
       /** @type {any} */ (window).__lcp = 0;
       new PerformanceObserver((list) => {
@@ -208,8 +300,12 @@ async function captureSite(browser, url) {
     });
     capture.perf = { ...perf, source: "one desktop Chrome load from the machine that ran the audit, not a field measurement" };
     capture.desktopTop = { id: "site-desktop-top", label: `${host}, first screen on desktop (1440x900)`, data: new Uint8Array(await page.screenshot({ type: "jpeg", quality: 82, path: path.join(shotsDir, "site-desktop-top.jpg") })) };
+    capture.firstScreen = await measureFirstScreen(page, name).catch(() => undefined);
     await settle(page);
     await page.waitForTimeout(600);
+    capture.pageErrors = errors();
+    const deskDepth = await firstProjectScreens(page).catch(() => undefined);
+    if (deskDepth != null) capture.firstProjectScreens = { desktop: deskDepth };
     capture.renderedHtml = await page.content();
     capture.desktopSections = await sectionShots(page, "site-desktop", `${host} on desktop`, 6);
     capture.contrast = await measureContrast(page).catch(() => undefined);
@@ -225,6 +321,8 @@ async function captureSite(browser, url) {
     capture.phoneTop = { id: "site-phone-top", label: `${host}, first screen on a phone (390x844)`, data: new Uint8Array(await page.screenshot({ type: "jpeg", quality: 82, path: path.join(shotsDir, "site-phone-top.jpg") })) };
     await settle(page);
     capture.phoneLayout = await page.evaluate(() => ({ viewportWidth: innerWidth, scrollWidth: document.documentElement.scrollWidth }));
+    const phoneDepth = await firstProjectScreens(page).catch(() => undefined);
+    if (phoneDepth != null) capture.firstProjectScreens = { ...capture.firstProjectScreens, phone: phoneDepth };
     capture.phoneSections = await sectionShots(page, "site-phone", `${host} on a phone`, 4);
   } finally {
     await phone.close();
@@ -232,15 +330,17 @@ async function captureSite(browser, url) {
   return capture;
 }
 
-/** A first screen at desktop size, as a picture. */
-async function captureTop(/** @type {import("playwright").Browser} */ browser, /** @type {string} */ url, /** @type {string} */ id, /** @type {string} */ label) {
+/** A first screen at desktop size, as a picture; with `html`, the rendered page too. */
+async function captureTop(/** @type {import("playwright").Browser} */ browser, /** @type {string} */ url, /** @type {string} */ id, /** @type {string} */ label, /** @type {{ html?: string } | undefined} */ also = undefined) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", userAgent: UA });
   try {
     const page = await ctx.newPage();
     await page.goto(url, { waitUntil: "load", timeout: 45_000 });
     await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
     await page.waitForTimeout(2000);
-    return { id, label, data: new Uint8Array(await page.screenshot({ type: "jpeg", quality: 78, path: path.join(shotsDir, `${id}.jpg`) })) };
+    const shot = { id, label, data: new Uint8Array(await page.screenshot({ type: "jpeg", quality: 78, path: path.join(shotsDir, `${id}.jpg`) })) };
+    if (also) also.html = await page.content();
+    return shot;
   } catch {
     return undefined;
   } finally {
@@ -299,7 +399,8 @@ async function main() {
   /** @type {import("../lib/presence/audit/types").AuditInput} */
   const input = { subject: { name: one("--name"), field: one("--field"), oneLine: one("--line"), goal: /** @type {any} */ (one("--goal")) } };
   if (github) input.github = { login: github };
-  if (site) input.site = { url: /^https?:\/\//i.test(site) ? site : `https://${site}` };
+  const withScheme = (/** @type {string} */ u) => (/^https?:\/\//i.test(u) ? u : `https://${u}`);
+  if (site) input.site = { url: withScheme(site), also: many("--also-site").map((u) => ({ url: withScheme(u) })) };
 
   const photos = many("--photo");
   if (photos.length) {
@@ -341,10 +442,18 @@ async function main() {
     try {
       if (input.site) {
         console.log(`capture  ${input.site.url}`);
-        input.site.capture = await captureSite(browser, input.site.url).catch((e) => {
+        input.site.capture = await captureSite(browser, input.site.url, input.subject.name ?? "").catch((e) => {
           console.log(`capture  failed: ${String(e?.message ?? e).split("\n")[0]}`);
           return undefined;
         });
+        for (const also of input.site.also ?? []) {
+          console.log(`capture  also ${also.url}`);
+          /** @type {{ html?: string }} */
+          const page = {};
+          const host = new URL(also.url).host;
+          const desktopTop = await captureTop(browser, also.url, `also-${slug(host)}`, `${host}, another site of the same person: first screen on desktop`, page);
+          also.capture = { desktopTop, renderedHtml: page.html };
+        }
       }
       input.peers = [];
       for (const p of peers) {

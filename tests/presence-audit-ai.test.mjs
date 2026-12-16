@@ -11,9 +11,11 @@ import { fixture, replay } from "./fixtures/presence-audit/replay.mjs";
 import { API_KEY_NAME, AUDIT_MODEL, PRICES, PresenceAiError, auditAiFromEnv, callCostUsd, contentBlocks, createAuditAi, usageTotals } from "../lib/presence/audit/ai.mjs";
 import { CRITERIA, SURFACES, aiKeys } from "../lib/presence/audit/criteria.mjs";
 import { applyCritic } from "../lib/presence/audit/critic.mjs";
+import { PASS_WITH_OPEN_FIX, lowerPassesWithOpenFixes } from "../lib/presence/audit/common.mjs";
+import { applyAdvice } from "../lib/presence/audit/photo.mjs";
 import { createState, finishAudit, givenSurfaces, planAudit, runPresenceAudit, runStage, streamPresenceAudit } from "../lib/presence/audit/run.mjs";
 import { SITE_EXTRA, TOGETHER_EXTRA, criticSchema, photoSchema, surfaceSchema, validate } from "../lib/presence/audit/schema.mjs";
-import { expectedGain, overallScore, surfaceScore } from "../lib/presence/audit/score.mjs";
+import { expectedGain, makeCheck, overallScore, surfaceScore } from "../lib/presence/audit/score.mjs";
 
 const NOW = new Date(fixture.recordedAt);
 const picture = (width, height, rgb) => sharp({ create: { width, height, channels: 3, background: rgb } }).jpeg().toBuffer().then((b) => new Uint8Array(b));
@@ -215,7 +217,7 @@ function scriptedAi() {
   const ANSWERS = {
     site: () => ({
       summary: "The work is real; the first screen undersells it.",
-      five_second: { who: "partly: first name only", what: "yes", next: "no" },
+      five_second: { who: { answer: "partly", saw: "First name only." }, what: { answer: "yes", saw: "Full-stack developer who builds AI products." }, next: { answer: "no", saw: "Six equal links." } },
       verdicts: verdicts("site", ["partial", "pass", "pass", "pass", "partial"]),
       findings: [
         FINDING({ title: "Fix the dead donovangolf.com link", evidence: [{ kind: "measurement", source: "site.links", text: "https://donovangolf.com/ answered 503", region: null }], fix: "Remove the link or point it at a screenshot.", effort: "5min", resolves: ["site.links"] }),
@@ -238,7 +240,7 @@ function scriptedAi() {
         { id: "headshot", kind: "photograph", people: 1, description: "A studio headshot.", verdicts: verdicts("photo", ["pass", "partial", "pass", "pass", "pass"]) },
       ],
       same_picture_groups: [],
-      advice: ["Use the studio headshot everywhere.", "Crop it tighter."],
+      advice: [{ picture: "headshot", criterion: "none", text: "Use the studio headshot everywhere." }, { picture: "headshot", criterion: "framing", text: "Crop it tighter." }],
       verdict: "Use the headshot.",
       findings: [FINDING({ title: "Swap the watercolor for your headshot", evidence: [{ kind: "screenshot", source: "art", text: "a painted portrait, not a photo", region: null }, { kind: "screenshot", source: "not-a-picture-we-sent", text: "x", region: null }], fix: "Upload the headshot as your avatar.", effort: "5min", resolves: ["photo.real_photo", "photo.same_image"] })],
       caveats: [],
@@ -442,4 +444,110 @@ test("the critic can only take away and reword", () => {
   assert.deepEqual(out.kept.map((k) => [k.id, k.title, k.whyItMatters, k.fix, k.copyText, k.effort, k.resolves, k.evidence.length]), [["b", "New", "why", "New fix", "paste", "5min", ["site.links"], 1], ["c", "T c", "why", "fix", "paste", "5min", ["site.links"], 1]]);
   assert.equal(out.rewritten, 1);
   assert.deepEqual(applyCritic([f("a")], null), { kept: [f("a")], removed: [], rewritten: 0 }, "no critic, nothing changed");
+});
+
+// ---------------------------------------------------------------- verdicts, findings and advice must agree
+
+test("a pass with a fix open against it is not a full pass, so the fix keeps its worth", async () => {
+  const checks = [
+    makeCheck("site", "five_second", "pass", { note: "Clear." }),
+    makeCheck("site", "voice", "pass", { note: "Sounds like a person." }),
+    makeCheck("site", "links", "pass", { note: "35 links checked, none broken." }),
+    makeCheck("site", "craft", "partial", { note: "Header overlaps." }),
+  ];
+  const lowered = lowerPassesWithOpenFixes(checks, ["site.five_second", "site.links", "site.craft"]);
+  assert.equal(PASS_WITH_OPEN_FIX, 0.75);
+  assert.deepEqual(lowered.map((c) => [c.id, c.status, c.value]), [["site.five_second", "partial", 0.75], ["site.voice", "pass", 1], ["site.links", "pass", 1], ["site.craft", "partial", 0.5]], "only the model's own passes move; a measured pass stays");
+  assert.match(lowered[0].note, /^Clear\. A fix below is still open against this, so it does not count as a full pass\.$/);
+  // five_second weighs 3 of the 9 here: 0.75 -> 1 is worth 100 * 0.75 / 9 = 8 points, where it was worth nothing.
+  assert.deepEqual(expectedGain(["site.five_second"], { site: checks }).bySurface, {});
+  assert.deepEqual(expectedGain(["site.five_second"], { site: lowered }).bySurface, { site: 8 });
+
+  // In a run: the model passes "voice" and writes a fix against it. The stage lowers it, and the fix is ranked with a gain.
+  const { ai } = scriptedAi();
+  const judge = ai.judge;
+  ai.judge = async (req) => {
+    const answer = await judge(req);
+    if (req.stage === "site") answer.findings.push(FINDING({ title: "Swap the slogan for a line of your own", evidence: [{ kind: "quote", source: "page text", text: "Nathan Watkins", region: null }], fix: "Replace the slogan.", effort: "5min", resolves: ["site.voice"] }));
+    return answer;
+  };
+  const result = await runPresenceAudit({ subject: {}, site: { url: fixture.site } }, { ai, fetcher: replay().fetcher, now: () => NOW });
+  const voice = result.surfaces.site.checks.find((c) => c.id === "site.voice");
+  assert.deepEqual([voice.status, voice.value], ["partial", 0.75]);
+  const fix = [...result.fixes, ...result.alsoWorthDoing].find((f) => f.title === "Swap the slogan for a line of your own");
+  // voice weighs 2 of the site's 17 scored points: 12.5 of 17 = 74 with the fix open, 13 of 17 = 76 once it is done.
+  assert.deepEqual([result.surfaces.site.score, fix.expectedGain], [74, { site: 2 }]);
+  assert.ok(fix.overallGain > 0);
+});
+
+test("photo: a criterion cannot pass for a picture while the advice asks to change it", () => {
+  const checks = [makeCheck("photo", "real_photo", "pass", { note: "A photograph." }), makeCheck("photo", "framing", "pass", { note: "Head and shoulders." }), makeCheck("photo", "light", "pass", { note: "Soft." }), makeCheck("photo", "size", "pass", { note: "828x828px." })];
+  const advice = [
+    { picture: "headshot", criterion: "framing", text: "Leave about 5% of the frame above the hair." },
+    { picture: "headshot", criterion: "none", text: "Use it on GitHub." },
+    { picture: "art", criterion: "light", text: "Brighten the painting." },
+    { picture: "headshot", criterion: "size", text: "Export it larger." },
+  ];
+  const out = applyAdvice(checks, advice, "headshot");
+  assert.deepEqual(out.map((c) => [c.id, c.status, c.value]), [["photo.real_photo", "pass", 1], ["photo.framing", "partial", 0.75], ["photo.light", "pass", 1], ["photo.size", "pass", 1]], "advice about another picture, about no criterion, or against a measured check changes nothing");
+  assert.match(out[1].note, /^Head and shoulders\. Not a full pass: the advice asks for a change here \("Leave about 5% of the frame above the hair\."\)\.$/);
+  // real 3 + framing 2*0.75 + light 2 + size 1 = 7.5 of 8 = 94, where four passes were 100.
+  assert.deepEqual([surfaceScore(checks), surfaceScore(out)], [100, 94]);
+  assert.deepEqual(applyAdvice(checks, [], "headshot"), checks);
+});
+
+// ---------------------------------------------------------------- a second site, and numbers that disagree
+
+test("another site of the same person is read alongside: its links, its text and its first screen", async () => {
+  const pages = {
+    "https://main.example/": `<html><head><title>Ada Lovelace</title></head><body><h1>Ada Lovelace</h1><p>I have shipped 2,000+ engine programs.</p><a href="https://other.example/">My other site</a><a href="https://main.example/gone">Old page</a></body></html>`,
+    "https://other.example/": `<html><head><title>Ada builds</title></head><body><h1>Ada builds</h1><p>Hiring? See my 1,700+ engine programs.</p><a href="https://other.example/dead">A dead link</a></body></html>`,
+  };
+  const fetcher = async (url) => ({ res: new Response(pages[url] ?? "", { status: url in pages ? 200 : /gone|dead/.test(url) ? 404 : 200 }), finalUrl: url });
+  const { ai, asked } = scriptedAi();
+  const judge = ai.judge;
+  ai.judge = async (req) => {
+    const answer = await judge(req);
+    answer.findings = [FINDING({ title: "Two sites, two numbers", evidence: [{ kind: "quote", source: "other site other.example", text: "See my 1,700+ engine programs", region: null }], fix: "Use one number.", effort: "5min" })];
+    return answer;
+  };
+  const input = { subject: { name: "Ada Lovelace" }, site: { url: "https://main.example/", also: [{ url: "https://other.example/", capture: { desktopTop: { id: "also-other", label: "other.example first screen", data: await picture(64, 48, { r: 9, g: 9, b: 9 }) } } }, { url: "https://unreachable.example/" }] } };
+  const state = await runStage(input, createState(NOW), "site", { ai, fetcher: async (url, o) => (url.includes("unreachable") ? null : fetcher(url, o)), now: () => NOW });
+  const site = state.surfaces.site;
+  assert.equal(site.status, "read");
+  const links = site.checks.find((c) => c.id === "site.links");
+  assert.match(links.note, /^2 of 3 links broken: https:\/\/main\.example\/gone \(404\), https:\/\/other\.example\/dead \(404\)\./, "the links of both sites are checked");
+  assert.deepEqual(site.facts.otherSites.map((o) => [o.url, o.title]), [["https://other.example/", "Ada builds"]]);
+  assert.deepEqual(site.facts.numericClaims.map((c) => [c.source, c.value, c.thing]), [["site main.example", 2000, "programs"], ["site other.example", 1700, "programs"]]);
+  assert.deepEqual(site.caveats.filter((c) => c.includes("unreachable")), ["unreachable.example could not be read: We couldn't reach that address (it didn't answer, or it points somewhere we don't visit)."]);
+  const text = asked[0].parts.filter((p) => p.type === "text").map((p) => p.text).join("\n");
+  assert.match(text, /Text block "other site other\.example" \(another site of the same person, title "Ada builds"\. It is not scored/);
+  assert.match(text, /- site\.links covers the links of 2 sites: main\.example, other\.example\./);
+  assert.ok(asked[0].parts.some((p) => p.type === "image" && p.image.id === "also-other"));
+  assert.equal(site.findings.length, 1, "a quote from the other site's text is evidence code can find");
+});
+
+test("together: numbers that differ between places are handed over as candidates the model must confirm", async () => {
+  const claim = (source, value, quote) => ({ source, value, plus: true, thing: "portfolios", quote });
+  const read = (id, facts) => ({ id, status: "read", source: id, summary: "s", checks: [], findings: [], facts, corpus: [], imageIds: [], caveats: [] });
+  const state = createState(NOW);
+  state.surfaces.site = read("site", { url: "https://a.example/", profiles: {}, numericClaims: [claim("site a.example", 2000, "2,000+ developer portfolios")] });
+  state.surfaces.github = read("github", { login: "ada", blog: "", social: [], numericClaims: [claim("README of rank", 1700, "1,700+ community-curated portfolios"), { source: "README of rank", value: 60, plus: false, thing: "checks", quote: "60 checks" }] });
+  const { ai, asked } = scriptedAi();
+  const judge = ai.judge;
+  ai.judge = async (req) => {
+    const answer = await judge(req);
+    answer.mismatches = [{ what: "how many portfolios", values: [{ where: "README of rank", value: "1,700+" }, { where: "site", value: "2,000+" }] }];
+    answer.findings = [FINDING({ title: "Your README says 1,700+ portfolios, your site says 2,000+", evidence: [{ kind: "quote", source: "github", text: "1,700+ community-curated portfolios", region: null }, { kind: "quote", source: "site", text: "2,000+ developer portfolios", region: null }], fix: "Say 2,000+ in both.", effort: "5min", resolves: ["site.not_stale"] })];
+    return answer;
+  };
+  const steps = [];
+  const after = await runStage({ subject: {}, site: { url: "https://a.example/" }, github: { login: "ada" } }, state, "together", { ai, fetcher: async () => null, now: () => NOW, onProgress: (s) => steps.push(s) });
+  const text = asked[0].parts.filter((p) => p.type === "text").map((p) => p.text).join("\n");
+  assert.match(text, /Number candidates \(code found these; confirm each before using it\):\n- "portfolios": README of rank says "1,700\+ community-curated portfolios"; site a\.example says "2,000\+ developer portfolios"/);
+  assert.ok(!text.includes('"numericClaims"') && !text.includes("60 checks"), "only the numbers that disagree are handed over, not every claim");
+  assert.ok(steps.some((s) => s.by === "code" && s.log === "1 numbers differ between places: portfolios"));
+  const together = after.surfaces.together;
+  assert.deepEqual(together.facts.numberCandidates.map((c) => [c.thing, c.values.map((v) => v.value)]), [["portfolios", [1700, 2000]]]);
+  assert.deepEqual(together.findings.map((f) => [f.evidence.length, f.resolves]), [[2, ["site.not_stale"]]], "both quotes are in what the model was shown, and the fix may be against the site's own criterion");
 });
