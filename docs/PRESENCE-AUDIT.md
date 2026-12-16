@@ -218,7 +218,7 @@ Everything comes from the person's presence profile (`inputs.mjs`), and nothing 
 
 ### The runner
 
-A full audit is about eleven minutes of model time plus a browser capture, so it never runs inside a request.
+A full audit is about thirteen minutes of model time plus a browser capture, so it never runs inside a request.
 `job.mjs` `advance(ctx, id)` does exactly one thing and says what comes next: take the audit, ask for the capture, run one stage, wait for the capture, or write the result.
 It reads the row first every time and saves the engine's state after every stage, so a step that is run again picks up where the row says.
 A finished stage is never run twice, and a stage that died half way runs again from the state before it.
@@ -295,7 +295,7 @@ Ticking a fix is kept in the browser until the next audit.
 These are read only where test stand-ins are allowed (`lib/test-mode.mjs`), never in production.
 
 - `PRESENCE_TEST_FILES_DIR`: a folder in place of the bucket.
-- `PRESENCE_AUDIT_FIXTURE`: a recorded audit to play back in place of the model and the browser (`fixture.mjs`), with `PRESENCE_AUDIT_FIXTURE_STEP_MS` between steps.
+- `PRESENCE_AUDIT_FIXTURE`: a recorded audit to play back in place of the model and the browser (`fixture.mjs`), with `PRESENCE_AUDIT_FIXTURE_STEP_MS` between steps. A played-back audit asks nothing of the network.
 - `PRESENCE_AUDIT_RECORD`: a folder to record a live audit into.
 - `PRESENCE_AUDIT_CAPTURE=off`: no browser capture.
 
@@ -335,4 +335,7 @@ It writes `audit.json` (the result), `audit.md` (the same, readable), `state.jso
 `tests/presence-audit-score.test.mjs` covers the formula.
 `tests/presence-audit-code.test.mjs` covers the code checks against a recording of the public GitHub API and a site (`tests/fixtures/presence-audit/`).
 `tests/presence-audit-ai.test.mjs` covers the client against a stand-in for the SDK, the schemas, the fail-closed path, and a whole audit with scripted answers.
+`tests/presence-audit-job.test.mjs` covers an account's audit as a job: picking up after a stage that failed, one audit at a time, the daily cap, one runner at a time, a lost runner, what is stored and kept, what the owner and the public are each given, the pictures found for the photo stage, and the bucket's key rules.
+`tests/presence-audit-e2e.test.mjs` plays a recorded audit (`tests/fixtures/presence-audit-run/`) through the routes and the page in a browser at phone and desktop widths, against the production build with the switch on.
+That recording is one real audit with every name, address and picture replaced.
 None of them calls a model or the network.
