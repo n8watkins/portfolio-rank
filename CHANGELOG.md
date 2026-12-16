@@ -2,9 +2,7 @@
 
 ## 0.32.0 - 2026-12-16
 
-### New
-
-- Four portfolio designs with project pictures and an accent colour ([#409](https://github.com/n8watkins/portfolio-rank/pull/409))
+_Maintenance release: no user-facing changes._
 
 ## 0.31.0 - 2026-12-14
 

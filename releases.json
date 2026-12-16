@@ -12,19 +12,7 @@
       "previous": "v0.31.0",
       "summary": null,
       "breaking": false,
-      "notes": [
-        {
-          "section": "new",
-          "type": "feat",
-          "scope": "builder",
-          "text": "Four portfolio designs with project pictures and an accent colour",
-          "breaking": false,
-          "pr": 409,
-          "prUrl": "https://github.com/n8watkins/portfolio-rank/pull/409",
-          "commit": "911bab9a6fbddbb0b2065ea30c9a064d1ec7189b",
-          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/911bab9a6fbddbb0b2065ea30c9a064d1ec7189b"
-        }
-      ],
+      "notes": [],
       "source": "release",
       "unattributed": 0
     },
