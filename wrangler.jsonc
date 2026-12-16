@@ -103,6 +103,12 @@
     // the capture makes the tall page images either way (stored once the
     // images bucket exists), but no page links to them until this is "true".
     "FULLPAGE_PREVIEW_ENABLED": "true",
+    // The presence profile (lib/presence/profile/flag.ts): with "true", /me is
+    // the signed-in visitor's profile (photo, links, LinkedIn and resume
+    // uploads, private or public at /u/<login>). Off, /me is the page it has
+    // been and /u and /api/presence answer 404. "false" until the owner
+    // turns it on.
+    "PRESENCE_PROFILE_ENABLED": "false",
     // The public images bucket's own domain (pipeline/shot-store.mjs), where
     // the tall images and thumbnails are served straight from R2. Empty
     // until the owner connects it (docs/audits/fullpage-images.md "Delivery").

@@ -6,6 +6,8 @@ import { getRater } from "@/lib/rater";
 import { revokeSessions } from "@/lib/session-revocation.mjs";
 // The grader's keyed requester id: grade requests made while signed in are the account's too.
 import { deleteGradeShots, keyed } from "@/lib/grader/server";
+import { presenceObjectKeys } from "@/lib/presence/profile/store.mjs";
+import { deleteObjects } from "@/lib/presence/profile/storage";
 
 // The signed-in account's own data (lib/account.mjs), self-serve from /settings.
 // GET    /api/account -> a JSON file of everything held about the account
@@ -48,9 +50,12 @@ export async function DELETE(req: Request) {
   }
   const gradeVisitor = keyed("visitor", me.id);
   const shots = await gradeShotKeys(db(), gradeVisitor);
+  // The presence profile's uploads (photo, LinkedIn, resume) leave the bucket with the account.
+  const presenceFiles = await presenceObjectKeys(db(), me.id);
   const deleted = await deleteAccount(db(), me.id, { gradeVisitor });
   // Every session of the deleted account ends, on every device (lib/session-revocation.mjs).
   await revokeSessions(db(), me.id);
   for (const key of shots) await deleteGradeShots(key);
+  await deleteObjects(presenceFiles);
   return NextResponse.json({ deleted }, { headers: PRIVATE });
 }
