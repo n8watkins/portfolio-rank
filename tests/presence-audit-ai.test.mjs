@@ -13,6 +13,7 @@ import { CRITERIA, SURFACES, aiKeys } from "../lib/presence/audit/criteria.mjs";
 import { applyCritic } from "../lib/presence/audit/critic.mjs";
 import { PASS_WITH_OPEN_FIX, lowerPassesWithOpenFixes } from "../lib/presence/audit/common.mjs";
 import { applyAdvice } from "../lib/presence/audit/photo.mjs";
+import { withBothNumbers } from "../lib/presence/audit/together.mjs";
 import { createState, finishAudit, givenSurfaces, planAudit, runPresenceAudit, runStage, streamPresenceAudit } from "../lib/presence/audit/run.mjs";
 import { SITE_EXTRA, TOGETHER_EXTRA, criticSchema, photoSchema, surfaceSchema, validate } from "../lib/presence/audit/schema.mjs";
 import { expectedGain, makeCheck, overallScore, surfaceScore } from "../lib/presence/audit/score.mjs";
@@ -532,13 +533,13 @@ test("together: numbers that differ between places are handed over as candidates
   const read = (id, facts) => ({ id, status: "read", source: id, summary: "s", checks: [], findings: [], facts, corpus: [], imageIds: [], caveats: [] });
   const state = createState(NOW);
   state.surfaces.site = read("site", { url: "https://a.example/", profiles: {}, numericClaims: [claim("site a.example", 2000, "2,000+ developer portfolios")] });
-  state.surfaces.github = read("github", { login: "ada", blog: "", social: [], numericClaims: [claim("README of rank", 1700, "1,700+ community-curated portfolios"), { source: "README of rank", value: 60, plus: false, thing: "checks", quote: "60 checks" }] });
+  state.surfaces.github = read("github", { login: "ada", blog: "", social: [], description: "ELO scoring for 1,700+ community-curated portfolios.", numericClaims: [claim("README of rank", 1700, "1,700+ community-curated portfolios"), { source: "README of rank", value: 60, plus: false, thing: "checks", quote: "60 checks" }] });
   const { ai, asked } = scriptedAi();
   const judge = ai.judge;
   ai.judge = async (req) => {
     const answer = await judge(req);
     answer.mismatches = [{ what: "how many portfolios", values: [{ where: "README of rank", value: "1,700+" }, { where: "site", value: "2,000+" }] }];
-    answer.findings = [FINDING({ title: "Your README says 1,700+ portfolios, your site says 2,000+", evidence: [{ kind: "quote", source: "github", text: "1,700+ community-curated portfolios", region: null }, { kind: "quote", source: "site", text: "2,000+ developer portfolios", region: null }], fix: "Say 2,000+ in both.", effort: "5min", resolves: ["site.not_stale"] })];
+    answer.findings = [FINDING({ title: "Your README says 1,700+ portfolios, your site says 2,000+", evidence: [{ kind: "quote", source: "github", text: "ELO scoring for 1,700+ community-curated portfolios.", region: null }], fix: "Say 2,000+ in both.", effort: "5min", resolves: ["site.not_stale"] })];
     return answer;
   };
   const steps = [];
@@ -549,5 +550,16 @@ test("together: numbers that differ between places are handed over as candidates
   assert.ok(steps.some((s) => s.by === "code" && s.log === "1 numbers differ between places: portfolios"));
   const together = after.surfaces.together;
   assert.deepEqual(together.facts.numberCandidates.map((c) => [c.thing, c.values.map((v) => v.value)]), [["portfolios", [1700, 2000]]]);
-  assert.deepEqual(together.findings.map((f) => [f.evidence.length, f.resolves]), [[2, ["site.not_stale"]]], "both quotes are in what the model was shown, and the fix may be against the site's own criterion");
+  assert.deepEqual(together.findings.map((f) => [f.evidence.map((e) => [e.source, e.text]), f.resolves]), [[[["github", "ELO scoring for 1,700+ community-curated portfolios."], ["site a.example", "2,000+ developer portfolios"]], ["site.not_stale"]]], "the model quoted one side; code adds the number the other place gives, so the finding shows both");
+  assert.deepEqual(withBothNumbers(together.findings[0], together.facts.numberCandidates), together.findings[0], "nothing is added twice");
+  const other = { ...together.findings[0], evidence: [{ kind: "quote", source: "github", text: "bio: null" }] };
+  assert.deepEqual(withBothNumbers(other, together.facts.numberCandidates), other, "a finding about something else is left alone");
+
+  // The second pass removes that fix: the site's "nothing stale" pass, lowered while the fix was open, is a pass again.
+  after.surfaces.site.checks = [makeCheck("site", "not_stale", "pass", { note: "Current." })];
+  const open = finishAudit({ subject: {} }, { ...after, critic: null }, NOW);
+  assert.deepEqual([open.surfaces.site.checks[0].status, open.surfaces.site.checks[0].value, [...open.fixes, ...open.alsoWorthDoing].map((f) => f.expectedGain)], ["partial", 0.75, [{ site: 25 }]]);
+  const removed = finishAudit({ subject: {} }, { ...after, critic: { ran: true, headline: "h", caveats: [], decisions: [{ id: after.surfaces.together.findings[0].id, decision: "remove", reason: "wrong", note: "n", rewrite: null }] } }, NOW);
+  assert.deepEqual([removed.surfaces.site.checks[0].status, removed.surfaces.site.score, removed.fixes.length], ["pass", 100, 0]);
+  assert.equal(after.surfaces.site.checks[0].status, "pass", "the stored checklist is never changed");
 });

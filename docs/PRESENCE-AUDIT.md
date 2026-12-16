@@ -60,9 +60,10 @@ The photo's score is for the picture shown in the most places.
 
 A fix is worth what its criterion is short of a pass.
 So a criterion the model passes while also writing a fix against it would make that fix worth nothing, and it would sink to the bottom of the list.
-Code does not allow the two to disagree (`lowerPassesWithOpenFixes` in `common.mjs`, applied after every stage in `run.mjs`).
+Code does not allow the two to disagree (`lowerPassesWithOpenFixes` and `checksAgreeingWith` in `common.mjs`).
 A criterion the model passed that has a fix open against it becomes a partial worth 0.75, and its note says so.
 Only the model's own verdicts are lowered; a measured pass stays a pass.
+The stored checklists are never changed: the result is made to agree with the fixes the second pass kept, so a fix it removed lowers nothing.
 A fix that resolves no criterion still has a gain of zero, so the model is told to name the criterion nearly every time.
 
 The photo has the same rule for advice (`applyAdvice` in `photo.mjs`).
@@ -105,6 +106,7 @@ People repeat numbers about their work, and the copies drift: "1,700+ portfolios
 It lists the things that two different places count differently, leaving out years, measures, versions, percentages and numbers under 50.
 Code cannot tell whether two numbers count the same thing, so these are candidates, not findings.
 The "together" stage hands them to the model, which confirms each from the words around it, drops the ones that count different things, and writes one fix per real disagreement.
+When that fix quotes only one of the numbers, code adds the others it read as evidence, so the fix always shows both sides.
 
 ## More than one site
 

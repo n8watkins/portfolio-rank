@@ -27,7 +27,8 @@
 //   --no-capture                 skip the browser: browser-only checks become "not checked"
 //   --continue                   pick up <out>/state.json and run only the stages not done
 //
-// Writes audit.json (the result), audit.md (the same, readable), state.json
+// Writes audit.json (the result), audit.md (the same, readable), capture.json
+// (what the browser measured), state.json
 // (after every stage) and shots/. The model key is read from the
 // environment by name (ANTHROPIC_API_KEY); without it nothing runs.
 // GITHUB_API_TOKEN, when set, reads pins through GitHub's GraphQL API.
@@ -463,6 +464,9 @@ async function main() {
     } finally {
       await browser.close();
     }
+    // What the browser measured, without the pictures and the page: for reading next to the result.
+    const c = input.site?.capture;
+    if (c) fs.writeFileSync(path.join(out, "capture.json"), JSON.stringify({ perf: c.perf, phoneLayout: c.phoneLayout, contrast: c.contrast, firstScreen: c.firstScreen, firstProjectScreens: c.firstProjectScreens, pageErrors: c.pageErrors }, null, 2));
   } else if (peers.length) input.peers = peers;
 
   const fetcher = nodeFetcher();
