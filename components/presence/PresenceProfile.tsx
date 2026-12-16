@@ -94,7 +94,7 @@ function Held({ doc, what, busy, onRemove }: { doc: PresenceDocument; what: stri
         <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
         <span className="min-w-0 break-words">
           {exported ? `Kept from ${doc.name}` : doc.name}
-          <span className={`ml-2 ${mono} font-normal text-mute`}>{fileSize(doc.bytes)}</span>
+          <span className={`ml-2 whitespace-nowrap ${mono} font-normal text-mute`}>{fileSize(doc.bytes)}</span>
         </span>
       </p>
       {exported ? (
@@ -159,6 +159,12 @@ export function PresenceProfile({ initial, rank, publicBase, addHref }: { initia
       return;
     }
     if (await run("photo", uploadFile("photo", jpeg, "photo.jpg"), "Photo uploaded. It's the one in use now.")) setOpen(null);
+  }
+
+  /** Closes a dialog, and with it whatever it last said went wrong. */
+  function close() {
+    setOpen(null);
+    setProblems((now) => ({ ...now, photo: undefined, line: undefined, links: undefined }));
   }
 
   const surfaces = surfacesOf(p);
@@ -596,9 +602,9 @@ export function PresenceProfile({ initial, rank, publicBase, addHref }: { initia
         </div>
       </div>
 
-      <PhotoDialog open={open === "photo"} onClose={() => setOpen(null)} p={p} busy={busy === "photo"} problem={problems.photo} onFile={(f) => void choosePhoto(f)} run={run} />
-      {open === "edit" && <EditDialog p={p} busy={busy === "line"} problem={problems.line} onClose={() => setOpen(null)} run={run} />}
-      {open === "links" && <LinksDialog p={p} busy={busy === "links"} problem={problems.links} onClose={() => setOpen(null)} run={run} />}
+      <PhotoDialog open={open === "photo"} onClose={close} p={p} busy={busy === "photo"} problem={problems.photo} onFile={(f) => void choosePhoto(f)} run={run} />
+      {open === "edit" && <EditDialog p={p} busy={busy === "line"} problem={problems.line} onClose={close} run={run} />}
+      {open === "links" && <LinksDialog p={p} busy={busy === "links"} problem={problems.links} onClose={close} run={run} />}
     </div>
   );
 }

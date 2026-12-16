@@ -43,7 +43,7 @@ export function makeJpeg(width = 320, height = 400) {
   const data = Buffer.alloc(width * height * 4);
   for (let i = 0; i < data.length; i += 4) {
     data[i] = 180;
-    data[i + 1] = 120 + ((i / 4) % width) / 4;
+    data[i + 1] = 110 + Math.round((((i / 4) % width) / width) * 90);
     data[i + 2] = 90;
     data[i + 3] = 255;
   }

@@ -551,6 +551,8 @@ test("in a browser: set a profile up by hand - photo, one line, links, LinkedIn 
     await dialog.getByTestId("photo-file").setInputFiles({ name: "notes.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a picture") });
     await dialog.getByRole("alert").filter({ hasText: "couldn't be opened" }).waitFor();
     await dialog.getByRole("button", { name: "Close" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await page.getByRole("alert").filter({ hasText: "couldn't be opened" }).count(), 0, "the dialog's problem closes with it");
 
     // The one line.
     await page.getByLabel("What do you do, in one line?").fill("I build AI products end to end.");
