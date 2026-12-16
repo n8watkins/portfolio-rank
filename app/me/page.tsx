@@ -1,15 +1,26 @@
 import type { Metadata } from "next";
 import { Plus, Sparkles, Swords } from "lucide-react";
 import { BadgesLink } from "@/components/me/BadgesLink";
+import { PresenceGate } from "@/components/presence/PresenceGate";
+import { PresenceProfile } from "@/components/presence/PresenceProfile";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { btnPrimary, btnSecondary } from "@/components/ui/styles";
 import { gamesEnabled } from "@/lib/games/server";
 import { ROUTES } from "@/lib/nav";
+import { presenceProfileEnabled } from "@/lib/presence/profile/flag";
+import { loadOwnPresence, loadSiteRank, presenceAccount } from "@/lib/presence/profile/server";
+import { siteUrl } from "@/lib/site";
 
 // The visitor's own page. It showed their "Grade my portfolio" report until
 // the old visitor grader was retired (owner, 2026-12-13); what is left is the
 // way in (add a portfolio, or vote) and, while the games are on, a line to the badges (Play, Badges tab).
 // Personal, so rendered per visit and never indexed.
+//
+// With PRESENCE_PROFILE_ENABLED on (lib/presence/profile/flag.ts) this address
+// is the signed-in visitor's presence profile instead (components/presence):
+// photo, one line, links, LinkedIn and resume uploads, private or public.
+// Off, which is how production runs until the owner turns it on, the page is
+// exactly the one below.
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Your portfolio - PortfolioRank", robots: { index: false } };
 
@@ -17,7 +28,16 @@ function Narrow({ children }: { children: React.ReactNode }) {
   return <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-10 sm:px-6 sm:py-14">{children}</div>;
 }
 
+/** /me with the presence profile on: the visitor's profile, or the way in for a visitor who has none. */
+async function PresencePage() {
+  const account = await presenceAccount();
+  if (typeof account === "string") return <PresenceGate reason={account} />;
+  const [profile, rank] = await Promise.all([loadOwnPresence(account), loadSiteRank(account.raterId, { own: true })]);
+  return <PresenceProfile initial={profile} rank={rank} publicBase={siteUrl()} addHref={ROUTES.add ?? null} />;
+}
+
 export default function MePage() {
+  if (presenceProfileEnabled()) return <PresencePage />;
   return (
     <Narrow>
       <h1 className="sr-only">Your portfolio</h1>

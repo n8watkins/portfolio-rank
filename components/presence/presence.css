@@ -1,0 +1,170 @@
+/* The presence profile (/me with PRESENCE_PROFILE_ENABLED, and /u/<login>).
+   The rest of the site is dark only; this page also has the approved
+   preview's paper look for visitors whose device asks for a light page. It
+   does that by setting the site's own colour tokens again inside
+   .presence-theme, so every utility class (bg-card, text-mute, border-edge)
+   follows without a second set of class names. The same class goes on the
+   page's dialogs, which render outside the page (components/Modal.tsx). */
+
+.presence-theme {
+  --pp-line: #fbbf24;
+  --pp-hatch: rgba(251, 191, 36, 0.5);
+  --pp-grid: rgba(255, 255, 255, 0.035);
+  --pp-glow: rgba(251, 191, 36, 0.1);
+  --pp-photo-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), 0 30px 60px -24px rgba(0, 0, 0, 1);
+  color: var(--color-ink);
+}
+
+@media (prefers-color-scheme: light) {
+  .presence-theme {
+    color-scheme: light;
+    --color-bg: #f3efe6;
+    --color-card: #faf7f0;
+    --color-raised: #eae5d8;
+    --color-edge: #d9d2c2;
+    --color-edge-strong: #b5ad98;
+    --color-ink: #191710;
+    --color-mute: #686356;
+    --color-accent: #8f4b00;
+    --color-accent-soft: rgba(194, 130, 15, 0.14);
+    --color-up: #166f39;
+    --color-down: #b3261e;
+    --card-top: rgba(255, 255, 255, 0.5);
+    --card-hi: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+    --card-drop: 0 1px 2px rgba(40, 30, 10, 0.08), 0 22px 44px -24px rgba(40, 30, 10, 0.4);
+    --pp-line: #c2820f;
+    --pp-hatch: rgba(143, 75, 0, 0.45);
+    --pp-grid: rgba(25, 23, 16, 0.055);
+    --pp-glow: rgba(245, 158, 11, 0.16);
+    --pp-photo-shadow: 0 1px 2px rgba(40, 30, 10, 0.2), 0 26px 50px -22px rgba(40, 30, 10, 0.55);
+  }
+}
+
+/* The page's own ground: a faint drafting grid under a warm glow. */
+.presence-page {
+  background:
+    radial-gradient(44rem 20rem at 50% 0, var(--pp-glow), transparent 70%),
+    linear-gradient(var(--pp-grid) 1px, transparent 1px) 0 0 / 100% 28px,
+    linear-gradient(90deg, var(--pp-grid) 1px, transparent 1px) 0 0 / 28px 100%,
+    var(--color-bg);
+}
+
+/* The portrait's four corner marks. */
+.pp-corner {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--pp-line);
+  pointer-events: none;
+}
+.pp-corner-tl { top: -5px; left: -5px; border-right: 0; border-bottom: 0; }
+.pp-corner-tr { top: -5px; right: -5px; border-left: 0; border-bottom: 0; }
+.pp-corner-bl { bottom: -5px; left: -5px; border-right: 0; border-top: 0; }
+.pp-corner-br { bottom: -5px; right: -5px; border-left: 0; border-top: 0; }
+
+/* A ledger row's meter: ruled like a scale, empty until an audit fills it. */
+.pp-meter {
+  height: 8px;
+  background: repeating-linear-gradient(90deg, var(--color-edge-strong) 0 1px, transparent 1px 10%);
+  border-right: 1px solid var(--color-edge-strong);
+  border-bottom: 1px solid var(--color-edge-strong);
+  opacity: 0.6;
+}
+/* A surface that needs its owner first: a dashed line, no scale yet. */
+.pp-meter-needs {
+  height: 2px;
+  margin-top: 6px;
+  border: 0;
+  background: repeating-linear-gradient(90deg, var(--pp-hatch) 0 4px, transparent 4px 9px);
+}
+
+/* Where a ranked site sits between first and last. */
+.pp-track {
+  position: relative;
+  height: 16px;
+}
+.pp-track::before {
+  content: "";
+  position: absolute;
+  inset: 7px 0 auto 0;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--color-edge-strong) 0 1px, transparent 1px 10%);
+  border-bottom: 1px solid var(--color-edge);
+}
+.pp-track > i {
+  position: absolute;
+  top: 3px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: var(--pp-line);
+  box-shadow: 0 0 0 4px var(--color-accent-soft);
+}
+
+/* Numbered steps joined by a line. */
+.pp-steps {
+  counter-reset: pp-step;
+}
+.pp-step {
+  position: relative;
+  padding: 0 0 20px 34px;
+  counter-increment: pp-step;
+}
+.pp-step::before {
+  content: counter(pp-step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 1px solid var(--color-edge-strong);
+  border-radius: 50%;
+  background: var(--color-card);
+  font: 700 11px ui-monospace, "SF Mono", Menlo, monospace;
+}
+.pp-step::after {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 22px;
+  bottom: 0;
+  width: 1px;
+  background: var(--color-edge-strong);
+}
+.pp-step:last-child {
+  padding-bottom: 0;
+}
+.pp-step:last-child::after {
+  display: none;
+}
+.pp-step[data-ok="true"]::before {
+  content: "\2713";
+  border-color: var(--color-up);
+  background: var(--color-up);
+  color: var(--color-bg);
+}
+
+/* A text link inside the page: the accent, underlined, with room to tap. */
+.pp-link {
+  position: relative;
+  font-weight: 600;
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.pp-link::after {
+  content: "";
+  position: absolute;
+  inset: -10px -6px;
+}
+
+.presence-theme :is(a, button, input, summary, label):focus-visible,
+.presence-theme input.sr-only:focus-visible + span {
+  outline: 2px solid var(--pp-line);
+  outline-offset: 3px;
+}
