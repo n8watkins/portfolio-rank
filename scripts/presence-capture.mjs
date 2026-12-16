@@ -130,7 +130,9 @@ async function main() {
     // What went wrong goes in the row, for the audit to tell its owner. The log says only where it stopped.
     await answer(db, id, { ...waiting, status: "failed", error: `while ${step}: ${String(/** @type {any} */ (e)?.message ?? e).split("\n")[0].slice(0, 200)}` }).catch(() => {});
     say(`failed while ${step}`);
-    process.exitCode = 1;
+    // A site that would not open is the site's trouble, and the audit says so to its owner: the job did its
+    // work. Anything else (the browser, the bucket, the database) is ours, and fails the run so it is seen.
+    process.exitCode = step.startsWith("opening") ? 0 : 1;
   }
 }
 

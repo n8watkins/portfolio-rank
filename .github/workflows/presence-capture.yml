@@ -1,0 +1,120 @@
+name: Presence audit browser capture
+
+# The browser's part of one account's presence audit (docs/PRESENCE-AUDIT.md
+# "The browser capture"). The Worker has no browser, so the audit's Workflow
+# (worker/presence-audit.ts) starts this job with a workflow_dispatch and runs
+# the stages that need no capture while it works. The job opens the account's
+# own public sites in headless Chromium, stores the screenshots, the rendered
+# pages and the pictures of a person it found in the private bucket
+# (portfoliorank-private), and writes the manifest into the audit's row, where
+# the Workflow finds it. An audit whose capture never arrives goes on without
+# it after nine minutes, so this job failing never leaves anyone waiting.
+#
+# Nothing private comes here: the job reads only the addresses to open from
+# the audit's row. This repository's Actions logs are public, so the script
+# prints no address, no name and nothing it read (scripts/presence-capture.mjs).
+# The id it is given names an audit and grants nothing.
+#
+# Who starts it: only the Worker, and only while PRESENCE_PROFILE_ENABLED is
+# on there. No schedule.
+on:
+  workflow_dispatch:
+    inputs:
+      audit:
+        description: "The audit to capture for (its id, from the Worker)"
+        required: true
+      code:
+        description: "Code to run: empty for production's release, checkout for this branch, or one vX.Y.Z tag"
+        required: false
+
+# Audits of different accounts capture side by side; a second start for the
+# same audit waits for the first, which then finds nothing left to do.
+concurrency:
+  group: presence-capture-${{ inputs.audit }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    # Same pin as health.yml: Playwright's Chromium needs ubuntu 24.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+      TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_PRIVATE_BUCKET: ${{ secrets.R2_PRIVATE_BUCKET }}
+      AUDIT: ${{ inputs.audit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Production runs the last release's code (.github/actions/release-code).
+      - uses: ./.github/actions/release-code
+        with:
+          code: ${{ inputs.code }}
+      - name: Check the settings
+        id: ready
+        run: |
+          for name in TURSO_DATABASE_URL R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_PRIVATE_BUCKET; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing secret $name"
+              exit 1
+            fi
+          done
+          if ! printf '%s' "$AUDIT" | grep -Eq '^[A-Za-z0-9_-]{22}$'; then
+            echo "::error::The audit input is not an audit id"
+            exit 1
+          fi
+          # A release from before the audit has no capture script: nothing to do until one is deployed.
+          if [ ! -f scripts/presence-capture.mjs ]; then
+            echo "::notice::The release in production has no presence capture yet; nothing to do."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v7
+        if: steps.ready.outputs.run == 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - if: steps.ready.outputs.run == 'true'
+        run: npm ci
+      - if: steps.ready.outputs.run == 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Capture the audit's sites
+        if: steps.ready.outputs.run == 'true'
+        run: node scripts/presence-capture.mjs --audit "$AUDIT"
+
+  # The same notice as the scheduled jobs: a run that fails, is cancelled or
+  # times out files or updates one issue. A site that would not open is not a
+  # failure here (the script ends well and the audit tells its owner); this is
+  # for the job's own trouble, such as a missing secret or a bucket it cannot
+  # write.
+  notify-failure:
+    needs: [capture]
+    if: ${{ always() && (needs.capture.result == 'failure' || needs.capture.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RESULTS: 'capture: ${{ needs.capture.result }}'
+    steps:
+      - name: File or update the failure issue
+        run: |
+          title="⚠️ Scheduled job failed: ${{ github.workflow }}"
+          url="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          num=$(gh issue list --state open --search "$title" --json number,title \
+            --jq ".[] | select(.title==\"$title\") | .number" | head -1)
+          if [ -n "$num" ]; then
+            gh issue comment "$num" --body "Failed again ($RESULTS): $url"
+          else
+            gh issue create --title "$title" --body "A run did not finish ($RESULTS): $url" >/dev/null
+          fi
