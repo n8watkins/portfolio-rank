@@ -37,7 +37,6 @@ export async function GET(_req: Request, { params }: Params) {
       // A photo may be kept by the browser that asked for a few minutes; never by anything shared.
       "cache-control": photo ? "private, max-age=300" : "private, no-store",
       "content-disposition": `${photo ? "inline" : "attachment"}; filename="${name.replace(/[^\x20-\x7e]|["\\]/g, "_")}"`,
-      "content-security-policy": "default-src 'none'; sandbox",
       "x-content-type-options": "nosniff",
       "x-robots-tag": "noindex",
     },

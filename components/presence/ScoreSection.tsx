@@ -34,7 +34,7 @@ export function ScoreSection({ surfaces, audited = null, className = "" }: { sur
       <h2 id="presence-score" className={sectionEyebrow}>
         Presence score
       </h2>
-      <div className="mt-2 grid gap-x-10 gap-y-4 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-end">
+      <div className="mt-2 grid grid-cols-1 gap-x-10 gap-y-4 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-end">
         <div>
           <p className="text-[44px] font-bold leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl" data-presence-state="not-audited">
             Not audited

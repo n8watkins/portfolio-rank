@@ -191,8 +191,8 @@ export function PresenceProfile({ initial, rank, publicBase, addHref }: { initia
           </a>
         </div>
 
-        <div className="grid gap-7 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start lg:gap-16">
-          <div className="max-lg:contents lg:sticky lg:top-24 lg:grid lg:gap-5">
+        <div className="grid grid-cols-1 gap-7 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start lg:gap-16">
+          <div className="max-lg:contents lg:sticky lg:top-24 lg:grid lg:grid-cols-1 lg:gap-5">
             {/* ---------------- who you are: photo and name ---------------- */}
             <section aria-label="Who you are" className="order-1 grid grid-cols-[104px_minmax(0,1fr)] items-end gap-4 lg:grid-cols-1 lg:items-start lg:gap-5">
               <div className="relative w-[104px] lg:w-[232px]">
@@ -217,7 +217,7 @@ export function PresenceProfile({ initial, rank, publicBase, addHref }: { initia
             </section>
 
             {/* ---------------- who you are: one line, links, rank ---------------- */}
-            <div className="order-3 grid gap-4">
+            <div className="order-3 grid grid-cols-1 gap-4">
               {p.headline ? (
                 <p className="text-[17px] leading-snug">
                   <span data-testid="headline">{p.headline}</span>
@@ -273,18 +273,18 @@ export function PresenceProfile({ initial, rank, publicBase, addHref }: { initia
             </div>
           </div>
 
-          <div className="max-lg:contents lg:grid lg:gap-16">
+          <div className="max-lg:contents lg:grid lg:grid-cols-1 lg:gap-16">
             {/* ---------------- the presence score (not audited yet) ---------------- */}
             <ScoreSection surfaces={surfaces} className="order-2" />
 
-            <div className="order-4 grid gap-14 lg:gap-16">
+            <div className="order-4 grid grid-cols-1 gap-14 lg:gap-16">
               {/* ---------------- two things only you know ---------------- */}
               <section id="asks" aria-labelledby="asks-title" className="scroll-mt-24">
                 <p className={sectionEyebrow}>Before the audit</p>
                 <h2 id="asks-title" className={sectionTitle}>
                   Two things <span className="text-mute">only you know.</span>
                 </h2>
-                <div className="mt-4 grid border-t border-ink md:grid-cols-2 md:gap-x-9">
+                <div className="mt-4 grid grid-cols-1 border-t border-ink md:grid-cols-2 md:gap-x-9">
                   <div className="border-b border-edge py-4">
                     {realPhoto ? (
                       <p className="text-[14.5px] font-semibold text-up">Using the photo you uploaded. That&apos;s the one we&apos;ll audit.</p>
@@ -332,7 +332,7 @@ export function PresenceProfile({ initial, rank, publicBase, addHref }: { initia
                 <h2 id="missing-title" className={sectionTitle}>
                   We can&apos;t see these <span className="text-mute">until you show us.</span>
                 </h2>
-                <div className="mt-4 grid gap-5 md:grid-cols-2 md:items-start">
+                <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2 md:items-start">
                   <div id="linkedin" className={slotCard}>
                     <div className="flex items-center gap-2.5">
                       <SocialIcon path={LI_PATH} className="h-5 w-5 fill-current" />
@@ -544,7 +544,7 @@ export function PresenceProfile({ initial, rank, publicBase, addHref }: { initia
                       </a>
                       <CopyButton text={publicUrl} label="Copy link" ariaLabel="Copy your public profile's link" />
                     </div>
-                    <div className="mt-4 grid gap-4 md:grid-cols-3">
+                    <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
                       <div>
                         <h3 className="mb-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-mute">Always on the public page</h3>
                         <ul className="grid gap-1 text-sm">
@@ -689,7 +689,7 @@ function EditDialog({ p, busy, problem, onClose, run }: { p: PresenceView; busy:
   return (
     <Modal open onClose={onClose} title="Your name and one line" className="presence-theme">
       <form
-        className="mt-4 grid gap-4"
+        className="mt-4 grid grid-cols-1 gap-4"
         onSubmit={async (e) => {
           e.preventDefault();
           if (await run("line", patchProfile({ displayName: name.trim() || p.login, headline: line }), "Saved your name and one line.")) onClose();
@@ -731,7 +731,7 @@ function LinksDialog({ p, busy, problem, onClose, run }: { p: PresenceView; busy
   return (
     <Modal open onClose={onClose} title="Your links" description={`Your GitHub, github.com/${p.login}, is always shown.`} className="presence-theme">
       <form
-        className="mt-4 grid gap-4"
+        className="mt-4 grid grid-cols-1 gap-4"
         onSubmit={async (e) => {
           e.preventDefault();
           if (await run("links", patchProfile({ links: [site, linkedin, ...others] }), "Saved your links.")) onClose();
@@ -762,7 +762,7 @@ function LinksDialog({ p, busy, problem, onClose, run }: { p: PresenceView; busy
         </div>
         <fieldset>
           <legend className={fieldLabel}>Other links</legend>
-          <div className="mt-2 grid gap-2">
+          <div className="mt-2 grid grid-cols-1 gap-2">
             {others.map((value, i) => (
               <input
                 key={i}
