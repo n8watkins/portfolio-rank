@@ -25,8 +25,9 @@ function launchSwitch(name: "GAMES_V2" | "RANKING_V2" | "TOOLS_ENABLED" | "CLAIM
 // time. "Add your portfolio" and the free tools are also read in the browser
 // (lib/nav.ts ROUTES.add and ROUTES.tools), so they are inlined as
 // NEXT_PUBLIC_TOOLS_ENABLED below.
-// PRESENCE_PROFILE_ENABLED (lib/presence/profile/flag.ts) is read on the server the same way, and inlined below.
-for (const name of ["GAMES_V2", "RANKING_V2", "TOOLS_ENABLED", "CLAIMS_ENABLED", "PRESENCE_PROFILE_ENABLED"] as const) process.env[name] = launchSwitch(name);
+for (const name of ["GAMES_V2", "RANKING_V2", "TOOLS_ENABLED", "CLAIMS_ENABLED"] as const) process.env[name] = launchSwitch(name);
+// The presence profile (lib/presence/profile/flag.ts) is read on the server the same way, and inlined below.
+process.env.PRESENCE_PROFILE_ENABLED = launchSwitch("PRESENCE_PROFILE_ENABLED");
 
 // Defense-in-depth response headers applied to every route: HSTS (the site is
 // HTTPS-only), clickjacking, MIME sniffing, referrer leakage, and a

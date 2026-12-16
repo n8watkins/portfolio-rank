@@ -56,7 +56,7 @@ test("the switch is off in production's settings, and only the word true turns i
   const src = fs.readFileSync("lib/presence/profile/flag.ts", "utf8");
   assert.match(src, /\/\^true\$\/i\.test\(String\(env\.PRESENCE_PROFILE_ENABLED \?\? ""\)\)/);
   const next = fs.readFileSync("next.config.ts", "utf8");
-  assert.match(next, /"CLAIMS_ENABLED", "PRESENCE_PROFILE_ENABLED"\] as const\) process\.env\[name\] = launchSwitch\(name\)/, "the server reads it at run time");
+  assert.match(next, /^process\.env\.PRESENCE_PROFILE_ENABLED = launchSwitch\("PRESENCE_PROFILE_ENABLED"\);$/m, "the server reads it at run time");
   assert.match(next, /NEXT_PUBLIC_PRESENCE_PROFILE_ENABLED: launchSwitch\("PRESENCE_PROFILE_ENABLED"\)/);
 });
 
