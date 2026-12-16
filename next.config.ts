@@ -9,7 +9,7 @@ import { retiredGraderRedirects } from "./lib/retired-grader.mjs";
 // so the build must see the values the Worker will run with: the variable
 // when the build environment sets it (the test runs), else wrangler.jsonc's
 // value. Flipping one in wrangler.jsonc ships with a deploy, which rebuilds.
-function launchSwitch(name: "GAMES_V2" | "RANKING_V2" | "TOOLS_ENABLED" | "CLAIMS_ENABLED" | "EMAIL_SIGNIN_ENABLED" | "NEWSLETTER_ENABLED" | "FULLPAGE_PREVIEW_ENABLED"):"true" | "false" {
+function launchSwitch(name: "GAMES_V2" | "RANKING_V2" | "TOOLS_ENABLED" | "CLAIMS_ENABLED" | "EMAIL_SIGNIN_ENABLED" | "NEWSLETTER_ENABLED" | "FULLPAGE_PREVIEW_ENABLED" | "PRESENCE_PROFILE_ENABLED"):"true" | "false" {
   if (process.env[name] !== undefined) return /^true$/i.test(String(process.env[name])) ? "true" : "false";
   try {
     const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"));
@@ -25,7 +25,8 @@ function launchSwitch(name: "GAMES_V2" | "RANKING_V2" | "TOOLS_ENABLED" | "CLAIM
 // time. "Add your portfolio" and the free tools are also read in the browser
 // (lib/nav.ts ROUTES.add and ROUTES.tools), so they are inlined as
 // NEXT_PUBLIC_TOOLS_ENABLED below.
-for (const name of ["GAMES_V2", "RANKING_V2", "TOOLS_ENABLED", "CLAIMS_ENABLED"] as const) process.env[name] = launchSwitch(name);
+// PRESENCE_PROFILE_ENABLED (lib/presence/profile/flag.ts) is read on the server the same way, and inlined below.
+for (const name of ["GAMES_V2", "RANKING_V2", "TOOLS_ENABLED", "CLAIMS_ENABLED", "PRESENCE_PROFILE_ENABLED"] as const) process.env[name] = launchSwitch(name);
 
 // Defense-in-depth response headers applied to every route: HSTS (the site is
 // HTTPS-only), clickjacking, MIME sniffing, referrer leakage, and a
@@ -97,6 +98,8 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_FULLPAGE_PREVIEW_ENABLED: launchSwitch("FULLPAGE_PREVIEW_ENABLED"),
     // The newsletter's sign-up forms (components/newsletter/useNewsletterOn.ts) ask for its status only when on.
     NEXT_PUBLIC_NEWSLETTER_ENABLED: launchSwitch("NEWSLETTER_ENABLED"),
+    // The presence profile at /me (lib/presence/profile/flag.ts).
+    NEXT_PUBLIC_PRESENCE_PROFILE_ENABLED: launchSwitch("PRESENCE_PROFILE_ENABLED"),
   },
   async headers() {
     // The retired grade reports' addresses (they only redirect now) and claims,
