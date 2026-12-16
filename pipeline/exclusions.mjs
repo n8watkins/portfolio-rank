@@ -29,7 +29,7 @@ import { APPLIED_REMOVAL_WHERE, carriesName, checkSite, mapPool, normKey } from 
 import { excludedUrl, readJson } from "./list-util.mjs";
 import { capturedBlocked, isBlockedReason, isBotWallReason } from "./capture-blocked.mjs";
 import { SIGNAL_NAMES, STRONG_SIGNALS, notPortfolioReason } from "./portfolio-guard.mjs";
-import { LEFT_LIST } from "./build-feed.mjs";
+import { LEFT_LIST, listAdditions } from "./build-feed.mjs";
 import { retireArchivedSite } from "./archive-return.mjs";
 import {
   ARCHIVE_EVERY_DAYS,
@@ -277,7 +277,9 @@ export async function markExported(db, now = new Date()) {
  * recorded there as one our list keeps (build-feed.mjs LEFT_LIST, `left_on`
  * the day it came back), so it is listed again even when the community list
  * dropped it while it was archived; the feed build drops the record when the
- * community list has it.
+ * community list has it. Each one is put back on the feed at once
+ * (build-feed.mjs listAdditions), so the data never has a site that is
+ * neither excluded nor listed while the record waits for the daily sync.
  * plan: { added: [entry], back: [url], returning?: [{ url, name }], day?, still: [{ url, last_checked, recheck_after }] }.
  */
 export function applyExport({ excluded, feed, additions }, plan) {
@@ -304,7 +306,10 @@ export function applyExport({ excluded, feed, additions }, plan) {
     known.add(key(url));
     recorded.push({ name: String(names.get(key(url)) ?? "").trim() || url, url, source: LEFT_LIST, left_on: plan.day ?? new Date().toISOString().slice(0, 10) });
   }
-  return { ...files, additions: recorded };
+  // Listed in the same change, as the next feed build lists them: a site off data/excluded.json with
+  // its record waiting must never be on neither list until the daily sync (PR #398, 2026-12-16).
+  const returning = recorded.filter((a) => back.has(key(a?.url ?? "")));
+  return { ...files, feed: listAdditions({ feed: files.feed, additions: returning, excluded: out }).feed, additions: recorded };
 }
 
 /**

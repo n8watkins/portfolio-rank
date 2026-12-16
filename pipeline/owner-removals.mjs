@@ -14,6 +14,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { normKey } from "./health.mjs";
 import { excludedUrl, readJson } from "./exclusions.mjs";
+import { listAdditions } from "./build-feed.mjs";
 import { pipelineDb } from "./roster.mjs";
 import { logRemovalRestored, ownerRemovals, undoneRemovals } from "../lib/games/claims.mjs";
 
@@ -23,10 +24,13 @@ export const OWNER_REASON = "owner request";
  * Adds every owner removal not yet excluded, and takes out the owner_request
  * entries of removals the admin undid (`undone`: urls listed again). Pure:
  * returns { added, restored, excluded, feed } without writing. A restored
- * site comes back to the feed with the next daily upstream sync
- * (generate_feed.py), which no longer excludes it.
+ * site our list records (`additions`, data/additions.json: one the
+ * community list dropped, or a relist) is back on the feed at once
+ * (build-feed.mjs listAdditions), so it is never neither excluded nor
+ * listed; one only the community list has comes back with the next daily
+ * upstream sync (generate_feed.py), which no longer excludes it.
  */
-export function planOwnerRemovals({ removals, undone = [], excluded, feed }) {
+export function planOwnerRemovals({ removals, undone = [], excluded, feed, additions = [] }) {
   const have = new Set(excluded.map((e) => normKey(excludedUrl(e))));
   const onFeed = new Map(feed.map((p) => [normKey(p.url), p]));
   const added = [];
@@ -53,7 +57,11 @@ export function planOwnerRemovals({ removals, undone = [], excluded, feed }) {
     return false;
   });
   const drop = new Set(added.map((a) => normKey(a.url)));
-  return { added, restored, excluded: [...kept, ...added], feed: feed.filter((p) => !drop.has(normKey(p.url))) };
+  const out = [...kept, ...added];
+  // A restored site our list records is listed again now, as the next feed build lists it.
+  const lifted = new Set(restored.map(normKey));
+  const listed = listAdditions({ feed: feed.filter((p) => !drop.has(normKey(p.url))), additions: additions.filter((a) => lifted.has(normKey(a?.url ?? ""))), excluded: out });
+  return { added, restored, excluded: out, feed: listed.feed };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -66,6 +74,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     undone: await undoneRemovals(db),
     excluded: readJson(excludedPath, []),
     feed: readJson(feedPath, []),
+    additions: readJson(path.join(ROOT, "data", "additions.json"), []),
   });
   const dry = process.argv.includes("--dry-run");
   if ((plan.added.length || plan.restored.length) && !dry) {

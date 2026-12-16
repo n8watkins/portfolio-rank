@@ -235,9 +235,14 @@ test("90 days in the pool: archived; the archive check brings a working site bac
   assert.deepEqual(ex.plan.back, [url]);
   assert.deepEqual(ex.files.excluded.map((e) => e.url), [np.url, owner.url]);
   assert.deepEqual(ex.files.additions.map((a) => [a.url, a.source]), [[url, LEFT_LIST]], "recorded so our list keeps it");
-  // The next sync lists it again although the community list no longer has it.
-  const built = buildFeed({ entries: fillers, excluded: ex.files.excluded, additions: ex.files.additions, current: plan.feed });
+  // Listed again in the same pull request, never on neither list while it waits for the sync (PR #398).
+  assert.deepEqual(ex.files.feed.slice(plan.feed.length), [{ name: ex.files.additions[0].name, url }]);
+  assert.deepEqual(ex.files.feed.slice(0, plan.feed.length), plan.feed, "nothing else on the feed moves");
+  // The next sync lists it again although the community list no longer has it, and changes nothing.
+  const built = buildFeed({ entries: fillers, excluded: ex.files.excluded, additions: ex.files.additions, current: ex.files.feed });
   assert.ok(built.feed.some((p) => p.url === url));
+  assert.deepEqual(new Set(built.feed.map((p) => p.url)), new Set(ex.files.feed.map((p) => p.url)));
+  assert.deepEqual(built.additions, ex.files.additions);
   // The owner's page shows what came back from the archive.
   const page = await healthPool(db, { excluded: ex.files.excluded, now: later });
   assert.deepEqual(page.returned.map((r) => [r.url, r.from]), [[url, "archive"]]);
@@ -245,6 +250,9 @@ test("90 days in the pool: archived; the archive check brings a working site bac
   // Applied again the next night (until it lands): nothing is recorded twice.
   const again = await weeklyExport({ db, excluded, feed: plan.feed, additions: ex.files.additions, answers, now: at(later.getTime() + D) });
   assert.equal(again.files.additions.length, 1);
+  assert.equal(again.files.feed.filter((p) => p.url === url).length, 1, "listed once");
+  const onFeed = await weeklyExport({ db, excluded, feed: ex.files.feed, additions: ex.files.additions, answers, now: at(later.getTime() + 2 * D) });
+  assert.deepEqual(onFeed.files.feed, ex.files.feed, "already listed: the feed is left as it is");
 });
 
 test("the archive check: an old 91-day 'dead' entry is checked within a month; one that still fails waits for its next check", async () => {

@@ -176,6 +176,43 @@ export function buildFeed({ entries, excluded = [], additions: givenAdditions = 
 }
 
 /**
+ * Pure: { feed, listed }. The additions file's entries put on the feed now,
+ * as the next feed build (buildFeed) lists them: each entry whose address
+ * our exclusions do not keep out (by list key) and that the feed does not
+ * already have under either key (list key or spelling key) is appended, with
+ * its name (the address when it has none) and tagline. Nothing already on
+ * the feed moves or changes; `listed` holds the addresses appended.
+ *
+ * For the jobs that change data/excluded.json or data/additions.json without
+ * rebuilding the feed from the community list (pipeline/exclusions.mjs
+ * applyExport, pipeline/owner-removals.mjs): a site they bring back from our
+ * exclusions is listed in the same pull request, rather than waiting for the
+ * next daily sync while it is neither excluded nor on the feed.
+ */
+export function listAdditions({ feed, additions = [], excluded = [] }) {
+  const out = byListKey(excluded, (e) => excludedUrl(e) ?? "");
+  const keys = new Set(feed.map((p) => listKey(urlOf(p))));
+  const spellings = new Set(feed.map((p) => spellingKey(urlOf(p))).filter(Boolean));
+  const next = [...feed];
+  const listed = [];
+  for (const a of additions) {
+    const url = urlOf(a);
+    if (!url) continue;
+    const key = listKey(url);
+    const spelling = spellingKey(url);
+    // As buildFeed's additions: kept out by an exclusion's list key; already listed under either key (stickySpelling).
+    if (out.has(key) || keys.has(key) || (spelling && spellings.has(spelling))) continue;
+    keys.add(key);
+    if (spelling) spellings.add(spelling);
+    const name = String(a.name ?? "").trim() || url;
+    const tagline = String(a.tagline ?? "").trim();
+    next.push({ name, url, ...(tagline ? { tagline } : {}) });
+    listed.push(url);
+  }
+  return { feed: next, listed };
+}
+
+/**
  * Why the new feed must not be written, or null. `stayed`: how many current
  * sites the community list dropped in this build (buildFeed `stayed`). They
  * stay on the feed, so the feed no longer shrinks when the README is cut
