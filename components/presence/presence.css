@@ -399,11 +399,17 @@
 .pp-fold[open] > summary > svg {
   transform: rotate(90deg);
 }
-/* Re-audit stays in reach while the fix list scrolls. */
+/* Re-audit stays in reach while the fix list scrolls. Below the wide layout
+   the site's tab bar is fixed to the bottom of the screen
+   (components/shell/MobileTabBar.tsx, 57px and the safe area), so the bar
+   rests above it. */
 .pp-reaudit {
   position: sticky;
-  bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  bottom: calc(57px + 10px + env(safe-area-inset-bottom, 0px));
   z-index: 5;
+}
+@media (min-width: 1024px) {
+  .pp-reaudit { bottom: 12px; }
 }
 @media (max-height: 520px) {
   .pp-reaudit { position: static; }

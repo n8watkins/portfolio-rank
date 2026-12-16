@@ -182,6 +182,17 @@ export function AuditLive({ running, steps, surfaces, p }: { running: RunningAud
   );
 }
 
+/** What a picture of the audit is, in words (its id is the capture's file name). */
+function pictureName(id: string): string {
+  if (id === "avatar-github") return "your GitHub avatar";
+  if (id === "photo-upload") return "your uploaded photo";
+  if (id.startsWith("site-portrait")) return "a picture on your site";
+  if (id.startsWith("also-")) return "your other site";
+  if (id.startsWith("site-phone")) return id.endsWith("-top") ? "your site on a phone" : "your site on a phone, further down";
+  if (id.startsWith("site-desktop")) return id.endsWith("-top") ? "your site on desktop" : "your site on desktop, further down";
+  return id.replace(/-/g, " ");
+}
+
 function Viewfinder({ src, id, capture }: { src: string | null; id: string | null; capture: string }) {
   const [broken, setBroken] = useState(false);
   const waiting = capture === "waiting" || capture === "wanted";
@@ -197,7 +208,7 @@ function Viewfinder({ src, id, capture }: { src: string | null; id: string | nul
         </p>
       )}
       <i className="pp-scan" aria-hidden />
-      {src && !broken && id && <span className="pp-view-tag">{id.replace(/-/g, " ")}</span>}
+      {src && !broken && id && <span className="pp-view-tag">{pictureName(id)}</span>}
     </div>
   );
 }
@@ -277,7 +288,8 @@ export function AuditScore({ result, changes, history, surfaces, failed }: { res
   return (
     <div className="mt-2" data-presence-state="audited" data-testid="audit-score">
       {failed && <FailedNote failed={failed} />}
-      <div className="grid grid-cols-1 gap-x-7 gap-y-5 min-[720px]:grid-cols-[auto_260px] lg:grid-cols-[auto_260px_minmax(0,1fr)] lg:items-center">
+      {/* The verdict is a few sentences, so it gets the full width under the number and the chart at every size. */}
+      <div className="grid grid-cols-1 gap-x-10 gap-y-5 min-[720px]:grid-cols-[auto_minmax(0,300px)] min-[720px]:items-center min-[720px]:justify-start">
         <div>
           <p className="flex items-start gap-2 text-[112px] font-bold leading-[0.8] tracking-[-0.04em] tabular-nums lg:text-[168px]">
             <span data-testid="presence-score">{overall ?? "-"}</span>
@@ -292,8 +304,8 @@ export function AuditScore({ result, changes, history, surfaces, failed }: { res
         <div className="order-3 mx-auto w-full max-w-[340px] min-[720px]:order-none">
           <Hex scores={scores} />
         </div>
-        <div className="min-[720px]:col-span-2 lg:col-span-1">
-          <blockquote className="text-[22px] font-semibold leading-[1.25] tracking-tight text-pretty lg:text-[26px]" data-testid="audit-verdict">
+        <div className="min-[720px]:col-span-2">
+          <blockquote className="max-w-[34em] text-[22px] font-semibold leading-[1.25] tracking-tight text-pretty lg:text-[26px]" data-testid="audit-verdict">
             {result.headline}
           </blockquote>
           <p className={`mt-2.5 ${mono} text-[11.5px] leading-relaxed text-mute`}>
@@ -470,7 +482,7 @@ function FixItem({ fix, n, done, onTick, picture, onOpen }: { fix: AuditFix; n: 
               <p key={i} className={thumb || i ? "mt-1.5" : ""}>
                 {e.kind === "quote" ? <q className="pp-quote">{e.text}</q> : e.text}
                 <span className={`block ${mono} text-[11px] text-mute`}>
-                  {e.kind === "quote" ? "quoted from" : e.kind === "measurement" ? "measured:" : "seen in"} {e.source}
+                  {e.kind === "quote" ? `quoted from ${e.source}` : e.kind === "measurement" ? `measured: ${e.source}` : `seen in ${pictureName(e.source)}`}
                 </span>
               </p>
             ))}
