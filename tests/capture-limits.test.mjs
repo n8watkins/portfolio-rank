@@ -28,6 +28,7 @@ import { chromium } from "playwright";
 import { BROWSER_GONE, CRASH_REASON, MAX_LAUNCH_FAILURES, captureQueue, captureSite, keyOf, recordBrowserCrash } from "../pipeline/capture.mjs";
 import { dueForCapture, ensureRosterSchema } from "../pipeline/roster.mjs";
 import { ensureFreshnessSchema } from "../lib/freshness.mjs";
+import { ensureCaptureProblemSchema } from "../lib/capture-problems.mjs";
 
 const SITE = `<!doctype html><title>Jane Doe</title><body style="font:18px system-ui;max-width:800px;margin:40px auto"><h1>Jane Doe</h1><h2>Backend engineer</h2>
 <p>${"I build payment systems and developer tools that stay up at three in the morning. ".repeat(6)}</p>
@@ -112,8 +113,10 @@ before(async () => {
   base = `http://127.0.0.1:${server.address().port}`;
   root = fs.mkdtempSync(path.join(os.tmpdir(), "capture-limits-"));
   db = createClient({ url: `file:${path.join(root, "db.sqlite")}` });
+  // The tables pipeline/capture.mjs ensures before it captures, what a re-capture changed among them.
   await ensureRosterSchema(db);
   await ensureFreshnessSchema(db);
+  await ensureCaptureProblemSchema(db);
   browser = await chromium.launch();
 });
 

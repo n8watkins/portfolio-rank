@@ -12,10 +12,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createClient } from "@libsql/client";
-import { LEFT_LIST, buildFeed, refuseFeed } from "../pipeline/build-feed.mjs";
+import { LEFT_LIST, buildFeed, listAdditions, refuseFeed } from "../pipeline/build-feed.mjs";
 import { isWebAddress, listKey } from "../pipeline/list-key.mjs";
 import { ensureRosterSchema, purgeDelisted, syncRoster } from "../pipeline/roster.mjs";
 import { CLEANUP_SHARE_ENV } from "../pipeline/list-util.mjs";
+import { applyExport } from "../pipeline/exclusions.mjs";
+import { planOwnerRemovals } from "../pipeline/owner-removals.mjs";
 
 const ROOT = path.join(import.meta.dirname, "..");
 const DAY = 86400000;
@@ -62,6 +64,39 @@ test("our own exclusions still remove: a dead, duplicate or not-a-portfolio site
   assert.deepEqual(owner.additions, additions);
   const undone = buildFeed({ entries: fillers, current: fillers, additions, today: TODAY });
   assert.ok(undone.feed.some((p) => p.url === ann.url));
+});
+
+test("a recorded site that leaves our exclusions is listed in the same change, as the next sync would list it", () => {
+  const record = { ...ann, source: LEFT_LIST, left_on: "2026-11-01" };
+  const review = { name: "Rev", url: "https://rev.dev", source: "review" };
+  const additions = [record, review];
+  const current = [...fillers, { name: review.name, url: review.url }];
+  // What the next sync makes of it: the files must already say the same (PR #398 had ann neither excluded nor listed).
+  const settled = (files) => {
+    const next = buildFeed({ entries: fillers, current: files.feed, additions: files.additions ?? additions, excluded: files.excluded, today: TODAY });
+    // The same sites (the sync writes additions in the file's order, after the list's own).
+    const byUrl = (a, b) => a.url.localeCompare(b.url);
+    assert.deepEqual([...next.feed].sort(byUrl), [...files.feed].sort(byUrl));
+    assert.deepEqual(next.additions, files.additions ?? additions);
+  };
+  // Back from the archive with its record already there (recorded before it was archived).
+  const dead = { url: "https://www.ann.dev/", kind: "dead", reason: "The domain no longer resolves", removed: "2026-11-13" };
+  const back = applyExport({ excluded: [dead], feed: current, additions }, { added: [], back: [dead.url], still: [], day: TODAY });
+  assert.deepEqual(back.excluded, []);
+  assert.deepEqual(back.additions, additions, "recorded once");
+  assert.deepEqual(back.feed, [...current, ann]);
+  settled(back);
+  // An owner's removal the admin undid.
+  const asked = { url: ann.url, kind: "owner_request", reason: "owner request", removed: "2026-11-13" };
+  const undone = planOwnerRemovals({ removals: [], undone: [{ url: ann.url }], excluded: [asked], feed: current, additions });
+  assert.deepEqual([undone.restored, undone.excluded, undone.feed], [[ann.url], [], [...current, ann]]);
+  settled(undone);
+  // One only the community list has comes back with the sync, which reads the list; nothing is listed here.
+  assert.deepEqual(planOwnerRemovals({ removals: [], undone: [{ url: "https://cat.dev" }], excluded: [{ ...asked, url: "https://cat.dev" }], feed: current, additions }).feed, current);
+  // listAdditions follows buildFeed's keys: never twice under another spelling, never past an exclusion.
+  assert.deepEqual(listAdditions({ feed: [...current, { name: "Ann", url: "https://www.ann.dev/" }], additions }).listed, []);
+  assert.deepEqual(listAdditions({ feed: current, additions, excluded: ["http://ANN.dev"] }).listed, []);
+  assert.deepEqual(listAdditions({ feed: current, additions }).listed, [ann.url]);
 });
 
 test("a respelled site is the same site: its old spelling is not carried, so it is listed once", () => {
