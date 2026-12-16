@@ -270,10 +270,11 @@ function renderMarkdown(/** @type {import("../lib/presence/audit/types").AuditRe
     lines.push("", `### ${s.id} (${s.source})`, "", "| Check | By | Result | Note |", "|---|---|---|---|");
     for (const c of s.checks) lines.push(`| ${c.criterion} | ${c.by} | ${c.status} | ${c.note.replace(/\|/g, "/").replace(/\n/g, " ")} |`);
     if (s.advice?.length) lines.push("", "Advice:", ...s.advice.map((a) => `- ${a}`));
+    if (s.caveats?.length) lines.push("", "Where this part is shaky:", ...s.caveats.map((c) => `- ${c}`));
   }
   lines.push("", `## What the second pass removed (${r.critic.removed.length}; it ${r.critic.ran ? "ran" : "did NOT run"}, kept ${r.critic.kept}, rewrote ${r.critic.rewritten})`, "");
   for (const x of r.critic.removed) lines.push(`- [${x.reason}] ${x.surface}: ${x.title}. ${x.note}`);
-  lines.push("", "## Where the judgment is shaky", "", ...r.caveats.map((c) => `- ${c}`));
+  lines.push("", "## Before you trust this audit", "", ...r.caveats.map((c) => `- ${c}`));
   lines.push("", "## Cost", "", `${r.usage.calls.length} model calls, ${r.usage.inputTokens.toLocaleString("en-US")} tokens in, ${r.usage.outputTokens.toLocaleString("en-US")} out, ${r.usage.usd == null ? "cost unknown" : `$${r.usage.usd.toFixed(2)}`}, ${Math.round(r.usage.ms / 1000)}s of model time.`, "", "| Stage | Model | In | Out | Images | Seconds | USD | OK |", "|---|---|---|---|---|---|---|---|");
   for (const c of r.usage.calls) lines.push(`| ${c.stage} | ${c.servedBy} | ${c.inputTokens} | ${c.outputTokens} | ${c.images} | ${Math.round(c.ms / 1000)} | ${c.usd ?? "?"} | ${c.ok ? "yes" : c.error} |`);
   return `${lines.join("\n")}\n`;

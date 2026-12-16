@@ -374,6 +374,8 @@ test("a whole audit, stage by stage, with the state stored as JSON in between", 
   assert.match(text(asked[3]), /"company": "Lobi Technologies Inc\."/);
   assert.match(text(asked[4]), /### site-3 \(site\)\nTitle: Add testimonials/);
   assert.ok(!text(asked[4]).includes("award-winning"), "the critic never sees what code already threw out");
+  // The critic is told code's order, so its headline names the fix the list puts first.
+  assert.match(text(asked[4]), /Code's order, by score gain for the time each takes \(best first\): photo-1, site-1, github-1, together-1, site-4, site-3\./);
   assert.ok(asked.every((r) => /Never invent facts about the person|second reader/.test(r.system)));
 
   // The narration: every stage starts, logs, and ends; the last step is "done".
@@ -385,7 +387,10 @@ test("a whole audit, stage by stage, with the state stored as JSON in between", 
   assert.ok(steps.some((s) => s.by === "code" && /35 links checked\. 1 broken: 503/.test(s.log)));
   // The bill: five calls, each logged once.
   assert.deepEqual([result.usage.calls.length, result.usage.inputTokens, result.usage.outputTokens, result.usage.usd], [5, 5000, 500, 0.05]);
-  assert.deepEqual(result.caveats, ["LinkedIn and your resume were not read.", "No screenshots were given, so the first screen was judged from text."]);
+  // The whole audit's caveats are the second pass's; each place keeps its own.
+  assert.deepEqual(result.caveats, ["LinkedIn and your resume were not read."]);
+  assert.deepEqual(result.surfaces.site.caveats, ["No screenshots were given, so the first screen was judged from text."]);
+  assert.equal(result.surfaces.github.caveats, undefined);
 });
 
 test("when a stage fails the audit goes on, says so, and scores only what was read", async () => {

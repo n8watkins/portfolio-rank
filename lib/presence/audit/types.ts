@@ -110,6 +110,8 @@ export type SurfaceResult = {
   potentialScore?: number | null;
   /** Photo only: concrete advice for a better photo. */
   advice?: string[];
+  /** Where this surface's judgment was shaky, in the model's own words. */
+  caveats?: string[];
   /** What was read: "portfolio.n8builds.dev", "github.com/n8watkins". */
   source: string;
   /** One or two sentences behind the score. */
@@ -199,7 +201,7 @@ export type AuditResult = {
     /** What the second pass, and code's evidence check, threw out, and why. */
     removed: { title: string; surface: SurfaceId; reason: "generic" | "wrong" | "unkind" | "unsupported" | "duplicate"; note: string }[];
   };
-  /** Where the judgment was shaky, in the audit's own words. */
+  /** What to know before trusting the audit as a whole (the second pass writes these; each surface keeps its own). */
   caveats: string[];
   steps: ProgressStep[];
   usage: UsageLog;
