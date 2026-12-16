@@ -77,13 +77,14 @@ async function localContext(store: FileStore): Promise<JobContext> {
     const { runStage: real } = await import("./run.mjs");
     runStage = recordStage(record, real);
   }
+  // A recorded audit needs no model, so no key, and nothing from the network either (a test run stays on the machine).
+  const fetcher: typeof publicFetcher = fixture ? async () => null : publicFetcher;
   return {
     db: db(),
     store,
     runner: "local",
-    // A recorded audit needs no model, so no key either.
-    deps: fixture ? (onProgress) => ({ ai: { calls: [] } as never, fetcher: publicFetcher, onProgress }) : presenceAuditDeps,
-    loadInput: (row, stage: StageId) => stageInput({ db: db(), store, fetcher: publicFetcher, raterId: row.raterId, capture: row.capture, stage }),
+    deps: fixture ? (onProgress) => ({ ai: { calls: [] } as never, fetcher, onProgress }) : presenceAuditDeps,
+    loadInput: (row, stage: StageId) => stageInput({ db: db(), store, fetcher, raterId: row.raterId, capture: row.capture, stage }),
     startCapture: (row) => localCapture(row, store),
     runStage,
     capturePollMs: 1000,
