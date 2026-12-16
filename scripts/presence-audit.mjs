@@ -167,11 +167,15 @@ const measureFirstScreen = (page, name) =>
       return b.width > 1 && b.height > 1 && b.top < innerHeight && b.bottom > 0 && b.left < innerWidth && b.right > 0 && cs.visibility !== "hidden" && cs.display !== "none" && Number(cs.opacity) > 0.05;
     };
     const flat = (/** @type {string} */ s) => s.toLowerCase().replace(/\s+/g, " ").trim();
+    // How solid a computed colour is, in any notation a browser reports: rgba(r, g, b, a), rgb(r g b / a), oklab(l a b / a), color(srgb r g b / a).
     const alpha = (/** @type {string} */ col) => {
-      const m = /rgba?\(([^)]+)\)/.exec(col);
-      if (!m) return 0;
-      const p = m[1].split(/[,/ ]+/).filter(Boolean);
-      return p.length >= 4 ? Number(p[3]) : 1;
+      const m = /^[a-z-]+\(([^)]*)\)$/i.exec(col.trim());
+      if (!m) return col.trim() === "transparent" || !col.trim() ? 0 : 1;
+      const slash = m[1].split("/")[1];
+      const last = slash ?? (m[1].split(",").length === 4 ? m[1].split(",")[3] : null);
+      if (last == null) return 1;
+      const n = parseFloat(last);
+      return Number.isFinite(n) ? (last.trim().endsWith("%") ? n / 100 : n) : 1;
     };
     /** The largest size some on-screen element shows `needle` at, or null. */
     const sizeOf = (/** @type {string} */ needle) => {
@@ -193,7 +197,8 @@ const measureFirstScreen = (page, name) =>
     const full = flat(fullName);
     const actions = [];
     const seen = new Set();
-    for (const el of document.querySelectorAll("a[href], button, [role=button]")) {
+    // Every link and button, including a link with no href that a script makes clickable.
+    for (const el of document.querySelectorAll("a, button, [role=button], [role=link]")) {
       if (!(el instanceof HTMLElement) || !onScreen(el)) continue;
       const text = (el.innerText || el.getAttribute("aria-label") || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 60);
       const href = el.getAttribute("href") ?? "";
@@ -201,7 +206,7 @@ const measureFirstScreen = (page, name) =>
       seen.add(`${text}|${href}`);
       const cs = getComputedStyle(el);
       const b = el.getBoundingClientRect();
-      const drawn = alpha(cs.backgroundColor) > 0.1 || cs.backgroundImage !== "none" || (parseFloat(cs.borderTopWidth) >= 1 && alpha(cs.borderTopColor) > 0.2);
+      const drawn = alpha(cs.backgroundColor) >= 0.08 || cs.backgroundImage !== "none" || (parseFloat(cs.borderTopWidth) >= 1 && cs.borderTopStyle !== "none" && alpha(cs.borderTopColor) >= 0.2);
       actions.push({ text, href, button: drawn && b.height >= 28 && b.height <= 90 && b.width <= 420 });
     }
     return { fullNamePx: sizeOf(full), firstNamePx: sizeOf(full.split(" ")[0] ?? ""), actions: actions.slice(0, 40) };
