@@ -24,5 +24,5 @@ export default async function PublicPresencePage({ params }: Params) {
   const found = await loadPublicPresence(login);
   if (!found) notFound();
   const [rank, viewer] = await Promise.all([loadSiteRank(found.raterId, { own: false }), viewerId()]);
-  return <PublicProfile view={found.view} rank={rank} own={viewer === found.raterId} />;
+  return <PublicProfile view={found.view} rank={rank} scores={found.scores} own={viewer === found.raterId} />;
 }

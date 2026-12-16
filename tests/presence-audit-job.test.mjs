@@ -17,14 +17,16 @@ import { CRITERIA } from "../lib/presence/audit/criteria.mjs";
 import { bucketStore, contentTypeOf, folderStore, loadCapture, localName, manifestImages, s3Store, saveCapture } from "../lib/presence/audit/artifacts.mjs";
 import { installCapture, recordCapture, recordStage, replayStage } from "../lib/presence/audit/fixture.mjs";
 import { GOALS, outlineInput, siteTargets, stageInput } from "../lib/presence/audit/inputs.mjs";
-import { CAPTURE_WAIT_MS, NEEDS_CAPTURE, RUNNER_ERROR, advance, jobPlan, runToEnd } from "../lib/presence/audit/job.mjs";
+import { BUSY_POLL_MS, CAPTURE_WAIT_MS, NEEDS_CAPTURE, RUNNER_ERROR, advance, jobPlan, runToEnd } from "../lib/presence/audit/job.mjs";
 import {
   AUDITS_PER_DAY,
   KEEP_FILES,
+  LEASE_MS,
   STALLED_MS,
   activeAudit,
   auditHistory,
   auditObjectKeys,
+  claimAudit,
   failAudit,
   getAudit,
   getAuditLight,
@@ -33,6 +35,7 @@ import {
   newAuditId,
   publicScores,
   queueAudit,
+  renewLease,
   startedToday,
   stepsAfter,
 } from "../lib/presence/audit/jobs.mjs";
@@ -344,6 +347,51 @@ test("a running audit whose runner is gone is failed the next time anyone looks,
   assert.equal(await startedToday(db, ME, { now: T0 }), 0, "its count for the day came back");
   const again = await start(db, { now: T0 + STALLED_MS + 2000 });
   assert.match(again.id, AUDIT_ID);
+});
+
+test("one runner at a time: a second runner that reaches the audit mid-stage waits and runs nothing, and a dead runner's hold runs out", async () => {
+  const { db, store } = await withProfile();
+  const { id } = await start(db);
+  const clock = { t: T0 };
+  const log = [];
+  const real = fakeStage({ log });
+  let open;
+  const gate = new Promise((ok) => (open = ok));
+  let entered;
+  const inside = new Promise((ok) => (entered = ok));
+  const slow = async (...args) => {
+    entered();
+    await gate;
+    return real(...args);
+  };
+  const first = context({ db, store, clock, runStage: slow });
+  const second = context({ db, store, clock, runStage: real });
+  await advance(first, id); // the capture step
+  // The first runner is inside the GitHub stage (minutes of model time, in life).
+  const working = advance(first, id);
+  await inside;
+  assert.deepEqual(await advance(second, id), { status: "wait", ms: BUSY_POLL_MS }, "the second runner is told to look again");
+  assert.deepEqual(log, [], "and ran no stage of its own");
+  open();
+  assert.deepEqual(await working, { status: "continue" });
+  assert.deepEqual(log.map((l) => l.stage), ["github"], "the stage ran once");
+  const held = (await db.execute({ sql: "SELECT lease, lease_until FROM presence_audits WHERE id = ?", args: [id] })).rows[0];
+  assert.equal(held.lease, null, "a finished step gives the audit back");
+  // With the audit free, either runner takes the next step at once.
+  assert.deepEqual(await advance(second, id), { status: "continue" });
+  assert.deepEqual(log.map((l) => l.stage), ["github", "resume"]);
+
+  // A runner that died mid-stage never gives the audit back: its hold runs out instead.
+  assert.equal(await claimAudit(db, id, { lease: "dead-runner", now: clock.t }), "taken");
+  assert.deepEqual(await advance(second, id), { status: "wait", ms: BUSY_POLL_MS });
+  assert.equal(await renewLease(db, id, "someone-else", { now: clock.t }), false, "only the holder can keep it");
+  clock.t += LEASE_MS + 1000;
+  assert.deepEqual(await advance(second, id), { status: "continue" }, "after the hold ran out the next runner goes on");
+  assert.deepEqual(log.map((l) => l.stage), ["github", "resume", "linkedin"]);
+  // A finished audit is nobody's to take.
+  await db.execute({ sql: "UPDATE presence_audits SET status = 'done' WHERE id = ?", args: [id] });
+  assert.equal(await claimAudit(db, id, { lease: "late", now: clock.t }), "gone");
+  assert.equal(await claimAudit(db, "nope", { lease: "late", now: clock.t }), "gone");
 });
 
 // ---------------------------------------------------------------------------

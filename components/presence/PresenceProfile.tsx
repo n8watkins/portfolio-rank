@@ -9,6 +9,8 @@ import { GH_PATH, LI_PATH, SocialIcon } from "@/components/ui/social-icons";
 import { btnPrimary, btnSecondary } from "@/components/ui/styles";
 import { LIMITS } from "@/lib/presence/profile/rules.mjs";
 import type { PresenceDocument, PresenceView, SiteRank } from "@/lib/presence/profile/server";
+import { type AuditStatus, useAudit } from "./audit-client";
+import { AuditFixes, AuditLive, AuditScore, StartAudit } from "./AuditPanel";
 import { type Result, deleteFile, fileSize, patchProfile, preparePhoto, uploadFile } from "./client";
 import { LinksRow, Portrait, RankBlock, mono, sectionEyebrow, sectionTitle, surfacesOf } from "./parts";
 import { ScoreSection } from "./ScoreSection";
@@ -16,8 +18,9 @@ import { ScoreSection } from "./ScoreSection";
 // The signed-in visitor's own presence profile (/me with
 // PRESENCE_PROFILE_ENABLED on), after the approved preview: who you are on
 // the left (photo, name, one line, links, your site's rank), and on the right
-// the presence score's place (./ScoreSection.tsx, "not audited yet" until the
-// audit lane lands), the two things only the owner knows, the two surfaces
+// the presence score's place (./ScoreSection.tsx: "not audited yet" with the
+// button that starts an audit, then the audit as it runs and its result,
+// ./AuditPanel.tsx), the two things only the owner knows, the two surfaces
 // nobody can read without them (LinkedIn and the resume) and who can see the
 // page. Every control saves at once through app/api/presence and shows the
 // profile the server answers with.
@@ -121,8 +124,10 @@ function Held({ doc, what, busy, onRemove }: { doc: PresenceDocument; what: stri
   );
 }
 
-export function PresenceProfile({ initial, rank, publicBase, addHref }: { initial: PresenceView; rank: SiteRank | null; publicBase: string; addHref: string | null }) {
+export function PresenceProfile({ initial, initialAudit, rank, publicBase, addHref }: { initial: PresenceView; initialAudit: AuditStatus; rank: SiteRank | null; publicBase: string; addHref: string | null }) {
   const [p, setP] = useState(initial);
+  const audit = useAudit(initialAudit);
+  const { running, result } = audit.status;
   const [busy, setBusy] = useState<Area | null>(null);
   const [problems, setProblems] = useState<Partial<Record<Area, string>>>({});
   const [said, setSaid] = useState("");
@@ -280,13 +285,27 @@ export function PresenceProfile({ initial, rank, publicBase, addHref }: { initia
           </div>
 
           <div className="max-lg:contents lg:grid lg:grid-cols-1 lg:gap-16">
-            {/* ---------------- the presence score (not audited yet) ---------------- */}
-            <ScoreSection surfaces={surfaces} className="order-2" />
+            {/* ---------------- the presence score: not audited yet, running, or the result ---------------- */}
+            <ScoreSection
+              surfaces={surfaces}
+              className="order-2"
+              start={<StartAudit surfaces={surfaces} limit={audit.status.limit} starting={audit.starting} problem={audit.problem} failed={audit.status.failed} onStart={() => void audit.start()} />}
+              audited={
+                running ? (
+                  <AuditLive running={running} steps={audit.steps} surfaces={surfaces} p={p} />
+                ) : result ? (
+                  <AuditScore result={result} changes={audit.status.changes} history={audit.status.history} surfaces={surfaces} failed={audit.status.failed} />
+                ) : null
+              }
+            />
 
             <div className="order-4 grid grid-cols-1 gap-14 lg:gap-16">
+              {/* ---------------- the fix list, the rest of the audit, Re-audit ---------------- */}
+              {result && !running && <AuditFixes result={result} changes={audit.status.changes} limit={audit.status.limit} starting={audit.starting} problem={audit.problem} onStart={() => void audit.start()} p={p} />}
+
               {/* ---------------- two things only you know ---------------- */}
               <section id="asks" aria-labelledby="asks-title" className="scroll-mt-24">
-                <p className={sectionEyebrow}>Before the audit</p>
+                <p className={sectionEyebrow}>{running ? "While it works" : result ? "Before the next audit" : "Before the audit"}</p>
                 <h2 id="asks-title" className={sectionTitle}>
                   Two things <span className="text-mute">only you know.</span>
                 </h2>

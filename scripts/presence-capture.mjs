@@ -36,7 +36,9 @@ import { createFilteringProxy } from "../pipeline/net-guard-node.mjs";
 
 const args = process.argv.slice(2);
 const one = (/** @type {string} */ flag) => args.flatMap((a, i) => (a === flag && args[i + 1] ? [args[i + 1]] : []))[0];
-const say = (/** @type {string} */ line) => console.log(`presence-capture: ${line}`);
+const STARTED = Date.now();
+/** A line for the run's log, with the seconds since the job started (the audit waits a fixed time for this job). */
+const say = (/** @type {string} */ line) => console.log(`presence-capture: ${line} (${Math.round((Date.now() - STARTED) / 1000)}s)`);
 
 function database() {
   if (process.env.TURSO_DATABASE_URL) return createClient({ url: process.env.TURSO_DATABASE_URL, authToken: process.env.TURSO_AUTH_TOKEN });

@@ -4,6 +4,8 @@ import { db, ensureSchema } from "@/lib/db";
 import { listClaims } from "@/lib/games/claims.mjs";
 import { profilePath } from "@/lib/profile";
 import { loadNextProfile } from "@/lib/profile-next/load";
+import { publicScores } from "../audit/jobs.mjs";
+import { publicScoreView } from "../audit/view.mjs";
 import { presenceProfileEnabled } from "./flag";
 import { HANDLE, handleOf } from "./rules.mjs";
 import { ensureProfile, filesOf, isGithubAccount, ownerView, profileByHandle, publicView } from "./store.mjs";
@@ -31,6 +33,8 @@ export type PresenceView = {
   resume: PresenceDocument | null;
 };
 export type PublicPresenceView = Pick<PresenceView, "login" | "handle" | "displayName" | "headline" | "links"> & { photo: { source: "github" | "upload"; url: string } };
+/** The audit numbers a public profile shows, each present only when its owner ticked it. */
+export type PublicPresenceScores = NonNullable<ReturnType<typeof publicScoreView>>;
 
 /** A site's place on PortfolioRank, as its own profile page shows it. */
 export type SiteRank = {
@@ -75,14 +79,23 @@ export async function loadOwnPresence(account: PresenceAccount): Promise<Presenc
   return ownerView(profile, await filesOf(db(), account.raterId)) as PresenceView;
 }
 
-/** The public profile at /u/<handle> and the account it belongs to, or null (the switch off, no such profile, or a private one). */
-export async function loadPublicPresence(handle: string): Promise<{ view: PublicPresenceView; raterId: string } | null> {
+/**
+ * The public profile at /u/<handle> and the account it belongs to, or null
+ * (the switch off, no such profile, or a private one). `scores` is what the
+ * owner chose to show of their latest audit (audit/view.mjs publicScoreView):
+ * null unless they ticked "show my presence score" or "show a score per
+ * surface", and never more than those numbers.
+ */
+export async function loadPublicPresence(handle: string): Promise<{ view: PublicPresenceView; raterId: string; scores: PublicPresenceScores | null } | null> {
   if (!presenceProfileEnabled()) return null;
   await ensureSchema();
   const profile = await profileByHandle(db(), handle);
   if (!profile || profile.visibility !== "public") return null;
   const view = publicView(profile, await filesOf(db(), profile.raterId)) as PublicPresenceView | null;
-  return view ? { view, raterId: profile.raterId } : null;
+  if (!view) return null;
+  const shows = profile.publicScore || profile.publicSurfaces;
+  const scores = shows ? publicScoreView({ publicScore: profile.publicScore, publicSurfaces: profile.publicSurfaces }, await publicScores(db(), profile.raterId)) : null;
+  return { view, raterId: profile.raterId, scores };
 }
 
 /**

@@ -1,14 +1,54 @@
 import "./presence.css";
 import { GH_PATH, SocialIcon } from "@/components/ui/social-icons";
-import type { PublicPresenceView, SiteRank } from "@/lib/presence/profile/server";
+import type { PublicPresenceScores, PublicPresenceView, SiteRank } from "@/lib/presence/profile/server";
 import { LinksRow, Portrait, RankBlock, mono, sectionEyebrow } from "./parts";
 
 // The public version of a presence profile (/u/<login>), shown only for a
 // profile its owner made public: the photo, name, one line, links and the
-// rank of their site. No uploads, no goals, no fix list. A presence score is
-// not shown here until the audit exists and the owner has turned it on.
+// rank of their site. No uploads, no goals, no fix list, no finding.
+// Of their audit it shows only numbers, and only the ones the owner ticked
+// (lib/presence/audit/view.mjs publicScoreView): the overall score with "show
+// my presence score", each surface's score with "show a score per surface".
 
-export function PublicProfile({ view, rank, own }: { view: PublicPresenceView; rank: SiteRank | null; own: boolean }) {
+const SURFACE_NAME: Record<string, string> = { site: "Site", github: "GitHub", photo: "Photo", together: "Everything together", linkedin: "LinkedIn", resume: "Resume" };
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+function PublicScores({ scores }: { scores: PublicPresenceScores }) {
+  const at = new Date(scores.auditedAt);
+  return (
+    <section aria-labelledby="public-presence-score" className="border-t border-edge pt-3.5" data-testid="public-presence-score">
+      <h2 id="public-presence-score" className={`${mono} text-mute`}>
+        Presence score{Number.isNaN(at.getTime()) ? "" : ` · audited ${DAY.format(at)}`}
+      </h2>
+      {scores.score != null && (
+        <p className="mt-2 text-5xl font-bold leading-none tabular-nums tracking-tight" data-testid="public-score">
+          {scores.score}
+          <span className={`ml-1.5 ${mono} font-normal text-mute`}>of 100</span>
+        </p>
+      )}
+      {scores.surfaces && scores.surfaces.length > 0 && (
+        <ul aria-label="Score per surface" className="mt-3 border-t border-edge" data-testid="public-surfaces">
+          {scores.surfaces.map((s) => (
+            <li key={s.id} className="border-b border-edge py-2.5">
+              <div className="flex items-baseline gap-2.5">
+                <span className="text-[15px] font-semibold tracking-tight">{SURFACE_NAME[s.id] ?? s.id}</span>
+                <span className="ml-auto text-xl font-bold leading-none tabular-nums tracking-tight">
+                  {s.score}
+                  <span className="sr-only"> out of 100</span>
+                </span>
+              </div>
+              <div className="pp-scale mt-2" aria-hidden>
+                <i style={{ width: `${Math.min(100, Math.max(0, s.score))}%` }} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function PublicProfile({ view, rank, scores, own }: { view: PublicPresenceView; rank: SiteRank | null; scores: PublicPresenceScores | null; own: boolean }) {
   return (
     <div className="presence-theme presence-page">
       <div className="mx-auto w-full max-w-[720px] px-4 pb-20 pt-6 sm:px-6 lg:pt-12">
@@ -34,6 +74,7 @@ export function PublicProfile({ view, rank, own }: { view: PublicPresenceView; r
         <div className="mt-6 grid grid-cols-1 gap-4">
           {view.headline && <p className="text-[19px] leading-snug text-pretty">{view.headline}</p>}
           <LinksRow login={view.login} links={view.links} />
+          {scores && <PublicScores scores={scores} />}
           {rank && <RankBlock rank={rank} />}
         </div>
       </div>

@@ -2,21 +2,18 @@ import { mono, sectionEyebrow, type Surface } from "./parts";
 
 // The presence score's place on the profile.
 //
-// THE AUDIT PLUGS IN HERE. The AI presence audit is built in its own lane
-// (lib/presence/audit) and has no result format on this branch, so this
-// section invents none: no number, no chart, no per-surface score. It shows
-// "not audited yet" and, per surface, only whether the audit has what it
-// needs from the owner (./parts.tsx surfacesOf).
-// When the audit exists, its lane renders its own result (the big score, the
-// shape chart, the verdict, each surface's score and reasons, the fix list
-// and "Re-audit" from the approved preview) and passes it as `audited`: it
-// then takes the place of everything below the section's heading. The
-// surface rows keep their order and names (site, GitHub, photo, everything
-// together, LinkedIn, resume) so the two states read as one ledger.
+// Before a first audit it shows "not audited yet": no number, no chart, and
+// per surface only whether the audit has what it needs from the owner
+// (./parts.tsx surfacesOf), with the button that starts one (`start`).
+// While an audit runs and once there is a result, the audit's own view
+// (./AuditPanel.tsx AuditLive and AuditScore) is passed as `audited` and
+// takes the place of everything below the heading. The surface rows keep
+// their order and names in all three states (site, GitHub, photo, everything
+// together, LinkedIn, resume), so they read as one ledger.
 
 const STATE: Record<Surface["state"], string> = { ready: "ready", needs: "needs you", waits: "waits for the rest" };
 
-export function ScoreSection({ surfaces, audited = null, className = "" }: { surfaces: Surface[]; audited?: React.ReactNode; className?: string }) {
+export function ScoreSection({ surfaces, audited = null, start = null, className = "" }: { surfaces: Surface[]; audited?: React.ReactNode; start?: React.ReactNode; className?: string }) {
   if (audited) {
     return (
       <section aria-labelledby="presence-score" className={className}>
@@ -49,9 +46,10 @@ export function ScoreSection({ surfaces, audited = null, className = "" }: { sur
         </div>
         <p className="max-w-[46ch] text-[17px] leading-snug text-pretty lg:text-xl">
           The audit reads your site, GitHub, photo, LinkedIn and resume the way a recruiter with five seconds would, then tells you what to fix first.{" "}
-          <span className="text-mute">It isn&apos;t running yet. Get each surface ready and it will have everything it needs.</span>
+          <span className="text-mute">It reads what is ready now. Add the rest and audit again whenever you like.</span>
         </p>
       </div>
+      {start}
 
       <ul aria-label="What the audit will read" className="mt-6 border-t border-ink">
         {surfaces.map((s) => (
