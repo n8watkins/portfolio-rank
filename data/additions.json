@@ -2156,5 +2156,17 @@
     "name": "Search Ctrl",
     "url": "https://phanindra-ks.vercel.app/",
     "source": "discovery"
+  },
+  {
+    "name": "Abdullah Bozdağ",
+    "url": "https://abdullahbozdag.com",
+    "source": "left_community_list",
+    "left_on": "2026-12-14"
+  },
+  {
+    "name": "Benjamin Cyubahiro",
+    "url": "https://beno-portofolio-v2.onrender.com",
+    "source": "left_community_list",
+    "left_on": "2026-12-14"
   }
 ]
