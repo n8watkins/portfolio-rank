@@ -319,14 +319,19 @@ export function AuditScore({ result, changes, history, surfaces, failed }: { res
       {changes && was != null && overall != null && (
         <p className="mt-6 flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-[10px] border border-edge-strong bg-card px-3.5 py-3" data-testid="audit-changes">
           <span className="inline-flex items-center gap-2 text-[30px] font-bold leading-none tabular-nums tracking-tight">
-            <s className="font-semibold text-mute decoration-1">{was}</s>
-            <ArrowRight className="h-4 w-4 text-mute" aria-hidden />
-            <span className="sr-only">to</span>
+            {/* A score that did not move is shown once: the same number crossed out beside itself reads as a mistake. */}
+            {overall !== was && (
+              <>
+                <s className="font-semibold text-mute decoration-1">{was}</s>
+                <ArrowRight className="h-4 w-4 text-mute" aria-hidden />
+                <span className="sr-only">to</span>
+              </>
+            )}
             {overall}
             <Delta by={overall - was} />
           </span>
           <span className={`${mono} text-[11.5px] leading-relaxed text-mute`}>
-            since {day(changes.auditedAt)}
+            {overall === was ? "no change " : ""}since {day(changes.auditedAt)}
             {ORDER.map((k) => {
               const c = changes.surfaces[k];
               const by = c && c.before != null && c.now != null ? c.now - c.before : 0;
