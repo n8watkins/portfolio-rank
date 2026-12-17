@@ -1,0 +1,199 @@
+{
+ "version": 1,
+ "capturedAt": "2026-12-16T23:09:10.589Z",
+ "site": {
+  "url": "https://ada.example",
+  "measured": {
+   "perf": {
+    "fcpMs": 860,
+    "lcpMs": 860,
+    "loadMs": 973.7000000178814,
+    "transferBytes": 790675,
+    "source": "one desktop Chrome load from the machine that ran the audit, not a field measurement"
+   },
+   "phoneLayout": {
+    "viewportWidth": 390,
+    "scrollWidth": 390
+   },
+   "contrast": {
+    "measured": 223,
+    "failing": [
+     {
+      "text": "ada@ada.example",
+      "ratio": 3.57,
+      "need": 4.5
+     }
+    ]
+   },
+   "firstProjectScreens": {
+    "desktop": 1.8,
+    "phone": 3.3
+   },
+   "pageErrors": {
+    "console": [],
+    "failedRequests": [
+     {
+      "url": "https://ada.example/monitoring",
+      "status": 404
+     }
+    ]
+   },
+   "firstScreen": {
+    "fullNamePx": 11.5,
+    "firstNamePx": 60,
+    "actions": [
+     {
+      "text": "Skip to main content",
+      "href": "#main-content",
+      "button": false
+     },
+     {
+      "text": "View Ada's GitHub profile",
+      "href": "https://github.com/ada-dev",
+      "button": false
+     },
+     {
+      "text": "View Ada's LinkedIn profile",
+      "href": "https://other.example/",
+      "button": false
+     },
+     {
+      "text": "View Ada's X (Twitter) profile",
+      "href": "https://other.example/",
+      "button": false
+     },
+     {
+      "text": "Resume (opens in a new tab)",
+      "href": "https://other.example/",
+      "button": true
+     },
+     {
+      "text": "I BUILD IN PUBLIC lab.example Try my free tools, then fork ",
+      "href": "https://lab.example",
+      "button": false
+     },
+     {
+      "text": "WHERE I WORK studio.example Run a service business? Get a w",
+      "href": "https://studio.example",
+      "button": false
+     },
+     {
+      "text": "lab.example",
+      "href": "https://lab.example",
+      "button": false
+     },
+     {
+      "text": "About",
+      "href": "",
+      "button": false
+     },
+     {
+      "text": "Projects",
+      "href": "",
+      "button": false
+     },
+     {
+      "text": "Experience",
+      "href": "",
+      "button": false
+     },
+     {
+      "text": "Contact",
+      "href": "",
+      "button": false
+     }
+    ]
+   }
+  },
+  "html": "site.html",
+  "desktopTop": {
+   "id": "site-desktop-top",
+   "label": "ada.example, first screen on desktop (1440x900)",
+   "key": "site-desktop-top.jpg"
+  },
+  "phoneTop": {
+   "id": "site-phone-top",
+   "label": "ada.example, first screen on a phone (390x844)",
+   "key": "site-phone-top.jpg"
+  },
+  "desktopSections": [
+   {
+    "id": "site-desktop-s01",
+    "label": "ada.example on desktop, 17% of the way down",
+    "key": "site-desktop-s01.jpg"
+   },
+   {
+    "id": "site-desktop-s02",
+    "label": "ada.example on desktop, 33% of the way down",
+    "key": "site-desktop-s02.jpg"
+   },
+   {
+    "id": "site-desktop-s03",
+    "label": "ada.example on desktop, 50% of the way down",
+    "key": "site-desktop-s03.jpg"
+   },
+   {
+    "id": "site-desktop-s04",
+    "label": "ada.example on desktop, 67% of the way down",
+    "key": "site-desktop-s04.jpg"
+   },
+   {
+    "id": "site-desktop-s05",
+    "label": "ada.example on desktop, 83% of the way down",
+    "key": "site-desktop-s05.jpg"
+   },
+   {
+    "id": "site-desktop-s06",
+    "label": "ada.example on desktop, 100% of the way down",
+    "key": "site-desktop-s06.jpg"
+   }
+  ],
+  "phoneSections": [
+   {
+    "id": "site-phone-s01",
+    "label": "ada.example on a phone, 25% of the way down",
+    "key": "site-phone-s01.jpg"
+   },
+   {
+    "id": "site-phone-s02",
+    "label": "ada.example on a phone, 50% of the way down",
+    "key": "site-phone-s02.jpg"
+   },
+   {
+    "id": "site-phone-s03",
+    "label": "ada.example on a phone, 75% of the way down",
+    "key": "site-phone-s03.jpg"
+   },
+   {
+    "id": "site-phone-s04",
+    "label": "ada.example on a phone, 100% of the way down",
+    "key": "site-phone-s04.jpg"
+   }
+  ],
+  "portraits": [
+   {
+    "id": "site-portrait-1",
+    "label": "Picture on ada.example, first screen: shown at 320x320px, described by the site as \"Professional headshot of Ada Lovelace, a full-stack developer\" (as drawn)",
+    "key": "site-portrait-1.jpg",
+    "where": "first screen",
+    "firstScreen": true,
+    "shownWidth": 320,
+    "shownHeight": 320,
+    "alt": "Professional headshot of Ada Lovelace, a full-stack developer",
+    "src": "https://ada.example/_next/image?url=%2Fhero%2Fportrait.jpg&w=384&q=75"
+   }
+  ]
+ },
+ "also": [
+  {
+   "url": "https://lab.example",
+   "html": "also-1.html",
+   "desktopTop": {
+    "id": "also-1",
+    "label": "lab.example, another site of the same person: first screen on desktop",
+    "key": "also-1.jpg"
+   }
+  }
+ ],
+ "keys": []
+}

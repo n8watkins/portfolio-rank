@@ -31,7 +31,13 @@
     // (`next dev`, `npm run preview`) the binding is an empty simulated bucket.
     { "binding": "SHOTS", "bucket_name": "portfolio-rank" },
     // ISR pages (OpenNext incremental cache).
-    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "portfolio-rank-opennext-cache" }
+    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "portfolio-rank-opennext-cache" },
+    // Presence profiles' private files (lib/presence/profile/storage.ts): the
+    // uploaded photo, LinkedIn text and resume, and what an audit's browser
+    // capture kept. This bucket has no public address of any kind (no r2.dev
+    // address, no custom domain) and the Worker serves nothing from it
+    // without checking who is asking.
+    { "binding": "PRESENCE_PRIVATE", "bucket_name": "portfoliorank-private" }
   ],
   // Deduplicates the background revalidations of ISR pages.
   "durable_objects": {
@@ -204,10 +210,13 @@
   // "*/5 * * * *" is the blog newsletter's tick (worker/newsletter.ts).
   "triggers": { "crons": ["30 3 * * *", "30 4 * * *", "15 * * * *", "0 16 * * MON", "*/5 * * * *"] },
   // One instance a night ("night-<Pacific date>"), one step per batch; and
-  // the owner's "Write a draft now", one instance a draft (worker/draft.ts).
+  // the owner's "Write a draft now", one instance a draft (worker/draft.ts);
+  // and a signed-in account's presence audit, one instance an audit
+  // (worker/presence-audit.ts), started only while PRESENCE_PROFILE_ENABLED is on.
   "workflows": [
     { "name": "portfolio-rank-night", "binding": "NIGHT", "class_name": "EndOfDayWorkflow" },
-    { "name": "portfolio-rank-draft", "binding": "DRAFT", "class_name": "DraftWorkflow" }
+    { "name": "portfolio-rank-draft", "binding": "DRAFT", "class_name": "DraftWorkflow" },
+    { "name": "portfolio-rank-presence-audit", "binding": "PRESENCE_AUDIT", "class_name": "PresenceAuditWorkflow" }
   ],
   // Run next to the Turso database (aws-us-east-2): every request makes several
   // queries, so a Worker near the visitor would pay a cross-country round trip

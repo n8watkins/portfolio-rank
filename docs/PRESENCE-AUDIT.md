@@ -189,7 +189,7 @@ const result = finishAudit(input, state);
 ```
 
 The state is plain JSON.
-Run one stage per Workflow step, queue message or request, and store the state in between.
+An account's audit runs one stage per Workflow step and stores the state in between (see "Running an audit for an account").
 Pictures are part of the input, not the state, so keep them where the caller keeps uploads.
 A stage that fails marks its place as failed and the audit goes on.
 Running that stage again replaces it.
@@ -200,13 +200,112 @@ They arrive through `deps.onProgress` and are kept in `state.steps`, so a page c
 
 The site stage checks at most 150 links, six at a time, to stay inside a Worker's subrequest budget.
 
+## Running an audit for an account
+
+A signed-in person starts their own audit from `/me` (behind `PRESENCE_PROFILE_ENABLED`).
+The audit is a row in `presence_audits`, and the page only ever reads rows.
+
+### What it reads
+
+Everything comes from the person's presence profile (`inputs.mjs`), and nothing is typed in for the audit.
+
+- The site is the first profile link that is a site of their own, and their other sites are read as "also" (read, not scored).
+- The GitHub login is the account that is signed in.
+- LinkedIn is the text kept from their upload, never fetched from LinkedIn.
+- The resume is the text read out of their PDF, with their target roles.
+- The goal is the one they chose (a full-time role, contract work, customers).
+- Peers are not supplied, so the peer comparison is not part of an account's audit.
+
+### The runner
+
+A full audit is about thirteen minutes of model time plus a browser capture, so it never runs inside a request.
+`job.mjs` `advance(ctx, id)` does exactly one thing and says what comes next: take the audit, ask for the capture, run one stage, wait for the capture, or write the result.
+It reads the row first every time and saves the engine's state after every stage, so a step that is run again picks up where the row says.
+A finished stage is never run twice, and a stage that died half way runs again from the state before it.
+
+In production the runner is a Cloudflare Workflow (`worker/presence-audit.ts`, binding `PRESENCE_AUDIT`, one `advance` per step).
+A Workflow was chosen over the alternatives for these reasons.
+
+- `ctx.waitUntil` ends with the request's isolate, long before an audit does.
+- A queue would deliver each step at least once, but the order of the steps, the wait for the capture and the retry of one failed stage would all have to be built on top of it.
+- A Durable Object alarm could do it, but it would mean writing by hand what a Workflow already gives: durable steps, a retry per step, a sleep that costs nothing, and a history of each run in the dashboard.
+- The repo already runs its end-of-day jobs as a Workflow, so this adds no new kind of moving part.
+
+Where there is no Workflow (local development and the test runs) the same job runs as a loop in the server process (`runToEnd`), and the next status read picks it up again if the process restarted.
+
+### The rules
+
+`jobs.mjs` holds the rules, and the database decides each of them, not a read followed by a write.
+
+- One at a time: a partial unique index allows one queued or running audit per account.
+- A daily cap: `AUDITS_PER_DAY` (3) per account per UTC day. An audit that ends having read nothing gives its count back.
+- One runner: a step holds the audit's lease while it works (`claimAudit`, 90 seconds long, renewed every 20 seconds). A second runner that reaches the same audit is told to wait and runs nothing, so a stage is never paid for twice. A runner that died stops renewing, and the next one takes over when the lease runs out.
+- A lost runner: a running audit with no heartbeat for 25 minutes is marked failed the next time anyone looks, and its count for the day comes back.
+- History: every finished audit stays as a row. The newest 2 keep their screenshots, the newest 20 their full result, and all keep their scores.
+
+### The browser capture
+
+The Worker has no browser, and the repo's existing captures all run in GitHub Actions with Playwright, so the audit's capture does too.
+The audit's first step starts `.github/workflows/presence-capture.yml` with a `workflow_dispatch` (the same `GITHUB_DISPATCH_TOKEN` the nightly jobs use).
+That job runs `scripts/presence-capture.mjs --audit <id>`: it reads the addresses to open from the audit's row, opens them in headless Chromium through the filtering proxy, stores the screenshots, the rendered pages and the pictures of a person it found in the private bucket, and writes the manifest into the row.
+The stages that need no capture (GitHub, resume, LinkedIn) run while the browser works.
+The audit then waits for the manifest for nine minutes at most (`CAPTURE_WAIT_MS`) and goes on without it after that, with the browser-only checks "not checked".
+The Actions log is public, so the script prints no address, no name and nothing it read.
+
+Cloudflare Browser Rendering was the other candidate.
+It was not chosen because the capture reuses the Playwright capture code and the filtering proxy as they are, and a second browser stack would have to be kept in step with them.
+The cost of this choice is a runner's start-up time and a dependency on GitHub Actions being up, which is why the audit never waits on it for longer than nine minutes.
+
+### Photos are found, not labelled
+
+`pictures.mjs` finds the pictures of a person each time an audit runs: the GitHub avatar, the photo the profile uses (the avatar or the upload), the uploaded photo, and the pictures the capture found on the site (the likeliest one on the first screen and up to two further down).
+Each carries where it is shown.
+Two files that are byte for byte the same are one picture shown in several places.
+Finding a picture of a person on a page is a guess from layout: no face is detected and nobody is identified.
+So a site picture goes to the photo stage marked `found`, the model says what each picture is, and code drops a found picture that is not one person.
+
+### What is stored, and who sees it
+
+Three tables (`tables.mjs`, spread into `lib/schema.mjs`): `presence_audits` (the job, its state while it runs, the result, and the scores copied out), `presence_audit_steps` (the narration of a running audit, one row per step) and `presence_audit_days` (the count for the cap).
+Deleting an account deletes its audits and their files.
+
+Uploads and captures live in the private bucket `portfoliorank-private` (binding `PRESENCE_PRIVATE`), which has no public address of any kind.
+`lib/presence/keys.mjs` names everything in it, and every reader and writer checks a key against those patterns first.
+The owner sees an audit's pictures through `/api/presence/audit/shots/<audit>/<image>`, which answers only to the audit's owner.
+
+`view.mjs` decides what each page is given.
+The owner gets the running audit's steps as they happen, the latest result without the model's bill and raw step log, what changed since the audit before, and their history of scores.
+A public profile gets the overall score only when the owner ticked "show my presence score", and each surface's score only when they ticked "show a score per surface".
+It never gets a finding, a reason, a piece of evidence or a picture.
+
+The page polls `GET /api/presence/audit?after=<seq>` every two seconds while an audit runs.
+Ticking a fix is kept in the browser until the next audit.
+
+### What production needs
+
+- The Worker secret `ANTHROPIC_API_KEY`.
+- The R2 bucket `portfoliorank-private` (exists; binding in `wrangler.jsonc`).
+- The Workflow `portfolio-rank-presence-audit` (created by the deploy).
+- `GITHUB_DISPATCH_TOKEN` on the Worker (already there for the nightly jobs), and `GITHUB_API_TOKEN` if GitHub's pinned repositories should come from the API.
+- For the capture job: the Actions secret `R2_PRIVATE_BUCKET` set to `portfoliorank-private`, and R2 keys in Actions that may write to that bucket.
+- `presence-capture.yml` on main and in the deployed release.
+
+### Stand-ins for tests
+
+These are read only where test stand-ins are allowed (`lib/test-mode.mjs`), never in production.
+
+- `PRESENCE_TEST_FILES_DIR`: a folder in place of the bucket.
+- `PRESENCE_AUDIT_FIXTURE`: a recorded audit to play back in place of the model and the browser (`fixture.mjs`), with `PRESENCE_AUDIT_FIXTURE_STEP_MS` between steps. A played-back audit asks nothing of the network.
+- `PRESENCE_AUDIT_RECORD`: a folder to record a live audit into.
+- `PRESENCE_AUDIT_CAPTURE=off`: no browser capture.
+
 ## What needs a browser
 
 Speed, sideways scrolling on a phone, text contrast, the first screen's measurements, the first project's depth, load errors and screenshots come from a browser.
 The engine takes them as input (`SiteCapture` in `types.ts`).
 Without a capture those checks are "not checked" and are left out of the score, and the model judges the site from its text alone.
 `scripts/presence-audit.mjs` captures with headless Playwright.
-The Worker does not capture yet.
+An account's audit gets its capture from a GitHub Actions job (see "The browser capture").
 
 ## The script
 
@@ -236,4 +335,7 @@ It writes `audit.json` (the result), `audit.md` (the same, readable), `state.jso
 `tests/presence-audit-score.test.mjs` covers the formula.
 `tests/presence-audit-code.test.mjs` covers the code checks against a recording of the public GitHub API and a site (`tests/fixtures/presence-audit/`).
 `tests/presence-audit-ai.test.mjs` covers the client against a stand-in for the SDK, the schemas, the fail-closed path, and a whole audit with scripted answers.
+`tests/presence-audit-job.test.mjs` covers an account's audit as a job: picking up after a stage that failed, one audit at a time, the daily cap, one runner at a time, a lost runner, what is stored and kept, what the owner and the public are each given, the pictures found for the photo stage, and the bucket's key rules.
+`tests/presence-audit-e2e.test.mjs` plays a recorded audit (`tests/fixtures/presence-audit-run/`) through the routes and the page in a browser at phone and desktop widths, against the production build with the switch on.
+That recording is one real audit with every name, address and picture replaced.
 None of them calls a model or the network.

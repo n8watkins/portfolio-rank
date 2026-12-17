@@ -141,6 +141,8 @@ export type ProgressStep = {
   shot?: string;
   /** On surface_done: the surface's score. */
   score?: number | null;
+  /** Said by the job around the stages (job.mjs: the browser capture), not by a stage. */
+  job?: boolean;
 };
 
 /** One model call, as billed. */
@@ -247,6 +249,12 @@ export type PhotoInput = {
   shownOn: string[];
   /** The person handed us this one as their real photo. */
   uploaded?: boolean;
+  /**
+   * Found on the person's site by the browser capture (pictures.mjs), from
+   * layout alone: it may not be a picture of a person at all. The photo stage
+   * keeps it only when the model sees one person in it.
+   */
+  found?: boolean;
 };
 
 export type LinkedInInput = {

@@ -1,0 +1,107 @@
+// An account's presence audit on Cloudflare (docs/PRESENCE-AUDIT.md "Running
+// an audit for an account"). The audit is about eleven minutes of model time
+// plus a browser capture, far past what a request may take, so the page's
+// request only queues a row and starts this Workflow (wrangler.jsonc
+// workflows, binding PRESENCE_AUDIT; lib/presence/audit/service.ts), and the
+// page polls the row.
+//
+//   params { auditId }   a row the API queued (lib/presence/audit/jobs.mjs)
+//
+// The Workflow owns no state. Each step calls advance()
+// (lib/presence/audit/job.mjs), which reads the row, does the one next thing
+// (start the capture, run a stage, write the result) and saves it. A step the
+// platform runs again (after an error, or when the Worker under it is
+// replaced) therefore picks up exactly where the row says: a finished stage
+// is never run or billed twice, and a stage that died half way runs again
+// from the state before it. A step that keeps failing ends the audit as
+// failed, with its count for the day given back, so the account is never
+// left waiting on a run that is gone.
+//
+// The browser capture cannot run here (the Worker has no browser): the first
+// step starts .github/workflows/presence-capture.yml with a
+// workflow_dispatch, the stages that need no capture run while it works, and
+// the Workflow then sleeps between looks at the row until the capture job
+// has written its manifest there, or for nine minutes at most.
+import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
+import { db as database } from "../lib/db";
+import { auditAiFromEnv } from "../lib/presence/audit/ai.mjs";
+import { bucketStore } from "../lib/presence/audit/artifacts.mjs";
+import { stageInput } from "../lib/presence/audit/inputs.mjs";
+import { RUNNER_ERROR, advance, type Advance, type JobContext } from "../lib/presence/audit/job.mjs";
+import { failAudit } from "../lib/presence/audit/jobs.mjs";
+import { AUDIT_ID } from "../lib/presence/keys.mjs";
+import { safeFetch } from "../lib/safefetch";
+import { dispatchWorkflow } from "../pipeline/github-dispatch.mjs";
+
+type PresenceAuditParams = { auditId?: string };
+
+export type PresenceAuditEnv = CloudflareEnv & {
+  // Secrets (wrangler secret put). The database comes from lib/db.ts, like the app's.
+  ANTHROPIC_API_KEY?: string;
+  GITHUB_API_TOKEN?: string;
+  GITHUB_DISPATCH_TOKEN?: string;
+};
+
+/** The Actions workflow that captures an audit's sites in a real browser. */
+export const CAPTURE_WORKFLOW = "presence-capture.yml";
+/**
+ * The most steps one audit takes: the capture, seven stages, the result, and
+ * a look at the row every ten seconds while the capture is out (nine minutes
+ * at most), with room to spare.
+ */
+const MAX_STEPS = 120;
+/** A stage is minutes of model time; the platform tries a failed step twice more. */
+const STEP = { retries: { limit: 2, delay: "10 seconds", backoff: "exponential" as const }, timeout: "15 minutes" };
+const ONCE = { retries: { limit: 3, delay: "5 seconds", backoff: "exponential" as const }, timeout: "1 minute" };
+
+const log = (event: string, data: Record<string, unknown> = {}) => console.log(JSON.stringify({ event, ...data }));
+
+/** What advance() needs, from this Worker's bindings and secrets. */
+export function jobContext(env: PresenceAuditEnv, runner: string): JobContext {
+  const db = database();
+  const store = bucketStore(env.PRESENCE_PRIVATE);
+  const fetcher = (url: string, options: { timeoutMs: number; method?: string }) => safeFetch(url, options);
+  return {
+    db,
+    store,
+    runner,
+    // Throws PresenceAiError "missing_key" without the secret: advance ends the audit saying so.
+    deps: (onProgress) => ({ ai: auditAiFromEnv(env as unknown as Record<string, unknown>), fetcher, githubToken: env.GITHUB_API_TOKEN || undefined, onProgress }),
+    loadInput: (row, stage) => stageInput({ db, store, fetcher, raterId: row.raterId, capture: row.capture, stage }),
+    startCapture: async (row) => {
+      const started = await dispatchWorkflow({ token: env.GITHUB_DISPATCH_TOKEN, workflow: CAPTURE_WORKFLOW, inputs: { audit: row.id }, log: (line: string) => log("presence_audit.capture_dispatch", { line }) });
+      if ("skipped" in started) return { status: "none", reason: "the browser is not connected yet" };
+      return { status: "waiting", via: "github", run: started.url ?? null };
+    },
+    capturePollMs: 10_000,
+    log,
+  };
+}
+
+export class PresenceAuditWorkflow extends WorkflowEntrypoint<PresenceAuditEnv, PresenceAuditParams> {
+  async run(event: WorkflowEvent<PresenceAuditParams>, step: WorkflowStep) {
+    const id = String(event.payload?.auditId ?? "");
+    if (!AUDIT_ID.test(id)) return { skipped: "no audit id" };
+    const ctx = jobContext(this.env, `workflow:${event.instanceId}`);
+    let out: Advance = { status: "continue" };
+    try {
+      for (let n = 1; n <= MAX_STEPS; n++) {
+        out = await step.do(`advance ${n}`, STEP, () => advance(ctx, id));
+        // A wait is for the capture, or (rarely) for another runner's hold on the audit to end.
+        if (out.status === "wait") await step.sleep(`wait ${n}`, out.ms);
+        else if (out.status !== "continue") break;
+      }
+      if (out.status === "continue" || out.status === "wait") throw new Error(`the audit did not finish in ${MAX_STEPS} steps`);
+    } catch (e) {
+      // The step failed three times over, or the audit never ended: say so in the row, so the page stops waiting.
+      log("presence_audit.workflow_failed", { id, error: String((e as Error)?.message ?? e).slice(0, 300) });
+      await step.do("mark the audit failed", ONCE, async () => {
+        await failAudit(database(), id, RUNNER_ERROR, { refund: true });
+        return true;
+      });
+      return { id, status: "failed" };
+    }
+    log("presence_audit.workflow_done", { id, status: out.status });
+    return { id, status: out.status };
+  }
+}

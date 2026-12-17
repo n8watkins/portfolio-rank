@@ -1,0 +1,2524 @@
+{
+ "version": 1,
+ "startedAt": "2026-12-16T23:08:05.332Z",
+ "done": [
+  "github",
+  "site",
+  "photo",
+  "together",
+  "critic"
+ ],
+ "surfaces": {
+  "github": {
+   "id": "github",
+   "status": "read",
+   "source": "github.com/ada-dev",
+   "summary": "Your pins are active and well described: all six say what the project is and how to run it, and five link to a live demo that loads. What is missing is the picture: no README shows the product, the profile has no bio, and a few descriptions disagree with their own READMEs.",
+   "checks": [
+    {
+     "id": "github.pins_strongest",
+     "surface": "github",
+     "by": "ai",
+     "criterion": "The pinned repos are your strongest work, judged from how they are presented.",
+     "status": "partial",
+     "value": 0.5,
+     "weight": 2,
+     "note": "Four pins are real products (Quill, PingBoard, RankBoard, FilmShelf) and they present well. Two of the six slots go to your own websites, and the portfolio repo is pinned first.",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "pinned repositories",
+       "text": "Ada Lovelace' developer portfolio (ada.example): selected projects, client work and experience.",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "pinned repositories",
+       "text": "lab.example: Ada Lovelace' public builder lab.",
+       "verified": true
+      }
+     ]
+    },
+    {
+     "id": "github.readmes",
+     "surface": "github",
+     "by": "ai",
+     "criterion": "READMEs explain what the project is, show it, and say how to run it.",
+     "status": "partial",
+     "value": 0.5,
+     "weight": 3,
+     "note": "All six READMEs say what the project is and how to run it. None shows the product: the only pictures are a tweet, a Made with Slint logo and the FilmShelf logo, and three READMEs have no picture at all.",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "pinned repositories",
+       "text": "pictures or clips that are not badges (1): assets/a-friend_tweet.png",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "pinned repositories",
+       "text": "pictures or clips that are not badges (1): docs/media/slint/MadeWithSlint-logo-light.svg",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "pinned repositories",
+       "text": "pictures or clips that are not badges (1): public/filmshelf-logo.svg",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "pinned repositories",
+       "text": "README: 3273 characters; a how-to-run heading: yes; pictures or clips that are not badges (0): none",
+       "verified": true
+      }
+     ]
+    },
+    {
+     "id": "github.same_story",
+     "surface": "github",
+     "by": "ai",
+     "criterion": "Your profile tells the same story as your site and LinkedIn.",
+     "status": "unsure",
+     "value": null,
+     "weight": 2,
+     "note": "Your site and LinkedIn were not read, so there is nothing to compare GitHub against. Reading your site's opening and your LinkedIn headline would settle it. Inside GitHub, the company field and your portfolio README name two different companies.",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "github profile",
+       "text": "company: Mesa Technologies Inc.",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "README of dev-portfolio",
+       "text": "my company is Studio, a SaaS for service businesses",
+       "verified": true
+      }
+     ]
+    },
+    {
+     "id": "github.profile_basics",
+     "surface": "github",
+     "by": "code",
+     "criterion": "Profile README, photo, bio and site link are set.",
+     "status": "partial",
+     "value": 0.5,
+     "weight": 2,
+     "note": "Set: photo, site link. Not set: profile README, bio. The API returns \"bio\": null. ada-dev/ada-dev has no README (404).",
+     "evidence": []
+    },
+    {
+     "id": "github.pin_metadata",
+     "surface": "github",
+     "by": "code",
+     "criterion": "Pinned repos have descriptions, topics and working demo links.",
+     "status": "partial",
+     "value": 0.7777777777777778,
+     "weight": 2,
+     "note": "Descriptions 6 of 6. Topics 3 of 6 (none on rank-board, pingboard, filmshelf). Website link 5 of 6 (none on pingboard); all of them load.",
+     "evidence": []
+    },
+    {
+     "id": "github.activity",
+     "surface": "github",
+     "by": "code",
+     "criterion": "Recent activity, and nothing broken or abandoned pinned.",
+     "status": "pass",
+     "value": 1,
+     "weight": 1,
+     "note": "Last public push today. The pin untouched longest was pushed 1 day ago.",
+     "evidence": []
+    }
+   ],
+   "findings": [
+    {
+     "id": "github-1",
+     "surface": "github",
+     "title": "None of your six pinned READMEs shows the product",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "pinned repositories",
+       "text": "pictures or clips that are not badges (1): assets/a-friend_tweet.png",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "pinned repositories",
+       "text": "pictures or clips that are not badges (1): public/filmshelf-logo.svg",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "README of dev-portfolio",
+       "text": "FilmShelf and Portfolio Rank as big cards with a looping clip of each demo",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "README of quill",
+       "text": "a small always-on-top status pill shows recording/transcribing state",
+       "verified": true
+      }
+     ],
+     "whyItMatters": "Your READMEs are thorough, but they are all words. Someone deciding whether to interview you gives a repo a few seconds, and a picture of the working product is what makes them keep reading. Quill describes a floating pill with a live waveform that nobody can see without installing it.",
+     "peerComparison": {
+      "measured": false,
+      "text": "No peer GitHub profiles were read."
+     },
+     "fix": "Start with the two you already have. Your portfolio README says you made looping clips of the FilmShelf and Portfolio Rank demos. Export each as a GIF or a screenshot and put it right under the title of that README, above the tech stack. In rank-board, keep the tweet in Origin and put the product picture above it. Then record a short GIF of Quill's pill while you dictate, and take one screenshot each of an PingBoard status page, the lab.example home page and the portfolio home page.",
+     "copyText": null,
+     "effort": "1hour",
+     "thenEffort": "1hour",
+     "resolves": [
+      "github.readmes"
+     ]
+    },
+    {
+     "id": "github-2",
+     "surface": "github",
+     "title": "Your profile has no bio and no profile README",
+     "evidence": [
+      {
+       "kind": "measurement",
+       "source": "github.profile_basics",
+       "text": "Not set: profile README, bio. The API returns \"bio\": null. ada-dev/ada-dev has no README (404).",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "github profile",
+       "text": "bio: null",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "README of dev-portfolio",
+       "text": "It is the hire-me page: selected projects with their own detail pages, client work, and experience.",
+       "verified": true
+      }
+     ],
+     "whyItMatters": "You are marked as hireable and you have 85 public repos, but nothing at the top of the profile says what you build. A recruiter has to work it out from six pin cards. Your hire-me page is also only reachable through a small social link.",
+     "peerComparison": {
+      "measured": false,
+      "text": "No peer GitHub profiles were read."
+     },
+     "fix": "Paste the first line below into the bio field. It fits GitHub's 160 character limit. Then create a public repo named ada-dev/ada-dev and paste the rest in as its README, so the hire-me link sits at the top of your profile.",
+     "copyText": "I build software in public: Quill (local dictation for Windows), PingBoard (self-hosted uptime monitoring), RankBoard. TypeScript, Rust, Cloudflare.\n\n## Hi, I'm Ada Lovelace\n\nI build software in public from London. Every build is logged at [lab.example](https://lab.example). My hire-me page is [ada.example](https://ada.example).\n\n- **Quill**: private, local-first dictation for Windows. Rust and whisper.cpp.\n- **PingBoard**: open-source uptime monitoring and public status pages that run in your own Cloudflare account.\n- **RankBoard**: 1,700+ developer portfolios, ranked by code checks and head-to-head votes.\n- **FilmShelf**: movie and TV show discovery with AI-powered search.",
+     "effort": "5min",
+     "thenEffort": "1hour",
+     "resolves": [
+      "github.profile_basics"
+     ]
+    },
+    {
+     "id": "github-3",
+     "surface": "github",
+     "title": "Two of your six pins are your own websites, and the portfolio is pinned first",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "pinned repositories",
+       "text": "Ada Lovelace' developer portfolio (ada.example): selected projects, client work and experience.",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "pinned repositories",
+       "text": "lab.example: Ada Lovelace' public builder lab.",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "github profile",
+       "text": "social links: https://other.example/, https://ada.example, https://other.example/",
+       "verified": true
+      }
+     ],
+     "whyItMatters": "Quill, PingBoard, RankBoard and FilmShelf are products other people can use, and they are your best case for a job. The first pin is the first thing read, and right now it is a portfolio site that your profile already links to. That slot could show one more thing you built for users.",
+     "peerComparison": {
+      "measured": false,
+      "text": "No peer GitHub profiles were read."
+     },
+     "fix": "Unpin dev-portfolio. It stays one click away in your social links, and adalab-web already makes the case that you can build a polished, tested site. Give the slot to notedock: it has 3 stars, the most of any repo listed, and its local, no-cloud angle fits next to Quill. Check that its README is up to your pinned standard first. Then drag the pins into this order: quill, pingboard, rank-board, filmshelf, notedock, adalab-web.",
+     "copyText": null,
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "github.pins_strongest"
+     ]
+    },
+    {
+     "id": "github-4",
+     "surface": "github",
+     "title": "Three pins have no topics, PingBoard has no live link, and two pins say Vercel while their READMEs say Cloudflare",
+     "evidence": [
+      {
+       "kind": "measurement",
+       "source": "github.pin_metadata",
+       "text": "Topics 3 of 6 (none on rank-board, pingboard, filmshelf). Website link 5 of 6 (none on pingboard).",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "README of pingboard",
+       "text": "[pingboard.lab.example](https://pingboard.lab.example)",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "pinned repositories",
+       "text": "Next.js 16, Sanity, Vercel.",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "README of adalab-web",
+       "text": "on Cloudflare Workers through OpenNext",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "pinned repositories",
+       "text": "topics: developer-portfolio, nextjs, portfolio, react, tailwindcss, typescript, vercel",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "README of dev-portfolio",
+       "text": "**Cloudflare Workers** (through OpenNext) runs the site",
+       "verified": true
+      }
+     ],
+     "whyItMatters": "The pin card is all most visitors read. PingBoard is live, but its card gives no way to see it. Topics are how a reader spots your stack at a glance, and three cards show none. And where the card says Vercel but the README says Cloudflare Workers, the card looks out of date.",
+     "peerComparison": {
+      "measured": false,
+      "text": "No peer GitHub profiles were read."
+     },
+     "fix": "Open the About box (the gear icon) on each repo and paste in the values below. Every one is taken from that repo's own README.",
+     "copyText": "pingboard website: https://pingboard.lab.example\npingboard topics: uptime-monitoring, status-page, self-hosted, cloudflare-workers, typescript, react, hono\nrank-board topics: developer-portfolios, nextjs, tailwindcss, elo, ranking, lighthouse\nfilmshelf topics: nextjs, react, typescript, tailwindcss, tmdb, movies, gemini, cloudflare-workers\nadalab-web description: lab.example: Ada Lovelace' public builder lab. Builds, a live build log, notes and streams. Next.js 16, Sanity, Cloudflare Workers.\nadalab-web and dev-portfolio topics: swap vercel for cloudflare-workers",
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "github.pin_metadata"
+     ]
+    },
+    {
+     "id": "github-5",
+     "surface": "github",
+     "title": "RankBoard says both that AI scores the sites and that no AI grades a page",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "pinned repositories",
+       "text": "ELO + AI scoring for 1,700+ community-curated portfolios.",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "README of rank-board",
+       "text": "people's votes refine it, and no AI model grades a page",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "README of rank-board",
+       "text": "each linking to a detail page with its screenshot, scores, and AI review",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "README of rank-board",
+       "text": "Rankings are opinions (the crowd's and an AI's)",
+       "verified": true
+      }
+     ],
+     "whyItMatters": "How the ranking works is the whole pitch of this project, and you say trust in the leaderboard is what you protect hardest. A careful reader finds three different answers about what the AI does. That makes the README look out of date and weakens the claim.",
+     "peerComparison": {
+      "measured": false,
+      "text": "No peer GitHub profiles were read."
+     },
+     "fix": "Decide which is true today and say it the same way in all places. If the code checks line is current, use the description below, and change the last paragraph so it no longer credits an AI with the rankings. If the AI review is a written review that does not affect the score, say that in one sentence next to the words AI review.",
+     "copyText": "The best developer portfolios. Ranked. Code checks and head-to-head votes for 1,700+ community-curated portfolios.",
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "github.readmes"
+     ]
+    },
+    {
+     "id": "github-6",
+     "surface": "github",
+     "title": "Your profile names Mesa Technologies, and your pinned portfolio README names Studio",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "github profile",
+       "text": "company: Mesa Technologies Inc.",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "README of dev-portfolio",
+       "text": "my company is Studio, a SaaS for service businesses",
+       "verified": true
+      }
+     ],
+     "whyItMatters": "Someone hiring wants to know your situation in one glance: employed, running your own company, or both. Right now the profile says one company and the first pin says another, with nothing to connect them.",
+     "peerComparison": {
+      "measured": false,
+      "text": "No peer GitHub profiles were read."
+     },
+     "fix": "Make the company field match what is true today. If Mesa Technologies is a past job, clear the field or replace it with Studio. If both are current, keep the field and add a short line to your bio or profile README that says how the two fit together, in the same words you use on your site and LinkedIn.",
+     "copyText": null,
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "github.same_story"
+     ]
+    }
+   ],
+   "facts": {
+    "login": "ada-dev",
+    "name": "Ada Lovelace",
+    "bio": null,
+    "company": "Mesa Technologies Inc.",
+    "location": "London, CA",
+    "blog": "lab.example",
+    "hireable": true,
+    "twitter": "ada-dev",
+    "avatarUrl": "https://avatars.githubusercontent.com/u/1000001?v=4",
+    "followers": 5,
+    "publicRepos": 85,
+    "social": [
+     "https://other.example/",
+     "https://ada.example",
+     "https://other.example/"
+    ],
+    "hasProfileReadme": false,
+    "pinned": [
+     {
+      "name": "dev-portfolio",
+      "description": "Ada Lovelace' developer portfolio (ada.example): selected projects, client work and experience. Next.js 16, React 19, TypeScript.",
+      "homepage": "https://ada.example"
+     },
+     {
+      "name": "rank-board",
+      "description": "The best developer portfolios. Ranked. ELO + AI scoring for 1,700+ community-curated portfolios.",
+      "homepage": "https://ranks.example"
+     },
+     {
+      "name": "adalab-web",
+      "description": "lab.example: Ada Lovelace' public builder lab. Builds, a live build log, notes and streams. Next.js 16, Sanity, Vercel.",
+      "homepage": "https://lab.example"
+     },
+     {
+      "name": "pingboard",
+      "description": "Open-source, self-hosted uptime monitoring and public status pages that run entirely in your own Cloudflare account. Schedule-aware monitoring, incidents, web push, and a configurable status page.",
+      "homepage": null
+     },
+     {
+      "name": "quill",
+      "description": "Private, local-first dictation for Windows: hold a hotkey, talk, and the text appears at your cursor. Runs whisper.cpp on your PC, no account or cloud.",
+      "homepage": "https://lab.example/builds/quill"
+     },
+     {
+      "name": "filmshelf",
+      "description": "Movie and TV show discovery with AI-powered search, collections, community rankings and recommendations.",
+      "homepage": "https://filmshelf.lab.example"
+     }
+    ],
+    "numericClaims": [
+     {
+      "source": "GitHub description of rank-board",
+      "value": 1700,
+      "plus": true,
+      "thing": "portfolios",
+      "quote": "1,700+ community-curated portfolios"
+     },
+     {
+      "source": "README of rank-board",
+      "value": 1700,
+      "plus": true,
+      "thing": "portfolios",
+      "quote": "1,700+ community-curated developer portfolios"
+     },
+     {
+      "source": "README of rank-board",
+      "value": 1700,
+      "plus": true,
+      "thing": "contributors",
+      "quote": "1,700+ contributors"
+     },
+     {
+      "source": "README of quill",
+      "value": 99,
+      "plus": false,
+      "thing": "languages",
+      "quote": "99 languages"
+     }
+    ],
+    "unsupported": []
+   },
+   "corpus": [],
+   "imageIds": [],
+   "caveats": [
+    "This is a read of how the work is presented on GitHub, not of the code itself.",
+    "Your site and LinkedIn were not read in this audit, so same_story is unsure. The one mismatch flagged is between two places on GitHub.",
+    "No peer GitHub profiles were read, so nothing here is compared with what others do.",
+    "The READMEs of adalab-web, pingboard, quill and filmshelf were cut off before the end. The picture counts come from code, but text after the cut could explain something flagged here, such as what the AI does in RankBoard.",
+    "The unpinned repos were judged from their one-line descriptions and star counts only. The suggestion to pin notedock is a starting point; you know better which of them is in the best shape.",
+    "I cannot tell which is current: Mesa Technologies or Studio, AI scoring or code checks, Vercel or Cloudflare. The fixes assume the READMEs are newer than the short descriptions."
+   ]
+  },
+  "site": {
+   "id": "site",
+   "status": "read",
+   "source": "ada.example",
+   "summary": "Your project write-ups, build log and experience numbers are specific and clearly yours. The first screen undersells them: your full name and what you build sit in small print, the only button is Resume, and on a phone your first project is 3.3 screens down.",
+   "checks": [
+    {
+     "id": "site.five_second",
+     "surface": "site",
+     "by": "ai",
+     "criterion": "Five-second test: from the first screen, can a stranger say who you are, what you do and what to do next?",
+     "status": "partial",
+     "value": 0.5,
+     "weight": 3,
+     "note": "A stranger gets \"Ada\", \"Full-Stack Developer\" and a slogan in big type. Your full name and the one specific line about AI products sit in small terminal print, and the only button is Resume. Who: partly. \"Hi, I'm Ada\" in large type. The full name \"Ada Lovelace\" is only in the small terminal title bar at 11.5px. What: partly. \"Full-Stack Developer\" and the slogan \"Code. Create. Innovate.\" in readable type. The specific line, \"I build AI products end to end.\", is in small monospace print. What next: partly. Two Resume buttons, three social icons and two cards leading to other sites. \"Projects\" and \"Contact\" are plain links in the menu.",
+     "evidence": [
+      {
+       "kind": "measurement",
+       "source": "site.name_visible",
+       "text": "\"Ada Lovelace\" is on the first screen only at 11.5px. Your first name alone is at 60px.",
+       "verified": true
+      },
+      {
+       "kind": "measurement",
+       "source": "site.primary_action",
+       "text": "\"Projects\" is a plain text link among 12 links and buttons. The only buttons are \"Resume\".",
+       "verified": true
+      },
+      {
+       "kind": "screenshot",
+       "source": "site-desktop-top",
+       "text": "Small terminal box holding \"Ada Lovelace\" and \"I build AI products end to end.\" in small monospace type under the big \"Hi, I'm Ada\" heading.",
+       "region": {
+        "x": 17,
+        "y": 36,
+        "w": 31,
+        "h": 14
+       },
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "page text",
+       "text": "Code. Create. Innovate.",
+       "verified": true
+      }
+     ]
+    },
+    {
+     "id": "site.best_work_first",
+     "surface": "site",
+     "by": "ai",
+     "criterion": "Your best work comes first, and each project says the problem, your part, the result, and shows it.",
+     "status": "partial",
+     "value": 0.5,
+     "weight": 3,
+     "note": "Portfolio Rank leads with a screenshot, a clear description, a live demo and a full story, which is good. The cards do not give a result or say what your part was, and the first project starts 1.8 screens down on desktop and 3.3 on a phone.",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "page text",
+       "text": "What's interesting: Votes in face-offs become an ELO leaderboard, with one vote per person per matchup enforced in the database.",
+       "verified": true
+      },
+      {
+       "kind": "measurement",
+       "source": "site.first_project_depth",
+       "text": "First project starts 3.3 screens down on a phone (1.8 on desktop).",
+       "verified": true
+      },
+      {
+       "kind": "screenshot",
+       "source": "site-desktop-s02",
+       "text": "Portfolio Rank card: screenshot, description, \"What's interesting\", Live demo and Full story buttons. No result line.",
+       "region": {
+        "x": 11,
+        "y": 18,
+        "w": 47,
+        "h": 73
+       },
+       "verified": true
+      }
+     ]
+    },
+    {
+     "id": "site.voice",
+     "surface": "site",
+     "by": "ai",
+     "criterion": "It sounds like a person, not a template, and something shows your interests.",
+     "status": "partial",
+     "value": 0.5,
+     "weight": 2,
+     "note": "Your small print sounds like you: the stack notes and the \"What's interesting\" lines are specific and a little funny. The big headings are the stock ones: the slogan, \"Check out my resume!\" and \"I constantly try to improve\".",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "page text",
+       "text": "My second opinion when a bug fights back.",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "page text",
+       "text": "Where I plan a build first, often out loud in voice mode.",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "page text",
+       "text": "Check out my resume!",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "page text",
+       "text": "I constantly try to improve",
+       "verified": true
+      }
+     ]
+    },
+    {
+     "id": "site.craft",
+     "surface": "site",
+     "by": "ai",
+     "criterion": "Visual craft compared with the top sites in your field; obvious unchanged templates are called out.",
+     "status": "partial",
+     "value": 0.5,
+     "weight": 2,
+     "note": "The dark theme, the build chart and the project cards are consistent and look custom. The fixed header has no background, so scrolled text runs through your logo and the Resume button. No peer sites were supplied to compare against.",
+     "evidence": [
+      {
+       "kind": "screenshot",
+       "source": "site-desktop-s04",
+       "text": "The heading \"Where I've built\" shows through the lab.example logo, and \"Expand all\" sits half under the Resume button.",
+       "region": {
+        "x": 3,
+        "y": 2,
+        "w": 94,
+        "h": 8
+       },
+       "verified": true
+      },
+      {
+       "kind": "screenshot",
+       "source": "site-desktop-s02",
+       "text": "Project intro text runs behind the logo and the nav pill and is cut mid-sentence.",
+       "region": {
+        "x": 3,
+        "y": 0,
+        "w": 62,
+        "h": 14
+       },
+       "verified": true
+      },
+      {
+       "kind": "screenshot",
+       "source": "site-desktop-s01",
+       "text": "A faded \"bout me\" button shows through directly behind the logo.",
+       "region": {
+        "x": 3,
+        "y": 3,
+        "w": 21,
+        "h": 6
+       },
+       "verified": true
+      }
+     ]
+    },
+    {
+     "id": "site.not_stale",
+     "surface": "site",
+     "by": "ai",
+     "criterion": "Nothing stale: no \"currently learning\" from years ago, no dead projects up top.",
+     "status": "pass",
+     "value": 1,
+     "weight": 1,
+     "note": "Everything is current: a December 2026 build chart, roles running to the present and a 2026 footer. The chart says 216 changes here and 222 on lab.example, which looks like a caching lag, not staleness.",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "page text",
+       "text": "216 changes shipped in December 2026",
+       "verified": true
+      }
+     ]
+    },
+    {
+     "id": "site.name_visible",
+     "surface": "site",
+     "by": "code",
+     "criterion": "Your full name is easy to read on the first screen.",
+     "status": "partial",
+     "value": 0.5,
+     "weight": 2,
+     "note": "\"Ada Lovelace\" is on the first screen, but only at 11.5px, smaller than a heading (20px or more). Your first name alone is at 60px.",
+     "evidence": []
+    },
+    {
+     "id": "site.primary_action",
+     "surface": "site",
+     "by": "code",
+     "criterion": "The first screen has one obvious next step: contact you, or see your work.",
+     "status": "partial",
+     "value": 0.5,
+     "weight": 2,
+     "note": "\"Projects\" is on the first screen, but as a plain text link, not a button (12 links and buttons are on the first screen; the buttons are \"Resume (opens in a new tab)\").",
+     "evidence": []
+    },
+    {
+     "id": "site.first_project_depth",
+     "surface": "site",
+     "by": "code",
+     "criterion": "On a phone, your first project is within a screen or two of the top.",
+     "status": "fail",
+     "value": 0,
+     "weight": 2,
+     "note": "On a phone your first project starts 3.3 screens down (1.8 on desktop). Within 1.5 is a pass, up to 3 a partial.",
+     "evidence": []
+    },
+    {
+     "id": "site.fast",
+     "surface": "site",
+     "by": "code",
+     "criterion": "Loads fast.",
+     "status": "pass",
+     "value": 1,
+     "weight": 2,
+     "note": "First contentful paint 0.86s, largest contentful paint 0.86s, 772 KB transferred (one desktop Chrome load from the machine that ran the audit, not a field measurement).",
+     "evidence": []
+    },
+    {
+     "id": "site.phone_fit",
+     "surface": "site",
+     "by": "code",
+     "criterion": "Works on a phone without sideways scrolling.",
+     "status": "pass",
+     "value": 1,
+     "weight": 2,
+     "note": "At 390px wide the page is 390px wide.",
+     "evidence": []
+    },
+    {
+     "id": "site.https",
+     "surface": "site",
+     "by": "code",
+     "criterion": "Served over HTTPS.",
+     "status": "pass",
+     "value": 1,
+     "weight": 1,
+     "note": "http redirects to https.",
+     "evidence": []
+    },
+    {
+     "id": "site.links",
+     "surface": "site",
+     "by": "code",
+     "criterion": "No broken links.",
+     "status": "fail",
+     "value": 0,
+     "weight": 2,
+     "note": "1 of 135 links broken: https://other.example/ Golf.com/ (503). 3 block automated checks, so those are unsure, not broken.",
+     "evidence": []
+    },
+    {
+     "id": "site.meta",
+     "surface": "site",
+     "by": "code",
+     "criterion": "Title, description, share image and icon are set.",
+     "status": "pass",
+     "value": 1,
+     "weight": 1,
+     "note": "Title \"Ada Lovelace | Full-Stack Developer\", description, share image and icon are all set.",
+     "evidence": []
+    },
+    {
+     "id": "site.alt_text",
+     "surface": "site",
+     "by": "code",
+     "criterion": "Images have alt text.",
+     "status": "pass",
+     "value": 1,
+     "weight": 1,
+     "note": "34 images: 0 without an alt attribute, 29 with an empty one. 0 links or buttons have no text, label or described image a screen reader could read.",
+     "evidence": []
+    },
+    {
+     "id": "site.contrast",
+     "surface": "site",
+     "by": "code",
+     "criterion": "Text has enough contrast.",
+     "status": "pass",
+     "value": 1,
+     "weight": 1,
+     "note": "222 of 223 text elements have enough contrast. Short: \"ada@ada.example\" at 3.57:1 (needs 4.5:1).",
+     "evidence": []
+    },
+    {
+     "id": "site.clean_load",
+     "surface": "site",
+     "by": "code",
+     "criterion": "Loads without errors: no failed requests, no console errors.",
+     "status": "partial",
+     "value": 0.5,
+     "weight": 1,
+     "note": "1 failed requests and 0 console errors while the page loaded: https://ada.example/monitoring (404).",
+     "evidence": []
+    },
+    {
+     "id": "site.domain_contact",
+     "surface": "site",
+     "by": "code",
+     "criterion": "Own domain, and a clear way to contact you.",
+     "status": "pass",
+     "value": 1,
+     "weight": 1,
+     "note": "On your own domain; a way to contact you was found (an email or profile link, a contact link or a form).",
+     "evidence": []
+    }
+   ],
+   "findings": [
+    {
+     "id": "site-1",
+     "surface": "site",
+     "title": "Put your full name and what you build in the big type",
+     "evidence": [
+      {
+       "kind": "measurement",
+       "source": "site.name_visible",
+       "text": "\"Ada Lovelace\" is on the first screen only at 11.5px. Your first name alone is at 60px.",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "page text",
+       "text": "Code. Create. Innovate.",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "page text",
+       "text": "I build AI products end to end. Open to full-time, part-time or contract roles.",
+       "verified": true
+      },
+      {
+       "kind": "screenshot",
+       "source": "site-desktop-top",
+       "text": "The slogan \"CODE. CREATE. INNOVATE.\" sits above \"Hi, I'm Ada\" and \"Full-Stack Developer\". The specific line is in small monospace type inside the terminal box.",
+       "region": {
+        "x": 17,
+        "y": 16,
+        "w": 43,
+        "h": 35
+       },
+       "verified": true
+      }
+     ],
+     "whyItMatters": "Someone hiring gives the first screen a few seconds. Right now the big type tells them a first name, a job title and a slogan that could sit on any site. Your best line, that you build AI products end to end and are open to roles, is the smallest text on the screen.",
+     "peerComparison": {
+      "measured": false,
+      "text": "No peer sites were supplied, so this was not compared."
+     },
+     "fix": "Change the heading to your full name. Drop the slogan. Move the terminal's two sentences up to the subheading size, in place of \"Full-Stack Developer\". You can keep the terminal box as decoration.",
+     "copyText": "Hi, I'm Ada Lovelace\nFull-stack developer in London. I build AI products end to end.\nOpen to full-time, part-time or contract roles.",
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "site.name_visible",
+      "site.five_second"
+     ]
+    },
+    {
+     "id": "site-2",
+     "surface": "site",
+     "title": "Make \"See my work\" the one obvious button",
+     "evidence": [
+      {
+       "kind": "measurement",
+       "source": "site.primary_action",
+       "text": "\"Projects\" is a plain text link. 12 links and buttons are on the first screen and the only buttons are \"Resume\".",
+       "verified": true
+      },
+      {
+       "kind": "screenshot",
+       "source": "site-desktop-top",
+       "text": "Resume appears twice, top right and beside the social icons. The two largest clickable areas are cards that lead to lab.example and studio.example.",
+       "region": {
+        "x": 17,
+        "y": 52,
+        "w": 40,
+        "h": 27
+       },
+       "verified": true
+      }
+     ],
+     "whyItMatters": "You want a job, and your projects are your proof. The first screen offers a resume download twice and two cards that send people to other sites before they have seen any of your work here.",
+     "peerComparison": {
+      "measured": false,
+      "text": "No peer sites were supplied, so this was not compared."
+     },
+     "fix": "Replace the Resume button next to the social icons with a filled button that jumps to your Projects section. Keep the Resume button in the top right corner. Move the two site cards below the projects. They are already in your footer.",
+     "copyText": "See my work",
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "site.primary_action",
+      "site.five_second"
+     ]
+    },
+    {
+     "id": "site-3",
+     "surface": "site",
+     "title": "On a phone, your first project is 3.3 screens down",
+     "evidence": [
+      {
+       "kind": "measurement",
+       "source": "site.first_project_depth",
+       "text": "First project starts 3.3 screens down on a phone (1.8 on desktop). Within 1.5 is a pass.",
+       "verified": true
+      },
+      {
+       "kind": "screenshot",
+       "source": "site-phone-s01",
+       "text": "A full card that only says \"Check out my resume!\", then a \"Have a project? Let's connect!\" card, both stacked before any project.",
+       "region": {
+        "x": 4,
+        "y": 51,
+        "w": 92,
+        "h": 45
+       },
+       "verified": true
+      }
+     ],
+     "whyItMatters": "Many people will open your link on a phone. They have to scroll past the two site cards, the About text, the map, the stack, a resume card, an email card and the build chart before they see Portfolio Rank. Some will stop before that.",
+     "peerComparison": {
+      "measured": false,
+      "text": "No peer sites were supplied, so this was not compared."
+     },
+     "fix": "Move \"Selected projects\" to sit right under the hero, above the About cards. Remove the \"Check out my resume!\" card, since Resume is already on the first screen. Keep the build chart. It is the strongest card in that grid.",
+     "copyText": null,
+     "effort": "1hour",
+     "thenEffort": null,
+     "resolves": [
+      "site.first_project_depth"
+     ]
+    },
+    {
+     "id": "site-4",
+     "surface": "site",
+     "title": "Your project cards say what and how, but not the result or your part",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "page text",
+       "text": "2,000+ developer portfolios from Emma Bostian's open list, ranked by head-to-head votes instead of A to Z.",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "page text",
+       "text": "Deployed AI receptionists in a 12-client pilot, handling ~120 missed calls a month per client, about 15% of them qualified leads.",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "page text",
+       "text": "ending manual re-entry across ~2,000 orders a month",
+       "verified": true
+      }
+     ],
+     "whyItMatters": "Your experience bullets prove things with numbers. Your two featured projects do not: a reader cannot tell if anyone uses Portfolio Rank, or whether you built it alone. The result is what a hiring person remembers.",
+     "peerComparison": {
+      "measured": false,
+      "text": "No peer sites were supplied, so this was not compared."
+     },
+     "fix": "Add one short line to each project card, under \"What's interesting\", with a real number you have: votes cast, portfolios added, users or releases shipped. Add \"Solo build\" if that is true. Fill in the blanks below with your own figures.",
+     "copyText": "Result so far: [number] votes cast across 2,000+ portfolios, and [number] portfolios added by their owners. Solo build.",
+     "effort": "1hour",
+     "thenEffort": null,
+     "resolves": [
+      "site.best_work_first"
+     ]
+    },
+    {
+     "id": "site-5",
+     "surface": "site",
+     "title": "\"AI-Powered Netflix Clone\" undersells FilmShelf",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "page text",
+       "text": "AI-Powered Netflix Clone",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "page text",
+       "text": "describe your mood in plain language and Gemini turns it into picks, while a recommender learns your taste and explains each one.",
+       "verified": true
+      }
+     ],
+     "whyItMatters": "A reviewer who skims subtitles reads \"Netflix Clone\" as a tutorial project and moves on. The part you built yourself, mood in and explained picks out, is in the paragraph below.",
+     "peerComparison": {
+      "measured": false,
+      "text": "No peer sites were supplied, so this was not compared."
+     },
+     "fix": "Change the subtitle under FilmShelf to name what is yours. You can keep the Netflix comparison in the paragraph.",
+     "copyText": "Describe your mood, get picks that say why they surfaced",
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "site.best_work_first"
+     ]
+    },
+    {
+     "id": "site-6",
+     "surface": "site",
+     "title": "Swap the stock card headings for your own lines",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "page text",
+       "text": "I constantly try to improve",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "page text",
+       "text": "Have a project? Let's connect!",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "page text",
+       "text": "Where I build everything now, one pull request at a time.",
+       "verified": true
+      },
+      {
+       "kind": "screenshot",
+       "source": "site-desktop-s06",
+       "text": "Your footer already has a better line: \"Hiring a full-stack developer, or have a project in mind? Reach out!\"",
+       "region": {
+        "x": 11,
+        "y": 14,
+        "w": 40,
+        "h": 4
+       },
+       "verified": true
+      }
+     ],
+     "whyItMatters": "Your stack notes are the most personal writing on the page, but the large headings around them read like placeholder text. \"Have a project?\" also speaks to clients, while you are looking for a job.",
+     "peerComparison": {
+      "measured": false,
+      "text": "No peer sites were supplied, so this was not compared."
+     },
+     "fix": "Use lines you have already written elsewhere on the page. Put your Claude Code note on the stack card and a shorter version of your footer line on the email card.",
+     "copyText": "Stack card: My tech stack. Where I build everything now, one pull request at a time.\nEmail card: Hiring a full-stack developer? Reach out.",
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "site.voice"
+     ]
+    },
+    {
+     "id": "site-7",
+     "surface": "site",
+     "title": "Scrolled text shows through your logo and the Resume button",
+     "evidence": [
+      {
+       "kind": "screenshot",
+       "source": "site-desktop-s04",
+       "text": "The heading \"Where I've built\" collides with the lab.example logo, and \"Expand all\" is half hidden under the Resume button.",
+       "region": {
+        "x": 3,
+        "y": 2,
+        "w": 94,
+        "h": 8
+       },
+       "verified": true
+      },
+      {
+       "kind": "screenshot",
+       "source": "site-desktop-s02",
+       "text": "The project intro paragraph runs behind the logo and the nav pill.",
+       "region": {
+        "x": 3,
+        "y": 0,
+        "w": 62,
+        "h": 14
+       },
+       "verified": true
+      }
+     ],
+     "whyItMatters": "The page is carefully built, so this stands out. While scrolling on desktop, headings and the logo print on top of each other, and the \"Expand all\" control is partly covered.",
+     "peerComparison": {
+      "measured": false,
+      "text": "No peer sites were supplied, so this was not compared."
+     },
+     "fix": "Give the fixed header a full-width background: your page color at about 80% opacity with a backdrop blur works. Add scroll margin to section headings so they stop below the header.",
+     "copyText": null,
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "site.craft"
+     ]
+    },
+    {
+     "id": "site-8",
+     "surface": "site",
+     "title": "The Riverside Golf link returns an error",
+     "evidence": [
+      {
+       "kind": "measurement",
+       "source": "site.links",
+       "text": "1 of 135 links broken: https://other.example/ Golf.com/ (503).",
+       "verified": true
+      },
+      {
+       "kind": "screenshot",
+       "source": "site-desktop-s05",
+       "text": "\"Riverside Golf Course Management\" with an external link icon, above the bullet about bookings rising from 200 to 260 (+30%).",
+       "region": {
+        "x": 15,
+        "y": 29,
+        "w": 50,
+        "h": 13
+       },
+       "verified": true
+      }
+     ],
+     "whyItMatters": "That role carries one of your best numbers, the +30% in bookings. Someone who clicks through to check it lands on an error page.",
+     "peerComparison": {
+      "measured": false,
+      "text": "No peer sites were supplied, so this was not compared."
+     },
+     "fix": "Open the link yourself. A 503 can be temporary. If it is still down, remove the link from the company name, or point it at one of the six course sites that is still live.",
+     "copyText": null,
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "site.links"
+     ]
+    },
+    {
+     "id": "site-9",
+     "surface": "site",
+     "title": "A request to /monitoring fails on every load",
+     "evidence": [
+      {
+       "kind": "measurement",
+       "source": "site.clean_load",
+       "text": "1 failed request while the page loaded: https://ada.example/monitoring (404).",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "page text",
+       "text": "Sentry Tells me when something breaks in production.",
+       "verified": true
+      }
+     ],
+     "whyItMatters": "A developer who opens the network tab on your portfolio sees a red 404. It may also mean your error reports are not arriving: /monitoring is a common path for Sentry's tunnel in a Next.js app, and you list Sentry in your stack.",
+     "peerComparison": {
+      "measured": false,
+      "text": "No peer sites were supplied, so this was not compared."
+     },
+     "fix": "Check whether /monitoring is your Sentry tunnel route. If it is, make sure your host serves that route, or remove the tunnel option so the browser sends reports straight to Sentry. Then trigger a test error and confirm it shows up.",
+     "copyText": null,
+     "effort": "1hour",
+     "thenEffort": null,
+     "resolves": [
+      "site.clean_load"
+     ]
+    }
+   ],
+   "facts": {
+    "url": "https://ada.example/",
+    "title": "Ada Lovelace | Full-Stack Developer",
+    "description": "Ada Lovelace, full-stack developer in London. AI apps, recommenders and client sites, built with React, Next.js and AI.",
+    "profiles": {
+     "github": [
+      "github.com/ada-dev"
+     ],
+     "linkedin": [
+      "linkedin.com/in/ada-dev"
+     ],
+     "x": [
+      "x.com/ada-dev"
+     ],
+     "email": true
+    },
+    "opening": "Ada Lovelace | Full-Stack Developer Skip to main content Code. Create. Innovate. Hi, I'm Ada Full-Stack Developer ~/whoami :: Ada Lovelace I build AI products end to end. Open to full-time, part-time or contract roles. I build AI products end to end. Open to full-time, part-time or contract roles. Resume (opens in a new tab) I build in public lab.example Try my free tools, then fork one and make it your own. 13 builds · all open source (opens in a new tab) Where I work studio.example Run a service business? Get a website, and every lead followed up. For service businesses (opens in a new tab) lab.example Resume (opens in a new tab) About Projects Experience Contact Get to know me About me I'm Ada, a full-stack developer in London, and I'm all in on AI. These days I build Studio , a platform for service businesses, and consult on AI; before that I spent three years building client apps at a consulting firm. 75+ client sites shipped end to end 30+ open source projects More about me A map of the United States with lines from London, where Ada is based, to the tech hubs he would move to. You seem to be in the London area too. London · home base Hey, neighbor Ready to relocate My tech stack I constantly try to improve Claude Code Where I build everything now, one pull request at a time. Claude Opus 5.5 The model behind Claude Code when I build. Claude Fable 5.2 My orchestrator. It plans the work and directs the other agents. ChatGPT Where",
+    "otherSites": [
+     {
+      "url": "https://lab.example/",
+      "title": "adalab | Public Builder Lab",
+      "description": "Think big. Ship fast. Apps, AI tools, Chrome extensions, local utilities, and the build logs behind them.",
+      "opening": "adalab | Public Builder Lab Skip to main content lab.example Lab Build log What I shipped lately, every build Featured PingBoard and Solara Chrome Extensions Browser tools, local-first What's cookin' Upcoming projects, with a waitlist Notions Loadout Contact Portfolio (opens in a new tab) studio.example ( Studio , opens in a new tab) Lab Build log Featured Chrome Extensions What's cookin' Notions Loadout Contact Portfolio ↗ (opens in a new tab) Working on Build log The Lab Featured Chrome extensions What's cookin' 5 adagames 4 ada's Notions 4 People I follow Loadout AI kit Tech stacks ",
+      "profiles": {
+       "github": [
+        "github.com/ada-dev",
+        "github.com/kunchenguid",
+        "github.com/moomooskycow",
+        "github.com/misty-step"
+       ],
+       "linkedin": [
+        "linkedin.com/in/ada-dev"
+       ],
+       "x": [
+        "x.com/ada-dev",
+        "x.com/kunchenguid",
+        "x.com/moomooskycow",
+        "x.com/nateherk"
+       ],
+       "email": true
+      }
+     }
+    ],
+    "numericClaims": [
+     {
+      "source": "site ada.example",
+      "value": 75,
+      "plus": true,
+      "thing": "sites",
+      "quote": "75+ client sites"
+     },
+     {
+      "source": "site ada.example",
+      "value": 216,
+      "plus": false,
+      "thing": "changes",
+      "quote": "216 changes"
+     },
+     {
+      "source": "site ada.example",
+      "value": 2000,
+      "plus": true,
+      "thing": "portfolios",
+      "quote": "2,000+ developer portfolios"
+     },
+     {
+      "source": "site ada.example",
+      "value": 120,
+      "plus": false,
+      "thing": "calls",
+      "quote": "120 missed calls"
+     },
+     {
+      "source": "site ada.example",
+      "value": 120,
+      "plus": true,
+      "thing": "accounts",
+      "quote": "120+ accounts"
+     },
+     {
+      "source": "site ada.example",
+      "value": 2000,
+      "plus": false,
+      "thing": "orders",
+      "quote": "2,000 orders"
+     },
+     {
+      "source": "site lab.example",
+      "value": 222,
+      "plus": false,
+      "thing": "changes",
+      "quote": "222 changes"
+     }
+    ],
+    "unsupported": []
+   },
+   "corpus": [],
+   "imageIds": [
+    "site-desktop-top",
+    "site-phone-top",
+    "site-desktop-s01",
+    "site-desktop-s02",
+    "site-desktop-s03",
+    "site-desktop-s04",
+    "site-desktop-s05",
+    "site-desktop-s06",
+    "site-phone-s01",
+    "site-phone-s02",
+    "site-phone-s03",
+    "site-phone-s04",
+    "also-1"
+   ],
+   "caveats": [
+    "No peer sites were supplied, so craft is judged on its own and not against top sites in your field.",
+    "The page text was cut off partway through the experience section, so I read the later roles and the contact section from screenshots only.",
+    "The stack grid looks clipped in the screenshots (a faded third row on desktop, \"Claude Opus\" cut at the edge on phone). That is probably a scrolling animation caught mid-move, so I did not count it.",
+    "The header overlap is judged from still screenshots taken mid-scroll. It may look milder in motion.",
+    "I cannot tell from the screenshots whether the stack notes show on the page or only on hover or on a separate stack page. If they are hidden, your voice is harder to find than I have credited.",
+    "That /monitoring is a Sentry route is my guess from the path and your stack list, not something measured.",
+    "The 216 and 222 change counts on your two sites may only differ because the pages were captured at different times."
+   ]
+  },
+  "photo": {
+   "id": "photo",
+   "status": "read",
+   "source": "2 pictures",
+   "summary": "Your site headshot is a real studio photo with a tight crop, a calm backdrop and a warm smile. The picture most people meet is the illustrated GitHub avatar instead, and the headshot is small and a little dark.",
+   "checks": [
+    {
+     "id": "photo.real_photo",
+     "surface": "photo",
+     "by": "ai",
+     "criterion": "It's a real photo of a person, not an illustration, logo or avatar.",
+     "status": "fail",
+     "value": 0,
+     "weight": 3,
+     "note": "This is a drawing, not a camera photo. The brush texture and pencil hatching are visible across the face, jacket and background.",
+     "evidence": [
+      {
+       "kind": "screenshot",
+       "source": "avatar-github",
+       "text": "Painted and hatched texture across the whole picture, including the face, the blazer and the background.",
+       "region": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 100
+       },
+       "verified": true
+      }
+     ]
+    },
+    {
+     "id": "photo.framing",
+     "surface": "photo",
+     "by": "ai",
+     "criterion": "Face fills most of the frame, cropped at head and shoulders; eyes visible and in focus.",
+     "status": "pass",
+     "value": 1,
+     "weight": 2,
+     "note": "Head and shoulders, the face fills most of the frame and the eyes are clear.",
+     "evidence": []
+    },
+    {
+     "id": "photo.light",
+     "surface": "photo",
+     "by": "ai",
+     "criterion": "Light is soft and even, with no harsh shadows, backlight or colour cast.",
+     "status": "pass",
+     "value": 1,
+     "weight": 2,
+     "note": "The drawn light is soft and even across the face, with no hard shadows.",
+     "evidence": []
+    },
+    {
+     "id": "photo.background",
+     "surface": "photo",
+     "by": "ai",
+     "criterion": "The background is calm and doesn't compete with you.",
+     "status": "partial",
+     "value": 0.5,
+     "weight": 1,
+     "note": "The background is patches of blue, green and yellow brushwork. It is soft, but at small avatar sizes the bright patches pull the eye away from the face.",
+     "evidence": [
+      {
+       "kind": "screenshot",
+       "source": "avatar-github",
+       "text": "Bright yellow and white painted patches among blue and green, to the left of the head and in the top right corner.",
+       "region": {
+        "x": 0,
+        "y": 0,
+        "w": 30,
+        "h": 60
+       },
+       "verified": true
+      }
+     ]
+    },
+    {
+     "id": "photo.expression_fit",
+     "surface": "photo",
+     "by": "ai",
+     "criterion": "Expression is approachable and the look fits your field.",
+     "status": "pass",
+     "value": 1,
+     "weight": 1,
+     "note": "An open smile with a blazer and open collar reads friendly and professional.",
+     "evidence": []
+    },
+    {
+     "id": "photo.size",
+     "surface": "photo",
+     "by": "code",
+     "criterion": "Big enough to stay sharp at every size it's shown.",
+     "status": "pass",
+     "value": 1,
+     "weight": 1,
+     "note": "460x460px.",
+     "evidence": []
+    },
+    {
+     "id": "photo.same_image",
+     "surface": "photo",
+     "by": "ai",
+     "criterion": "The same image everywhere people meet you.",
+     "status": "partial",
+     "value": 0.6666666666666666,
+     "weight": 2,
+     "note": "2 different pictures across 3 places: (1) GitHub avatar, RankBoard profile; (2) ada.example first screen.",
+     "evidence": []
+    }
+   ],
+   "findings": [
+    {
+     "id": "photo-1",
+     "surface": "photo",
+     "title": "The picture people meet most is a drawing, not your photo",
+     "evidence": [
+      {
+       "kind": "screenshot",
+       "source": "avatar-github",
+       "text": "A watercolour-style illustration with visible brush and pencil texture, used as the GitHub avatar and on the RankBoard profile.",
+       "region": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 100
+       },
+       "verified": true
+      },
+      {
+       "kind": "screenshot",
+       "source": "site-portrait-1",
+       "text": "A real studio headshot, shown only on the first screen of ada.example.",
+       "region": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 100
+       },
+       "verified": true
+      }
+     ],
+     "whyItMatters": "Your GitHub avatar is shown in more places than any other picture of you. Someone deciding whether to interview you sees a drawing there and a studio photo on your site. Two different pictures make it harder to be sure both profiles are yours, and a real photo builds trust faster than artwork.",
+     "peerComparison": {
+      "measured": false,
+      "text": "No peer photos were given to compare against."
+     },
+     "fix": "Upload your site headshot as your GitHub avatar and as your RankBoard profile picture, so the same real photo appears everywhere. Use the full-size original, not the 320px copy from your site. The drawing is well made, so keep it for somewhere personal if you like it.",
+     "copyText": null,
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "photo.real_photo",
+      "photo.same_image"
+     ]
+    },
+    {
+     "id": "photo-2",
+     "surface": "photo",
+     "title": "Your site headshot is only 320px across",
+     "evidence": [
+      {
+       "kind": "measurement",
+       "source": "photo.size",
+       "text": "site-portrait-1: 320x320px. Profiles show a photo up to about 400px across, so this one is stretched there.",
+       "verified": true
+      }
+     ],
+     "whyItMatters": "This is your best picture, but at 320px it turns soft as soon as a profile shows it larger, and on sharp phone and laptop screens it already looks slightly blurry on your own site.",
+     "peerComparison": {
+      "measured": false,
+      "text": "Peer photo sizes were not measured."
+     },
+     "fix": "Find the original file of this headshot and export a square copy at 800x800px or larger. Put that copy on your site, where it will still display at 320px, and use the same file for GitHub and your other profiles.",
+     "copyText": null,
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "photo.size"
+     ]
+    },
+    {
+     "id": "photo-3",
+     "surface": "photo",
+     "title": "The site headshot looks dim on the page",
+     "evidence": [
+      {
+       "kind": "screenshot",
+       "source": "site-portrait-1",
+       "text": "The white shirt reads grey and the face is muted, inside a circle on a dark navy page.",
+       "region": {
+        "x": 22,
+        "y": 18,
+        "w": 56,
+        "h": 80
+       },
+       "verified": true
+      }
+     ],
+     "whyItMatters": "Your face is the first thing a visitor's eye goes to on that screen. When it is dim it sinks into the dark page and the warm smile loses its effect.",
+     "peerComparison": {
+      "measured": false,
+      "text": "No peer photos were given to compare against."
+     },
+     "fix": "Check whether your site lays a dark tint or lowered opacity over the picture. If it does, remove it so the photo shows at full brightness. If the file itself is dark, raise the exposure in any photo editor until the shirt reads white and the skin tones look natural, then upload it again.",
+     "copyText": null,
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "photo.light"
+     ]
+    }
+   ],
+   "facts": {
+    "primary": "avatar-github",
+    "verdict": "Make the studio headshot from your site your photo everywhere. It is a real photograph with a head and shoulders crop, a calm backdrop and a warm smile. Brighten it a little and use a larger copy of the file. The illustration is well made but it is not a photo.",
+    "best": "site-portrait-1",
+    "photos": [
+     {
+      "id": "avatar-github",
+      "label": "GitHub avatar, as GitHub serves it",
+      "shownOn": [
+       "GitHub avatar",
+       "RankBoard profile"
+      ],
+      "width": 460,
+      "height": 460,
+      "kind": "illustration",
+      "description": "A watercolour-style drawing of a smiling man in a navy blazer and open-collar blue shirt against a painted blue and green background."
+     },
+     {
+      "id": "site-portrait-1",
+      "label": "Picture on ada.example, first screen: shown at 320x320px, described by the site as \"Professional headshot of Ada Lovelace, a full-stack developer\" (as drawn)",
+      "shownOn": [
+       "ada.example first screen"
+      ],
+      "width": 320,
+      "height": 320,
+      "kind": "photograph",
+      "description": "A studio headshot of a smiling man in a grey suit, white shirt and red tie against a dark grey backdrop, cropped to a circle.",
+      "found": true
+     }
+    ],
+    "samePictureGroups": [],
+    "unsupported": []
+   },
+   "corpus": [],
+   "imageIds": [
+    "avatar-github",
+    "site-portrait-1"
+   ],
+   "caveats": [
+    "The site headshot is a small 320px image captured as it is drawn on the page, so the dimness may come from the site's styling or from compression, not from the original photo.",
+    "I compared the two images only as pictures. I did not judge whether they show the same person.",
+    "Your field was not given. I took \"full-stack developer\" from your site's own description of the picture when judging what the photo signals.",
+    "No peer photos were provided, so nothing here is compared against others in your field."
+   ],
+   "potentialScore": 88,
+   "advice": [
+    "This is your strongest picture. Use it everywhere a person might look you up: GitHub, your RankBoard profile, LinkedIn and your resume, as well as your site.",
+    "Brighten it. The shirt reads grey and the face is dim. If your site puts a dark tint or lowered opacity on the picture, remove it. If the file itself is dark, lift the exposure until the shirt reads white.",
+    "Start from the original file at 800x800px or larger. The 320px copy will look soft when a profile stretches it to about 400px.",
+    "Replace this drawing with your site headshot on GitHub and your RankBoard profile. It is the picture people meet most, and someone hiring wants to see a real photo."
+   ]
+  },
+  "together": {
+   "id": "together",
+   "status": "read",
+   "source": "site, github, photo",
+   "summary": "Your name, handle and city match on your site and GitHub, and your site says clearly what you do: \"I build AI products end to end.\" GitHub does not back it up yet: no bio, a different employer, a different picture and an older portfolio count.",
+   "checks": [
+    {
+     "id": "together.one_story",
+     "surface": "together",
+     "by": "ai",
+     "criterion": "One clear \"what I do\" across every place you show up.",
+     "status": "partial",
+     "value": 0.5,
+     "weight": 3,
+     "note": "Your site says what you do in one clear line and names Studio as where you work. GitHub has no bio at all and lists a different company, so the story stops when someone moves from one to the other.",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "site",
+       "text": "I build AI products end to end.",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "github",
+       "text": "\"bio\": null",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "github",
+       "text": "\"company\": \"Mesa Technologies Inc.\"",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "site",
+       "text": "Where I work studio.example",
+       "verified": true
+      }
+     ]
+    },
+    {
+     "id": "together.same_identity",
+     "surface": "together",
+     "by": "ai",
+     "criterion": "Same photo, same name, same story.",
+     "status": "partial",
+     "value": 0.5,
+     "weight": 3,
+     "note": "The name \"Ada Lovelace\" and the handle ada-dev match on both places. The picture does not: GitHub shows an illustration and your site shows a studio headshot, and no two places share one picture.",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "photo",
+       "text": "The picture most people meet is the illustrated GitHub avatar instead",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "photo",
+       "text": "\"samePictureGroups\": []",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "github",
+       "text": "\"name\": \"Ada Lovelace\"",
+       "verified": true
+      }
+     ]
+    },
+    {
+     "id": "together.cross_links",
+     "surface": "together",
+     "by": "code",
+     "criterion": "Each place links to the others, so someone who finds one finds all.",
+     "status": "partial",
+     "value": 0.75,
+     "weight": 2,
+     "note": "3 of 4 links between your places exist. Missing: GitHub to LinkedIn. Present: Your site to GitHub; Your site to LinkedIn; GitHub to your site.",
+     "evidence": []
+    }
+   ],
+   "findings": [
+    {
+     "id": "together-1",
+     "surface": "together",
+     "title": "GitHub says you work at Mesa Technologies Inc. and your site says Studio",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "github",
+       "text": "\"company\": \"Mesa Technologies Inc.\"",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "site",
+       "text": "Where I work studio.example",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "site",
+       "text": "These days I build Studio",
+       "verified": true
+      }
+     ],
+     "whyItMatters": "A recruiter who checks both places sees two different current employers and cannot tell which is true. That kind of doubt is easy to remove, and costly to leave when you are looking for a job.",
+     "peerComparison": {
+      "measured": false,
+      "text": "Consistency across places was not measured for peers."
+     },
+     "fix": "Open GitHub profile settings and change the Company field to match your site. If Mesa Technologies Inc. is an old job, replace it. If it is the company behind Studio, keep one name in the field and say how the two connect in one line on your site's About section.",
+     "copyText": "Studio",
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "together.one_story",
+      "github.same_story"
+     ]
+    },
+    {
+     "id": "together-2",
+     "surface": "together",
+     "title": "Your GitHub bio is empty while your site already has the right line",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "github",
+       "text": "\"bio\": null",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "site",
+       "text": "I build AI products end to end. Open to full-time, part-time or contract roles.",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "site",
+       "text": "I'm Ada, a full-stack developer in London",
+       "verified": true
+      }
+     ],
+     "whyItMatters": "Someone who lands on GitHub first sees 85 repos and no sentence saying what you do or that you are open to work. Your site says both well, so use the same words in both places.",
+     "peerComparison": {
+      "measured": false,
+      "text": "Consistency across places was not measured for peers."
+     },
+     "fix": "Paste your site's own line into the GitHub bio field. It fits within GitHub's 160 character limit.",
+     "copyText": "Full-stack developer in London. I build AI products end to end. Open to full-time, part-time or contract roles.",
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "together.one_story",
+      "github.same_story"
+     ]
+    },
+    {
+     "id": "together-3",
+     "surface": "together",
+     "title": "GitHub shows an illustration and your site shows a studio headshot",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "photo",
+       "text": "The picture most people meet is the illustrated GitHub avatar instead",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "photo",
+       "text": "Make the studio headshot from your site your photo everywhere.",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "photo",
+       "text": "\"samePictureGroups\": []",
+       "verified": true
+      }
+     ],
+     "whyItMatters": "One picture across every place lets a person see at a glance that they have found the same Ada Lovelace. Today the GitHub avatar is a drawing and the site headshot is a photo, so that quick match is not there.",
+     "peerComparison": {
+      "measured": false,
+      "text": "Consistency across places was not measured for peers."
+     },
+     "fix": "Upload the studio headshot from ada.example as your GitHub avatar, and use the same file on LinkedIn and anywhere else you have a profile. Start from the original file, not the 320px copy on the site, and brighten it a little first.",
+     "copyText": null,
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "together.same_identity",
+      "photo.same_image"
+     ]
+    },
+    {
+     "id": "together-4",
+     "surface": "together",
+     "title": "GitHub does not link to your LinkedIn",
+     "evidence": [
+      {
+       "kind": "measurement",
+       "source": "together.cross_links",
+       "text": "3 of 4 links between your places exist. Missing: GitHub to LinkedIn.",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "site",
+       "text": "linkedin.com/in/ada-dev",
+       "verified": true
+      }
+     ],
+     "whyItMatters": "A hiring manager who starts on GitHub has no one-click way to your work history. Your site links to LinkedIn already, so GitHub is the only gap.",
+     "peerComparison": {
+      "measured": false,
+      "text": "Cross-links were not measured for peers."
+     },
+     "fix": "In GitHub profile settings, add your LinkedIn address as a social link. You have three social links now and GitHub allows four.",
+     "copyText": "https://other.example/",
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "together.cross_links"
+     ]
+    },
+    {
+     "id": "together-5",
+     "surface": "together",
+     "title": "RankBoard is \"1,700+\" on GitHub and \"2,000+\" on your site",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "github",
+       "text": "1,700+ community-curated portfolios",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "github",
+       "text": "1,700+ community-curated developer portfolios",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "site",
+       "text": "2,000+ developer portfolios",
+       "verified": true
+      }
+     ],
+     "whyItMatters": "It is the same project with two different sizes. A reader who sees both wonders which is current, and the smaller one undersells the project.",
+     "peerComparison": {
+      "measured": false,
+      "text": "Consistency across places was not measured for peers."
+     },
+     "fix": "Use \"2,000+\" everywhere. Change the rank-board repo description and the matching line in its README. A round number like this will stay true for a while.",
+     "copyText": "The best developer portfolios. Ranked. ELO + AI scoring for 2,000+ community-curated portfolios.",
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "site.not_stale"
+     ]
+    },
+    {
+     "id": "together-6",
+     "surface": "together",
+     "title": "GitHub's main website link goes to your lab, not to the page that says you are open to roles",
+     "evidence": [
+      {
+       "kind": "quote",
+       "source": "github",
+       "text": "\"blog\": \"lab.example\"",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "site",
+       "text": "adalab | Public Builder Lab",
+       "verified": true
+      },
+      {
+       "kind": "quote",
+       "source": "site",
+       "text": "Open to full-time, part-time or contract roles.",
+       "verified": true
+      }
+     ],
+     "whyItMatters": "You want a job. The most visible link on your GitHub profile opens the builder lab, which does not say you are open to work. The portfolio, which does, sits lower in the social links.",
+     "peerComparison": {
+      "measured": false,
+      "text": "Consistency across places was not measured for peers."
+     },
+     "fix": "Swap the two. Put the portfolio in the GitHub Website field and move lab.example down to a social link. With LinkedIn added, that makes four social links, which is the limit.",
+     "copyText": "https://ada.example",
+     "effort": "5min",
+     "thenEffort": null,
+     "resolves": [
+      "together.one_story"
+     ]
+    }
+   ],
+   "facts": {
+    "mismatches": [
+     {
+      "what": "current employer",
+      "values": [
+       {
+        "where": "GitHub company field",
+        "value": "Mesa Technologies Inc."
+       },
+       {
+        "where": "site ada.example",
+        "value": "Where I work studio.example"
+       }
+      ]
+     },
+     {
+      "what": "one line saying what you do",
+      "values": [
+       {
+        "where": "GitHub bio",
+        "value": "empty"
+       },
+       {
+        "where": "site ada.example",
+        "value": "I build AI products end to end."
+       }
+      ]
+     },
+     {
+      "what": "photo",
+      "values": [
+       {
+        "where": "GitHub avatar",
+        "value": "illustration: a watercolour-style drawing, navy blazer, painted blue and green background"
+       },
+       {
+        "where": "site ada.example first screen",
+        "value": "photograph: studio headshot, grey suit, white shirt and red tie, dark grey backdrop"
+       }
+      ]
+     },
+     {
+      "what": "link to LinkedIn",
+      "values": [
+       {
+        "where": "GitHub social links",
+        "value": "none"
+       },
+       {
+        "where": "site ada.example",
+        "value": "linkedin.com/in/ada-dev"
+       }
+      ]
+     },
+     {
+      "what": "number of portfolios in RankBoard",
+      "values": [
+       {
+        "where": "GitHub description of rank-board",
+        "value": "1,700+ community-curated portfolios"
+       },
+       {
+        "where": "README of rank-board",
+        "value": "1,700+ community-curated developer portfolios"
+       },
+       {
+        "where": "site ada.example",
+        "value": "2,000+ developer portfolios"
+       }
+      ]
+     }
+    ],
+    "numberCandidates": [
+     {
+      "thing": "portfolios",
+      "values": [
+       {
+        "source": "GitHub description of rank-board",
+        "value": 1700,
+        "quote": "1,700+ community-curated portfolios"
+       },
+       {
+        "source": "README of rank-board",
+        "value": 1700,
+        "quote": "1,700+ community-curated developer portfolios"
+       },
+       {
+        "source": "site ada.example",
+        "value": 2000,
+        "quote": "2,000+ developer portfolios"
+       }
+      ]
+     },
+     {
+      "thing": "changes",
+      "values": [
+       {
+        "source": "site ada.example",
+        "value": 216,
+        "quote": "216 changes"
+       },
+       {
+        "source": "site lab.example",
+        "value": 222,
+        "quote": "222 changes"
+       }
+      ]
+     }
+    ],
+    "unsupported": []
+   },
+   "corpus": [],
+   "imageIds": [],
+   "caveats": [
+    "I was given text for your site and GitHub only. No LinkedIn or resume text was included, so I could not check the name, title, employer or photo there.",
+    "I did not see the pictures. The photo finding rests on the photo block, which says the GitHub avatar is an illustration and the site picture is a studio photograph.",
+    "I cannot tell whether Mesa Technologies Inc. and Studio are related. If one is the company behind the other, the fix is a line that connects them, not a replacement.",
+    "The \"2,000+ developer portfolios\" quote was read from your site by code and I was not shown the words around it. I treated it as the RankBoard count because the wording matches the repo description.",
+    "Code also flagged \"216 changes\" on the portfolio and \"222 changes\" on lab.example. I could not tell from the words given whether they count the same thing over the same period, so I left it out."
+   ]
+  }
+ },
+ "critic": {
+  "ran": true,
+  "headline": "Your project write-ups, experience numbers and pinned repos are specific, current and clearly yours. The change that would matter most is making your studio headshot your GitHub avatar, so the picture most people meet is a real photo of you.",
+  "decisions": [
+   {
+    "id": "photo-1",
+    "decision": "keep",
+    "reason": "generic",
+    "note": "The two screenshots show a drawing on GitHub and a real photo on your site, and the swap takes five minutes.",
+    "rewrite": null
+   },
+   {
+    "id": "photo-2",
+    "decision": "remove",
+    "reason": "wrong",
+    "note": "The 320px figure looks to be the size the picture is shown at on your page, not the size of the file, and the photo size check itself passed at 460px.",
+    "rewrite": null
+   },
+   {
+    "id": "photo-3",
+    "decision": "keep",
+    "reason": "generic",
+    "note": "The screenshot shows the shirt reading grey, and the fix starts with a quick check of whether the page or the file is the cause.",
+    "rewrite": null
+   },
+   {
+    "id": "site-1",
+    "decision": "keep",
+    "reason": "generic",
+    "note": "Your full name is measured at 11.5px and your best line is in the small print, and the text to paste uses only your own words.",
+    "rewrite": null
+   },
+   {
+    "id": "site-2",
+    "decision": "keep",
+    "reason": "generic",
+    "note": "The only buttons on your first screen are Resume, and your projects are the proof someone hiring wants to see.",
+    "rewrite": null
+   },
+   {
+    "id": "site-3",
+    "decision": "keep",
+    "reason": "generic",
+    "note": "This is a measured fail on a phone, and the fix names exactly which cards to move and which to drop.",
+    "rewrite": null
+   },
+   {
+    "id": "site-4",
+    "decision": "keep",
+    "reason": "generic",
+    "note": "Your experience bullets carry numbers and your project cards do not, so this is a real gap that only you can fill in.",
+    "rewrite": null
+   },
+   {
+    "id": "site-5",
+    "decision": "keep",
+    "reason": "generic",
+    "note": "It quotes your own subtitle and your own better description, and the change is one line.",
+    "rewrite": null
+   },
+   {
+    "id": "site-6",
+    "decision": "keep",
+    "reason": "generic",
+    "note": "It names the exact headings and replaces them with lines you have already written.",
+    "rewrite": null
+   },
+   {
+    "id": "site-7",
+    "decision": "keep",
+    "reason": "generic",
+    "note": "Two screenshots show text running behind your header, and the craft check saw the same thing.",
+    "rewrite": null
+   },
+   {
+    "id": "site-8",
+    "decision": "keep",
+    "reason": "generic",
+    "note": "The link did return an error, and the fix rightly asks you to check it yourself first because it may be temporary.",
+    "rewrite": null
+   },
+   {
+    "id": "site-9",
+    "decision": "keep",
+    "reason": "generic",
+    "note": "The failed request is measured, and it is worth an hour to confirm your error reports are still arriving.",
+    "rewrite": null
+   },
+   {
+    "id": "github-1",
+    "decision": "keep",
+    "reason": "generic",
+    "note": "The README check found no picture of any product, and you already have clips for two of them.",
+    "rewrite": null
+   },
+   {
+    "id": "github-2",
+    "decision": "rewrite",
+    "reason": "generic",
+    "note": "The point is right, but the text to paste repeated a portfolio count and a scoring description that two other findings ask you to settle first, so that one line now makes neither claim.",
+    "rewrite": {
+     "title": "Your profile has no bio and no profile README",
+     "whyItMatters": "You are marked as hireable and you have 85 public repos, but nothing at the top of the profile says what you build. A recruiter has to work it out from six pin cards. Your hire-me page is also only reachable through a small social link.",
+     "fix": "Paste the first line below into the bio field. It fits GitHub's 160 character limit. Then create a public repo named ada-dev/ada-dev and paste the rest in as its README, so the hire-me link sits at the top of your profile. The RankBoard line leaves out the portfolio count and how the scoring works, because two other findings ask you to settle those first. Add them back once they are settled.",
+     "copyText": "I build software in public: Quill (local dictation for Windows), PingBoard (self-hosted uptime monitoring), RankBoard. TypeScript, Rust, Cloudflare.\n\n## Hi, I'm Ada Lovelace\n\nI build software in public from London. Every build is logged at [lab.example](https://lab.example). My hire-me page is [ada.example](https://ada.example).\n\n- **Quill**: private, local-first dictation for Windows. Rust and whisper.cpp.\n- **PingBoard**: open-source uptime monitoring and public status pages that run in your own Cloudflare account.\n- **RankBoard**: developer portfolios, ranked by head-to-head votes.\n- **FilmShelf**: movie and TV show discovery with AI-powered search."
+    }
+   },
+   {
+    "id": "github-3",
+    "decision": "keep",
+    "reason": "generic",
+    "note": "Two of your six pins are your own sites and the portfolio is first, so the slot is better spent on a product, once you have checked the suggested repo is ready.",
+    "rewrite": null
+   },
+   {
+    "id": "github-4",
+    "decision": "keep",
+    "reason": "generic",
+    "note": "Each gap is measured or quoted from your own READMEs, and the values to paste are ready.",
+    "rewrite": null
+   },
+   {
+    "id": "github-5",
+    "decision": "keep",
+    "reason": "generic",
+    "note": "Your description and your README give different answers about what the AI does, and this is the core claim of the project.",
+    "rewrite": null
+   },
+   {
+    "id": "github-6",
+    "decision": "remove",
+    "reason": "duplicate",
+    "note": "The finding that compares GitHub with your site asks for the same change to the Company field and gives you the text to paste.",
+    "rewrite": null
+   },
+   {
+    "id": "together-1",
+    "decision": "keep",
+    "reason": "generic",
+    "note": "GitHub and your site name two different employers, and one field change clears it up.",
+    "rewrite": null
+   },
+   {
+    "id": "together-2",
+    "decision": "remove",
+    "reason": "duplicate",
+    "note": "The GitHub finding already fills the bio and adds a profile README, though your site's own line is a fine choice for the bio if you want the words to match.",
+    "rewrite": null
+   },
+   {
+    "id": "together-3",
+    "decision": "remove",
+    "reason": "duplicate",
+    "note": "This asks for the same avatar swap as the first photo finding, which has the screenshots to back it.",
+    "rewrite": null
+   },
+   {
+    "id": "together-4",
+    "decision": "keep",
+    "reason": "generic",
+    "note": "It is the one missing link between your places, and the address comes from your own site.",
+    "rewrite": null
+   },
+   {
+    "id": "together-5",
+    "decision": "rewrite",
+    "reason": "generic",
+    "note": "The point stands, but the text to paste kept the \"ELO + AI scoring\" wording that another finding asks you to fix, so the fix now only changes the number.",
+    "rewrite": {
+     "title": "RankBoard is \"1,700+\" on GitHub and \"2,000+\" on your site",
+     "whyItMatters": "It is the same project with two different sizes. A reader who sees both wonders which is current, and the smaller one undersells the project.",
+     "fix": "Check which count is true today and use it everywhere. If it is 2,000+, change the number in the rank-board repo description and the matching line in its README. Do this in the same edit as the fix to the AI wording in that description, so you only rewrite it once. A round number like this will stay true for a while.",
+     "copyText": null
+    }
+   },
+   {
+    "id": "together-6",
+    "decision": "keep",
+    "reason": "generic",
+    "note": "You want a job, and the most visible link on your GitHub profile should open the page that says you are open to roles.",
+    "rewrite": null
+   }
+  ],
+  "caveats": [
+   "Your LinkedIn and resume were not read in this audit, so the checks across places compare only your site, GitHub and photos.",
+   "No peer sites, profiles or photos were supplied, so nothing here is measured against other people in your field.",
+   "Site speed comes from one desktop load on the machine that ran the audit, not from real visitors.",
+   "Three links on your site block automated checks, so they are unsure, not confirmed working."
+  ]
+ },
+ "steps": [
+  {
+   "kind": "start",
+   "by": "code",
+   "stage": "site",
+   "narration": "Opening your site in a real browser, on a desktop and on a phone.",
+   "log": "browser capture started",
+   "job": true,
+   "seq": 0,
+   "at": "2026-12-16T23:08:05.343Z"
+  },
+  {
+   "kind": "start",
+   "by": "code",
+   "narration": "Opening your GitHub the way a stranger on a phone would.",
+   "log": "reading github.com/ada-dev",
+   "seq": 1,
+   "at": "2026-12-16T23:08:05.407Z",
+   "stage": "github"
+  },
+  {
+   "kind": "log",
+   "by": "code",
+   "log": "github: \"bio\": null. profile README: 404",
+   "seq": 2,
+   "at": "2026-12-16T23:08:09.218Z",
+   "stage": "github"
+  },
+  {
+   "kind": "log",
+   "by": "code",
+   "log": "6 pins. last public push today",
+   "seq": 3,
+   "at": "2026-12-16T23:08:09.218Z",
+   "stage": "github"
+  },
+  {
+   "kind": "log",
+   "by": "ai",
+   "narration": "Reading 6 READMEs, looking for the product.",
+   "question": "Does each README show the thing it describes?",
+   "log": "reading 6 READMEs (76,119 characters)",
+   "seq": 4,
+   "at": "2026-12-16T23:08:09.235Z",
+   "stage": "github"
+  },
+  {
+   "kind": "surface_done",
+   "by": null,
+   "score": 61,
+   "log": "github: 61 of 100",
+   "seq": 5,
+   "at": "2026-12-16T23:11:07.227Z",
+   "stage": "github"
+  },
+  {
+   "kind": "start",
+   "by": "code",
+   "narration": "Opening your site the way a stranger would.",
+   "log": "fetching ada.example",
+   "seq": 6,
+   "at": "2026-12-16T23:11:07.324Z",
+   "stage": "site"
+  },
+  {
+   "kind": "log",
+   "by": "code",
+   "log": "also reading lab.example",
+   "seq": 7,
+   "at": "2026-12-16T23:11:12.819Z",
+   "stage": "site"
+  },
+  {
+   "kind": "log",
+   "by": "code",
+   "log": "ada.example answers over https",
+   "seq": 8,
+   "at": "2026-12-16T23:11:22.641Z",
+   "stage": "site"
+  },
+  {
+   "kind": "log",
+   "by": "code",
+   "log": "first paint 0.86s (one desktop Chrome load from the machine that ran the audit, not a field measurement)",
+   "seq": 9,
+   "at": "2026-12-16T23:11:22.641Z",
+   "stage": "site"
+  },
+  {
+   "kind": "log",
+   "by": "code",
+   "narration": "Clicking every link you've put your name behind.",
+   "log": "135 links checked. 1 broken: 503",
+   "seq": 10,
+   "at": "2026-12-16T23:11:22.641Z",
+   "stage": "site"
+  },
+  {
+   "kind": "log",
+   "by": "ai",
+   "narration": "Reading your first screen like a recruiter with five seconds.",
+   "question": "Can a stranger say who you are, what you do and what to do next?",
+   "log": "looking at 12 screenshots of ada.example",
+   "shot": "site-desktop-top",
+   "seq": 11,
+   "at": "2026-12-16T23:11:22.641Z",
+   "stage": "site"
+  },
+  {
+   "kind": "log",
+   "by": "ai",
+   "log": "five-second test: who partly; what partly; next partly",
+   "seq": 12,
+   "at": "2026-12-16T23:14:31.028Z",
+   "stage": "site"
+  },
+  {
+   "kind": "surface_done",
+   "by": null,
+   "score": 60,
+   "log": "site: 60 of 100",
+   "seq": 13,
+   "at": "2026-12-16T23:14:31.037Z",
+   "stage": "site"
+  },
+  {
+   "kind": "start",
+   "by": "code",
+   "narration": "Looking at the face you put on your work.",
+   "log": "collecting your pictures",
+   "seq": 14,
+   "at": "2026-12-16T23:14:31.146Z",
+   "stage": "photo"
+  },
+  {
+   "kind": "log",
+   "by": "code",
+   "shot": "avatar-github",
+   "log": "GitHub avatar, as GitHub serves it: 460x460px, shown on GitHub avatar, RankBoard profile",
+   "seq": 15,
+   "at": "2026-12-16T23:14:31.157Z",
+   "stage": "photo"
+  },
+  {
+   "kind": "log",
+   "by": "code",
+   "shot": "site-portrait-1",
+   "log": "Picture on ada.example, first screen: shown at 320x320px, described by the site as \"Professional headshot of Ada Lovelace, a full-stack developer\" (as drawn): 320x320px, shown on ada.example first screen",
+   "seq": 16,
+   "at": "2026-12-16T23:14:31.157Z",
+   "stage": "photo"
+  },
+  {
+   "kind": "log",
+   "by": "ai",
+   "narration": "Is this a photo of a person, and is it a good one?",
+   "question": "Is this a real photo, and would you trust the person in it with your project?",
+   "shot": "avatar-github",
+   "log": "looking at 2 pictures",
+   "seq": 17,
+   "at": "2026-12-16T23:14:31.157Z",
+   "stage": "photo"
+  },
+  {
+   "kind": "log",
+   "by": "ai",
+   "shot": "avatar-github",
+   "log": "avatar-github: illustration. A watercolour-style drawing of a smiling man in a navy blazer and open-collar blue shirt against a painted blue and green background.",
+   "seq": 18,
+   "at": "2026-12-16T23:15:48.963Z",
+   "stage": "photo"
+  },
+  {
+   "kind": "log",
+   "by": "ai",
+   "shot": "site-portrait-1",
+   "log": "site-portrait-1: photograph. A studio headshot of a smiling man in a grey suit, white shirt and red tie against a dark grey backdrop, cropped to a circle.",
+   "seq": 19,
+   "at": "2026-12-16T23:15:48.963Z",
+   "stage": "photo"
+  },
+  {
+   "kind": "surface_done",
+   "by": null,
+   "score": 61,
+   "log": "photo: 61 of 100",
+   "seq": 20,
+   "at": "2026-12-16T23:15:48.981Z",
+   "stage": "photo"
+  },
+  {
+   "kind": "start",
+   "by": "code",
+   "narration": "Putting every place side by side.",
+   "log": "comparing site, github, photo",
+   "seq": 21,
+   "at": "2026-12-16T23:15:49.026Z",
+   "stage": "together"
+  },
+  {
+   "kind": "log",
+   "by": "code",
+   "log": "3 of 4 links between your places exist. Missing: GitHub to LinkedIn. Present: Your site to GitHub; Your site to LinkedIn; GitHub to your site.",
+   "seq": 22,
+   "at": "2026-12-16T23:15:49.026Z",
+   "stage": "together"
+  },
+  {
+   "kind": "log",
+   "by": "code",
+   "log": "2 numbers differ between places: portfolios, changes",
+   "seq": 23,
+   "at": "2026-12-16T23:15:49.027Z",
+   "stage": "together"
+  },
+  {
+   "kind": "log",
+   "by": "ai",
+   "narration": "Checking that every place tells the same story.",
+   "question": "Would someone who found two of these know they are the same person, doing the same thing?",
+   "log": "comparing what 3 places say",
+   "seq": 24,
+   "at": "2026-12-16T23:15:49.027Z",
+   "stage": "together"
+  },
+  {
+   "kind": "log",
+   "by": "ai",
+   "log": "current employer: GitHub company field \"Mesa Technologies Inc.\" vs site ada.example \"Where I work studio.example\"",
+   "seq": 25,
+   "at": "2026-12-16T23:17:28.987Z",
+   "stage": "together"
+  },
+  {
+   "kind": "log",
+   "by": "ai",
+   "log": "one line saying what you do: GitHub bio \"empty\" vs site ada.example \"I build AI products end to end.\"",
+   "seq": 26,
+   "at": "2026-12-16T23:17:28.987Z",
+   "stage": "together"
+  },
+  {
+   "kind": "log",
+   "by": "ai",
+   "log": "photo: GitHub avatar \"illustration: a watercolour-style drawing, navy blazer, painted blue and green background\" vs site ada.example first screen \"photograph: studio headshot, grey suit, white shirt and red tie, dark grey backdrop\"",
+   "seq": 27,
+   "at": "2026-12-16T23:17:28.987Z",
+   "stage": "together"
+  },
+  {
+   "kind": "log",
+   "by": "ai",
+   "log": "link to LinkedIn: GitHub social links \"none\" vs site ada.example \"linkedin.com/in/ada-dev\"",
+   "seq": 28,
+   "at": "2026-12-16T23:17:28.987Z",
+   "stage": "together"
+  },
+  {
+   "kind": "surface_done",
+   "by": null,
+   "score": 56,
+   "log": "together: 56 of 100",
+   "seq": 29,
+   "at": "2026-12-16T23:17:29.030Z",
+   "stage": "together"
+  },
+  {
+   "kind": "start",
+   "by": "ai",
+   "narration": "A second reader is checking every finding before you see it.",
+   "question": "Is each finding specific, true, kind and worth your time?",
+   "log": "reviewing 24 findings",
+   "seq": 30,
+   "at": "2026-12-16T23:17:29.078Z",
+   "stage": "critic"
+  },
+  {
+   "kind": "log",
+   "by": "ai",
+   "log": "kept 20 of 24 findings, removed 4",
+   "seq": 31,
+   "at": "2026-12-16T23:21:11.163Z",
+   "stage": "critic"
+  },
+  {
+   "kind": "done",
+   "by": null,
+   "narration": "Your audit is ready.",
+   "seq": 32,
+   "at": "2026-12-16T23:21:11.171Z",
+   "stage": "critic"
+  }
+ ],
+ "calls": [
+  {
+   "stage": "github",
+   "model": "claude-fable-5-2",
+   "servedBy": "claude-fable-5-2",
+   "attempt": 1,
+   "ms": 177989,
+   "inputTokens": 17458,
+   "outputTokens": 14008,
+   "cacheReadTokens": 0,
+   "cacheWriteTokens": 0,
+   "images": 0,
+   "usd": 0.699984,
+   "stopReason": "end_turn",
+   "ok": true
+  },
+  {
+   "stage": "site",
+   "model": "claude-fable-5-2",
+   "servedBy": "claude-fable-5-2",
+   "attempt": 1,
+   "ms": 188344,
+   "inputTokens": 32742,
+   "outputTokens": 14122,
+   "cacheReadTokens": 0,
+   "cacheWriteTokens": 0,
+   "images": 13,
+   "usd": 0.826816,
+   "stopReason": "end_turn",
+   "ok": true
+  },
+  {
+   "stage": "photo",
+   "model": "claude-fable-5-2",
+   "servedBy": "claude-fable-5-2",
+   "attempt": 1,
+   "ms": 77803,
+   "inputTokens": 5485,
+   "outputTokens": 5483,
+   "cacheReadTokens": 0,
+   "cacheWriteTokens": 0,
+   "images": 2,
+   "usd": 0.2632,
+   "stopReason": "end_turn",
+   "ok": true
+  },
+  {
+   "stage": "together",
+   "model": "claude-fable-5-2",
+   "servedBy": "claude-fable-5-2",
+   "attempt": 1,
+   "ms": 99959,
+   "inputTokens": 7088,
+   "outputTokens": 7923,
+   "cacheReadTokens": 0,
+   "cacheWriteTokens": 0,
+   "images": 0,
+   "usd": 0.373624,
+   "stopReason": "end_turn",
+   "ok": true
+  },
+  {
+   "stage": "critic",
+   "model": "claude-fable-5-2",
+   "servedBy": "claude-fable-5-2",
+   "attempt": 1,
+   "ms": 222084,
+   "inputTokens": 13159,
+   "outputTokens": 17187,
+   "cacheReadTokens": 0,
+   "cacheWriteTokens": 0,
+   "images": 0,
+   "usd": 0.792752,
+   "stopReason": "end_turn",
+   "ok": true
+  }
+ ]
+}

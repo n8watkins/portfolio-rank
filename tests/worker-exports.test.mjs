@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { boundClasses, exportedNames, parseJsonc } from "../scripts/check-worker-exports.mjs";
 
-test("wrangler.jsonc parses with its comments, and binds the ISR queue, the night Workflow and the draft Workflow", () => {
+test("wrangler.jsonc parses with its comments, and binds the ISR queue and the night, draft and presence audit Workflows", () => {
   const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"));
   assert.match(config.vars.SENTRY_DSN, /^https:\/\//, "a // inside a string is not a comment");
-  assert.deepEqual(boundClasses(config).sort(), ["DOQueueHandler", "DraftWorkflow", "EndOfDayWorkflow"]);
+  assert.deepEqual(boundClasses(config).sort(), ["DOQueueHandler", "DraftWorkflow", "EndOfDayWorkflow", "PresenceAuditWorkflow"]);
 });
 
 test("worker/index.ts re-exports every bound class", () => {
@@ -16,6 +16,7 @@ test("worker/index.ts re-exports every bound class", () => {
   assert.match(src, /export \{ DOQueueHandler \} from "\.\.\/\.open-next\/worker\.js"/);
   assert.match(src, /export \{ EndOfDayWorkflow \} from "\.\/night"/);
   assert.match(src, /export \{ DraftWorkflow \} from "\.\/draft"/);
+  assert.match(src, /export \{ PresenceAuditWorkflow \} from "\.\/presence-audit"/);
 });
 
 test("exportedNames reads an esbuild export list, renames included", () => {

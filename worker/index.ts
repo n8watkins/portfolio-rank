@@ -45,6 +45,8 @@ import { reviewAutoApplyEnabled, reviewAutoApplyTick } from "./review";
 export { EndOfDayWorkflow } from "./night";
 // "Write a draft now" (wrangler.jsonc workflows, binding DRAFT).
 export { DraftWorkflow } from "./draft";
+// A signed-in account's presence audit (wrangler.jsonc workflows, binding PRESENCE_AUDIT).
+export { PresenceAuditWorkflow } from "./presence-audit";
 
 // The ISR revalidation queue's Durable Object (wrangler.jsonc durable_objects).
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment

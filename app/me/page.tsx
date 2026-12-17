@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { btnPrimary, btnSecondary } from "@/components/ui/styles";
 import { gamesEnabled } from "@/lib/games/server";
 import { ROUTES } from "@/lib/nav";
+import { auditStatus } from "@/lib/presence/audit/service";
 import { presenceProfileEnabled } from "@/lib/presence/profile/flag";
 import { loadOwnPresence, loadSiteRank, presenceAccount } from "@/lib/presence/profile/server";
 import { siteUrl } from "@/lib/site";
@@ -18,7 +19,9 @@ import { siteUrl } from "@/lib/site";
 //
 // With PRESENCE_PROFILE_ENABLED on (lib/presence/profile/flag.ts) this address
 // is the signed-in visitor's presence profile instead (components/presence):
-// photo, one line, links, LinkedIn and resume uploads, private or public.
+// photo, one line, links, LinkedIn and resume uploads, private or public, and
+// their presence audit (lib/presence/audit/service.ts): start one, watch it
+// run, read the result.
 // Off, which is how production runs until the owner turns it on, the page is
 // exactly the one below.
 export const dynamic = "force-dynamic";
@@ -32,8 +35,8 @@ function Narrow({ children }: { children: React.ReactNode }) {
 async function PresencePage() {
   const account = await presenceAccount();
   if (typeof account === "string") return <PresenceGate reason={account} />;
-  const [profile, rank] = await Promise.all([loadOwnPresence(account), loadSiteRank(account.raterId, { own: true })]);
-  return <PresenceProfile initial={profile} rank={rank} publicBase={siteUrl()} addHref={ROUTES.add ?? null} />;
+  const [profile, rank, audit] = await Promise.all([loadOwnPresence(account), loadSiteRank(account.raterId, { own: true }), auditStatus(account)]);
+  return <PresenceProfile initial={profile} initialAudit={audit} rank={rank} publicBase={siteUrl()} addHref={ROUTES.add ?? null} />;
 }
 
 export default function MePage() {
