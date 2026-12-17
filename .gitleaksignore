@@ -1,0 +1,3 @@
+# False positives only. Each line is a gitleaks fingerprint (commit:file:rule:line).
+# scripts/presence-capture.mjs passed the R2 secret's environment variable name, not a key.
+ff6087bc37a21dd8a1a6e849746630dc4b596ced:scripts/presence-capture.mjs:generic-api-key:48

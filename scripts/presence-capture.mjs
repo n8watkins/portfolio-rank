@@ -50,7 +50,7 @@ async function fileStore() {
   const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PRIVATE_BUCKET } = process.env;
   if (R2_ACCOUNT_ID && R2_ACCESS_KEY_ID && R2_SECRET_ACCESS_KEY && R2_PRIVATE_BUCKET) {
     const commands = await import("@aws-sdk/client-s3");
-    const s3 = new commands.S3Client({ region: "auto", endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`, credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY } });
+    const s3 = new commands.S3Client({ region: "auto", endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`, credentials: { accessKeyId: process.env.R2_ACCESS_KEY_ID, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY } });
     return s3Store({ send: (command) => s3.send(command), commands, bucket: R2_PRIVATE_BUCKET });
   }
   if (process.env.PRESENCE_TEST_FILES_DIR) return folderStore(process.env.PRESENCE_TEST_FILES_DIR);
