@@ -6,12 +6,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is currently inaccessible due to a DNS error.",
       "haiku": "The page is an error page from Cloudflare, so no name, role or work can be seen."
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://aalahyan3.tech",
@@ -20,22 +21,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
-  },
-  {
-    "url": "https://abdullahbozdag.com",
-    "name": "Abdullah Bozdağ",
-    "removed": "2026-11-13",
-    "kind": "dead",
-    "reason": "The domain no longer resolves",
-    "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
-    "evidence": {
-      "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://abu-bakar-portfolio-mauve.vercel.app",
@@ -44,12 +34,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The page is a broken deployment error, not a portfolio.",
       "haiku": "The page is a deployment error with no name, role, or work shown, so it is a broken page and is excluded."
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://adityacodes.in",
@@ -58,10 +49,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://aj7.is-a.dev",
@@ -70,10 +62,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://aliahtisham.pro",
@@ -82,10 +75,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://almarzancom.vercel.app",
@@ -94,12 +88,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a 404 error page, not a portfolio.",
       "haiku": "The page is a 404 error page with no name, role or way to work, so it is a broken page and not a portfolio."
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://amreshsinha.vercel.app",
@@ -108,12 +103,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a 404 error page.",
       "haiku": "The page is a 404 error page with no name, role or work, so it is a broken page and not a portfolio."
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://arbazansari.dev",
@@ -122,10 +118,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://atanu-portfolio-devsecops-production.up.railway.app",
@@ -134,12 +131,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a 404 error page, not a portfolio.",
       "haiku": "The page is a 404 error page with no content about a person, so it is excluded as a broken page."
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://balakekarbon.github.io",
@@ -148,26 +146,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a broken 404 error page.",
       "haiku": "The page is a GitHub Pages error page with no name, role or personal content, so it is a broken page."
-    }
-  },
-  {
-    "url": "https://beno-portofolio-v2.onrender.com",
-    "name": "Benjamin Cyubahiro",
-    "removed": "2026-11-13",
-    "kind": "dead",
-    "reason": "A broken page (a 404 or a failed deploy) on the re-check",
-    "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
-    "evidence": {
-      "prompt": "portfolio-definition-v2.1",
-      "gemini31": "This is a loading screen for a web hosting service, not a personal portfolio.",
-      "haiku": "The page is a Render app-loading screen, an error or blank state, not a portfolio; no name or work is shown."
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://breakerino.me",
@@ -176,10 +161,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://cheovermeyer.com",
@@ -188,10 +174,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://cyrilaguvasu.tech",
@@ -200,10 +187,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://dangor220.github.io/developer-portfolio",
@@ -212,12 +200,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a 404 error page, not a portfolio.",
       "haiku": "The page is a GitHub Pages 404 error with no person, name, role or work shown."
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://darawsha.github.io",
@@ -226,12 +215,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a broken 404 page.",
       "haiku": "This is a 404 error page with no name, role or work. It fails the exclusion for a broken or blank page."
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://datasciencefolio.streamlit.app",
@@ -240,11 +230,18 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is currently broken and displays an error message instead of content.",
       "haiku": "The page is a broken error screen with no name, role or work visible, so it fails the exclusion for a broken or error page."
+    },
+    "last_checked": "2026-12-14",
+    "found": {
+      "day": "2026-12-14",
+      "final_url": "https://datasciencefolio.streamlit.app/",
+      "title": "Streamlit",
+      "why": "answers, but the page carries neither the listed person's name nor strong portfolio signals (1 of 6)"
     }
   },
   {
@@ -254,10 +251,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://delwer.live",
@@ -266,10 +264,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://devlucas.website",
@@ -278,10 +277,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://dinogomez.vercel.app",
@@ -290,12 +290,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The page is a 404 error and does not contain any portfolio content.",
       "haiku": "The page is a 404 error with no name, role or work, so it is a broken page and not a portfolio."
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://eharshit.cfd",
@@ -304,10 +305,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://ehsanrafee.ir",
@@ -316,10 +318,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://faisalsaifi.tech",
@@ -328,10 +331,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://furki.vercel.app",
@@ -340,12 +344,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The page is a broken 404 error, not a functional portfolio.",
       "haiku": "The page is a broken 404 deployment error with no content about a person, so it is excluded."
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://garvnanwani.netlify.app",
@@ -354,12 +359,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "This is a 404 error page, not a portfolio.",
       "haiku": "This is a Netlify 404 error page with no person, role or work shown, so it is not a portfolio."
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://gaspavar.dev",
@@ -368,10 +374,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://grazziotti-portfolio.vercel.app",
@@ -380,12 +387,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a broken/paused deployment and does not contain portfolio content.",
       "haiku": "The page is an error page from a paused deployment, with no name, role or work visible, so it is a broken page."
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://hanumantjain.tech",
@@ -394,10 +402,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://hassanx.tech",
@@ -406,10 +415,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://hosamaadem-portfolio-6ujt.vercel.app",
@@ -418,12 +428,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a 404 error page, not a portfolio.",
       "haiku": "The page is a 404 deployment error with no content about a person, so it is an error page."
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://hozi-web3.site",
@@ -432,10 +443,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://hsumeet.site",
@@ -444,10 +456,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://iamridoydey.com",
@@ -456,10 +469,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://ifeoluwa-portfolio-five.vercel.app",
@@ -468,12 +482,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a 404 error page, not a portfolio.",
       "haiku": "The page is a 404 deployment error with no name, role, or way to work. It is a broken page, so it is not a portfolio."
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://itsmeabdur.in",
@@ -482,10 +497,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://jayanth.site",
@@ -494,10 +510,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://jayvegad.vercel.app",
@@ -506,12 +523,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-13",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The page is a 404 error page, not a portfolio.",
       "haiku": "The page is a broken 404 deployment error page with no content about a person, so it is not a portfolio."
-    }
+    },
+    "last_checked": "2026-12-14"
   },
   {
     "url": "https://jenulferdinand.dev",
