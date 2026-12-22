@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.33.2",
+      "tag": "v0.33.2",
+      "date": "2026-12-22",
+      "time": "2026-12-22T22:35:04Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.33.2",
+      "previous": "v0.33.1",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "health",
+          "text": "Working portfolios are no longer marked as down when only our checker has trouble reaching them.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "e3d980cc3fac2b14c2c0d33538e175e6ffbe3f4f",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/e3d980cc3fac2b14c2c0d33538e175e6ffbe3f4f"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.33.1",
       "tag": "v0.33.1",
       "date": "2026-12-22",
