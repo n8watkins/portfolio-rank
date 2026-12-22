@@ -118,14 +118,17 @@ Each task runs on its own, so one that fails is reported to Sentry and the rest 
    Running.
 6. **Night watch** (`night watch`, `worker/night-watch.ts`): an alert when last night's run never started, or started and died.
    Running.
-7. **Tiers** (`tiers`, `worker/tiers.ts`, `lib/tiers-store.mjs` `dailyRun`): once a day, when due, first gives a Starting rank to every listed site measured since that may join and has none (at most 300 a day), then finds the tier cutoffs and rewrites only the letters that changed.
+7. **Second look** (`second look`, `worker/second-look.ts`, `pipeline/second-look.mjs`): tries, from Cloudflare, the sites GitHub's machine could not connect to, so a site is hidden only when neither network can reach it.
+   It does nothing when no check asked.
+   Running.
+8. **Tiers** (`tiers`, `worker/tiers.ts`, `lib/tiers-store.mjs` `dailyRun`): once a day, when due, first gives a Starting rank to every listed site measured since that may join and has none (at most 300 a day), then finds the tier cutoffs and rewrites only the letters that changed.
    The other ticks that day do nothing.
    The letters stay hidden from visitors while `RANKING_V2` is false (per `wrangler.jsonc`).
    Running.
-8. **Apply review decisions** (`review auto-apply`, `worker/review.ts`): applies waiting rows in the review queue that pass the owner's rule.
+9. **Apply review decisions** (`review auto-apply`, `worker/review.ts`): applies waiting rows in the review queue that pass the owner's rule.
    On with `REVIEW_AUTO_APPLY` true (per `wrangler.jsonc`).
    Running.
-9. **Image library** (`image library`, `worker/library.ts`): does something only in the UTC hour `LIBRARY_RUN_HOUR_UTC` (23, so 23:15 UTC, 15:15 Pacific in winter), and nothing in the other 23 hours.
+10. **Image library** (`image library`, `worker/library.ts`): does something only in the UTC hour `LIBRARY_RUN_HOUR_UTC` (23, so 23:15 UTC, 15:15 Pacific in winter), and nothing in the other 23 hours.
    Its Gemini checks use the `library` AI budget, so it is Paused.
 
 Nothing checks pages for changes.
@@ -705,6 +708,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `edge purge` | clears cached pages | Running |
 | `email caps` | alerts at 80% of a cap | Running |
 | `night watch` | alerts when a night is missing | Running |
+| `second look` | tries unreachable sites from Cloudflare | Running |
 | `tiers` | daily tier cutoffs | Running (letters hidden) |
 | `review auto-apply` | applies passing review rows | Running (`REVIEW_AUTO_APPLY` true) |
 | `image library` | one daily batch of images | Paused |

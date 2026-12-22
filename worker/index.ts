@@ -37,6 +37,7 @@ import { INTERNAL_TOKEN_HEADER, REVALIDATE_PROFILES, internalToken } from "../li
 import { emailAlertsTick } from "./email-alerts";
 import { nightWatchTick } from "./night-watch";
 import { recheckStartTick } from "./recheck-start";
+import { secondLookTick } from "./second-look";
 import { prewarmStartTick } from "./prewarm-start";
 import { runEach } from "../pipeline/hourly.mjs";
 import { reviewAutoApplyEnabled, reviewAutoApplyTick } from "./review";
@@ -226,6 +227,11 @@ const worker = {
           ["email caps", () => emailAlertsTick(env as NightEnv, at)],
           // An alert when last night's run never started or died (./night-watch.ts).
           ["night watch", () => nightWatchTick(env as NightEnv, at)],
+          // Sites GitHub's machine could not connect to are tried from here before they count as failing (./second-look.ts).
+          ["second look", async () => {
+            await ensureSchema();
+            return secondLookTick(at, { db: database() });
+          }],
           // Tiers by ELO (./tiers.ts): the daily cutoffs when due (a background write). Profiles show the letter only with
           // RANKING_V2, so only then do the ones whose letter changed leave the edge cache.
           ["tiers", () => tiersTick(at, { purgeTags: /^true$/i.test(String(env.RANKING_V2 ?? "")) ? purgeTagsOf(ctx) : undefined })],

@@ -420,11 +420,14 @@ export function visibleText(html) {
 // headers or the body), or the runner's own DNS resolver failed for a moment
 // (EAI_AGAIN). They are retried and asked of the browser like any error, and
 // the health check never counts them as a failed check (pipeline/health.mjs).
-// Connection refused, a connect timeout (undici's UND_ERR_CONNECT_TIMEOUT,
-// ETIMEDOUT: nothing answers at the address) and a TLS failure are not on the
-// list: those are what a site that is really down looks like.
+// Connection refused and a TLS failure are not on the list: those are what a
+// site that is really down looks like. Nor is a connection that never opened
+// (CONNECT_TIMEOUT_CODE, NO_ROUTE_CODE), but it can be the path from this
+// machine's network, so it is marked `noConnection` and the health check asks
+// a second network before it counts (./second-look.mjs).
 const TRANSIENT_CODE = /^(UND_ERR_SOCKET|ECONNRESET|EPIPE|ECONNABORTED|UND_ERR_HEADERS_TIMEOUT|UND_ERR_BODY_TIMEOUT|UND_ERR_ABORTED|EAI_AGAIN|ERR_HTTP2_\w+)$/;
 const CONNECT_TIMEOUT_CODE = /^(UND_ERR_CONNECT_TIMEOUT|ETIMEDOUT)$/;
+const NO_ROUTE_CODE = /^(EHOSTUNREACH|ENETUNREACH)$/;
 
 const errorCode = (e) => String(e?.cause?.code ?? e?.code ?? "");
 /** The request's own deadline ran out (AbortSignal.timeout): the answer, or its body, was too slow. */
@@ -436,7 +439,8 @@ function requestFailed(e) {
   const msg = String(e?.cause?.code ?? e?.cause?.message ?? e?.cause ?? e?.message ?? e);
   if (code === "ENOTFOUND" || (!code && /ENOTFOUND/.test(msg))) return { status: "dead", reason: "DNS resolution failed" };
   if (code === "EAI_AGAIN" || /EAI_AGAIN/.test(msg)) return { status: "error", reason: "DNS lookup failed for a moment (EAI_AGAIN)", transient: true };
-  if (CONNECT_TIMEOUT_CODE.test(code) || e?.cause?.name === "ConnectTimeoutError") return { status: "error", reason: "connect timeout (nothing answers at the address)" };
+  if (CONNECT_TIMEOUT_CODE.test(code) || e?.cause?.name === "ConnectTimeoutError") return { status: "error", reason: "connect timeout (nothing answers at the address)", noConnection: true };
+  if (NO_ROUTE_CODE.test(code)) return { status: "error", reason: `no route to the address (${code})`, noConnection: true };
   if (/CERT|certificate|SSL/i.test(msg)) return { status: "error", reason: "TLS error" };
   if (isDeadline(e)) return { status: "error", reason: "timeout", transient: true };
   if (TRANSIENT_CODE.test(code)) return { status: "error", reason: `connection dropped (${code})`, transient: true };
