@@ -203,6 +203,8 @@ The site stage checks at most 150 links, six at a time, to stay inside a Worker'
 ## Running an audit for an account
 
 A signed-in person starts their own audit from `/me` (behind `PRESENCE_PROFILE_ENABLED`).
+While `PRESENCE_OPEN` is not `true`, only the GitHub accounts the owner invited at `/admin/presence` and the admin can use the profile or start an audit (`lib/presence/profile/invites.mjs`).
+Once it is open to all, an account younger than `MIN_GITHUB_ACCOUNT_AGE_DAYS` (30) that nobody invited cannot start one.
 The audit is a row in `presence_audits`, and the page only ever reads rows.
 
 ### What it reads

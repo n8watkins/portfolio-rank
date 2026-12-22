@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { sameOrigin } from "@/lib/polls/server";
 import { FORMAT_TYPES, SLOTS, UploadError, cleanFileName, readUpload } from "@/lib/presence/profile/files.mjs";
 import { presenceProfileEnabled } from "@/lib/presence/profile/flag";
-import { PRIVATE, loadOwnPresence, notFound, presenceAccount, refuse } from "@/lib/presence/profile/server";
+import { PRIVATE, loadOwnPresence, notFound, presenceAccount, refuse, refuseVisitor } from "@/lib/presence/profile/server";
 import { deleteObjects, newFileKeys, putObject } from "@/lib/presence/profile/storage";
 import { countUpload, putFile } from "@/lib/presence/profile/store.mjs";
 
@@ -26,8 +26,7 @@ export async function POST(req: Request) {
   if (!presenceProfileEnabled()) return notFound();
   if (!sameOrigin(req)) return refuse(403, "bad_origin");
   const who = await presenceAccount();
-  if (who === "signed_out") return refuse(401, "signin_required");
-  if (who === "not_github") return refuse(403, "github_only");
+  if (typeof who === "string") return refuseVisitor(who);
   if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return refuse(413, "too_large", { message: "The file is too large." });
 
   const form = await req.formData().catch(() => null);

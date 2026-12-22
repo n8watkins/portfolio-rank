@@ -3,7 +3,7 @@ import { db, ensureSchema } from "@/lib/db";
 import { sameOrigin } from "@/lib/polls/server";
 import { FORMAT_EXT, FORMAT_TYPES } from "@/lib/presence/profile/files.mjs";
 import { presenceProfileEnabled } from "@/lib/presence/profile/flag";
-import { PRIVATE, loadOwnPresence, notFound, presenceAccount, refuse, viewerId } from "@/lib/presence/profile/server";
+import { PRIVATE, loadOwnPresence, notFound, presenceAccount, refuse, refuseVisitor, viewerId } from "@/lib/presence/profile/server";
 import { deleteObjects, getObject } from "@/lib/presence/profile/storage";
 import { fileById, getProfile, mayReadFile, removeFile } from "@/lib/presence/profile/store.mjs";
 
@@ -47,8 +47,7 @@ export async function DELETE(req: Request, { params }: Params) {
   if (!presenceProfileEnabled()) return notFound();
   if (!sameOrigin(req)) return refuse(403, "bad_origin");
   const who = await presenceAccount();
-  if (who === "signed_out") return refuse(401, "signin_required");
-  if (who === "not_github") return refuse(403, "github_only");
+  if (typeof who === "string") return refuseVisitor(who);
   const { id } = await params;
   await ensureSchema();
   const key = await removeFile(db(), who.raterId, id);

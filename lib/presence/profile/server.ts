@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { requireAdmin } from "@/lib/admin";
 import { db, ensureSchema } from "@/lib/db";
 import { listClaims } from "@/lib/games/claims.mjs";
 import { profilePath } from "@/lib/profile";
 import { loadNextProfile } from "@/lib/profile-next/load";
+import { accountTooNew } from "@/lib/rater";
 import { publicScores } from "../audit/jobs.mjs";
 import { publicScoreView } from "../audit/view.mjs";
 import { presenceProfileEnabled } from "./flag";
+import { isInvited, presenceOpen } from "./invites.mjs";
 import { HANDLE, handleOf } from "./rules.mjs";
 import { ensureProfile, filesOf, isGithubAccount, ownerView, profileByHandle, publicView } from "./store.mjs";
 
@@ -49,7 +52,14 @@ export type SiteRank = {
   topPct: number | null;
 };
 
-export type PresenceAccount = { raterId: string; login: string };
+export type PresenceAccount = {
+  raterId: string;
+  login: string;
+  /** A GitHub account younger than MIN_GITHUB_ACCOUNT_AGE_DAYS that nobody invited: it may not start an audit. */
+  tooNew?: boolean;
+};
+/** Why a visitor has no presence profile to use. */
+export type NoPresence = "signed_out" | "not_github" | "not_invited";
 
 export const notFound = () => NextResponse.json({ error: "not_found" }, { status: 404, headers: PRIVATE });
 export const refuse = (status: number, error: string, extra: Record<string, unknown> = {}) => NextResponse.json({ error, ...extra }, { status, headers: PRIVATE });
@@ -57,15 +67,24 @@ export const refuse = (status: number, error: string, extra: Record<string, unkn
 /**
  * The signed-in GitHub account, or why there is none: "signed_out", or
  * "not_github" for an email account (a presence profile hangs off a GitHub
- * login).
+ * login), or "not_invited" while the profile is by invitation (./invites.mjs)
+ * and this account is not on the list. The admin always gets in.
  */
-export async function presenceAccount(): Promise<PresenceAccount | "signed_out" | "not_github"> {
+export async function presenceAccount(): Promise<PresenceAccount | NoPresence> {
   const session = await auth();
   if (!session?.raterId) return "signed_out";
   const login = String(session.login ?? "");
   if (!isGithubAccount(session.raterId) || !HANDLE.test(handleOf(login))) return "not_github";
-  return { raterId: session.raterId, login };
+  const account = { raterId: session.raterId, login };
+  if (!("error" in (await requireAdmin()))) return account;
+  await ensureSchema();
+  if (await isInvited(db(), account)) return account;
+  if (!presenceOpen()) return "not_invited";
+  return { ...account, tooNew: accountTooNew({ type: "human", accountCreatedAt: session.accountCreatedAt }) };
 }
+
+/** The API's answer to a visitor presenceAccount() turned away. */
+export const refuseVisitor = (why: NoPresence) => (why === "signed_out" ? refuse(401, "signin_required") : refuse(403, why === "not_github" ? "github_only" : "not_invited"));
 
 /** The viewer's rater id when signed in (any kind of account), else null. */
 export async function viewerId(): Promise<string | null> {
