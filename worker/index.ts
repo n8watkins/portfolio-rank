@@ -35,6 +35,7 @@ import { db as database, ensureSchema } from "../lib/db";
 import { purgeGoneProfiles } from "../pipeline/not-working.mjs";
 import { INTERNAL_TOKEN_HEADER, REVALIDATE_PROFILES, internalToken } from "../lib/internal-token.mjs";
 import { emailAlertsTick } from "./email-alerts";
+import { auditSpendTick } from "./audit-spend";
 import { nightWatchTick } from "./night-watch";
 import { recheckStartTick } from "./recheck-start";
 import { prewarmStartTick } from "./prewarm-start";
@@ -224,6 +225,8 @@ const worker = {
           ["edge purge", () => purgeAfterHour(ctx, env, at)],
           // An alert at 80% of any email cap (./email-alerts.ts).
           ["email caps", () => emailAlertsTick(env as NightEnv, at)],
+          // An alert at half and at all of the day's budget for presence audits (./audit-spend.ts).
+          ["audit spend", () => auditSpendTick(env as NightEnv, at)],
           // An alert when last night's run never started or died (./night-watch.ts).
           ["night watch", () => nightWatchTick(env as NightEnv, at)],
           // Tiers by ELO (./tiers.ts): the daily cutoffs when due (a background write). Profiles show the letter only with

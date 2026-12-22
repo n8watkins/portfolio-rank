@@ -238,9 +238,15 @@ Where there is no Workflow (local development and the test runs) the same job ru
 `jobs.mjs` holds the rules, and the database decides each of them, not a read followed by a write.
 
 - One at a time: a partial unique index allows one queued or running audit per account.
-- A daily cap: `AUDITS_PER_DAY` (3) per account per UTC day. An audit that ends having read nothing gives its count back.
+- A daily cap: `AUDITS_PER_DAY` (3) per account per UTC day.
+- A site limit (`budget.mjs`): all accounts together may start `SITE_AUDITS_PER_DAY` (10) audits and spend `SITE_USD_PER_DAY` ($40) per UTC day.
+  A running audit counts as `RESERVE_USD` ($4) until it is done, then as what it cost.
+  The owner is alerted at half and at all of it.
+- One audit's ceiling: past `AUDIT_MAX_USD` ($8) it asks the model nothing more and ends with what it has.
+- No refund once money is spent: a failed audit gives its count and its place in the day back only when it never asked the model anything.
+- The last line of defence is a monthly spend limit on the Anthropic account, which the owner sets in Anthropic's console.
 - One runner: a step holds the audit's lease while it works (`claimAudit`, 90 seconds long, renewed every 20 seconds). A second runner that reaches the same audit is told to wait and runs nothing, so a stage is never paid for twice. A runner that died stops renewing, and the next one takes over when the lease runs out.
-- A lost runner: a running audit with no heartbeat for 25 minutes is marked failed the next time anyone looks, and its count for the day comes back.
+- A lost runner: a running audit with no heartbeat for 25 minutes is marked failed the next time anyone looks, and its count for the day comes back when it had spent nothing.
 - History: every finished audit stays as a row. The newest 2 keep their screenshots, the newest 20 their full result, and all keep their scores.
 
 ### The browser capture

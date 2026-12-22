@@ -115,6 +115,7 @@ Each task runs on its own, so one that fails is reported to Sentry and the rest 
 4. **Clear cached pages** (`edge purge`, in `worker/index.ts`): in this order, profiles of sites an owner removed, the blog when a post's scheduled time came this hour, and profiles the health check hid or showed again.
    Running.
 5. **Email caps** (`email caps`, `worker/email-alerts.ts`): an alert at 80% of any email cap.
+   Right after it, `audit spend` (`worker/audit-spend.ts`) alerts at half and at all of the day's budget for presence audits.
    Running.
 6. **Night watch** (`night watch`, `worker/night-watch.ts`): an alert when last night's run never started, or started and died.
    Running.
@@ -704,6 +705,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `removal alerts` | alerts for held removals | Running |
 | `edge purge` | clears cached pages | Running |
 | `email caps` | alerts at 80% of a cap | Running |
+| `audit spend` | alerts at half and all of the day's audit budget | Running (nothing to count while the profile is off) |
 | `night watch` | alerts when a night is missing | Running |
 | `tiers` | daily tier cutoffs | Running (letters hidden) |
 | `review auto-apply` | applies passing review rows | Running (`REVIEW_AUTO_APPLY` true) |

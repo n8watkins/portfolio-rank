@@ -14,8 +14,8 @@
 // replaced) therefore picks up exactly where the row says: a finished stage
 // is never run or billed twice, and a stage that died half way runs again
 // from the state before it. A step that keeps failing ends the audit as
-// failed, with its count for the day given back, so the account is never
-// left waiting on a run that is gone.
+// failed, so the account is never left waiting on a run that is gone; its
+// count for the day comes back only when it spent nothing (jobs.mjs).
 //
 // The browser capture cannot run here (the Worker has no browser): the first
 // step starts .github/workflows/presence-capture.yml with a
@@ -96,7 +96,7 @@ export class PresenceAuditWorkflow extends WorkflowEntrypoint<PresenceAuditEnv, 
       // The step failed three times over, or the audit never ended: say so in the row, so the page stops waiting.
       log("presence_audit.workflow_failed", { id, error: String((e as Error)?.message ?? e).slice(0, 300) });
       await step.do("mark the audit failed", ONCE, async () => {
-        await failAudit(database(), id, RUNNER_ERROR, { refund: true });
+        await failAudit(database(), id, RUNNER_ERROR);
         return true;
       });
       return { id, status: "failed" };

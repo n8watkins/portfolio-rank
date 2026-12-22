@@ -100,7 +100,7 @@ function runLocally(id: string): void {
     try {
       const store = await presenceStore();
       if (!store) {
-        await failAudit(db(), id, "There is nowhere to keep the audit's files on this machine.", { refund: true });
+        await failAudit(db(), id, "There is nowhere to keep the audit's files on this machine.");
         return;
       }
       const ctx = await localContext(store);
@@ -120,7 +120,7 @@ function runLocally(id: string): void {
 
 // ------------------------------------------------------------------ the routes
 
-export type StartOutcome = { id: string } | { error: "nothing_to_audit" | "running" | "daily_limit" | "no_runner"; id?: string };
+export type StartOutcome = { id: string } | { error: "nothing_to_audit" | "running" | "daily_limit" | "site_limit" | "no_runner"; id?: string };
 
 /** Starts an audit of the account's profile as it stands now. */
 export async function startAudit(account: PresenceAccount): Promise<StartOutcome> {
@@ -143,7 +143,7 @@ export async function startAudit(account: PresenceAccount): Promise<StartOutcome
       await workflow.create({ id: `presence-audit-${id}`, params: { auditId: id } });
     } catch (e) {
       log("presence_audit.start_failed", { id, error: String((e as Error)?.message ?? e).slice(0, 200) });
-      await failAudit(db(), id, "The audit could not be started. Nothing was charged against today's limit: try again in a minute.", { refund: true });
+      await failAudit(db(), id, "The audit could not be started. Try again in a minute.");
       return { error: "no_runner", id };
     }
   } else {
