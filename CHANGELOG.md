@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.2 - 2026-12-22
+
+### Fixed
+
+- Working portfolios are no longer marked as down when only our checker has trouble reaching them.
+
 ## 0.33.1 - 2026-12-22
 
 ### Fixed
