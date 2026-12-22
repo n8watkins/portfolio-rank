@@ -6,7 +6,8 @@
 //
 // Pace (owner, 2026-12-13: nothing spikes): at most AUTO_LIST_PER_DAY sites
 // the rule cleared a Pacific day, oldest first. Sites the owner confirmed on
-// /admin/review are not capped, and go first.
+// /admin/review are not capped, and go first. While AUTO_LISTING is off
+// (confidence.mjs), only those are listed and the rule's wait.
 //
 // Every run also puts back any `listed` row whose entry is missing from
 // additions.json (a data pull request that never merged), unless an
@@ -26,7 +27,7 @@ import { ensureDiscoveryTables, settle } from "../../lib/discovery/sites.mjs";
 import { listKey } from "../list-key.mjs";
 import { excludedUrl, readJson } from "../exclusions.mjs";
 import { quotaDay } from "../quota-day.mjs";
-import { AUTO_LIST_PER_DAY } from "./confidence.mjs";
+import { AUTO_LISTING, AUTO_LIST_PER_DAY } from "./confidence.mjs";
 import { RULE_ACTOR, syncReviewDecisions } from "./route.mjs";
 
 /** The `source` of the additions entries discovery writes. */
@@ -110,7 +111,7 @@ const rowOf = (r) => ({
  * @param {any} db
  * @param {{ dataDir: string, now?: Date, dryRun?: boolean, perDay?: number }} o
  */
-export async function listDiscovered(db, { dataDir, now = new Date(), dryRun = false, perDay = AUTO_LIST_PER_DAY }) {
+export async function listDiscovered(db, { dataDir, now = new Date(), dryRun = false, perDay = AUTO_LISTING ? AUTO_LIST_PER_DAY : 0 }) {
   await ensureDiscoveryTables(db);
   const decisions = dryRun ? { approved: 0, rejected: 0 } : await syncReviewDecisions(db, { now });
   const approved = (

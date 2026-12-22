@@ -40,6 +40,7 @@ The condition is code, in `pipeline/discovery/confidence.mjs`, with its threshol
   "Add to the list" makes it `approved`, decided by him; "Leave it off" drops it as `not_portfolio`, and discovery never suggests it again.
 - **Listing** (`list.mjs`, in `sync-upstream.yml` after the owner's relists): every `approved` site goes into `data/additions.json` as `{ name, url, source: "discovery" }` and into `feed.json`, and its row becomes `listed` with the time.
   The sites the owner confirmed go first and are not capped; the rule's are listed oldest first, at most `AUTO_LIST_PER_DAY` (150) a Pacific day.
+  The rule's listing is paused since 2026-12-21 (`AUTO_LISTING` in `confidence.mjs`): its sites stay `approved` and wait, and only the owner's confirmations are listed.
   From there it is like any listed site: the roster sync adds it, the nightly capture measures it, and its place starts from its code score; people's votes move it from there.
   A site an exclusion keeps out (`data/excluded.json`) is never listed and is dropped as `excluded`; one already on the list is marked `listed` without a new entry and uses no place in the day's pace.
   A `listed` site whose entry is missing from `additions.json` (a data pull request that never merged) is written again on the next run.
