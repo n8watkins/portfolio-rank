@@ -5,12 +5,12 @@ import { btnPrimary } from "@/components/ui/styles";
 import { mono, sectionEyebrow } from "./parts";
 
 // /me with the presence profile on, for a visitor who has no profile to show:
-// signed out, or signed in by email (a presence profile hangs off a GitHub
-// account). Says what the page is and offers the one way in.
+// signed out, signed in by email (a presence profile hangs off a GitHub
+// account), or not on the invite list while it is by invitation. Says what the page is and offers the one way in.
 
 const SURFACES = ["Site", "GitHub", "Photo", "LinkedIn", "Resume"];
 
-export function PresenceGate({ reason }: { reason: "signed_out" | "not_github" }) {
+export function PresenceGate({ reason }: { reason: "signed_out" | "not_github" | "not_invited" }) {
   return (
     <div className="presence-theme presence-page">
       <div className="mx-auto w-full max-w-[720px] px-4 pb-20 pt-8 sm:px-6 lg:pt-14">
@@ -32,6 +32,12 @@ export function PresenceGate({ reason }: { reason: "signed_out" | "not_github" }
             <p className="mb-4 max-w-[52ch] text-[15px] leading-relaxed" data-testid="presence-github-only">
               <b className="font-semibold">You&apos;re signed in with email.</b> A presence profile starts from a GitHub account, so sign out and come back in with GitHub to make
               yours.
+            </p>
+          )}
+          {reason === "not_invited" && (
+            <p className="mb-4 max-w-[52ch] text-[15px] leading-relaxed" data-testid="presence-not-invited">
+              <b className="font-semibold">Profiles are by invitation for now.</b> We&apos;re starting with a small group. If you were invited, check that you&apos;re signed in with the
+              GitHub account you gave us.
             </p>
           )}
           {reason === "signed_out" && (

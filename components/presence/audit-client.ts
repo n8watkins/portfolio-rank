@@ -19,6 +19,8 @@ const POLL_MS = 2000;
 
 const SAY: Record<string, string> = {
   signin_required: "You've been signed out. Sign in again and retry.",
+  not_invited: "The audit is by invitation for now.",
+  account_too_new: "Your GitHub account is too new to run an audit. Your profile is saved: come back once the account is a month old.",
   daily_limit: "That is today's audits used. Fix a few things and audit again tomorrow.",
   site_limit: "Today's audits are all taken. Come back tomorrow: your profile is saved and ready.",
   nothing_to_audit: "There is nothing to audit yet. Add your site or upload your resume first.",

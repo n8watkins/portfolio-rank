@@ -3,7 +3,7 @@ import { db, ensureSchema } from "@/lib/db";
 import { sameOrigin } from "@/lib/polls/server";
 import { presenceProfileEnabled } from "@/lib/presence/profile/flag";
 import { cleanPatch } from "@/lib/presence/profile/rules.mjs";
-import { PRIVATE, type PresenceView, loadOwnPresence, notFound, presenceAccount, refuse } from "@/lib/presence/profile/server";
+import { PRIVATE, type PresenceView, loadOwnPresence, notFound, presenceAccount, refuse, refuseVisitor } from "@/lib/presence/profile/server";
 import { filesOf, ownerView, updateProfile } from "@/lib/presence/profile/store.mjs";
 
 // The signed-in GitHub account's own presence profile (lib/presence/profile).
@@ -17,8 +17,7 @@ export const dynamic = "force-dynamic";
 
 async function account() {
   const who = await presenceAccount();
-  if (who === "signed_out") return { error: refuse(401, "signin_required") };
-  if (who === "not_github") return { error: refuse(403, "github_only") };
+  if (typeof who === "string") return { error: refuseVisitor(who) };
   return { who };
 }
 
