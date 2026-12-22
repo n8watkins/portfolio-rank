@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.33.1",
+      "tag": "v0.33.1",
+      "date": "2026-12-22",
+      "time": "2026-12-22T21:51:10Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.33.1",
+      "previous": "v0.33.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "discovery",
+          "text": "Portfolios found by discovery now show the owner's real name instead of words from the page's menu.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "326acacd840200d11c2cc1165db9e4eb443ae9ec",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/326acacd840200d11c2cc1165db9e4eb443ae9ec"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.33.0",
       "tag": "v0.33.0",
       "date": "2026-12-22",

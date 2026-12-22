@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.1 - 2026-12-22
+
+### Fixed
+
+- Portfolios found by discovery now show the owner's real name instead of words from the page's menu.
+
 ## 0.33.0 - 2026-12-22
 
 ### Fixed
