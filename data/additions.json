@@ -5975,5 +5975,755 @@
     "tagline": "Sde@Aws Ec2, Berlin",
     "source": "left_community_list",
     "left_on": "2026-12-21"
+  },
+  {
+    "name": "Антон Афанасьев",
+    "url": "https://anton-afanaciev.github.io/anton-portfolio",
+    "source": "discovery"
+  },
+  {
+    "name": "Adiba Saadullah",
+    "url": "https://tulipeach.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Vishang Soni",
+    "url": "https://vish448.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Ananya Sridhar",
+    "url": "https://darayavahoush.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Hammadou Rida",
+    "url": "https://rida-hm1.github.io/my-website",
+    "source": "discovery"
+  },
+  {
+    "name": "Gregory Rzeczko",
+    "url": "https://rzeczko.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "Muhammad Afham",
+    "url": "https://mafham.dev/",
+    "source": "discovery"
+  },
+  {
+    "name": "Mohamed Shuaib Nasurudeen",
+    "url": "https://shuayyy.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Aadya Madankar",
+    "url": "https://aadyamadankar.life/",
+    "source": "discovery"
+  },
+  {
+    "name": "Daniel Taylor",
+    "url": "https://taylor-daniel.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Gulnur Julamanova",
+    "url": "https://julamangulnur.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Dominic Caulfield",
+    "url": "https://dominiccaulfield-duverger.dev/",
+    "source": "discovery"
+  },
+  {
+    "name": "Olamide Sholuade",
+    "url": "https://olamide.dev/",
+    "source": "discovery"
+  },
+  {
+    "name": "Oscar Darío Madera",
+    "url": "https://oscarbol09.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Ibidamola Olley",
+    "url": "https://olleyibi.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Sathwik Dogiparthi",
+    "url": "https://sathwik-portfolio-sigma.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Juliana Khoury",
+    "url": "https://juliana-khoury-portfolio.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Juan Carlos Vega",
+    "url": "https://juanvegarojano.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Javed Hussain",
+    "url": "https://jhbrohi.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Georg Keilbar",
+    "url": "https://georgkeilbar.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Kauã Braccio",
+    "url": "https://portfolio.kauabraccio.workers.dev/",
+    "source": "discovery"
+  },
+  {
+    "name": "Ali Harb",
+    "url": "https://alifh23.github.io/Portfolio-Ali",
+    "source": "discovery"
+  },
+  {
+    "name": "Karolina Kita",
+    "url": "https://karolina.kita.company/",
+    "source": "discovery"
+  },
+  {
+    "name": "Prudhvi Reddy",
+    "url": "https://prudhvi-portfolio-zeta.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Emmanuel Nsikan",
+    "url": "https://nsikandavid.dev/",
+    "source": "discovery"
+  },
+  {
+    "name": "Arpit Singh",
+    "url": "https://arp1tsingh.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Rohan Jain",
+    "url": "https://rohanjain.pro/",
+    "source": "discovery"
+  },
+  {
+    "name": "Video Editing",
+    "url": "https://zentra.createz.workers.dev/",
+    "source": "discovery"
+  },
+  {
+    "name": "Ibrahim Sadik Tamim",
+    "url": "https://tam11a.dev/",
+    "source": "discovery"
+  },
+  {
+    "name": "Anis Boudjilali",
+    "url": "https://medinazen.github.io/portfolio",
+    "source": "discovery"
+  },
+  {
+    "name": "Amith Baiju",
+    "url": "https://amith-baiju.netlify.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Building Itmeo",
+    "url": "https://itmeo.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "Haroon Sargodha",
+    "url": "https://haroon.live/",
+    "source": "discovery"
+  },
+  {
+    "name": "Mayank Gupta",
+    "url": "https://mayankgupta.space/",
+    "source": "discovery"
+  },
+  {
+    "name": "Mark Lloyd Arroyo",
+    "url": "https://bymlloydarroyo.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Vishnu Ramachandra",
+    "url": "https://vishuu77.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "L8PYGIT",
+    "url": "https://l8pygit.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Gedalya Krycer",
+    "url": "https://gedalyakrycer.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "Jerin Jack",
+    "url": "https://jerinjack.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Sepideh Entezari Maleki",
+    "url": "https://sepidehentezari.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Roy Titli",
+    "url": "https://roytitli-pro.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Heliwelton Fernandes",
+    "url": "https://heliweltondev.netlify.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Firas Jamli",
+    "url": "https://portfolio-firas-jamli.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Cloudflare Workers",
+    "url": "https://bobochang.cn/",
+    "source": "discovery"
+  },
+  {
+    "name": "Hala Samer Makkawi",
+    "url": "https://hala-samer-makkawi.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Muhammad Hamza Khan",
+    "url": "https://hamzacodes-star.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Harsh Prakash",
+    "url": "https://harshprakash.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Marya Badawi",
+    "url": "https://maryabadawi.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Paul Gorman's Gallery",
+    "url": "https://irev.net/",
+    "source": "discovery"
+  },
+  {
+    "name": "Graphics Designing",
+    "url": "https://isaech.solutions/",
+    "source": "discovery"
+  },
+  {
+    "name": "Kotlin Multiplatform",
+    "url": "https://zghoba.space/",
+    "source": "discovery"
+  },
+  {
+    "name": "Muhammad Rauf",
+    "url": "https://mrtrauf.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Reddit Content Agent",
+    "url": "https://jryahia.github.io/showcase-reddit-content-agent",
+    "source": "discovery"
+  },
+  {
+    "name": "Eklakh Ansari",
+    "url": "https://eklakh-portfolio.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Wei Ting Huang",
+    "url": "https://weiting53.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Marcus Vinicius",
+    "url": "https://sckut.github.io/PortfolioHUB",
+    "source": "discovery"
+  },
+  {
+    "name": "Pulichara Giridhar",
+    "url": "https://matrixfolio.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Gabriel Willian",
+    "url": "https://gabrielwillianfb.github.io/portfolio-2026",
+    "source": "discovery"
+  },
+  {
+    "name": "David Darnes",
+    "url": "https://darn.es/",
+    "source": "discovery"
+  },
+  {
+    "name": "Averenne Configure",
+    "url": "https://joel-dehoog.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Shivpratap Singh Panwar",
+    "url": "https://shivpratapsinghpanwar.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Joseph Obaje",
+    "url": "https://josephobaje.pages.dev/",
+    "source": "discovery"
+  },
+  {
+    "name": "Samuele Poma",
+    "url": "https://samuelepoma.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Brayan Martins",
+    "url": "https://braganux.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Sai Mihir Jakkaraju",
+    "url": "https://saimihirj.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "黄谦",
+    "url": "https://dcd887.github.io/portfolio",
+    "source": "discovery"
+  },
+  {
+    "name": "Saurabh Sharma",
+    "url": "https://saurabhsharma2388.github.io/saurabh-sharma-data-scientist",
+    "source": "discovery"
+  },
+  {
+    "name": "Joseph Harvey Angeles",
+    "url": "https://josephharveyangeles.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "Medipol Üniversitesi Bilgisayar",
+    "url": "https://berkaykrks.netlify.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Lennart Luke Wittke",
+    "url": "https://leluwy.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Development Economics",
+    "url": "https://rubyqiruiwang.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Jaunte Kelvin Garcia",
+    "url": "https://jauntegarciaza.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Nainil Maladkar",
+    "url": "https://nainil30.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Bohdan Korniienko",
+    "url": "https://bks.bogkor906.workers.dev/",
+    "source": "discovery"
+  },
+  {
+    "name": "Sony Geddam",
+    "url": "https://sony539.github.io/week1-portfolio",
+    "source": "discovery"
+  },
+  {
+    "name": "Job Search",
+    "url": "https://jobsearch.greenrobot.com/jobs.php",
+    "source": "discovery"
+  },
+  {
+    "name": "Arjun Varadiyil",
+    "url": "https://arjunvaradiyil.in/",
+    "source": "discovery"
+  },
+  {
+    "name": "Wefunder No",
+    "url": "https://hyperc.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "Gabriel Dittrich",
+    "url": "https://gabrieldittrich.github.io/portfolio-gabriel",
+    "source": "discovery"
+  },
+  {
+    "name": "Eugene Hernandez",
+    "url": "https://eugenehernandez.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Meine Projekte",
+    "url": "https://prograninogit.github.io/portfolio",
+    "source": "discovery"
+  },
+  {
+    "name": "Maxime Roche",
+    "url": "https://azugaard.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Kavy Makhesana",
+    "url": "https://kavymakhesana07-droid.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Juliano Andrade",
+    "url": "https://julianoandrade.is-a.dev/pt",
+    "source": "discovery"
+  },
+  {
+    "name": "Daniel Cranney",
+    "url": "https://danielcranney.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "Cristian Molina",
+    "url": "https://portfolio-alpha-taupe-gsi1n24s1p.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Ivan Rudiuk",
+    "url": "https://vanchezze.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "یوسف عمرانی",
+    "url": "https://ali771025.github.io/software-portfolio",
+    "source": "discovery"
+  },
+  {
+    "name": "Anthony Radke",
+    "url": "https://anthonyradke.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "Jacob Heifetz",
+    "url": "https://jacobhl.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "Siddharth Bhat",
+    "url": "https://sidxcodes.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Eduard Teodor",
+    "url": "https://eduardteodor.co.uk/",
+    "source": "discovery"
+  },
+  {
+    "name": "Alexandre Grandjean",
+    "url": "https://alexandre-grandjean.github.io/portfolio",
+    "source": "discovery"
+  },
+  {
+    "name": "Guillermo Rentería",
+    "url": "https://renteriah.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Benjamin Abensur",
+    "url": "https://benjaminabensur.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "Chaidhat Chaimongkol",
+    "url": "https://chaidhat.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "George Jimenez",
+    "url": "https://jime.dev/",
+    "source": "discovery"
+  },
+  {
+    "name": "Kush Honkalse",
+    "url": "https://know-kush-honkalse.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Shaun Barry",
+    "url": "https://shaun-barry-portfolio.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Jamari Benologa",
+    "url": "https://jamaribenologa.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "Saroj Adhikari",
+    "url": "https://saroj-adhikari.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Let's Talk",
+    "url": "https://shahzaib-io-dev.github.io/shahzaib-portfolio",
+    "source": "discovery"
+  },
+  {
+    "name": "Daffa Izzuddin",
+    "url": "https://izzudd.my.id/",
+    "source": "discovery"
+  },
+  {
+    "name": "Josip Arambašić",
+    "url": "https://portfolio-tau-mocha-or8bitzqvu.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Pachipala Snehalatha Reddy",
+    "url": "https://pachipala-snehalatha-reddy-portfolio.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Daniel León",
+    "url": "https://dalo.dev/",
+    "source": "discovery"
+  },
+  {
+    "name": "Dhananjay Dhananjay",
+    "url": "https://dha-aa.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Vatsal Jain",
+    "url": "https://vatsaljain-portfolio.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Andreas Müller",
+    "url": "https://devmount.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "David Parker",
+    "url": "https://plinthfolio.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Muthana Al",
+    "url": "https://alghuraid.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "Asraj Sardar",
+    "url": "https://asrajsardar.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Jayendra Pandey",
+    "url": "https://jayendrapandey.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "Brian Chege",
+    "url": "https://brianchege.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Prove Your Code",
+    "url": "https://weoddit.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "David Nguyen",
+    "url": "https://daviddn.dev/",
+    "source": "discovery"
+  },
+  {
+    "name": "Technologies From",
+    "url": "https://mrjsa.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "Loïc Dumas",
+    "url": "https://jangloic.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Shivansh Singh",
+    "url": "https://shivanshsinghlu24.github.io/Portfolio",
+    "source": "discovery"
+  },
+  {
+    "name": "Aiman Asyraf",
+    "url": "https://aimanasyraf-portfolio.pages.dev/",
+    "source": "discovery"
+  },
+  {
+    "name": "Pavlo Kovalenko",
+    "url": "https://pkov-dev.netlify.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Francesco Pivi",
+    "url": "https://francescopivi.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Hasan Allahham",
+    "url": "https://hasanallahham.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "Arch Linux",
+    "url": "https://texivi.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Ganesh Jogi",
+    "url": "https://iganeshjogi.github.io/Portfolio",
+    "source": "discovery"
+  },
+  {
+    "name": "Command Palette Search",
+    "url": "https://arvind.codes/",
+    "source": "discovery"
+  },
+  {
+    "name": "Myat Htoo Khaing",
+    "url": "https://myathtookhine.github.io/portfolio-of-mhk",
+    "source": "discovery"
+  },
+  {
+    "name": "Gloud Academy",
+    "url": "https://gloudacademy.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "Ismael Berrazzag",
+    "url": "https://vieuxchatlsd59.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "View Code",
+    "url": "https://benten-afk.github.io/portfolio.abhi",
+    "source": "discovery"
+  },
+  {
+    "name": "Filez Github Twitter",
+    "url": "https://zoobab.wikidot.com/",
+    "source": "discovery"
+  },
+  {
+    "name": "Francisco González",
+    "url": "https://zobercito.dev/",
+    "source": "discovery"
+  },
+  {
+    "name": "Ben Greenberg",
+    "url": "https://bengreenberg.org/",
+    "source": "discovery"
+  },
+  {
+    "name": "Muhammad Jawad",
+    "url": "https://muhammadjawad-ai.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Ignacio Carignano",
+    "url": "https://i-carignano.github.io/Portfolio",
+    "source": "discovery"
+  },
+  {
+    "name": "Ahmed Elgamal",
+    "url": "https://elgamalhub.github.io/devfolio",
+    "source": "discovery"
+  },
+  {
+    "name": "Shaikh Muhammad Zain",
+    "url": "https://shaikh-muhammad-zain.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Komang Pradnya Wiryatama",
+    "url": "https://omingpradnya5-maker.github.io/portfolio",
+    "source": "discovery"
+  },
+  {
+    "name": "El Carmen",
+    "url": "https://jjbeta-dev.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Paul Franccino",
+    "url": "https://pfranccino.dev/",
+    "source": "discovery"
+  },
+  {
+    "name": "Guillaume Gautier",
+    "url": "https://xeewi.cool/",
+    "source": "discovery"
+  },
+  {
+    "name": "Luis O. Florencio",
+    "url": "https://lteodoro780.github.io/",
+    "source": "discovery"
+  },
+  {
+    "name": "Sairaj Jadhav",
+    "url": "https://sairaj-jadhav-portfolio.netlify.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Rodrigo Elias",
+    "url": "https://portifolio-rodrigo-elias.vercel.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Problem Problema Briefing",
+    "url": "https://getvera.dev/",
+    "source": "discovery"
+  },
+  {
+    "name": "Creating Stunning Visuals",
+    "url": "https://shou.work/",
+    "source": "discovery"
+  },
+  {
+    "name": "Md Kasif Uddin",
+    "url": "https://kasif-portfolio.netlify.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Rafael Andrés Jaque",
+    "url": "https://rafaeljaquediaz.netlify.app/",
+    "source": "discovery"
+  },
+  {
+    "name": "Saúl Piña",
+    "url": "https://sauljabin.dev/",
+    "source": "discovery"
+  },
+  {
+    "name": "Minutes Build",
+    "url": "https://foliolab.vercel.app/",
+    "source": "discovery"
   }
 ]
