@@ -17,11 +17,14 @@ import { CRITERIA, aiKeys } from "../lib/presence/audit/criteria.mjs";
 import { bucketStore, contentTypeOf, folderStore, loadCapture, localName, manifestImages, s3Store, saveCapture } from "../lib/presence/audit/artifacts.mjs";
 import { installCapture, recordCapture, recordStage, replayStage } from "../lib/presence/audit/fixture.mjs";
 import { GOALS, outlineInput, siteTargets, stageInput } from "../lib/presence/audit/inputs.mjs";
-import { BUSY_POLL_MS, CAPTURE_WAIT_MS, NEEDS_CAPTURE, RUNNER_ERROR, advance, jobPlan, runToEnd } from "../lib/presence/audit/job.mjs";
+import { SITE_AUDITS_PER_DAY, SITE_USD_PER_DAY, AUDIT_MAX_USD, RESERVE_USD, SPEND_ALERT_KEYS, UNKNOWN_CALL_USD, countedUsd, openCalls, recordCalls, reserveSpend, settleSpend, spendConditions, spendToday, spentOn } from "../lib/presence/audit/budget.mjs";
+import { cappedAi, BUSY_POLL_MS, CAPTURE_WAIT_MS, NEEDS_CAPTURE, RUNNER_ERROR, advance, jobPlan, runToEnd } from "../lib/presence/audit/job.mjs";
 import {
   AUDITS_PER_DAY,
+  COUNTED,
   KEEP_FILES,
   LEASE_MS,
+  NOT_COUNTED,
   STALLED_MS,
   activeAudit,
   auditHistory,
@@ -136,6 +139,9 @@ function context({ db, store, clock, runStage, startCapture, deps }) {
     capturePollMs: 1,
   };
 }
+
+/** One logged model call. */
+const call = (usd, extra = {}) => ({ stage: "site", model: "claude-fable-5-2", servedBy: "claude-fable-5-2", attempt: 1, images: 0, inputTokens: 100, outputTokens: 50, cacheReadTokens: 0, cacheWriteTokens: 0, ms: 1, usd, ok: true, stopReason: "end_turn", ...extra });
 
 async function start(db, { now = T0 } = {}) {
   const outline = await outlineInput(db, ME);
@@ -327,12 +333,89 @@ test("the daily cap: so many audits a day, the count comes back with a new day, 
   assert.match(next.id, AUDIT_ID);
   assert.equal(await startedToday(db, ME, { now: tomorrow }), 1);
   // An audit that ends having cost the person nothing gives its count back.
-  await failAudit(db, next.id, "It is not set up.", { now: tomorrow, refund: true });
+  await failAudit(db, next.id, "It is not set up.", { now: tomorrow });
   assert.equal(await startedToday(db, ME, { now: tomorrow }), 0);
   // One that failed after real work keeps its count.
   const again = await start(db, { now: tomorrow + 1000 });
+  await recordCalls(db, again.id, [call(0.5)]);
   await failAudit(db, again.id, "Stopped.", { now: tomorrow + 2000 });
   assert.equal(await startedToday(db, ME, { now: tomorrow }), 1);
+});
+
+test("the site's limit: all accounts together get so many audits and so many dollars a day", async () => {
+  const { db } = await withProfile();
+  const as = (n, now = T0) => queueAudit(db, { raterId: `gh:${1000 + n}`, plan: ["github"], now });
+  const started = await Promise.all(Array.from({ length: SITE_AUDITS_PER_DAY + 4 }, (_, i) => as(i)));
+  assert.equal(started.filter((o) => "id" in o).length, SITE_AUDITS_PER_DAY, "at the same moment, never one more");
+  const refused = started.findIndex((o) => o.error === "site_limit");
+  assert.ok(refused >= 0);
+  assert.equal(await startedToday(db, `gh:${1000 + refused}`, { now: T0 }), 0, "a refused start is not the account's to pay");
+  assert.equal((await db.execute("SELECT count(*) AS n FROM presence_audits")).rows[0].n, SITE_AUDITS_PER_DAY);
+  assert.match((await as(50, T0 + 24 * 3600_000)).id, AUDIT_ID, "the next day starts from zero");
+});
+
+test("the budget counts running audits as their reservation and finished ones as their cost", async () => {
+  const { db } = await freshDb();
+  for (const id of ["a", "b"]) assert.ok(await reserveSpend(db, id, { now: T0 }));
+  assert.equal((await spendToday(db, { now: T0 })).usd, 2 * RESERVE_USD);
+  await recordCalls(db, "a", [call(1.25), call(0.75)]);
+  await settleSpend(db, "a");
+  await recordCalls(db, "b", [call(RESERVE_USD + 3)]);
+  assert.equal((await spendToday(db, { now: T0 })).usd, 2 + RESERVE_USD + 3, "a running audit past its reservation counts as what it spent");
+  await recordCalls(db, "a", [call(SITE_USD_PER_DAY)]);
+  assert.equal(await reserveSpend(db, "c", { now: T0 }), false);
+  assert.equal((await spendToday(db, { now: T0 })).full, true);
+});
+
+test("the owner is alerted at half of the day's limit and when it is used up", async () => {
+  const { db } = await freshDb();
+  const keys = async () => (await spendConditions(db, { now: T0 })).map((c) => c.key);
+  for (let i = 0; i < SITE_AUDITS_PER_DAY; i++) {
+    if (i === SITE_AUDITS_PER_DAY / 2 - 1) assert.deepEqual(await keys(), []);
+    assert.ok(await reserveSpend(db, `a${i}`, { now: T0 }));
+    if (i === SITE_AUDITS_PER_DAY / 2 - 1) assert.deepEqual(await keys(), [SPEND_ALERT_KEYS[0]]);
+  }
+  assert.deepEqual(await keys(), [SPEND_ALERT_KEYS[1]]);
+  assert.deepEqual(await spendConditions(db, { now: T0 + 24 * 3600_000 }), []);
+});
+
+test("a failed audit that asked the model keeps its count, also when the runner died or the stage threw", async () => {
+  const { db, store } = await withProfile();
+  const clock = { t: T0 };
+  // The stage asks the model, then breaks, three times over.
+  const first = await start(db);
+  const calls = () => ({ ai: { model: "m", calls: [call(0.4)], judge: async () => ({}) }, fetcher: async () => null });
+  const out = await runToEnd(context({ db, store, clock, deps: calls, runStage: fakeStage({ throwOn: { stage: "github", times: 99 } }) }), first.id, { sleep: async () => {} });
+  assert.equal(out.status, "failed");
+  assert.equal((await getAuditLight(db, first.id)).error, `${RUNNER_ERROR} ${COUNTED}`);
+  assert.equal(Math.round((await spentOn(db, first.id)) * 100), 120, "every try's bill is written down");
+  assert.equal(await startedToday(db, ME, { now: T0 }), 1);
+  assert.equal((await spendToday(db, { now: T0 })).audits, 1);
+  // The runner is gone in the middle of a stage: what it spent is unknown, so it is not free.
+  const second = await start(db, { now: T0 + 1000 });
+  await openCalls(db, second.id);
+  assert.equal(await activeAudit(db, ME, { now: T0 + STALLED_MS + 5000 }), null);
+  assert.equal((await getAuditLight(db, second.id)).error, `The audit stopped before it finished. ${COUNTED}`);
+  assert.equal(await startedToday(db, ME, { now: T0 }), 2);
+  // A second try after a lost one counts the lost one's call.
+  await openCalls(db, second.id);
+  assert.equal(await spentOn(db, second.id), UNKNOWN_CALL_USD);
+});
+
+test("one audit's ceiling: past it the model is asked nothing more", async () => {
+  let asked = 0;
+  const ai = { model: "m", calls: [], judge: async () => (asked++, ai.calls.push(call(AUDIT_MAX_USD / 2)), {}) };
+  const capped = cappedAi(ai, 0);
+  await capped.judge({});
+  await capped.judge({});
+  await assert.rejects(capped.judge({}), (e) => e instanceof PresenceAiError && e.code === "over_budget");
+  await assert.rejects(cappedAi(ai, AUDIT_MAX_USD).judge({}), /size limit/);
+  assert.equal(asked, 2);
+  // A call whose bill never arrived is not free; one refused before it ran is.
+  const lost = call(0, { inputTokens: 0, outputTokens: 0, ok: false });
+  assert.equal(countedUsd([{ ...lost, error: "unreachable: no answer" }]), UNKNOWN_CALL_USD);
+  assert.equal(countedUsd([{ ...lost, error: "auth: refused" }]), 0);
+  assert.equal(countedUsd([call(null)]), UNKNOWN_CALL_USD);
 });
 
 test("a running audit whose runner is gone is failed the next time anyone looks, and the account can start again", async () => {
@@ -530,9 +613,9 @@ test("the loop runner tries a failing step again, then gives up, fails the audit
   assert.deepEqual(out, { status: "failed", error: RUNNER_ERROR });
   const row = await getAuditLight(db, second.id);
   assert.equal(row.status, "failed");
-  assert.equal(row.error, RUNNER_ERROR);
+  assert.equal(row.error, `${RUNNER_ERROR} ${NOT_COUNTED}`);
   assert.equal(await startedToday(db, ME, { now: T0 }), 1, "only the finished audit counts");
-  assert.deepEqual(await advance(context({ db, store, clock, runStage: fakeStage() }), second.id), { status: "failed", error: RUNNER_ERROR });
+  assert.deepEqual(await advance(context({ db, store, clock, runStage: fakeStage() }), second.id), { status: "failed", error: `${RUNNER_ERROR} ${NOT_COUNTED}` });
 });
 
 test("a surface that cannot be read does not stop the audit; nothing read at all is a failed audit that costs nothing", async () => {

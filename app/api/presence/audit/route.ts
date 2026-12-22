@@ -13,7 +13,7 @@ import { PRIVATE, notFound, presenceAccount, refuse } from "@/lib/presence/profi
 //      The page polls this while an audit runs.
 // POST /api/presence/audit
 //      202 { id } and the audit is queued, 409 running { id } when one already is (one at a time),
-//      429 daily_limit, 400 nothing_to_audit (no site, no upload: only possible for a profile with nothing),
+//      429 daily_limit (this account's) or site_limit (everyone's, lib/presence/audit/budget.mjs), 400 nothing_to_audit (no site, no upload: only possible for a profile with nothing),
 //      503 no_runner when it could not be started (nothing is counted against the day)
 //   404 while PRESENCE_PROFILE_ENABLED is off, 401 signin_required, 403 github_only | bad_origin
 export const dynamic = "force-dynamic";
@@ -37,6 +37,7 @@ export async function GET(req: Request) {
 const MESSAGES = {
   nothing_to_audit: "There is nothing to audit yet. Add your site or upload your resume first.",
   daily_limit: "That is today's audits used. Fix a few things and audit again tomorrow.",
+  site_limit: "Today's audits are all taken. Come back tomorrow: your profile is saved and ready.",
   no_runner: "The audit could not be started. Nothing was counted against today's limit: try again in a minute.",
   running: "An audit of your profile is already running.",
 };
@@ -48,7 +49,7 @@ export async function POST(req: Request) {
   if (!who) return error;
   const out = await startAudit(who);
   if ("error" in out) {
-    const status = { nothing_to_audit: 400, running: 409, daily_limit: 429, no_runner: 503 }[out.error];
+    const status = { nothing_to_audit: 400, running: 409, daily_limit: 429, site_limit: 429, no_runner: 503 }[out.error];
     return refuse(status, out.error, { message: MESSAGES[out.error], ...(out.error === "running" ? { id: out.id } : {}) });
   }
   return NextResponse.json({ id: out.id }, { status: 202, headers: PRIVATE });

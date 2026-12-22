@@ -20,6 +20,7 @@ const POLL_MS = 2000;
 const SAY: Record<string, string> = {
   signin_required: "You've been signed out. Sign in again and retry.",
   daily_limit: "That is today's audits used. Fix a few things and audit again tomorrow.",
+  site_limit: "Today's audits are all taken. Come back tomorrow: your profile is saved and ready.",
   nothing_to_audit: "There is nothing to audit yet. Add your site or upload your resume first.",
   no_runner: "The audit could not be started. Nothing was counted against today's limit: try again in a minute.",
 };
