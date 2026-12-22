@@ -24,6 +24,7 @@ export const SCHEDULED_TASKS: Readonly<Record<string, readonly string[]>> = {
     "edge purge",
     "email caps",
     "night watch",
+    "second look",
     "tiers",
     "review auto-apply",
     "image library",
