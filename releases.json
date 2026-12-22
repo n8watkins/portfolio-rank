@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.33.0",
+      "tag": "v0.33.0",
+      "date": "2026-12-22",
+      "time": "2026-12-22T20:49:55Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.33.0",
+      "previous": "v0.32.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "discovery",
+          "text": "New sites found by discovery are no longer listed automatically while we improve how it recognizes portfolios.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "5a1c90804e599d7455dcf450f07adf251c109fd9",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/5a1c90804e599d7455dcf450f07adf251c109fd9"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.32.0",
       "tag": "v0.32.0",
       "date": "2026-12-16",

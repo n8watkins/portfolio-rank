@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.0 - 2026-12-22
+
+### Fixed
+
+- New sites found by discovery are no longer listed automatically while we improve how it recognizes portfolios.
+
 ## 0.32.0 - 2026-12-16
 
 _Maintenance release: no user-facing changes._
