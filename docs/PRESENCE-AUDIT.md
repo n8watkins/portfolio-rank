@@ -26,7 +26,7 @@ They are editorial choices, kept in that one file.
 
 | Place | The model judges | Code measures |
 |---|---|---|
-| Photo | Real photo of a person, framing, light, background, expression and fit | Pixel size, the same image everywhere |
+| Photo | Real photo of a person, framing, light, background, a face that is easy to see and a look that fits the field | Pixel size, the same image everywhere |
 | Site | Five-second test, best work first, voice, visual craft, nothing stale | Full name on the first screen, a primary action on the first screen, how far down the first project is on a phone, speed, phone width, HTTPS, broken links, head tags, alt text and named links, contrast, a clean load, own domain and contact |
 | GitHub | Pins are the strongest work, READMEs explain and show, same story as the site | Profile README, photo, bio and site link; pin descriptions, topics and demo links; recent activity |
 | LinkedIn | Headline, About, banner, experience and Featured, skills fit | Custom address, dates and titles against the resume |
@@ -139,6 +139,7 @@ Without them every finding says the comparison was not measured.
 
 The model is told to judge the picture, never the person.
 It does not identify anyone and does not comment on age, looks or anything similar.
+It is told not to infer or mention how anyone feels.
 "The same image everywhere" compares pictures: identical files by hash, and otherwise whether the model sees the same original.
 It is never a judgment that two different pictures show the same person.
 
@@ -152,7 +153,29 @@ From the export only the headline, About, positions, skills and schools are read
 The address, postcode and birth date in `Profile.csv` are not.
 
 The resume is read with the builder's reader (`lib/builder/resume.mjs`).
-When it is a PDF the model also sees the document, so it can judge the layout.
+The model gets the resume's text and never the PDF, so nothing judges the layout, and the result says so.
+Our own code opens the PDF for what its text cannot tell: how many pages it has, and the web addresses behind its words (link annotations, from the first 20 pages).
+Those links are checked with the ones written out, 25 at most, and count as links from the resume to the other places.
+When the PDF is missing or cannot be opened, the text kept from the upload is used, and the length and hidden links are marked as not checked.
+A PDF that opens but has no text in it (a scan) makes no model call: the result says a hiring system would see nothing, gives the one fix, and leaves the judged criteria "unsure".
+A resume with neither a file that opens nor any text is a failed place that asks for a new upload.
+
+## Contact details
+
+No email address and no phone number in a person's text is sent to the model (`redact.mjs`).
+An address becomes `[email address]` and a number `[phone number]`.
+This happens in `contentBlocks` in `ai.mjs`, which every text of every call goes through, so a stage cannot forget it.
+There is no way to send a document through the client, because a file's text would go past it.
+
+Each stage also replaces them in what it read before it cuts a text to length, for two reasons.
+A cut could leave half an address, and quotes are looked up in the text the model was shown, so the two have to be the same.
+Code's own checks (is there an email in the resume, does the site link to a contact) read the original.
+The brief tells the model what the placeholders are, so it does not report them as faults.
+
+It covers international formats, labelled local numbers, `tel:` and `mailto:` links, and addresses written to hide from robots ("ada [at] example [dot] com").
+Years, dates, versions, metrics, web addresses, `git@github.com:` and GitHub's noreply addresses are left alone.
+It works on patterns, so an unusual format can slip through, and a few plain ten-digit numbers are taken for a phone.
+Pictures are not changed: a contact detail that shows in a screenshot can still be seen.
 
 ## The model client
 
@@ -163,8 +186,14 @@ When it is a PDF the model also sees the document, so it can judge the layout.
   There is no fallback to another provider and no code-only audit standing in for a full one.
 - Answers use structured outputs (a JSON Schema per call, `schema.mjs`) and are validated again by our own code.
 - An answer that is cut off or does not fit its schema is asked for once more.
+  An answer has room for 32,000 tokens, thinking included.
+  One that ran out of it is asked for again with 48,000 and one effort level lower, since the same request would be cut off at the same place.
+  The model's own limit is 128,000.
+- That second try is only made when its worst case still fits what the audit may cost, and when at least three minutes of the question's time are left.
 - The SDK retries connection errors, 408, 409, 429 and 5xx with exponential backoff, three times.
-- Each request has a ten-minute timeout and is streamed.
+- Requests are streamed.
+  The API has ten minutes to begin an answer, and one question with its retries ends within 13 minutes, inside the 15 a Workflow step has.
+  An answer stopped in the middle is counted at the most it can have cost.
 - A refusal is reported and never retried as it is.
   Server-side fallbacks let the API re-run a declined request on another Claude model, and the log names the model that answered.
 - Every attempt is logged with its tokens, time and cost.
@@ -193,6 +222,8 @@ An account's audit runs one stage per Workflow step and stores the state in betw
 Pictures are part of the input, not the state, so keep them where the caller keeps uploads.
 A stage that fails marks its place as failed and the audit goes on.
 Running that stage again replaces it.
+The person reads a plain sentence about what happened and that the place is left out of the score (`TOLD` in `run.mjs`).
+The real error goes to `deps.log`, one `presence_audit.stage_failed` line on the console by default, with the error's code, the stop reasons and the provider's request id, and never any of the person's text.
 
 Each stage emits `ProgressStep`s: a narration line, the question being asked, the image being looked at, and short log lines marked code or AI.
 They arrive through `deps.onProgress` and are kept in `state.steps`, so a page can narrate a running audit by polling the stored state.
@@ -215,6 +246,7 @@ Everything comes from the person's presence profile (`inputs.mjs`), and nothing 
 - The GitHub login is the account that is signed in.
 - LinkedIn is the text kept from their upload, never fetched from LinkedIn.
 - The resume is the text read out of their PDF, with their target roles.
+  The resume stage also loads the PDF from the private store, for our code only.
 - The goal is the one they chose (a full-time role, contract work, customers).
 - Peers are not supplied, so the peer comparison is not part of an account's audit.
 
@@ -245,6 +277,7 @@ Where there is no Workflow (local development and the test runs) the same job ru
   A running audit counts as `RESERVE_USD` ($4) until it is done, then as what it cost.
   The owner is alerted at half and at all of it.
 - One audit's ceiling: past `AUDIT_MAX_USD` ($8) it asks the model nothing more and ends with what it has.
+  A question started just under the ceiling can pass it by its first answer, about $1.55 at most for the largest recorded question; a second try cannot, because it has to fit.
 - No refund once money is spent: a failed audit gives its count and its place in the day back only when it never asked the model anything.
 - The last line of defence is a monthly spend limit on the Anthropic account, which the owner sets in Anthropic's console.
 - One runner: a step holds the audit's lease while it works (`claimAudit`, 90 seconds long, renewed every 20 seconds). A second runner that reaches the same audit is told to wait and runs nothing, so a stage is never paid for twice. A runner that died stops renewing, and the next one takes over when the lease runs out.
@@ -343,6 +376,8 @@ It writes `audit.json` (the result), `audit.md` (the same, readable), `state.jso
 `tests/presence-audit-score.test.mjs` covers the formula.
 `tests/presence-audit-code.test.mjs` covers the code checks against a recording of the public GitHub API and a site (`tests/fixtures/presence-audit/`).
 `tests/presence-audit-ai.test.mjs` covers the client against a stand-in for the SDK, the schemas, the fail-closed path, and a whole audit with scripted answers.
+`tests/presence-audit-inputs.test.mjs` runs a whole audit through the real client and checks that no contact detail is in any request, and covers the resume's PDF from the private store.
+`tests/presence-audit-redact.test.mjs` covers what is replaced and what is left alone.
 `tests/presence-audit-job.test.mjs` covers an account's audit as a job: picking up after a stage that failed, one audit at a time, the daily cap, one runner at a time, a lost runner, what is stored and kept, what the owner and the public are each given, the pictures found for the photo stage, and the bucket's key rules.
 `tests/presence-audit-e2e.test.mjs` plays a recorded audit (`tests/fixtures/presence-audit-run/`) through the routes and the page in a browser at phone and desktop widths, against the production build with the switch on.
 That recording is one real audit with every name, address and picture replaced.
