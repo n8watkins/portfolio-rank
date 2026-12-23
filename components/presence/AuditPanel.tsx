@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ArrowRight, Check, ChevronRight, Maximize2 } from "lucide-react";
 import { Modal } from "@/components/Modal";
-import { btnPrimary } from "@/components/ui/styles";
+import { btnPrimary, btnSecondary } from "@/components/ui/styles";
+import { auditMinutes, auditProgress } from "@/lib/presence/audit/estimate.mjs";
 import type { PresenceView } from "@/lib/presence/profile/server";
 import { shotUrl, useTicks, type AuditFix, type AuditStatus, type AuditStep, type AuditSurface, type AuditView, type RunningAudit } from "./audit-client";
 import { mono, sectionEyebrow, sectionTitle, type Surface } from "./parts";
@@ -11,10 +12,11 @@ import { mono, sectionEyebrow, sectionTitle, type Surface } from "./parts";
 // An account's presence audit on its own profile (docs/PRESENCE-AUDIT.md
 // "Running an audit for an account"), in the approved preview's three states:
 //
-//   StartAudit   nothing audited yet: the button that starts one
-//   AuditLive    one is running: what it is doing now, the picture it is
-//                looking at, the question it is asking, its log, and each
-//                surface's state as it goes
+//   StartAudit   nothing audited yet: the button that starts one, how long
+//                it takes, what is sent to the AI, and an email when it ends
+//   AuditLive    one is running: what it is doing now and for how long, the
+//                picture it is looking at, the question it is asking, its
+//                log, and each surface's state as it goes
 //   AuditScore   the latest result: the score, its shape, the verdict and
 //                each surface's score and reasons
 //   AuditFixes   the fix list with its evidence, the rest, every check, what
@@ -76,21 +78,70 @@ const countLine = (counts: AuditSurface["counts"]) =>
 
 // ------------------------------------------------------------------- starting
 
-export function StartAudit({ surfaces, limit, starting, problem, failed, onStart }: { surfaces: Surface[]; limit: AuditStatus["limit"]; starting: boolean; problem: string; failed: AuditStatus["failed"]; onStart: () => void }) {
+/** A file no text came out of (a scan) has nothing to send. */
+const hasText = (file: PresenceView["resume"]) => Boolean(file?.textChars);
+
+/** The stages an audit of this profile would have (lib/presence/audit/run.mjs planAudit: GitHub and its avatar are always there). */
+function planOf(p: PresenceView) {
+  return [...(p.links.some((l) => l.kind === "site") ? (["site"] as const) : []), "github", "photo", ...(hasText(p.resume) ? (["resume"] as const) : []), ...(hasText(p.linkedin) ? (["linkedin"] as const) : []), "together", "critic"] as const;
+}
+
+/** What of this profile goes to the AI, in the reader's words, only what is there. */
+function sentToAi(p: PresenceView): string {
+  const sites = p.links.filter((l) => l.kind === "site").length;
+  const parts = [
+    ...(hasText(p.resume) ? ["the text of your resume"] : []),
+    ...(hasText(p.linkedin) ? ["the text of your LinkedIn"] : []),
+    ...(sites ? [`screenshots and text of your ${sites > 1 ? "sites" : "site"}`] : []),
+    p.photo.source === "upload" ? "your photos" : sites ? "your GitHub avatar and any photo of you on your site" : "your GitHub avatar",
+    "your public GitHub profile and projects",
+    `the name${p.headline ? (p.linkedinGoal || p.targetRoles.length ? ", line and job goals" : " and line") : p.linkedinGoal || p.targetRoles.length ? " and job goals" : ""} you gave here`,
+  ];
+  return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+}
+
+/** Before an account's first result: who writes the audit and what it is sent. Starting it is the agreement. */
+function SentNote({ p }: { p: PresenceView }) {
+  const site = p.links.some((l) => l.kind === "site");
+  return (
+    <p className="mt-4 max-w-[68ch] text-[13.5px] leading-relaxed text-mute" data-testid="audit-consent">
+      <b className="font-semibold text-ink">Claude, an AI made by Anthropic, writes the audit.</b> When you start it, Claude is sent {sentToAi(p)}. Email addresses and phone numbers in the text are hidden first
+      {site ? "; one that shows in a screenshot can still be seen" : ""}.{" "}
+      <a href="/privacy#profile" className="pp-link">
+        Privacy
+      </a>
+    </p>
+  );
+}
+
+const field =
+  "h-11 w-full min-w-0 rounded-lg border border-edge-strong bg-card px-3 text-[15px] outline-none transition placeholder:text-mute focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-invalid:border-down";
+
+export function StartAudit({ p, surfaces, limit, starting, problem, failed, onStart }: { p: PresenceView; surfaces: Surface[]; limit: AuditStatus["limit"]; starting: boolean; problem: string; failed: AuditStatus["failed"]; onStart: (email: string) => void }) {
+  const [email, setEmail] = useState("");
+  const emailId = useId();
+  const usual = auditMinutes(planOf(p));
   const real = surfaces.filter((s) => s.key !== "together");
   const ready = real.filter((s) => s.state === "ready").length;
   const left = Math.max(0, limit.cap - limit.used);
   return (
-    <div className="mt-5">
+    <form
+      noValidate
+      className="mt-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onStart(email);
+      }}
+    >
       {failed && <FailedNote failed={failed} />}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button type="button" onClick={onStart} disabled={starting || left === 0} className={btnPrimary} data-testid="audit-start">
+        <button type="submit" disabled={starting || left === 0} className={btnPrimary} data-testid="audit-start">
           {starting ? <span className="pp-spin h-4 w-4 rounded-full border-2 border-current border-r-transparent" aria-hidden /> : null}
           {starting ? "Starting" : "Audit my presence"}
           {!starting && <ArrowRight className="h-4 w-4" aria-hidden />}
         </button>
         <p className={`${mono} leading-relaxed text-mute`}>
-          {left === 0 ? "That is today's audits used. Come back tomorrow." : `About ten minutes. ${ready} of ${real.length} surfaces ready; the rest are left out, not marked down.`}
+          {left === 0 ? "That is today's audits used. Come back tomorrow." : `Usually ${usual.from} to ${usual.to} minutes, longer if a part needs a second try. ${ready} of ${real.length} surfaces ready; the rest are left out, not marked down.`}
         </p>
       </div>
       {problem && (
@@ -98,7 +149,19 @@ export function StartAudit({ surfaces, limit, starting, problem, failed, onStart
           {problem}
         </p>
       )}
-    </div>
+      <SentNote p={p} />
+      {left > 0 && (
+        <div className="mt-4 max-w-md">
+          <label htmlFor={emailId} className="text-sm font-medium">
+            Email me when it&apos;s ready <span className="font-normal text-mute">(optional)</span>
+          </label>
+          <input id={emailId} type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} aria-describedby={`${emailId}-help`} className={`mt-1.5 ${field}`} data-testid="audit-email" />
+          <p id={`${emailId}-help`} className="mt-1.5 text-xs leading-relaxed text-mute">
+            One email when it ends, then the address is erased.
+          </p>
+        </div>
+      )}
+    </form>
   );
 }
 
@@ -114,7 +177,66 @@ function FailedNote({ failed }: { failed: NonNullable<AuditStatus["failed"]> }) 
 
 const RUN_STATE: Record<string, string> = { waiting: "waiting", looking: "looking now", failed: "could not be read" };
 
-export function AuditLive({ running, steps, surfaces, p }: { running: RunningAudit; steps: AuditStep[]; surfaces: Surface[]; p: PresenceView }) {
+/** The address to email when the running audit ends: typed here, shown once it is kept, and taken back with one press. */
+function EmailWhenReady({ email, onEmail }: { email: string | null; onEmail: (email: string | null) => Promise<string> }) {
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const id = useId();
+  const save = async (value: string | null) => {
+    setBusy(true);
+    setProblem("");
+    const wrong = await onEmail(value);
+    setBusy(false);
+    setProblem(wrong);
+    if (!wrong) setTyped("");
+  };
+  const alert = problem && (
+    <p id={`${id}-error`} role="alert" className="mt-1.5 text-[13px] font-medium text-down">
+      {problem}
+    </p>
+  );
+  if (email)
+    return (
+      <div data-testid="audit-email-kept">
+        <p role="status" className="text-sm leading-relaxed">
+          We&apos;ll email <b className="break-all font-semibold">{email}</b> once when it ends, then erase the address.{" "}
+          <button type="button" onClick={() => void save(null)} disabled={busy} className="pp-link">
+            Don&apos;t email me
+          </button>
+        </p>
+        {alert}
+      </div>
+    );
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (typed.trim()) void save(typed.trim());
+        else setProblem("Enter an email address like you@example.com.");
+      }}
+      data-testid="audit-email-form"
+    >
+      <label htmlFor={id} className="text-sm font-medium">
+        Email me when it&apos;s ready
+      </label>
+      <div className="mt-1.5 flex gap-2">
+        <input id={id} type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" value={typed} onChange={(e) => setTyped(e.target.value)} aria-invalid={problem ? true : undefined} aria-describedby={`${problem ? `${id}-error ` : ""}${id}-help`} className={field} data-testid="audit-email" />
+        <button type="submit" disabled={busy} className={`${btnSecondary} shrink-0`}>
+          Email me
+        </button>
+      </div>
+      {alert}
+      <p id={`${id}-help`} className="mt-1.5 text-xs leading-relaxed text-mute">
+        One email when it ends, then the address is erased.
+      </p>
+    </form>
+  );
+}
+
+export function AuditLive({ running, steps, surfaces, p, onEmail }: { running: RunningAudit; steps: AuditStep[]; surfaces: Surface[]; p: PresenceView; onEmail: (email: string | null) => Promise<string> }) {
+  const time = auditProgress(running);
   const last = <K extends "narration" | "question" | "shot">(key: K) => {
     for (let i = steps.length - 1; i >= 0; i--) if (steps[i][key]) return steps[i];
     return null;
@@ -127,9 +249,23 @@ export function AuditLive({ running, steps, surfaces, p }: { running: RunningAud
   const read = Object.values(running.surfaces).filter((s) => s?.state === "read").length;
   return (
     <div className="mt-2" data-presence-state="running" data-testid="audit-live">
-      <p className={`${mono} text-mute`}>
-        Audit running · about ten minutes · {read} of {Object.keys(running.surfaces).length} read. You can leave this page; it carries on.
+      <p className={`${mono} leading-relaxed text-mute`} data-testid="audit-time">
+        <span className="text-ink">
+          {time.soFar}, {time.usual}
+        </span>{" "}
+        · now {time.now} · {read} of {Object.keys(running.surfaces).length} read. You can leave this page; it carries on.
       </p>
+      {time.quietMinutes > 0 ? (
+        <p role="status" className="mt-3 rounded-lg border border-edge-strong bg-card px-3 py-2.5 text-[13.5px] leading-relaxed" data-testid="audit-quiet">
+          <b className="font-semibold">Nothing has moved for {time.quietMinutes} minutes.</b> It may have been cut off. If it stays quiet for 25 minutes we stop it, say so here, and you can start again.
+        </p>
+      ) : (
+        time.long && (
+          <p role="status" className="mt-3 rounded-lg border border-edge-strong bg-card px-3 py-2.5 text-[13.5px] leading-relaxed" data-testid="audit-long">
+            <b className="font-semibold">This one is taking longer than usual.</b> It is still working. When an answer comes back unfinished we ask again, and that adds several minutes.{running.email ? "" : " Leave an email below and close the page if you like."}
+          </p>
+        )
+      )}
       <div className="mt-3 grid grid-cols-1 gap-x-9 gap-y-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
         <div className="min-w-0">
           <p key={narration} aria-live="polite" className="pp-in min-h-[2.2em] text-[28px] font-bold leading-[1.1] tracking-tight text-balance lg:text-[40px]" data-testid="audit-narration">
@@ -149,7 +285,9 @@ export function AuditLive({ running, steps, surfaces, p }: { running: RunningAud
             ))}
           </ul>
         </div>
-        <ul aria-label="Each surface, as the audit reaches it" className="border-t border-ink">
+        <div className="min-w-0">
+        <EmailWhenReady email={running.email} onEmail={onEmail} />
+        <ul aria-label="Each surface, as the audit reaches it" className="mt-6 border-t border-ink">
           {surfaces.map((s) => {
             const live = running.surfaces[s.key];
             const state = live ? live.state : "needs";
@@ -177,6 +315,7 @@ export function AuditLive({ running, steps, surfaces, p }: { running: RunningAud
             );
           })}
         </ul>
+        </div>
       </div>
     </div>
   );
@@ -616,6 +755,12 @@ export function AuditFixes({
             </p>
           )}
         </div>
+        <p className="mt-2.5 text-[12.5px] leading-snug text-mute" data-testid="audit-consent-short">
+          Claude, an AI made by Anthropic, reads what is on your profile again.{" "}
+          <a href="/privacy#profile" className="pp-link">
+            What it&apos;s sent
+          </a>
+        </p>
       </section>
 
       <section aria-labelledby="rest-title" data-testid="audit-rest">

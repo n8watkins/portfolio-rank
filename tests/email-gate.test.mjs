@@ -52,3 +52,42 @@ test("production emails anyone the gate lets through, by the mailroom and by sen
   await emailTransport({ SITE_ENV: "production", EMAIL_FROM: "x@n8builds.dev", SEND_EMAIL }).send({ to: "someone@example.com", subject: "s", text: "t" });
   assert.deepEqual(mailed, ["anyone@example.com", "someone@example.com"]);
 });
+
+test("an audit's email: few to one address in a month, a daily cap of its own, and never the reserves of sign-in links or owner alerts", async () => {
+  const db = await tempDb();
+  let t = T0;
+  const b = box();
+  const gate = createEmailGate({ db, transport: b.transport, secret: SECRET, now: () => new Date(t), log: () => {} });
+  const mail = (to = "stranger@example.com", kind = "audit-ready") => gate.send({ kind, to, subject: "s", text: "t" });
+  const day = 86_400_000;
+  // The same address shares the visitors' three a day with report links.
+  assert.equal((await mail("stranger@example.com", "report-link")).sent, true);
+  assert.deepEqual([(await mail()).sent, (await mail()).sent, (await mail()).reason], [true, true, "cap:recipient"]);
+  // And gets six of these in 30 days at most, however they are spread.
+  t += day;
+  assert.deepEqual([(await mail()).sent, (await mail()).sent, (await mail()).sent], [true, true, true]);
+  t += day;
+  assert.deepEqual([(await mail("Stranger@Example.com")).sent, (await mail()).reason], [true, "cap:recipient"]);
+  assert.equal(await gate.check({ kind: "audit-ready", to: "stranger@example.com" }), "cap:recipient");
+  assert.equal(await gate.check({ kind: "audit-ready", to: "not an address" }), "bad_address");
+  t += 26 * day;
+  assert.equal((await mail()).reason, "cap:recipient", "28 days on");
+  t += 3 * day;
+  assert.equal((await mail()).sent, true, "31 days after the first two");
+  // Its own daily cap, and check() reserves nothing.
+  t += 40 * day;
+  const cap = DEFAULT_EMAIL_CAPS.kinds["audit-ready"];
+  for (let i = 0; i < cap; i++) {
+    assert.equal(await gate.check({ kind: "audit-ready", to: `p${i}@example.com` }), null);
+    assert.equal((await mail(`p${i}@example.com`)).sent, true);
+  }
+  assert.equal((await mail("late@example.com")).reason, "cap:kind");
+  assert.equal((await mail("late@example.com", "signin")).sent, true, "sign-in links still go out");
+  // On a day when everything else is used up, it cannot take what is held back for the others.
+  assert.ok(!("audit-ready" in DEFAULT_EMAIL_CAPS.reserve));
+  const held = createEmailGate({ db: await tempDb(), transport: box().transport, secret: SECRET, now: () => new Date(T0), log: () => {}, caps: { ...DEFAULT_EMAIL_CAPS, day: 51 } });
+  assert.equal((await held.send({ kind: "audit-ready", to: "a@example.com", subject: "s", text: "t" })).sent, true);
+  assert.equal((await held.send({ kind: "audit-ready", to: "b@example.com", subject: "s", text: "t" })).reason, "cap:day");
+  assert.equal((await held.send({ kind: "signin", to: "b@example.com", subject: "s", text: "t" })).sent, true);
+  assert.equal((await held.send({ kind: "owner-alert", to: "o@example.com", subject: "s", text: "t" })).sent, true);
+});

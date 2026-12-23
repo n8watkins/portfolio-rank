@@ -116,6 +116,7 @@ Each task runs on its own, so one that fails is reported to Sentry and the rest 
    Running.
 5. **Email caps** (`email caps`, `worker/email-alerts.ts`): an alert at 80% of any email cap.
    Right after it, `audit spend` (`worker/audit-spend.ts`) alerts at half and at all of the day's budget for presence audits.
+   Then `audit endings` (`worker/audit-endings.ts`) ends presence audits whose runner is gone and finishes what the end of any audit left undone: its working data, a failed one's screenshots, and the one email to an address left for it, which is erased.
    Running.
 6. **Night watch** (`night watch`, `worker/night-watch.ts`): an alert when last night's run never started, or started and died.
    Running.
@@ -709,6 +710,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `edge purge` | clears cached pages | Running |
 | `email caps` | alerts at 80% of a cap | Running |
 | `audit spend` | alerts at half and all of the day's audit budget | Running (nothing to count while the profile is off) |
+| `audit endings` | ends stopped presence audits, clears their data, sends the email that was asked for | Running (nothing to do while the profile is off) |
 | `night watch` | alerts when a night is missing | Running |
 | `second look` | tries unreachable sites from Cloudflare | Running |
 | `tiers` | daily tier cutoffs | Running (letters hidden) |
