@@ -1,7 +1,8 @@
 # How PortfolioRank runs
 
 This page is the short answer to "what runs, when, and in what order".
-It was checked against the code on main on 2026-11-21, release v0.6.0, and the ranking chain again on 2026-11-22 (the Starting rank from code).
+It was first checked against the code on 2026-11-21, and its states, switches and new jobs again on 2026-12-23, when production ran release v0.33.2.
+A part that main has and that release does not is marked "Off until the next release".
 The long version, with every number and reason, is [AUTOMATION.md](../AUTOMATION.md).
 Where the two disagree, the code wins, and this page should be fixed first.
 
@@ -11,14 +12,14 @@ Every job is named by what it does.
 The file or workflow name follows in backticks, so you can find it.
 Times are Pacific first, with UTC after.
 Pacific time has two offsets, so a UTC time moves by an hour in summer.
-Today (November) Pacific is UTC minus 8 hours.
+In winter Pacific is UTC minus 8 hours.
 In summer it is UTC minus 7 hours.
 
 Every job has one of four states.
 
 - **Running**: it is on and doing its work in production today.
 - **Paused**: built and ready, but waiting on the AI budget.
-  Every AI stage cap in production is 0 today (the GitHub variable `GEMINI_BUDGET`, read on 2026-11-21; the Worker copy of the same setting was read by the owner and is not visible in code).
+  Every AI stage cap in production is 0 today (the GitHub variable `GEMINI_BUDGET`, read on 2026-12-23; the Worker copy of the same setting was read by the owner and is not visible in code).
   Raising a cap is what un-pauses these.
 - **Off**: built or part built, and switched off by a setting.
   The setting is named next to it.
@@ -44,12 +45,12 @@ Times below are Pacific, with UTC in brackets, for winter.
    This is Google's published rule (checked 2026-11-22) and Google can change it.
    Unused requests are lost, which is why the AI work runs at the end of the day.
 2. **Every 5 minutes**: the newsletter tick (`worker/newsletter.ts`).
-   Off today.
+   It sends nothing until its key and your switch are set (section 5).
 3. **Every hour at :15**: the hourly tasks in section 3 (`worker/index.ts` `scheduled()`).
    Running.
 4. **Every hour at :40**: the GitHub fallback for the re-check of failing sites (`recheck.yml`).
    It skips when Cloudflare started a run in the last hour.
-5. **01:00 (09:15 UTC)**: warm the speed and polish scores of listed sites, up to 400 a day (`prewarm.yml`).
+5. **01:00 (09:15 UTC)**: warm the speed and polish scores of listed sites, up to 300 a day (`prewarm.yml`).
    The Worker's hourly task starts it in the 09 UTC hour (`worker/prewarm-start.ts`), because GitHub's own schedule ran it 7 to 12 hours late.
    The GitHub schedule stays as the fallback and skips when a run was already started that UTC day, so the day's PageSpeed calls are never spent twice.
    Every site Gemini graded "a portfolio" or the capture measured is included, so sites ranked from the code checks get their own Lighthouse; so is every captured site added through /add that you have not turned down.
@@ -96,7 +97,7 @@ Once a week:
   It also runs on any pull request that changes a lock file.
 - **Monday 08:00 (16:00 UTC; 09:00 in summer)**: model watch, then your goals email (`worker/model-watch.ts`, `worker/goals.ts`).
 
-Not on a clock: discovery has a daily schedule at 14:00 Pacific (22:00 UTC) that does nothing (`discover.yml`, see section 5).
+Also: discovery has a daily schedule at 14:00 Pacific (22:00 UTC) that writes nothing outside its set week (`discover.yml`, see section 5).
 
 ## 3. The hourly tasks, in order
 
@@ -118,7 +119,7 @@ Each task runs on its own, so one that fails is reported to Sentry and the rest 
    Right after it, `audit spend` (`worker/audit-spend.ts`) alerts at half and at all of the day's budget for presence audits.
    Then `audit endings` (`worker/audit-endings.ts`) ends presence audits whose runner is gone and finishes what the end of any audit left undone: its working data, a failed one's screenshots, and the one email to an address left for it, which is erased.
    Then `presence file deletes` (`lib/presence/profile/deletes.mjs`) tries again to delete the uploads and screenshots the bucket would not delete when a person removed them, and is reported to Sentry while the bucket still refuses.
-   Running.
+   Running; the three after it start with the next release, and have nothing to do while the presence profile is off.
 6. **Night watch** (`night watch`, `worker/night-watch.ts`): an alert when last night's run never started, or started and died.
    Right after it, `job watch` (`worker/job-watch.ts`) emails you when a scheduled GitHub job failed or never ran, and what the nightly health check needs you for, and `limit alerts` (`worker/limit-alerts.ts`) warns well before the database reaches a Turso limit.
    Running; the two after it start with the next release.
@@ -127,13 +128,16 @@ Each task runs on its own, so one that fails is reported to Sentry and the rest 
    Running.
 8. **Tiers** (`tiers`, `worker/tiers.ts`, `lib/tiers-store.mjs` `dailyRun`): once a day, when due, first gives a Starting rank to every listed site measured since that may join and has none (at most 300 a day), then finds the tier cutoffs and rewrites only the letters that changed.
    The other ticks that day do nothing.
-   The letters stay hidden from visitors while `RANKING_V2` is false (per `wrangler.jsonc`).
+   Visitors see the letters, because `RANKING_V2` is true (per `wrangler.jsonc`).
    Running.
 9. **Apply review decisions** (`review auto-apply`, `worker/review.ts`): applies waiting rows in the review queue that pass the owner's rule.
    On with `REVIEW_AUTO_APPLY` true (per `wrangler.jsonc`).
    Running.
 10. **Image library** (`image library`, `worker/library.ts`): does something only in the UTC hour `LIBRARY_RUN_HOUR_UTC` (23, so 23:15 UTC, 15:15 Pacific in winter), and nothing in the other 23 hours.
    Its Gemini checks use the `library` AI budget, so it is Paused.
+11. **End of a discovery week** (`discovery week end`, `worker/discovery-trial.ts`): once a discovery week is over, one email that says discovery is off and lists every site of the week.
+    Before that it only compares a date, and once sent it does nothing.
+    Running.
 
 Nothing checks pages for changes.
 The hourly change fingerprints were removed on 2026-11-22, before they ever ran in production.
@@ -171,7 +175,7 @@ A `GEMINI_BUDGET` key for a stage that no longer exists (the production one stil
 | ---: | --- | --- | ---: | ---: | --- |
 | 1 | Grade new sites (`grade_new`) | listed, captured, healthy, not yet graded; and re-grades people asked for | 300 | 60 min | Paused |
 | 2 | Content (`content`) | poll writing, then blog picks and drafts | 100 | 30 min | Paused |
-| 3 | Image library (`library`) | nothing at night | 40 | 25 min | Off at night, see the hourly task 9 |
+| 3 | Image library (`library`) | nothing at night | 40 | 25 min | Off at night, see the hourly task 10 |
 | 4 | Experiments (`experiment`) | nothing scheduled | 50 | 15 min | Off |
 
 The run begins at 20:30, the AI stages get going after the free checks (by 21:15 at the latest), and nothing starts after 23:30.
@@ -192,7 +196,7 @@ Each chain is a list of steps in the order they happen.
 2. **The owner's confirmed relists go in first** (`sync-upstream.yml`, `pipeline/review-additions.mjs`).
    Sites you confirmed as portfolios on the review page that had left the list are added to `data/additions.json`.
    Then the sites discovery cleared are added (`pipeline/discovery/list.mjs`): the ones you confirmed on the review page, and up to 150 a day that its code rule found clearly portfolios, oldest first (see "Discovery" below).
-   While discovery is off there are none.
+   Outside a discovery week it finds no new ones.
 3. **Our list is rebuilt** (`sync-upstream.yml`, `pipeline/generate_feed.py`).
    It is the community list, minus our exclusions, plus our additions, plus every site already on our list that the community list dropped (see "The community list drops a site" below).
    Three guards refuse a list that shrinks by more than 5%, a community list that drops more than 5% of our list in one night (a README cut short or rewritten), or a list that loses more than 15% of the current addresses.
@@ -268,19 +272,17 @@ Each chain is a list of steps in the order they happen.
    2. A bot wall is never graded.
       A site that was never captured gets a row on your review page at the night's plan step.
    3. A page with only a canvas or video is held back and marked for review, but no review row is written for it yet.
-      The fix is open as #266.
    4. A re-capture of a site that already has a good capture never replaces or fails it: the site waits 1, 2, 4, 8, 16 then 30 days before the next try (`refresh_failures`).
-      From the next release, a re-capture that meets a bot or security check, or a dialog still covering the page, also puts the site on your review list: a row on your review page ("Mark checked" records that you looked), and the stored capture and grade stay as they are.
+      A re-capture that meets a bot or security check, or a dialog still covering the page, also puts the site on your review list: a row on your review page ("Mark checked" records that you looked), and the stored capture and grade stay as they are.
       The row closes by itself once a later re-capture gets through.
       A gate, loader or mode picker still in the way, a page of only a canvas or video, or an error status does not go to your review list after a re-capture; it stays a refresh failure with its reason.
       The phone view never fails a capture or a re-capture: only the desktop view decides.
-   5. From the next release, a re-capture that lost a résumé, GitHub or contact link the old capture had, or most of its text, is recorded (`capture_changes`).
+   5. A re-capture that lost a résumé, GitHub or contact link the old capture had, or most of its text, is recorded (`capture_changes`).
       A change that comes with new measuring code (a new `facts.v`) is recorded as the code's, not the site's.
    All of these are listed on the Capture problems page (see "Keeping watch").
 7. **More free measuring** (same workflow, in this order): tall page images for older captures (up to 100 a night), page text and facts for sites waiting for a grade (up to 300), and project link checks that are due (up to 120).
    A link check tests again the links the site's capture chose and only renews which of them load (`pipeline/evidence.mjs`).
 8. **Starting rank and Tier** (the capture itself, `lib/tiers-store.mjs` `rankFromCode`, right after a capture is stored; the daily tiers task catches any it missed).
-   This step starts with the release after 2026-11-22; until then a site gets its starting rank only with its Gemini grade.
    Your rule (2026-11-22): "the starting rank you get is based off of clear verifiable code measurements", and "a site should have a tier" from its first measure.
    A listed site joins the tiers when it has a good capture, measured facts and at least 4 of the 6 portfolio signals (name, projects, about, contact, resume, GitHub), with no Gemini grade needed.
    A site with fewer signals waits until Gemini says it is a portfolio or you keep it on your review page.
@@ -288,7 +290,7 @@ Each chain is a list of steps in the order they happen.
    The code items (resume, GitHub, contact, own domain, project links, footer year) are read from the newest measured facts (`portfolios.facts`, `lib/fresh-facts.mjs`).
    Equal points go by the date first measured, then the address, never by anything Gemini said.
    Its Tier (the letter) comes from its place; a signed-in person's face-off vote moves the two sites it compares (RANKING.md "What a vote does").
-   The leaderboard page shows the ranked board with letters only while `RANKING_V2` is true; it is false (per `wrangler.jsonc`), so the leaderboard visitors see today is the older votes board.
+   The leaderboard page shows the ranked board with letters only while `RANKING_V2` is true, and it is (per `wrangler.jsonc`).
    Lighthouse for every member comes from the nightly prewarm (`scripts/lib/prewarm.mjs`), graded or not; until it has run, those items count the library median.
    The starting place itself is set again only by a full rebuild (`scripts/refresh-tiers.mjs`).
 9. **Grade** (night stage 1, `grade_new`).
@@ -325,7 +327,7 @@ Each chain is a list of steps in the order they happen.
    A site out of the tiers comes back only through the membership rule, at the next daily tiers task, with the rating and votes it had (`seedNewcomers`).
 11. **Apply the removal.**
     With `REVIEW_AUTO_APPLY` true (per `wrangler.jsonc`), the night applies a recorded removal at once.
-    The hourly task (hourly task 8) applies any that were left waiting, and also confirms waiting relist rows when both graders say portfolio.
+    The hourly task (hourly task 9) applies any that were left waiting, and also confirms waiting relist rows when both graders say portfolio.
     Every automatic decision shows on your review page with Undo.
     A removed site leaves the order.
     An undone removal brings it back with its rank: at once when the grade it had comes back, or, when that grade is set aside for one fresh grade, once the fresh grade says it is a portfolio.
@@ -493,7 +495,7 @@ The 25 sites the community list had dropped before this rule were put back into 
    You can undo a removal on the admin side.
    The next nightly health run takes the site out of the exclusions file, and the next sync lists it again.
 
-Known gaps, with fixes open as pull requests: a removal covers one exact spelling of the address (#268), and a respelled site can get a second row (#267).
+A removal covers every spelling of the address (#268), and a site the community list respells keeps its row (#267).
 
 ### A visitor reports a problem
 
@@ -556,11 +558,11 @@ Every place that shows the Code checks score shows each item and the total to on
    The 75 votes the old AI judge cast until 2026-11-10 count for nothing in any rebuild.
    Their rows are still in the vote log, and the six old tables are still in the database, until you run the one-time cleanup (`scripts/retire-ai-ranking.mjs`, a dry run and then `--apply`, which takes a backup first; the two commands are in `RANKING.md`, "Retiring the AI votes and the old tables"): it deletes those rows, rebuilds the ELO board and the tier ranking from people's votes, and drops the tables.
    Waiting for you.
-3. **Tiers** (hourly task 7).
+3. **Tiers** (hourly task 8).
    Once a day the cutoffs are found: sites are put in one order and cut into bands, SSS and S at the top (earned: 3 wins and the top 1%), then A, B and C.
    D is reserved and nobody is D yet.
-   The order starts as the Code checks order and people's votes refine it; with 10 people's votes so far, all but 170 sites are still where their points put them.
-   The ranked board and its letters are hidden from visitors while `RANKING_V2` is false.
+   The order starts as the Code checks order and people's votes refine it.
+   Visitors see the ranked board and its letters, because `RANKING_V2` is true.
 4. **Whether a win should be needed to climb** (a decision called R1) is a decision record, not code.
    It is not confirmed here.
 
@@ -603,7 +605,7 @@ Its tables and old rows stay until you approve a cleanup (docs/TOOLS.md "The old
    Paused.
    `CONTENT_MODE` is `dry-run` (per `wrangler.jsonc`), which allows drafts for review only, so nothing publishes without you.
    Whether the writer has ever produced a real draft is not confirmed.
-5. **Images** (hourly task 9, once a day at 15:15 Pacific, `worker/library.ts`).
+5. **Images** (hourly task 10, once a day at 15:15 Pacific, `worker/library.ts`).
    Makes images from the image library's queue, up to what is left of 40 a day.
    Paused.
 6. **Your review, then publish.**
@@ -618,12 +620,13 @@ Its tables and old rows stay until you approve a cleanup (docs/TOOLS.md "The old
 ### Discovery
 
 Finding portfolios beyond the community list.
-Off: nothing it finds reaches the list until the owner turns it on.
+It runs for one week at a time, set in `lib/discovery/trial-week.mjs`; the last was 2026-12-14 through 2026-12-20, so today it finds nothing new.
+A new week is a code change and a release, on the owner's word.
 
-1. **The schedule never fires.**
+1. **The daily run.**
    `discover.yml` has a daily schedule at 14:00 Pacific (22:00 UTC), but the job runs only when the repository variable `DISCOVERY_SCHEDULE` is `on`.
-   That variable is not set, so every scheduled run is skipped.
-   A manual run works only when the repository variable `DISCOVERY_TARGET` is `production`, and then writes to the production database; without it the run stops at its first step.
+   It is `on`, so a run starts every day, and outside the set week it stops before it reads or writes anything.
+   Any run works only when the repository variable `DISCOVERY_TARGET` is `production`, which it is; without it the run stops at its first step.
 2. **Read the sources** (`pipeline/discovery/sources`): GitHub topics, Hacker News and two directories.
 3. **Free check and filter** (`pipeline/discovery/check.mjs`, `filter.mjs`, `scope.mjs`): code drops known sites, obvious junk, blogs with no work in them and work that is not technical.
    Any technical work counts, not only software: design, product and project management, video editing, motion and 3D, data, QA, digital marketing, and AI agent work as software (the owner's rules of 2026-12-13, `docs/DISCOVERY.md` "What counts").
@@ -639,8 +642,7 @@ Off: nothing it finds reaches the list until the owner turns it on.
    There is no AI screen, and no AI decides whether a site is listed.
    Sites an earlier run left waiting for the removed screen stay where they are and are never routed (`docs/DISCOVERY.md` says how to check them again by hand).
 4. **Route** (`route.mjs`, `confidence.mjs`).
-   Runs only with `DISCOVERY_HANDOFF` on.
-   Off.
+   Runs only with `DISCOVERY_HANDOFF` on, which it is.
    A site that clearly is a portfolio (a person's name, a role, work shown and a way to contact, and no product, blog, demo or thin-page signs) is cleared for the list.
    Anything unclear goes to the owner's review page with the reasons, at most 25 waiting at once; "Add to the list" clears it, "Leave it off" drops it for good.
    A site its owner removed from PortfolioRank is dropped for good.
@@ -655,17 +657,19 @@ Each one watches the jobs above.
 
 | When | What | State |
 | --- | --- | --- |
-| a failed run | The jobs with their own failure notice file or update a GitHub issue: `sync-upstream.yml`, `health.yml`, `recheck.yml`, `backup.yml`, `limits.yml`, `prewarm.yml`, `discover.yml`. | Running |
-| a failed run | The others file nothing: `security.yml`, `auto-merge.yml`, `regrade-not-portfolio.yml`. | Running |
+| a failed run | The jobs with their own failure notice file or update a GitHub issue: `sync-upstream.yml`, `health.yml`, `recheck.yml`, `backup.yml`, `limits.yml`, `prewarm.yml`, `discover.yml`, `presence-capture.yml`. | Running |
+| a failed run | The others file nothing: `security.yml`, `auto-merge.yml`, `data-refresh.yml`, `regrade-not-portfolio.yml`. | Running |
 | hourly | Night watch: an alert when last night's run never started or died. | Running |
 | hourly | Job watch: one email when any GitHub job with a schedule failed or did not run at all, and one for anything the nightly health check needs you for. A reminder at most once a day while it lasts, none after it works again. | Off until the next release |
-| hourly | Limit alerts: an email when the database is past half of a Turso limit (once a week) or past 80% or on pace to pass it (once a day). | Off until the next release, and until the snapshot has a Turso token |
+| hourly | Limit alerts: an email when the database is past half of a Turso limit (once a week) or past 80% or on pace to pass it (once a day), and one when the measuring stops for 3 days. | Off until the next release |
 | hourly | Email caps: an alert at 80% of a cap. | Running |
 | after each night | Owner alerts: quota used up, a stage stopped, parked items, traction, a missing or expiring dispatch token. | Running |
-| after each night | Owner alerts: a weekly summary of the open capture problems, each group's count and its change since the last email, with the page's link (`lib/capture-problems.mjs`). Emailed at most once in 7 days, and only when a count has gone up since the last email (a rise inside the 7 days is reported after them if it is still there; after the alert clears, a problem that comes back counts as new). The other nights it is shown in the admin but not emailed. Never on staging. | Off until the next release |
-| any time | The Capture problems page (`/admin/capture-problems`), listed sites only: A a re-capture failed and the old capture is kept, B a first capture failed, C the stored capture is a bot check or has under 200 characters of text (captures from before page text was stored are counted apart as not checked), D a re-capture got worse. Each row has its reason, capture date and thumbnail, Gemini's grade, the health state and whether it has an open row on your review page. | Off until the next release |
+| after each night | Owner alerts: a weekly summary of the open capture problems, each group's count and its change since the last email, with the page's link (`lib/capture-problems.mjs`). Emailed at most once in 7 days, and only when a count has gone up since the last email (a rise inside the 7 days is reported after them if it is still there; after the alert clears, a problem that comes back counts as new). The other nights it is shown in the admin but not emailed. | Running |
+| any time | The Capture problems page (`/admin/capture-problems`), listed sites only: A a re-capture failed and the old capture is kept, B a first capture failed, C the stored capture is a bot check or has under 200 characters of text (captures from before page text was stored are counted apart as not checked), D a re-capture got worse. Each row has its reason, capture date and thumbnail, Gemini's grade, the health state and whether it has an open row on your review page. | Running |
 | daily | A backup of the database (`backup.yml`), and a check that it is fresh (`limits.yml`). | Running |
-| daily | A snapshot of free limits for Turso, R2 and Workers (`limits.yml`). | Running for R2 and Workers; Turso is not measured until its token is set (`OWNER-TODO.md`) |
+| daily | The backup tries a dropped read again, up to 3 times, so one broken connection does not lose the night's copy (`scripts/lib/snapshot.mjs`). | Off until the next release |
+| every quarter, and after a change to the backup | A restore drill by hand: the newest backup is loaded into a local copy, every table is counted and the site is opened on it (`docs/ASSUMPTIONS.md`, section G). | Last done 2026-12-22: every table matched, in 21 seconds. Loading a backup into a new online database is not tested yet |
+| daily | A snapshot of free limits for Turso, R2 and Workers (`limits.yml`). | Running; Turso is measured since 2026-12-23 |
 | weekly | Model watch and your goals email (Worker), and the security scan (`security.yml`). | Running |
 | on a push | The direct push alarm reports a push to main that skipped a pull request (`direct-push.yml`). | Running |
 
@@ -677,11 +681,11 @@ Each one watches the jobs above.
 | --- | --- | --- | --- |
 | `sync-upstream.yml` (Sync upstream + ingest) | started by the night at 20:30 Pacific; fallback 06:00 UTC; manual | the free checks: list, capture, evidence | Running |
 | `health.yml` (Nightly health check + cleanup) | started by the night; fallback 12:00 UTC; manual | health check, owner removals, weekly exclusions, purge | Running |
-| `data-refresh.yml` (Refresh data pull requests) | a push to main that changes the list's data files; manual | frees a nightly data pull request that another one left in conflict | Running |
+| `data-refresh.yml` (Refresh data pull requests) | a push to main that changes the list's data files; manual | frees a nightly data pull request that another one left in conflict | Running; nothing has started it yet (2026-12-23) |
 | `recheck.yml` (Hourly re-check of sites that stopped working) | started by the hourly task when due; fallback :40; manual | re-checks failing sites | Running |
 | `regrade-not-portfolio.yml` (Re-check not-a-portfolio grades) | manual only | a one-off re-check tool | Off |
 | `remeasure-all.yml` (Re-capture and re-measure the whole list) | manual only | re-captures every listed site in parallel shards after the measuring code changed, no AI | Off |
-| `discover.yml` (Discover portfolios) | daily 22:00 UTC, gated; manual | finds new sites | Off |
+| `discover.yml` (Discover portfolios) | daily 22:00 UTC, gated; manual | finds new sites | Runs daily, but writes nothing outside its set week (the last ended 2026-12-20) |
 | `backup.yml` (Backup DB to R2) | daily 05:00 UTC; manual | database snapshot | Running |
 | `limits.yml` (Free limits snapshot) | daily 13:30 UTC; manual | free-limit numbers, backup freshness | Running |
 | `prewarm.yml` (Prewarm metrics) | started by the Worker at about 09:15 UTC; fallback schedule 09:00 UTC (skips when a run started that UTC day); manual | warms speed and polish scores | Running |
@@ -716,21 +720,22 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `removal alerts` | alerts for held removals | Running |
 | `edge purge` | clears cached pages | Running |
 | `email caps` | alerts at 80% of a cap | Running |
-| `audit spend` | alerts at half and all of the day's audit budget | Running (nothing to count while the profile is off) |
-| `audit endings` | ends stopped presence audits, clears their data, sends the email that was asked for | Running (nothing to do while the profile is off) |
-| `presence file deletes` | tries again to delete removed uploads and screenshots the bucket would not delete | Running (nothing to do while the profile is off) |
+| `audit spend` | alerts at half and all of the day's audit budget | Off until the next release (nothing to count while the profile is off) |
+| `audit endings` | ends stopped presence audits, clears their data, sends the email that was asked for | Off until the next release (nothing to do while the profile is off) |
+| `presence file deletes` | tries again to delete removed uploads and screenshots the bucket would not delete | Off until the next release (nothing to do while the profile is off) |
 | `night watch` | alerts when a night is missing | Running |
 | `job watch` | emails you when a scheduled GitHub job failed or never ran, and what the health check found | Off until the next release |
-| `limit alerts` | emails you well before the database reaches a Turso limit | Off until the next release, and until the snapshot has a Turso token |
+| `limit alerts` | emails you well before the database reaches a Turso limit | Off until the next release |
 | `second look` | tries unreachable sites from Cloudflare | Running |
-| `tiers` | daily tier cutoffs | Running (letters hidden) |
+| `tiers` | daily tier cutoffs | Running |
 | `review auto-apply` | applies passing review rows | Running (`REVIEW_AUTO_APPLY` true) |
 | `image library` | one daily batch of images | Paused |
+| `discovery week end` | one email when a discovery week is over | Running |
 | `goals` | weekly goals email | Running |
 | `model watch` | weekly model list check | Running |
 | `newsletter` | sends each new post through Kit, 10 minutes after it is live | Waits for the `KIT_API_KEY` secret and your switch on `/admin/blog/newsletter` (`NEWSLETTER_ENABLED` true) |
 
-Other settings, per `wrangler.jsonc`: `RANKING_V2` true, `GAMES_V2` true, `TOOLS_ENABLED` true, `CLAIMS_ENABLED` true, `EMAIL_SIGNIN_ENABLED` true, `CONTENT_MODE` `dry-run`, `KIT_BROADCAST_MODE` `send`, `POLL_GENERATION_ENABLED` false.
+Other settings, per `wrangler.jsonc`: `RANKING_V2` true, `GAMES_V2` true, `TOOLS_ENABLED` true, `CLAIMS_ENABLED` true, `EMAIL_SIGNIN_ENABLED` true, `CONTENT_MODE` `dry-run`, `KIT_BROADCAST_MODE` `send`, `POLL_GENERATION_ENABLED` false, `PRESENCE_PROFILE_ENABLED` false.
 
 ### Decided, not yet done
 
@@ -740,7 +745,6 @@ Already removed: the monthly report to the community list; on 2026-11-22, the ni
 On 2026-12-13: the AI comparison job (the night's "AI ranking comparisons" stage, `pipeline/compare.mjs`, `judge-vote.yml` and the switch `RANKING_AI_COMPARE`), the People, AI and Merged boards it fed, and the quarter-vote the old AI judge's votes still counted for.
 `site_freshness` keeps only `forced_at` in use (its fingerprint columns are no longer written or read).
 `rating_resets` and `site_fingerprints` (the removed change detection's tables) and the four tables of the old boards are no longer created, read or written; they stay in the production database until you run the one-time cleanup (`RANKING.md`, "Retiring the AI votes and the old tables").
-Scheduled jobs run released code, so these stop in production only with the next release.
 
 ## 8. How to keep this page true
 
