@@ -189,13 +189,26 @@ Pictures are not changed: a contact detail that shows in a screenshot can still 
   An answer has room for 32,000 tokens, thinking included.
   One that ran out of it is asked for again with 48,000 and one effort level lower, since the same request would be cut off at the same place.
   The model's own limit is 128,000.
-- That second try is only made when its worst case still fits what the audit may cost, and when at least three minutes of the question's time are left.
-- The SDK retries connection errors, 408, 409, 429 and 5xx with exponential backoff, three times.
+- Before every request, the first one included, the most it can cost is worked out: what it reads, counted high, plus all the room its answer has.
+  It is only sent when that much money is free (see "The rules").
+- No retry is made with less than three minutes of the question's time left.
+- The SDK's own retries are off, because each of them could cost money nobody counts.
+  `ai.mjs` retries instead, and every try has its own place in the log and the budget.
+
+  | What the API says | What it counts as | What happens |
+  | --- | --- | --- |
+  | 409, 429, 529 (busy) | $0 | asked again, up to three times |
+  | 400, 413, 422 (this request is no good) | $0 | only this part of the audit is lost |
+  | 401, 402, 403, 404, a 429 with `enforced_spend_limit_reached`, a 400 that says "You have reached your specified ... usage limits" (our account is refused) | $0 | the audit stops asking at once |
+  | 408, 500, 504, a lost connection, no answer in time (nobody knows) | the most it can have cost | asked once more |
+  | stopped in the middle of an answer | what it read, and all the room it had | not asked again |
+
+  The 400 is how Anthropic reports that a spend limit the owner set was reached, and only its message says so ([errors](https://platform.claude.com/docs/en/api/errors), read 2026-12-23).
 - Requests are streamed.
   The API has ten minutes to begin an answer, and one question with its retries ends within 13 minutes, inside the 20 a Workflow step has.
-  An answer stopped in the middle is counted at the most it can have cost.
 - A refusal is reported and never retried as it is.
   Server-side fallbacks let the API re-run a declined request on another Claude model, and the log names the model that answered.
+  Both answers can be billed and both are counted, so the fallback is only switched on when there is money for two that no other running audit still needs.
 - Every attempt is logged with its tokens, time and cost.
   The result carries the log as `usage`.
 
@@ -269,6 +282,9 @@ One step may take 20 minutes (`STEP_MAX_MS` in `jobs.mjs`).
 That is more than the 13 minutes one question may take with its retries (`JUDGE_MAX_MS`), because a step that is cut off is run, and billed, again.
 It is less than the 25 minutes of silence after which an audit counts as lost (`STALLED_MS`), so a step still at work is never taken for one that is gone.
 
+A Workflow gives one audit 240 steps (`MAX_STEPS` in `job.mjs`), and an ordinary audit takes about 65.
+The rest is for a step the platform replaced while its first try was still at work: that try holds the audit until its question is answered, and every look at it (one each 15 seconds) is a step too.
+
 Where there is no Workflow (local development and the test runs) the same job runs as a loop in the server process (`runToEnd`), and the next status read picks it up again if the process restarted.
 
 ### How long it takes
@@ -294,11 +310,21 @@ When there are more real runs, put their times in `PART_SECONDS`.
 - One at a time: a partial unique index allows one queued or running audit per account.
 - A daily cap: `AUDITS_PER_DAY` (3) per account per UTC day.
 - A site limit (`budget.mjs`): all accounts together may start `SITE_AUDITS_PER_DAY` (10) audits and spend `SITE_USD_PER_DAY` ($40) per UTC day.
-  A running audit counts as `RESERVE_USD` ($4) until it is done, then as what it cost.
   The owner is alerted at half and at all of it.
-- One audit's ceiling: past `AUDIT_MAX_USD` ($8) it asks the model nothing more and ends with what it has.
-  A question started just under the ceiling can pass it by its first answer, about $1.55 at most for the largest recorded question; a second try cannot, because it has to fit.
-- No refund once money is spent: a failed audit gives its count and its place in the day back only when it never asked the model anything.
+- The $40 is held in two places.
+  A new audit only starts when `RESERVE_USD` ($4) is still free, and a running audit counts as at least that until it is done.
+  And every single request to the model first sets aside the most it can cost (`spendGate`), in one database statement that lets it through only when everything spent and everything set aside still fits.
+  Afterwards the amount set aside becomes what the request did cost.
+- One audit's ceiling, `AUDIT_MAX_USD` ($8), is held in the same statement.
+- When either is reached, the audit asks nothing more, says so in the part that is missing, and ends with what it has.
+- The worst case is $40 for the audits started on one UTC day, however many run at once and wherever a runner dies: money set aside by a request that never reported back stays counted.
+  This rests on the estimate of what a request reads being high enough (two bytes of text to a token, 4,784 tokens for a picture).
+  If it were ever too low, the day could be passed by that difference on the requests then on their way, and the real bill would still be written down.
+  Money belongs to the day its audit started, so an audit that runs past midnight spends from the day before.
+- A failed audit gives its place in the site's day back when it cost nothing.
+  The person's count comes back then too, and also when the fault was ours alone: the AI service refused our account, or audits were switched off.
+  Money that was spent stays in the site's day either way.
+  Any other failure after money was spent keeps its count, so that a failure someone can cause is not free to repeat.
 - The last line of defence is a monthly spend limit on the Anthropic account, which the owner sets in Anthropic's console.
 - One runner: a step holds the audit's lease while it works (`claimAudit`, 90 seconds long, renewed every 20 seconds). A second runner that reaches the same audit is told to wait and runs nothing, so a stage is never paid for twice. A runner that died stops renewing, and the next one takes over when the lease runs out.
 - A lost runner: a running audit with no heartbeat for 25 minutes is marked failed the next time anyone looks or by the hourly task, whichever comes first, and its count for the day comes back when it had spent nothing.
@@ -317,6 +343,15 @@ A write that arrives after the end, or after the account is gone, changes nothin
 
 The hourly Worker task `audit endings` (`worker/audit-endings.ts`, `sweepAudits`) is the safety net.
 It ends audits whose runner is gone when nobody is looking, clears working data that was left behind, and runs `afterEnd` again for every audit that still has an address or a failed capture's files.
+
+### Switching audits off while one runs
+
+An audit looks at `PRESENCE_PROFILE_ENABLED` before every step and before every request to the model.
+Once it is off, the audit ends with a sentence that says so, the person's count comes back, no email is sent (its link would lead to a page that is gone), and what was spent stays in the site's day.
+A request that is already on its way is still paid for.
+
+A Workflow that was running when the switch was deployed may go on seeing the old setting.
+So the five-minute Worker task `audit switch` ends every running audit while the switch is off, and after that the database lets no request through for it.
 
 ### The email when it is ready
 
@@ -341,6 +376,14 @@ It names its files in the row before it stores them, and only while the audit st
 The stages that need no capture (GitHub, resume, LinkedIn) run while the browser works.
 The audit then waits for the manifest for nine minutes at most (`CAPTURE_WAIT_MS`) and goes on without it after that, with the browser-only checks "not checked".
 The Actions log is public, so the script prints no address, no name and nothing it read.
+
+A missing capture is somebody's fault, and `captureTrouble` in `job.mjs` says whose.
+
+- The person's site would not open: the audit goes on without it, as above.
+- Ours, known before any money was spent (no model key, no dispatch token, GitHub refused the start): the audit ends there and is not counted.
+  The model key is looked for before the browser is started.
+- Ours, known later (the job never arrived, the bucket refused the files): the audit goes on, and the result says at the top that a part is missing and that it is our fault (`AuditResult.notice`).
+  If nothing had been spent by then, it ends uncounted instead.
 
 Cloudflare Browser Rendering was the other candidate.
 It was not chosen because the capture reuses the Playwright capture code and the filtering proxy as they are, and a second browser stack would have to be kept in step with them.
@@ -428,6 +471,7 @@ It writes `audit.json` (the result), `audit.md` (the same, readable), `state.jso
 `tests/presence-audit-inputs.test.mjs` runs a whole audit through the real client and checks that no contact detail is in any request, and covers the resume's PDF from the private store.
 `tests/presence-audit-redact.test.mjs` covers what is replaced and what is left alone.
 `tests/presence-audit-job.test.mjs` covers an account's audit as a job: picking up after a stage that failed, one audit at a time, the daily cap, one runner at a time, a lost runner, what is stored and kept, what the owner and the public are each given, the pictures found for the photo stage, and the bucket's key rules.
+`tests/presence-audit-spend.test.mjs` covers the money and our own failures: ten expensive audits at once against the day's budget, a runner that dies with a question out, each way the API refuses the account, a browser we could not start, and the switch going off while an audit runs.
 `tests/presence-audit-e2e.test.mjs` plays a recorded audit (`tests/fixtures/presence-audit-run/`) through the routes and the page in a browser at phone and desktop widths, against the production build with the switch on.
 That recording is one real audit with every name, address and picture replaced.
 None of them calls a model or the network.

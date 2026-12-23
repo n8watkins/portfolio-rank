@@ -159,8 +159,12 @@ export type AiCallLog = {
   cacheReadTokens: number;
   cacheWriteTokens: number;
   images: number;
-  /** null when the answering model has no price in ai.mjs PRICES. */
+  /** null when the answering model has no price in ai.mjs PRICES. When the API never said, the most it can have cost. */
   usd: number | null;
+  /** The most it could cost, worked out before it was sent. */
+  atMostUsd?: number;
+  /** The API turned it away before running it, so it is not billed. */
+  rejected?: boolean;
   stopReason: string | null;
   ok: boolean;
   error?: string;
@@ -190,6 +194,8 @@ export type AuditResult = {
   };
   /** One or two sentences: the audit's honest read of the whole picture. */
   headline: string;
+  /** Something that went wrong on our side and that the whole result suffers from, said at the top of the page. */
+  notice?: string;
   surfaces: Record<SurfaceId, SurfaceResult>;
   /** The fixes that matter most, best first (score.mjs rankFindings), at most five. */
   fixes: Finding[];
@@ -363,8 +369,16 @@ export type JudgeRequest = {
   parts: ({ type: "text"; text: string } | { type: "image"; image: ImageRef })[];
   /** JSON Schema of the answer (schema.mjs). */
   schema: Record<string, unknown>;
-  /** Dollars this audit may still spend: a second try is only made when it fits (run.mjs sets it). */
+  /** Dollars this audit may still spend: a question is only asked when the most it can cost fits (run.mjs sets it). */
   roomUsd?: number;
+  /** An account's audit: asked before, and told after, every single request (job.mjs sets it). */
+  spend?: SpendGate;
+};
+
+/** The permission a request needs (budget.mjs spendGate; "switched_off" is job.mjs's). */
+export type SpendGate = {
+  hold: (usd: number, options?: { spare?: boolean }) => Promise<"held" | "audit_limit" | "day_limit" | "ended" | "switched_off">;
+  settle: (held: number, usd: number) => Promise<void>;
 };
 
 export type AuditAi = {

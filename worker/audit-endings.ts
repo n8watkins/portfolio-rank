@@ -5,6 +5,7 @@
 // their address erased.
 import { ensureSchema } from "../lib/db";
 import { sweepAudits } from "../lib/presence/audit/ending.mjs";
+import { presenceProfileEnabled } from "../lib/presence/profile/flag";
 import { endContext, type PresenceAuditEnv } from "./presence-audit";
 
 export async function auditEndingsTick(env: PresenceAuditEnv, scheduledTime: number) {
@@ -13,4 +14,14 @@ export async function auditEndingsTick(env: PresenceAuditEnv, scheduledTime: num
   const seen = await sweepAudits(endContext(env), { now: Math.max(Date.now(), scheduledTime) });
   if (seen) console.log(JSON.stringify({ event: "presence_audit.sweep", seen }));
   return seen;
+}
+
+/**
+ * Every five minutes, and only while PRESENCE_PROFILE_ENABLED is off: ends
+ * the audits still running. An audit checks the switch itself before every
+ * question, but a Workflow that was running when the switch was deployed may
+ * still see the old setting. The database is what stops that one.
+ */
+export async function auditSwitchTick(env: PresenceAuditEnv, scheduledTime: number) {
+  return presenceProfileEnabled(env) ? 0 : auditEndingsTick(env, scheduledTime);
 }

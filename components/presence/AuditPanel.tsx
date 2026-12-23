@@ -431,6 +431,11 @@ export function AuditScore({ result, changes, history, surfaces, failed }: { res
   return (
     <div className="mt-2" data-presence-state="audited" data-testid="audit-score">
       {failed && <FailedNote failed={failed} />}
+      {result.notice && (
+        <p role="status" className="mb-6 rounded-lg border border-edge-strong bg-card px-3 py-2.5 text-[13.5px] leading-relaxed" data-testid="audit-notice">
+          <b className="font-semibold">This audit is missing a part.</b> {result.notice}
+        </p>
+      )}
       {/* The verdict is a few sentences, so it gets the full width under the number and the chart at every size. */}
       <div className="grid grid-cols-1 gap-x-10 gap-y-5 min-[720px]:grid-cols-[auto_minmax(0,300px)] min-[720px]:items-center min-[720px]:justify-start">
         <div>

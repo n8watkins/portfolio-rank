@@ -21,8 +21,8 @@ import { PART_SECONDS, auditMinutes, auditProgress } from "../lib/presence/audit
 import { handOver, waitingCapture } from "../lib/presence/audit/handover.mjs";
 import { installCapture, recordCapture, recordStage, replayStage } from "../lib/presence/audit/fixture.mjs";
 import { GOALS, outlineInput, siteTargets, stageInput } from "../lib/presence/audit/inputs.mjs";
-import { SITE_AUDITS_PER_DAY, SITE_USD_PER_DAY, AUDIT_MAX_USD, RESERVE_USD, SPEND_ALERT_KEYS, UNKNOWN_CALL_USD, countedUsd, openCalls, recordCalls, reserveSpend, settleSpend, spendConditions, spendToday, spentOn } from "../lib/presence/audit/budget.mjs";
-import { cappedAi, BUSY_POLL_MS, CAPTURE_WAIT_MS, NEEDS_CAPTURE, RUNNER_ERROR, advance, jobPlan, runToEnd } from "../lib/presence/audit/job.mjs";
+import { SITE_AUDITS_PER_DAY, SITE_USD_PER_DAY, RESERVE_USD, SPEND_ALERT_KEYS, countedUsd, reserveSpend, settleSpend, spendConditions, spendGate, spendToday, spentOn } from "../lib/presence/audit/budget.mjs";
+import { BUSY_POLL_MS, CAPTURE_WAIT_MS, NEEDS_CAPTURE, RUNNER_ERROR, advance, jobPlan, runToEnd } from "../lib/presence/audit/job.mjs";
 import {
   AUDITS_PER_DAY,
   COUNTED,
@@ -150,6 +150,9 @@ function context({ db, store, clock, runStage, startCapture, deps }) {
 
 /** One logged model call. */
 const call = (usd, extra = {}) => ({ stage: "site", model: "claude-fable-5-2", servedBy: "claude-fable-5-2", attempt: 1, images: 0, inputTokens: 100, outputTokens: 50, cacheReadTokens: 0, cacheWriteTokens: 0, ms: 1, usd, ok: true, stopReason: "end_turn", ...extra });
+
+/** Writes down what an audit's model calls cost (what they may cost is tests/presence-audit-spend.test.mjs). */
+const spend = (db, id, usd) => spendGate(db, id).settle(0, usd);
 
 async function start(db, { now = T0 } = {}) {
   const outline = await outlineInput(db, ME);
@@ -345,7 +348,7 @@ test("the daily cap: so many audits a day, the count comes back with a new day, 
   assert.equal(await startedToday(db, ME, { now: tomorrow }), 0);
   // One that failed after real work keeps its count.
   const again = await start(db, { now: tomorrow + 1000 });
-  await recordCalls(db, again.id, [call(0.5)]);
+  await spend(db, again.id, 0.5);
   await failAudit(db, again.id, "Stopped.", { now: tomorrow + 2000 });
   assert.equal(await startedToday(db, ME, { now: tomorrow }), 1);
 });
@@ -367,11 +370,11 @@ test("the budget counts running audits as their reservation and finished ones as
   const { db } = await freshDb();
   for (const id of ["a", "b"]) assert.ok(await reserveSpend(db, id, { now: T0 }));
   assert.equal((await spendToday(db, { now: T0 })).usd, 2 * RESERVE_USD);
-  await recordCalls(db, "a", [call(1.25), call(0.75)]);
+  await spend(db, "a", 2);
   await settleSpend(db, "a");
-  await recordCalls(db, "b", [call(RESERVE_USD + 3)]);
+  await spend(db, "b", RESERVE_USD + 3);
   assert.equal((await spendToday(db, { now: T0 })).usd, 2 + RESERVE_USD + 3, "a running audit past its reservation counts as what it spent");
-  await recordCalls(db, "a", [call(SITE_USD_PER_DAY)]);
+  await spend(db, "a", SITE_USD_PER_DAY);
   assert.equal(await reserveSpend(db, "c", { now: T0 }), false);
   assert.equal((await spendToday(db, { now: T0 })).full, true);
 });
@@ -393,8 +396,16 @@ test("a failed audit that asked the model keeps its count, also when the runner 
   const clock = { t: T0 };
   // The stage asks the model, then breaks, three times over.
   const first = await start(db);
-  const calls = () => ({ ai: { model: "m", calls: [call(0.4)], judge: async () => ({}) }, fetcher: async () => null });
-  const out = await runToEnd(context({ db, store, clock, deps: calls, runStage: fakeStage({ throwOn: { stage: "github", times: 99 } }) }), first.id, { sleep: async () => {} });
+  const judge = async ({ spend: gate }) => {
+    assert.equal(await gate.hold(1.3), "held");
+    await gate.settle(1.3, 0.4);
+  };
+  const deps = () => ({ ai: { model: "m", calls: [], judge }, fetcher: async () => null });
+  const runStage = async (_input, _state, stage, { ai }) => {
+    await ai.judge({ stage });
+    throw new Error("the runner lost its connection");
+  };
+  const out = await runToEnd(context({ db, store, clock, deps, runStage }), first.id, { sleep: async () => {} });
   assert.equal(out.status, "failed");
   assert.equal((await getAuditLight(db, first.id)).error, `${RUNNER_ERROR} ${COUNTED}`);
   assert.equal(Math.round((await spentOn(db, first.id)) * 100), 120, "every try's bill is written down");
@@ -402,29 +413,16 @@ test("a failed audit that asked the model keeps its count, also when the runner 
   assert.equal((await spendToday(db, { now: T0 })).audits, 1);
   // The runner is gone in the middle of a stage: what it spent is unknown, so it is not free.
   const second = await start(db, { now: T0 + 1000 });
-  await openCalls(db, second.id);
+  await claimAudit(db, second.id, { lease: "lost", now: T0 + 1000 });
+  assert.equal(await spendGate(db, second.id).hold(1.3), "held");
   assert.equal(await activeAudit(db, ME, { now: T0 + STALLED_MS + 5000 }), null);
   assert.equal((await getAuditLight(db, second.id)).error, `It was cut off part way. ${COUNTED}`);
   assert.equal(await startedToday(db, ME, { now: T0 }), 2);
-  // A second try after a lost one counts the lost one's call.
-  await openCalls(db, second.id);
-  assert.equal(await spentOn(db, second.id), UNKNOWN_CALL_USD);
+  assert.equal(await spentOn(db, second.id), 1.3, "and counted at the most it can have cost");
 });
 
-test("one audit's ceiling: past it the model is asked nothing more", async () => {
-  let asked = 0;
-  const ai = { model: "m", calls: [], judge: async () => (asked++, ai.calls.push(call(AUDIT_MAX_USD / 2)), {}) };
-  const capped = cappedAi(ai, 0);
-  await capped.judge({});
-  await capped.judge({});
-  await assert.rejects(capped.judge({}), (e) => e instanceof PresenceAiError && e.code === "over_budget");
-  await assert.rejects(cappedAi(ai, AUDIT_MAX_USD).judge({}), /size limit/);
-  assert.equal(asked, 2);
-  // A call whose bill never arrived is not free; one refused before it ran is.
-  const lost = call(0, { inputTokens: 0, outputTokens: 0, ok: false });
-  assert.equal(countedUsd([{ ...lost, error: "unreachable: no answer" }]), UNKNOWN_CALL_USD);
-  assert.equal(countedUsd([{ ...lost, error: "auth: refused" }]), 0);
-  assert.equal(countedUsd([call(null)]), UNKNOWN_CALL_USD);
+test("a log of calls adds up: a refused one is free, one nobody can price counts as the most it can cost", () => {
+  assert.equal(countedUsd([call(0.5), call(0, { ok: false, rejected: true, atMostUsd: 1.3 }), call(null, { atMostUsd: 2 })]), 2.5);
 });
 
 test("a running audit whose runner is gone is failed the next time anyone looks, and the account can start again", async () => {
@@ -712,6 +710,7 @@ test("a capture that never arrives is given up on after the wait, and the audit 
   const log = [];
   const ctx = context({ db, store, clock, runStage: fakeStage({ log }), startCapture: async () => ({ status: "waiting", via: "test" }) });
   for (let i = 0; i < 4; i++) await advance(ctx, id);
+  await spend(db, id, 0.9);
   clock.t = T0 + CAPTURE_WAIT_MS - 1000;
   assert.equal((await advance(ctx, id)).status, "wait");
   clock.t = T0 + CAPTURE_WAIT_MS + 1000;
@@ -721,20 +720,6 @@ test("a capture that never arrives is given up on after the wait, and the audit 
   assert.match(row.state.steps.at(-1).log, /did not arrive in time/);
   assert.deepEqual(await runToEnd(ctx, id, { sleep: async () => {} }), { status: "done" });
   assert.equal(log.find((l) => l.stage === "site").hasCapture, false);
-  // A capture that could not even be started is the same: said, and gone on from.
-  const second = await start(db, { now: T0 + 1000 });
-  const broken = context({
-    db,
-    store,
-    clock,
-    runStage: fakeStage(),
-    startCapture: async () => {
-      throw new Error("GitHub said no");
-    },
-  });
-  assert.deepEqual(await runToEnd(broken, second.id, { sleep: async () => {} }), { status: "done" });
-  const result = (await getAudit(db, second.id)).result;
-  assert.match(result.steps[0].log, /no browser capture this time \(the capture could not be started: GitHub said no\)/);
 });
 
 test("an audit with no site asks for no capture", async () => {

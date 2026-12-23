@@ -15,7 +15,7 @@
 // is never run or billed twice, and a stage that died half way runs again
 // from the state before it. A step that keeps failing ends the audit as
 // failed, so the account is never left waiting on a run that is gone; its
-// count for the day comes back only when it spent nothing (jobs.mjs).
+// count for the day comes back when it cost nothing (jobs.mjs failAudit).
 //
 // The browser capture cannot run here (the Worker has no browser): the first
 // step starts .github/workflows/presence-capture.yml with a
@@ -29,9 +29,10 @@ import { auditAiFromEnv } from "../lib/presence/audit/ai.mjs";
 import { bucketStore } from "../lib/presence/audit/artifacts.mjs";
 import { afterEnd, type EndContext } from "../lib/presence/audit/ending.mjs";
 import { stageInput } from "../lib/presence/audit/inputs.mjs";
-import { RUNNER_ERROR, advance, type Advance, type JobContext } from "../lib/presence/audit/job.mjs";
+import { MAX_STEPS, RUNNER_ERROR, advance, type Advance, type JobContext } from "../lib/presence/audit/job.mjs";
 import { STEP_MAX_MS, failAudit } from "../lib/presence/audit/jobs.mjs";
 import { AUDIT_ID } from "../lib/presence/keys.mjs";
+import { presenceProfileEnabled } from "../lib/presence/profile/flag";
 import { safeFetch } from "../lib/safefetch";
 import { dispatchWorkflow } from "../pipeline/github-dispatch.mjs";
 
@@ -48,12 +49,6 @@ export type PresenceAuditEnv = CloudflareEnv & {
 
 /** The Actions workflow that captures an audit's sites in a real browser. */
 export const CAPTURE_WORKFLOW = "presence-capture.yml";
-/**
- * The most steps one audit takes: the capture, seven stages, the result, and
- * a look at the row every ten seconds while the capture is out (nine minutes
- * at most), with room to spare.
- */
-const MAX_STEPS = 120;
 /** A stage is minutes of model time; the platform tries a failed step twice more. */
 const STEP = { retries: { limit: 2, delay: "10 seconds", backoff: "exponential" as const }, timeout: STEP_MAX_MS };
 const ONCE = { retries: { limit: 3, delay: "5 seconds", backoff: "exponential" as const }, timeout: "1 minute" };
@@ -64,27 +59,29 @@ const log = (event: string, data: Record<string, unknown> = {}) => console.log(J
 export function endContext(env: PresenceAuditEnv): EndContext {
   const db = database();
   const gate = createEmailGate({ db, transport: emailTransport(env as unknown as Record<string, unknown>, { db }), caps: emailCaps(env.EMAIL_CAPS), secret: env.AUTH_SECRET ?? "" });
-  return { db, store: bucketStore(env.PRESENCE_PRIVATE), gate, siteUrl: env.SITE_URL, log };
+  return { db, store: bucketStore(env.PRESENCE_PRIVATE), gate, siteUrl: env.SITE_URL, enabled: () => presenceProfileEnabled(env), log };
 }
 
 /** What advance() needs, from this Worker's bindings and secrets. */
 export function jobContext(env: PresenceAuditEnv, runner: string): JobContext {
   const db = database();
   const store = bucketStore(env.PRESENCE_PRIVATE);
-  const { gate, siteUrl } = endContext(env);
+  const { gate, siteUrl, enabled } = endContext(env);
   const fetcher = (url: string, options: { timeoutMs: number; method?: string }) => safeFetch(url, options);
   return {
     db,
     store,
     gate,
     siteUrl,
+    enabled,
     runner,
     // Throws PresenceAiError "missing_key" without the secret: advance ends the audit saying so.
     deps: (onProgress) => ({ ai: auditAiFromEnv(env as unknown as Record<string, unknown>), fetcher, githubToken: env.GITHUB_API_TOKEN || undefined, onProgress }),
     loadInput: (row, stage) => stageInput({ db, store, fetcher, raterId: row.raterId, capture: row.capture, stage }),
     startCapture: async (row) => {
       const started = await dispatchWorkflow({ token: env.GITHUB_DISPATCH_TOKEN, workflow: CAPTURE_WORKFLOW, inputs: { audit: row.id }, log: (line: string) => log("presence_audit.capture_dispatch", { line }) });
-      if ("skipped" in started) return { status: "none", reason: "the browser is not connected yet" };
+      // Our own setup: advance ends the audit before anything is spent, as it does when the request is refused (a throw).
+      if ("skipped" in started) return { status: "broken", reason: "GITHUB_DISPATCH_TOKEN is not set" };
       return { status: "waiting", via: "github", run: started.url ?? null };
     },
     capturePollMs: 10_000,
