@@ -5,7 +5,7 @@
 > This is the text while the presence profile is on (`PRESENCE_PROFILE_ENABLED`, `lib/presence/profile/flag.ts`).
 > While it is off, the page leaves out what the last section of this file lists.
 
-Last updated: December 22, 2026 (December 13, 2026 while the profile is off).
+Last updated: December 22, 2026.
 
 PortfolioRank is a side project run by n8builds.
 This page says what the site stores about you, why, who else sees it, and how long it's kept.
@@ -64,7 +64,7 @@ GitHub tells PortfolioRank your GitHub id number, username, display name, email,
 - Your **lists** can be shared by link; a list marked public can be opened by anyone who has the link.
 - I don't store the email or display name GitHub gives me when you sign in.
   A profile stores your GitHub username and the name you type, and an audit keeps what it read on your public GitHub profile.
-- The account creation date is used only to tell whether a vote counts, or whether you can claim a portfolio or run an audit, when a minimum account age is set.
+- The account creation date is used only to tell whether a vote counts, or whether you can claim or manage a portfolio or run an audit, when a minimum account age is set.
 
 **Votes are kept** for as long as the site runs, because the leaderboard is computed from the full vote log.
 That goes for practice votes too: they're tied only to the random id in your cookie.
@@ -95,7 +95,7 @@ To take it off yourself, see "Your choices"; to stay listed but never be named i
 - Every claim and owner action (removing the site, hiding its grade, asking for a re-grade) goes into an audit log with your GitHub id number and the time, so a removal can always be traced to whoever asked for it.
 - If you remove your portfolio, it disappears from the site 24 hours later (you can cancel until then, and I'm told about it, so a removal by someone who isn't the owner can be stopped).
   Its address then goes on the public removals list in the site's repository, marked "owner request", without your name; the removed-portfolios page only counts these.
-- If you ask for a report link by email, your address is used to send that one email and is not stored; only a one-way hash of it counts how many emails it got that day.
+- If you ask for a report link by email, your address is used to send that one email and is not stored; only a one-way hash of it is kept, for 35 days, to count emails.
 
 ## If you make a profile or run an audit
 
@@ -249,7 +249,7 @@ None of them get your data to sell, and neither do I.
 | Usage counts (hashed ids, no addresses) | 365 days, or until you delete your account |
 | Problem reports about a profile | Until handled, then 180 days |
 | Reports from the retired grader and their screenshots | Until they are cleaned up, or until you delete your account |
-| An email address for a report | Not stored: used once to send the email |
+| An email address for a report | Not stored: used once to send the email. A one-way hash of it is kept for 35 days, to count emails |
 | A newsletter address (kept by Kit, not here) | Until you ask me to erase it; unsubscribing stops the emails at once |
 | Gemini request log (which job asked, when, tokens used; no visitor data) | 90 days, then only daily totals |
 | Nightly database backups | 35 days |
@@ -300,7 +300,7 @@ These sentences read differently:
 | Cookies and browser storage | Saved only in your browser, never sent to the site: the auto-open setting and whether the face-off shows scores. |
 | If you sign in with GitHub | What I store is keyed by your GitHub id number: your votes, your likes, your lists, and counters that limit how many pairs you can draw. |
 | If you sign in with GitHub | I don't store your GitHub email or display name in the database. |
-| If you sign in with GitHub | The account creation date is used only to tell whether a vote counts when a minimum account age is set. |
+| If you sign in with GitHub | The account creation date is used only to tell whether a vote counts, or whether you can claim or manage a portfolio, when a minimum account age is set. |
 | Google Gemini and the free tier | PortfolioRank only works with portfolios their owners published for the public to see. |
 | How long things are kept | ...so every deletion on this page is complete within 35 days. |
 | Your choices, Download my data | Without the sentence that starts "With a profile". |
