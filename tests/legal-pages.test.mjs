@@ -112,6 +112,7 @@ const ROWS = [
   "Audit screenshots For your 2 newest audits",
   "Full audit results For your 20 newest audits",
   "Audit scores Until you delete your account",
+  "An email address for an audit Until the email is sent or the audit ends. A one-way hash of it is kept for 35 days, to count emails",
   "What each audit cost to run (no name or account) As long as the site runs",
 ];
 /** [with the profile on, with it off]: sentences that would be untrue in the other state. */
@@ -146,8 +147,10 @@ test("with the profile on, the approved wording is on both pages; with it off, n
   }
   // The promises that matter most, spelled out: changing one takes the owner's word.
   for (const line of [
-    "Your messages and connections, and the phone numbers and email addresses in the export, are never read or stored.",
-    "Email addresses and phone numbers in that text are swapped for placeholders before it's sent.",
+    "Your messages and connections are never read or stored. Phone numbers and email addresses are taken out before anything is stored, though one written in an unusual way can slip through. If you upload the PDF of your profile instead, the whole PDF is kept, including any contact details in it.",
+    "Your audits: the results, the scores, the screenshots and a copy of the page taken from your site, with any pictures of a person found on it.",
+    "It's sent your name, one line, goal and roles, the text and links in your resume, the text of your LinkedIn, your photos,",
+    "Email addresses and phone numbers in that text are swapped for placeholders before it's sent. One written in an unusual way can slip through.",
     "Anthropic may not train its models on what I send. It deletes it within 30 days, unless",
     "Your uploads are never sent to Google Gemini, never used to rank portfolios and never used in a blog post.",
     "Deleting your account deletes your profile, uploads and audits together.",

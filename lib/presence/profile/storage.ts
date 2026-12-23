@@ -1,8 +1,10 @@
 import { randomBytes } from "crypto";
+import { db, ensureSchema } from "@/lib/db";
 import { workerEnv } from "@/lib/grader/server";
 import { testStandInsAllowed } from "@/lib/test-mode.mjs";
 import { bucketStore, folderStore, type FileStore } from "@/lib/presence/audit/artifacts.mjs";
 import { PREFIX, envSlug, isPresenceKey } from "@/lib/presence/keys.mjs";
+import { deleteOrRemember } from "./deletes.mjs";
 
 // Where presence keeps files: the private bucket (wrangler.jsonc r2_buckets
 // PRESENCE_PRIVATE, "portfoliorank-private"), which has no public address of
@@ -57,14 +59,21 @@ export async function getObject(key: string): Promise<Uint8Array | null> {
   return store ? store.get(key) : null;
 }
 
-/** Deletes the files; keys that are not presence files are ignored. Never throws: a file left behind is unreachable without its record. */
+/**
+ * Deletes the files; keys that are not presence files are ignored. Never
+ * throws: what the bucket refuses is remembered and tried again every hour
+ * (./deletes.mjs). Only if that cannot be written down either are the keys
+ * logged, since nothing else would know of the files.
+ */
 export async function deleteObjects(keys: (string | null | undefined)[]): Promise<void> {
   const own = keys.filter((k): k is string => isPresenceKey(k));
   if (!own.length) return;
+  const report = (event: string, e: unknown, extra: Record<string, unknown> = {}) => console.error(JSON.stringify({ event, n: own.length, ...extra, error: String((e as Error)?.message ?? e).slice(0, 200) }));
   try {
-    const store = await presenceStore();
-    if (store) await store.delete(own);
+    await ensureSchema();
+    const failed = await deleteOrRemember(db(), await presenceStore().catch(() => null), own);
+    if (failed) report("presence_file_delete_failed", failed);
   } catch (e) {
-    console.error(JSON.stringify({ event: "presence_file_delete_failed", n: own.length, error: String((e as Error)?.message ?? e).slice(0, 200) }));
+    report("presence_file_delete_lost", e, { keys: own });
   }
 }

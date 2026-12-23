@@ -16,7 +16,9 @@ const SURFACES = ["Site", "GitHub", "Photo", "LinkedIn", "Resume"];
 const note = "mb-4 max-w-[52ch] text-[15px] leading-relaxed text-pretty";
 const strong = "font-semibold";
 
-export function PresenceGate({ reason, open }: { reason: NoPresence; open: boolean }) {
+// `hasProfile`: this account made a profile before its invitation was taken
+// back, so it is told where its files are. Nobody else sees that line.
+export function PresenceGate({ reason, open, hasProfile }: { reason: NoPresence; open: boolean; hasProfile: boolean }) {
   return (
     <div className="presence-theme presence-page">
       <div className="mx-auto w-full max-w-[720px] px-4 pb-20 pt-8 sm:px-6 lg:pt-14">
@@ -49,6 +51,15 @@ export function PresenceGate({ reason, open }: { reason: NoPresence; open: boole
           {reason === "not_invited" && (
             <p className={note} data-testid="presence-not-invited">
               <b className={strong}>This account isn&apos;t on the list.</b> If you were invited, check that you&apos;re signed in with the GitHub account you gave us.
+            </p>
+          )}
+          {reason === "not_invited" && hasProfile && (
+            <p className={note} data-testid="presence-kept-files">
+              Your files are still yours: download or remove them in{" "}
+              <a href="/settings#data" className="pp-link">
+                Settings
+              </a>
+              .
             </p>
           )}
           {reason === "signed_out" && !open && (

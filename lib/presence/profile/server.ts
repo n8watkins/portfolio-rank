@@ -11,7 +11,7 @@ import { publicScoreView } from "../audit/view.mjs";
 import { presenceProfileEnabled } from "./flag";
 import { hasInvite, isInvited, presenceOpen } from "./invites.mjs";
 import { HANDLE, handleOf } from "./rules.mjs";
-import { ensureProfile, filesOf, isGithubAccount, ownerView, profileByHandle, publicView } from "./store.mjs";
+import { ensureProfile, filesOf, getProfile, isGithubAccount, ownerView, profileByHandle, publicView } from "./store.mjs";
 
 // What the presence pages and API routes share: who is asking, their
 // profile, and the PortfolioRank rank of a site they have proved is theirs.
@@ -65,22 +65,34 @@ export const notFound = () => NextResponse.json({ error: "not_found" }, { status
 export const refuse = (status: number, error: string, extra: Record<string, unknown> = {}) => NextResponse.json({ error, ...extra }, { status, headers: PRIVATE });
 
 /**
- * The signed-in GitHub account, or why there is none: "signed_out", or
- * "not_github" for an email account (a presence profile hangs off a GitHub
- * login), or "not_invited" while the profile is by invitation (./invites.mjs)
- * and this account is not on the list. The admin always gets in.
+ * The signed-in GitHub account, invited or not, or why there is none:
+ * "signed_out", or "not_github" for an email account (a presence profile
+ * hangs off a GitHub login). For what a person may always do with what is
+ * already theirs, also once an invitation is taken back: open it, download it
+ * and remove it. Making anything new asks presenceAccount().
  */
-export async function presenceAccount(): Promise<PresenceAccount | NoPresence> {
+export async function ownerAccount(): Promise<PresenceAccount | Exclude<NoPresence, "not_invited">> {
   const session = await auth();
   if (!session?.raterId) return "signed_out";
   const login = String(session.login ?? "");
   if (!isGithubAccount(session.raterId) || !HANDLE.test(handleOf(login))) return "not_github";
-  const account = { raterId: session.raterId, login };
+  return { raterId: session.raterId, login };
+}
+
+/**
+ * The account that may use the profile and its audit, or why this visitor
+ * may not: as ownerAccount(), or "not_invited" while the profile is by
+ * invitation (./invites.mjs) and this account is not on the list. The admin
+ * always gets in.
+ */
+export async function presenceAccount(): Promise<PresenceAccount | NoPresence> {
+  const account = await ownerAccount();
+  if (typeof account === "string") return account;
   if (!("error" in (await requireAdmin()))) return account;
   await ensureSchema();
   if (await isInvited(db(), account)) return account;
   if (!presenceOpen()) return "not_invited";
-  return { ...account, tooNew: accountTooNew({ type: "human", accountCreatedAt: session.accountCreatedAt }) };
+  return { ...account, tooNew: accountTooNew({ type: "human", accountCreatedAt: (await auth())?.accountCreatedAt }) };
 }
 
 /**
@@ -94,6 +106,14 @@ export async function mayUseProfile(): Promise<boolean> {
   if (presenceOpen() || session.isAdmin) return true;
   await ensureSchema();
   return hasInvite(db(), { raterId: session.raterId, login });
+}
+
+/** Whether the signed-in GitHub account has a profile already, for the door of /me to point it to its files in settings. One read, and makes nothing. */
+export async function hasOwnProfile(): Promise<boolean> {
+  const account = await ownerAccount();
+  if (typeof account === "string") return false;
+  await ensureSchema();
+  return Boolean(await getProfile(db(), account.raterId));
 }
 
 /** The API's answer to a visitor presenceAccount() turned away. */

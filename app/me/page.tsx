@@ -10,7 +10,7 @@ import { ROUTES } from "@/lib/nav";
 import { auditStatus } from "@/lib/presence/audit/service";
 import { presenceProfileEnabled } from "@/lib/presence/profile/flag";
 import { presenceOpen } from "@/lib/presence/profile/invites.mjs";
-import { loadOwnPresence, loadSiteRank, presenceAccount } from "@/lib/presence/profile/server";
+import { hasOwnProfile, loadOwnPresence, loadSiteRank, presenceAccount } from "@/lib/presence/profile/server";
 import { siteUrl } from "@/lib/site";
 
 // The visitor's own page. It showed their "Grade my portfolio" report until
@@ -50,7 +50,7 @@ function Narrow({ children }: { children: React.ReactNode }) {
 /** /me with the presence profile on: the visitor's profile, or the way in for a visitor who has none. */
 async function PresencePage() {
   const account = await presenceAccount();
-  if (typeof account === "string") return <PresenceGate reason={account} open={presenceOpen()} />;
+  if (typeof account === "string") return <PresenceGate reason={account} open={presenceOpen()} hasProfile={account === "not_invited" && (await hasOwnProfile())} />;
   const [profile, rank, audit] = await Promise.all([loadOwnPresence(account), loadSiteRank(account.raterId, { own: true }), auditStatus(account)]);
   return <PresenceProfile initial={profile} initialAudit={audit} rank={rank} publicBase={siteUrl()} addHref={ROUTES.add ?? null} />;
 }

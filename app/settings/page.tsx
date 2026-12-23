@@ -10,7 +10,7 @@ import { ROUTES } from "@/lib/nav";
 import { useClientSession } from "@/lib/session-client";
 import { EMAIL_SIGNIN_ENABLED } from "@/lib/signin/flag";
 import { useNewsletterOn } from "@/components/newsletter/useNewsletterOn";
-import { ProfileFiles, useProfileFiles } from "./ProfileFiles";
+import { ProfileFiles, ProfileVisibility, useProfileFiles } from "./ProfileFiles";
 
 // Settings: the account and voting, then what this site keeps in
 // your browser, in plain words. Nothing here tracks you, so there is no
@@ -336,6 +336,7 @@ export default function SettingsPage() {
                   Download
                 </a>
               </Row>
+              <ProfileVisibility publicPage={stored.publicPage} />
               <ProfileFiles {...stored} />
               <DeleteAccount login={session.login} profile={stored.profile} />
             </>

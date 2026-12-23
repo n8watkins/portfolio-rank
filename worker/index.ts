@@ -42,6 +42,8 @@ import { secondLookTick } from "./second-look";
 import { prewarmStartTick } from "./prewarm-start";
 import { runEach } from "../pipeline/hourly.mjs";
 import { reviewAutoApplyEnabled, reviewAutoApplyTick } from "./review";
+import { bucketStore } from "../lib/presence/audit/artifacts.mjs";
+import { retryDeletes } from "../lib/presence/profile/deletes.mjs";
 
 // The end-of-day Workflow (wrangler.jsonc workflows, binding NIGHT).
 export { EndOfDayWorkflow } from "./night";
@@ -228,6 +230,11 @@ const worker = {
           ["email caps", () => emailAlertsTick(env as NightEnv, at)],
           // An alert at half and at all of the day's budget for presence audits (./audit-spend.ts).
           ["audit spend", () => auditSpendTick(env as NightEnv, at)],
+          // Files people removed that the bucket would not delete, until it does (../lib/presence/profile/deletes.mjs).
+          ["presence file deletes", async () => {
+            await ensureSchema();
+            return retryDeletes(database(), env.PRESENCE_PRIVATE ? bucketStore(env.PRESENCE_PRIVATE) : null);
+          }],
           // An alert when last night's run never started or died (./night-watch.ts).
           ["night watch", () => nightWatchTick(env as NightEnv, at)],
           // Sites GitHub's machine could not connect to are tried from here before they count as failing (./second-look.ts).
