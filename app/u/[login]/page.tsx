@@ -16,7 +16,20 @@ type Params = { params: Promise<{ login: string }> };
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { login } = await params;
   const found = await loadPublicPresence(login);
-  return { title: found ? `${found.view.displayName} - PortfolioRank` : "Profile not found - PortfolioRank", robots: { index: false, follow: false } };
+  const robots = { index: false, follow: false };
+  if (!found) return { title: "Profile not found - PortfolioRank", robots };
+  const { displayName, headline, handle } = found.view;
+  const title = `${displayName} - PortfolioRank`;
+  // Their own words when they wrote some; only what the page itself shows.
+  const description = headline || `${displayName}'s presence profile: who they are and where to find them.`;
+  return {
+    title,
+    description,
+    robots,
+    // The site's own share image: a page that sets openGraph has to name it.
+    openGraph: { type: "profile", siteName: "PortfolioRank", title, description, url: `/u/${handle}`, images: ["/opengraph-image"] },
+    twitter: { card: "summary_large_image", title, description, images: ["/opengraph-image"] },
+  };
 }
 
 export default async function PublicPresencePage({ params }: Params) {
