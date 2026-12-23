@@ -147,7 +147,8 @@ Live rows (Gemini, PageSpeed, email, Workers AI, Tavily, Pexels) are counted by 
 4. **The hourly tiers refresh** (`lib/tiers-store.mjs` `refreshTiers`, PR #137) reads every graded portfolio, its three check results, `rubric_history` and every face-off each hour: about 4,300 reads per site a month, 215M at 50,000 sites.
    Refreshing only when a vote, comparison or grade arrived since the last run, or every 6 hours, keeps it under 40M.
 5. **A Turso platform token for the daily snapshot.**
-   Create one (`turso auth api-tokens mint portfolio-rank-limits`), store it with `pass-env`, and set it as the `TURSO_PLATFORM_TOKEN` secret with `TURSO_ORG` as a repository variable.
+   Create one that can only read (`turso auth api-tokens mint portfolio-rank-limits --org <organization> --scope read --scope org:read`), store it as `portfolio-rank/TURSO_PLATFORM_TOKEN` with `pass-env`, and set it as the `TURSO_PLATFORM_TOKEN` secret with `TURSO_ORG` as a repository variable.
+   `read` covers the usage and `org:read` the plan's own limits (https://docs.turso.tech/cli/auth/api-tokens/mint); without `org:read` the Free plan's limits are used.
    Check that the `CLOUDFLARE_API_TOKEN` secret has Account Analytics Read and R2 read; without them the workflow logs the Cloudflare rows as skipped.
 6. **Weekly instead of nightly board ranks** (optional): the board's dense ranks are most of the remaining writes; recomputing ranks weekly would cut Turso writes by about 4 times again, at the cost of a board that moves once a week.
 7. **WebP heroes** (later): converting `hero.jpg` to WebP would save about 40% more of the screenshots, but the share card renderer and every consumer of `hero.jpg` would need checking first.

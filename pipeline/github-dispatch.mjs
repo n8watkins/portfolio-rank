@@ -64,6 +64,20 @@ export async function dispatchWorkflow({ token, workflow, inputs = {}, ref = "ma
   throw new Error(`starting ${workflow} on GitHub failed: HTTP ${res.status} ${text}`);
 }
 
+/**
+ * A workflow's newest runs on main, newest first, as GitHub gives them. Throws,
+ * with GitHub's HTTP `status` on the error, when there is no list to read.
+ * @param {{ token?: string, workflow: string, event?: string | null, perPage?: number, repo?: string, fetchImpl?: typeof fetch, apiBase?: string }} options
+ */
+export async function workflowRuns({ token, workflow, event = null, perPage = 10, repo = REPO, fetchImpl = fetch, apiBase = API }) {
+  const query = new URLSearchParams({ branch: "main", per_page: String(perPage), ...(event ? { event } : {}) });
+  const res = await fetchImpl(`${apiBase}/repos/${repo}/actions/workflows/${workflow}/runs?${query}`, { headers: headers(token), signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw Object.assign(new Error(`reading the runs of ${workflow} failed: HTTP ${res.status}`), { status: res.status });
+  const body = await res.json();
+  if (!Array.isArray(body?.workflow_runs)) throw new Error(`reading the runs of ${workflow} failed: no list in the answer`);
+  return body.workflow_runs;
+}
+
 /** A workflow run's { status, conclusion, url } ("queued", "in_progress", "completed"). */
 export async function workflowRun({ token, runId, repo = REPO, fetchImpl = fetch }) {
   const res = await fetchImpl(`${API}/repos/${repo}/actions/runs/${runId}`, { headers: headers(token) });

@@ -38,8 +38,17 @@
 // title (owner_alerts.sent_title), so a condition can compare what holds now
 // with what the owner was last told. `repeats: false` changes the email's
 // last line, for a condition that is not emailed every day it holds.
+//
+// `everyDays: n` is for a condition that must not repeat itself: the same
+// title is emailed again only n days later, from noon Pacific, so something
+// found late in the evening does not arrive a second time after midnight. A
+// new title (another failed run, a higher level) goes out the next day at once.
+//
+// The health check runs on GitHub, where there is no email: it records its
+// alerts (keys "health-...", ./health.mjs) and the Worker's hourly tick emails
+// them (emailStandingAlerts, worker/job-watch.ts).
 import { ALERT_COLUMNS, ALERT_TABLES, applyTables } from "../lib/pipeline-schema.mjs";
-import { quotaDay } from "./quota-day.mjs";
+import { pacificParts, quotaDay } from "./quota-day.mjs";
 import { createEmailGate, emailCaps, emailTransport } from "../lib/email/gate.mjs";
 
 export const DEFAULT_TRACTION = { humanVotes: 300 };
@@ -207,19 +216,90 @@ export async function tractionConditions(db, { now = new Date(), levels = tracti
   return out;
 }
 
+/** The nightly health check's alerts (./health.mjs), which only that check raises and clears. */
+export const isHealthAlert = (key) => String(key).startsWith("health-");
+
+const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+
+/** Whether an `everyDays` alert with this title was emailed too recently to repeat (`row`: its owner_alerts row). */
+export function tooSoon(row, title, everyDays, now) {
+  if (!everyDays || !row?.last_sent_day || row.sent_title !== title) return false;
+  const days = daysBetween(String(row.last_sent_day), quotaDay(now).day);
+  return days < everyDays || (days === everyDays && pacificParts(now).hour < 12);
+}
+
+/**
+ * Emails one recorded alert unless it went out already today (or too recently,
+ * `everyDays`), and marks it sent only once the email went out. `out` collects
+ * its key under sent, unsent or quiet.
+ */
+async function sendDue(db, c, { now, email, to, log, out }) {
+  const day = quotaDay(now).day;
+  const row = (await db.execute({ sql: "SELECT last_sent_day, sent_title, first_seen FROM owner_alerts WHERE key = ?", args: [c.key] })).rows[0];
+  if (row?.last_sent_day === day) return; // one email per condition per day
+  if (tooSoon(row, c.title, c.everyDays, now)) {
+    out.quiet.push(c.key);
+    return;
+  }
+  if (!email || !to) {
+    out.unsent.push(c.key);
+    log(`owner alert (email off, no provider set up): ${c.title}`);
+    return;
+  }
+  const since = quotaDay(new Date(String(row?.first_seen ?? now.toISOString()))).day;
+  const repeats =
+    c.repeats === false
+      ? "This email comes at most once a week, and only when a count has gone up."
+      : c.everyDays > 1
+        ? `This email repeats every ${c.everyDays} days until it clears.`
+        : "This email repeats once a day until it clears.";
+  try {
+    await email.send({
+      to,
+      subject: `${c.kind === "good" ? "" : "[PortfolioRank] "}${c.title}`,
+      text: `${c.detail ?? ""}\n\nOngoing since ${since}. ${repeats}`,
+    });
+  } catch (e) {
+    // Refused by the email gate's caps or failed at the provider: tried again on the next run.
+    out.unsent.push(c.key);
+    log(`owner alert not emailed: ${c.title} (${String(e?.message ?? e).slice(0, 120)})`);
+    return;
+  }
+  await db.execute({ sql: "UPDATE owner_alerts SET last_sent_day = ?, sends = sends + 1, sent_title = ? WHERE key = ?", args: [day, c.title, c.key] });
+  out.sent.push(c.key);
+}
+
+/**
+ * Emails the open alerts in `scope` that another job recorded without being
+ * able to send them. It raises and clears nothing.
+ * @param {{ execute: Function }} db
+ * @param {{ scope: (key: string) => boolean, everyDays?: number, now?: Date, email?: null | { send(m: { to: string, subject: string, text: string }): Promise<void> },
+ *   to?: string | null, log?: (line: string) => void }} options
+ */
+export async function emailStandingAlerts(db, { scope, everyDays = 1, now = new Date(), email = null, to = null, log = () => {} }) {
+  await ensureAlertSchema(db);
+  const out = { sent: [], unsent: [], quiet: [] };
+  const open = (await db.execute("SELECT key, kind, title, detail FROM owner_alerts WHERE cleared_at IS NULL ORDER BY key")).rows;
+  for (const r of open) {
+    if (!scope(String(r.key))) continue;
+    const c = { key: String(r.key), kind: String(r.kind), title: String(r.title), detail: r.detail == null ? "" : String(r.detail), everyDays };
+    await sendDue(db, c, { now, email, to, log, out });
+  }
+  return out;
+}
+
 /**
  * Records `conditions` (all that hold now among the keys `scope` covers),
  * sends each one that wasn't sent today (a `quiet` one only records), and
  * clears the ones in scope that no longer hold. Returns { sent, unsent,
  * quiet, active, cleared }.
  * @param {{ execute: Function }} db
- * @param {{ conditions: { key: string, kind: string, title: string, detail?: string, quiet?: boolean, repeats?: boolean }[], scope?: (key: string) => boolean, now?: Date,
+ * @param {{ conditions: { key: string, kind: string, title: string, detail?: string, quiet?: boolean, repeats?: boolean, everyDays?: number }[], scope?: (key: string) => boolean, now?: Date,
  *   email?: null | { send(m: { to: string, subject: string, text: string }): Promise<void> }, to?: string | null, log?: (line: string) => void }} options
  */
 export async function reconcileAlerts(db, { conditions, scope = () => true, now = new Date(), email = null, to = null, log = () => {} }) {
   await ensureAlertSchema(db);
   const at = now.toISOString();
-  const day = quotaDay(now).day;
   const holding = new Set(conditions.map((c) => c.key));
   const out = { sent: [], unsent: [], quiet: [], active: [...holding], cleared: [] };
   for (const c of conditions) {
@@ -234,28 +314,7 @@ export async function reconcileAlerts(db, { conditions, scope = () => true, now 
       out.quiet.push(c.key);
       continue;
     }
-    const row = (await db.execute({ sql: "SELECT last_sent_day, first_seen FROM owner_alerts WHERE key = ?", args: [c.key] })).rows[0];
-    if (row?.last_sent_day === day) continue; // one email per condition per day
-    if (!email || !to) {
-      out.unsent.push(c.key);
-      log(`owner alert (email off, no provider set up): ${c.title}`);
-      continue;
-    }
-    const since = quotaDay(new Date(String(row?.first_seen ?? at))).day;
-    try {
-      await email.send({
-        to,
-        subject: `${c.kind === "good" ? "" : "[PortfolioRank] "}${c.title}`,
-        text: `${c.detail ?? ""}\n\nOngoing since ${since}. ${c.repeats === false ? "This email comes at most once a week, and only when a count has gone up." : "This email repeats once a day until it clears."}`,
-      });
-    } catch (e) {
-      // Refused by the email gate's caps or failed at the provider: tried again on the next run.
-      out.unsent.push(c.key);
-      log(`owner alert not emailed: ${c.title} (${String(e?.message ?? e).slice(0, 120)})`);
-      continue;
-    }
-    await db.execute({ sql: "UPDATE owner_alerts SET last_sent_day = ?, sends = sends + 1, sent_title = ? WHERE key = ?", args: [day, c.title, c.key] });
-    out.sent.push(c.key);
+    await sendDue(db, c, { now, email, to, log, out });
   }
   const open = (await db.execute("SELECT key FROM owner_alerts WHERE cleared_at IS NULL")).rows.map((r) => String(r.key));
   for (const key of open) {

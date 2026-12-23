@@ -31,7 +31,7 @@ import { DEFAULT_RPM } from "../pipeline/gemini.mjs";
 import { dispatchWorkflow, workflowRun } from "../pipeline/github-dispatch.mjs";
 import { finishNight, planNight, runBatch, startNight } from "../pipeline/night.mjs";
 import { withGateway } from "../lib/ai-gateway.mjs";
-import { addressBrakeConditions, dispatchTokenConditions, emailSender, nightConditions, reconcileAlerts, tractionConditions, tractionLevels } from "../pipeline/alerts.mjs";
+import { addressBrakeConditions, dispatchTokenConditions, emailSender, isHealthAlert, nightConditions, reconcileAlerts, tractionConditions, tractionLevels } from "../pipeline/alerts.mjs";
 import { isModelWatchAlert } from "../pipeline/model-watch.mjs";
 import { isRemovalAlert } from "../lib/games/claims.mjs";
 import { isEmailCapAlert } from "../lib/email/gate.mjs";
@@ -42,6 +42,9 @@ import { isNewsletterAlert } from "../lib/newsletter/alerts.mjs";
 import { ALERT_KEY as CAPTURE_PROBLEMS_ALERT, captureProblemConditionsOrLog } from "../lib/capture-problems.mjs";
 import { isDuplicateInstance, isNightWatchAlert } from "../pipeline/night-watch.mjs";
 import { isProblemReportAlert } from "../lib/problem-reports/store.mjs";
+import { isJobAlert } from "../pipeline/job-watch.mjs";
+import { isLimitAlert } from "../lib/admin/limit-alerts.mjs";
+import { SPEND_ALERT_KEYS } from "../lib/presence/audit/budget.mjs";
 
 /** The bindings and vars from wrangler.jsonc plus the Worker secrets this file reads. */
 export type NightEnv = CloudflareEnv & {
@@ -259,10 +262,13 @@ export class EndOfDayWorkflow extends WorkflowEntrypoint<NightEnv, NightParams> 
       // and the hourly dead-man check, the newsletter tick and visitor reports
       // own their alerts (./model-watch.ts, ./owner-removals.ts,
       // ./email-alerts.ts, ./night-watch.ts, ./newsletter.ts,
-      // lib/problem-reports); the night never clears them.
+      // lib/problem-reports), and so do the health check, the job watch, the
+      // database's limits and the audit budget (pipeline/health.mjs,
+      // ./job-watch.ts, ./limit-alerts.ts, ./audit-spend.ts). The night never
+      // clears them.
       const r = await reconcileAlerts(ctx.db, {
         conditions,
-        scope: (key: string) => !isModelWatchAlert(key) && !isRemovalAlert(key) && !isEmailCapAlert(key) && !isNightWatchAlert(key) && !isNewsletterAlert(key) && !isProblemReportAlert(key) && !(captureProblems.failed && key === CAPTURE_PROBLEMS_ALERT),
+        scope: (key: string) => !isModelWatchAlert(key) && !isRemovalAlert(key) && !isEmailCapAlert(key) && !isNightWatchAlert(key) && !isNewsletterAlert(key) && !isProblemReportAlert(key) && !isHealthAlert(key) && !isJobAlert(key) && !isLimitAlert(key) && !SPEND_ALERT_KEYS.includes(key) && !(captureProblems.failed && key === CAPTURE_PROBLEMS_ALERT),
         email: ctx.email,
         to: this.env.OWNER_EMAIL ?? null,
         log: ctx.log,

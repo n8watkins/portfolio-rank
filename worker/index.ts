@@ -39,6 +39,8 @@ import { auditSpendTick } from "./audit-spend";
 import { auditEndingsTick } from "./audit-endings";
 import type { PresenceAuditEnv } from "./presence-audit";
 import { nightWatchTick } from "./night-watch";
+import { jobWatchTick } from "./job-watch";
+import { limitAlertsTick } from "./limit-alerts";
 import { recheckStartTick } from "./recheck-start";
 import { secondLookTick } from "./second-look";
 import { prewarmStartTick } from "./prewarm-start";
@@ -241,6 +243,10 @@ const worker = {
           }],
           // An alert when last night's run never started or died (./night-watch.ts).
           ["night watch", () => nightWatchTick(env as NightEnv, at)],
+          // An alert when a scheduled GitHub job failed or never ran, and the health check's own alerts (./job-watch.ts).
+          ["job watch", () => jobWatchTick(env as NightEnv, at, { db: database() })],
+          // An alert well before the database reaches a limit that would block it (./limit-alerts.ts).
+          ["limit alerts", () => limitAlertsTick(env as NightEnv, at, { db: database() })],
           // Sites GitHub's machine could not connect to are tried from here before they count as failing (./second-look.ts).
           ["second look", async () => {
             await ensureSchema();

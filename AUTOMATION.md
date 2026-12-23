@@ -326,6 +326,19 @@ It raises `night-watch:stuck` when the night still says `running` an hour after 
 Both clear once a later night finishes.
 Creating tonight's Workflow treats only the duplicate-id error as "already ran"; any other error is logged as `night.cron.failed` and reaches Sentry.
 
+The scheduled GitHub jobs are watched from the same hourly cron (`job watch`, [worker/job-watch.ts](worker/job-watch.ts)), because a job that never started can't report itself.
+It asks GitHub for the latest runs of every workflow with a schedule ([pipeline/job-watch.mjs](pipeline/job-watch.mjs) `WATCHED_JOBS`) and raises `job:<workflow file>` when the run that finished last failed, was cancelled or ran out of time, or when no run has finished for longer than `maxHours` (36 for a daily job, because GitHub starts them up to 31 hours apart).
+The alert clears once a later run works.
+When GitHub refuses the token for all of them it raises `job:unreadable`; a single job GitHub does not answer about keeps the alert it has, and Sentry hears.
+The GitHub issues the workflows file stay as the record on GitHub.
+
+The health check records its own alerts (`health-*`: sites it could not judge for 28 days, the spike freeze, the slow leak) from GitHub, where there is no email.
+The same hourly task emails them, and the night's own reconcile leaves them alone.
+
+The database's limits are watched by `limit alerts` ([worker/limit-alerts.ts](worker/limit-alerts.ts)) from the daily snapshot that `/admin/limits` shows: once a week from half of a Turso limit, once a day from 80% or when the month is on pace to pass it, and an alert when the measuring stops for 3 days.
+
+These alerts set `everyDays`: the same one is not emailed again until that many days later, from noon Pacific, so a failure at 22:15 does not arrive a second time after midnight.
+
 ### What stays on GitHub Actions, and why
 
 - Capture and the health check load sites in Playwright's Chromium, which a Worker can't run; they stay on Actions and the Workflow starts them with a `workflow_dispatch` (the Worker secret `GITHUB_DISPATCH_TOKEN`).

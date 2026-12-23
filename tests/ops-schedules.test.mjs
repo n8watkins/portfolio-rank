@@ -172,11 +172,11 @@ test("a skipped provider is a warning on the run, not a failure, when something 
 // (e) the night's alert reconcile
 // ---------------------------------------------------------------------------
 
-test("the night's alert reconcile leaves the newsletter's stopped-issue alerts to the newsletter tick", () => {
+test("the night's alert reconcile clears no alert another job owns", () => {
   assert.equal(isNewsletterAlert("newsletter-stopped:12"), true);
   const scope = read("worker/night.ts").split("\n").find((l) => l.includes("scope: (key: string)"));
   assert.ok(scope, "the scope expression is there");
-  for (const owner of ["isModelWatchAlert", "isRemovalAlert", "isEmailCapAlert", "isNightWatchAlert", "isNewsletterAlert", "isProblemReportAlert"]) {
+  for (const owner of ["isModelWatchAlert", "isRemovalAlert", "isEmailCapAlert", "isNightWatchAlert", "isNewsletterAlert", "isProblemReportAlert", "isHealthAlert", "isJobAlert", "isLimitAlert"]) {
     assert.ok(scope.includes(`!${owner}(key)`), `${owner} is excluded from the night's scope`);
   }
 });
