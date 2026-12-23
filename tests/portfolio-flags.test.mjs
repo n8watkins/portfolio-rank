@@ -3,6 +3,7 @@
 // and stays quiet on the real portfolios that look closest to it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { cpuTimer } from "./helpers/cpu-time.mjs";
 import {
   FLAGS,
   READING_PROBLEMS,
@@ -483,9 +484,10 @@ test("contact details never reach a reason or a snippet", () => {
 
 test("bounded: a huge page of unclosed tags is read quickly, and a changed site object is read again", () => {
   const huge = page(`${"<p>unclosed ".repeat(30000)}${"<h2>open ".repeat(10000)}${"<div style=\"display:none\">".repeat(5000)}`);
-  const t0 = Date.now();
+  const used = cpuTimer();
   portfolioFlags(huge);
-  assert.ok(Date.now() - t0 < 3000, `took ${Date.now() - t0} ms`);
+  const ms = used();
+  assert.ok(ms < 3000, `took ${Math.round(ms)} ms of processor time`);
   const site = page("<h1>Ana</h1><p>Lorem ipsum dolor sit amet.</p>");
   assert.equal(fillerText(site)?.flag, "filler-text");
   site.html = PORTFOLIO.html;

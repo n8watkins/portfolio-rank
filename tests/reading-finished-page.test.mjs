@@ -9,10 +9,12 @@
 // every other address; nothing leaves the machine.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { cpuTimer } from "./helpers/cpu-time.mjs";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import zlib from "node:zlib";
+import { chromium } from "playwright";
 import { createRenderer, settleText, scrollAndMeasure, SETTLE_THIN_MAX_MS } from "../pipeline/render.mjs";
 import { portfolioSignals, statedRole, metaDescription, SIGNALS_MAX_HTML } from "../pipeline/signals.mjs";
 import { PAGE_MAX_HTML, httpGate, parkedPage, parkingTitle, readRenderedPage } from "../pipeline/gate.mjs";
@@ -52,6 +54,9 @@ const pages = {
 let server;
 let base;
 let renderer;
+// How long the reader chose to wait on the last page, in ms: the sum of the waits it asked for. The clock would
+// add the time a busy machine takes to do everything else.
+let waited = 0;
 before(async () => {
   server = http.createServer((req, res) =>
     res
@@ -60,7 +65,24 @@ before(async () => {
   );
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${server.address().port}`;
-  renderer = createRenderer();
+  const launch = async () => {
+    const browser = await chromium.launch();
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = async (opts) => {
+      const ctx = await newContext(opts);
+      ctx.on("page", (p) => {
+        waited = 0;
+        const wait = p.waitForTimeout.bind(p);
+        p.waitForTimeout = (ms) => {
+          waited += ms;
+          return wait(ms);
+        };
+      });
+      return ctx;
+    };
+    return browser;
+  };
+  renderer = createRenderer({ launch });
 });
 after(async () => {
   await renderer?.close();
@@ -68,14 +90,12 @@ after(async () => {
 });
 
 test("www.abhishekworks.com: the reader waits out the intro and reads the site behind it", async () => {
-  const t0 = Date.now();
   const page = await renderer.render(`${base}/abhishek`);
-  const ms = Date.now() - t0;
   assert.doesNotMatch(page.text, /^There's a new Dev in town/, "not the intro");
   assert.match(page.text, /Experiences/);
   const s = portfolioSignals(page.html, "Abhishek Singh");
   assert.deepEqual(yes(s), ["projects", "about", "contact", "resume", "github", "name"], `read ${page.text.split(/\s+/).length} words`);
-  assert.ok(ms < SETTLE_THIN_MAX_MS + 8000, `within the limit (${ms} ms)`);
+  assert.ok(waited > 0 && waited <= SETTLE_THIN_MAX_MS, `within the limit (${waited} ms of waiting)`);
 });
 
 test("content that loads as it scrolls into view is read; the reader only scrolls", async () => {
@@ -94,14 +114,14 @@ test("www.michaellalavedra.com: an intro that waits for a press is never pressed
   assert.deepEqual(yes(s), ["name"]);
   assert.equal(s.needsReview, true);
   assert.ok(ms >= SETTLE_THIN_MAX_MS - 1000, `a thin page is watched to the limit (${ms} ms)`);
-  assert.ok(ms < SETTLE_THIN_MAX_MS + 8000, `and no longer (${ms} ms)`);
+  assert.ok(waited > 0 && waited <= SETTLE_THIN_MAX_MS, `and no longer (${waited} ms of waiting)`);
 });
 
 test("a page that has its text and holds still is read after the usual quiet time", async () => {
-  const t0 = Date.now();
   const page = await renderer.render(`${base}/still`);
   assert.match(page.text, /payment systems/);
-  assert.ok(Date.now() - t0 < 6000, `${Date.now() - t0} ms`);
+  // The quiet time and a sample or two, never the 10 s limit.
+  assert.ok(waited > 0 && waited <= 4000, `${waited} ms of waiting`);
 });
 
 /** A fake page whose text length follows `lengths`, one value per sample; it records what each sample ran. */
@@ -240,9 +260,10 @@ test("the cut keeps links, buttons, ids, labels and text; a low page padded with
   const wall = readSaved(t, `<html><body><p>${"word ".repeat(200000)}</p></body></html>`);
   assert.equal(wall.length, 400000);
   const huge = `<p>${"word ".repeat(SIGNALS_MAX_HTML / 5)}</p><a href="https://github.com/late">GitHub</a>`;
-  const t0 = Date.now();
+  const used = cpuTimer();
   assert.equal(portfolioSignals(huge, "Sam Lee").github, false, "past the signals' bound nothing is read");
-  assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
+  const ms = used();
+  assert.ok(ms < 5000, `${Math.round(ms)} ms of processor time`);
   assert.equal(PAGE_MAX_HTML, SIGNALS_MAX_HTML);
 });
 
