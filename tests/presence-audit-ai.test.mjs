@@ -64,7 +64,7 @@ test("fail closed: without the key there is no client and no audit", async () =>
 
 test("the client: one structured request to the audit model, streamed, with fallbacks, logged with its cost", async () => {
   const sdk = fakeSdk([message({ ok: true, note: "fine" })]);
-  const clock = [0, 4200];
+  const clock = [0, 0, 4200];
   const ai = createAuditAi({ client: sdk, now: () => clock.shift() ?? 9999 });
   const jpg = await picture(40, 30, { r: 1, g: 2, b: 3 });
   const answer = await ai.judge({ ...REQ, parts: [{ type: "text", text: "Look." }, { type: "image", image: { id: "shot-1", label: "first screen", mediaType: "image/jpeg", data: jpg, width: 40, height: 30 } }, { type: "image", image: { id: "by-url", label: "avatar", url: "https://example.org/a.png" } }] });
@@ -79,7 +79,7 @@ test("the client: one structured request to the audit model, streamed, with fall
   assert.ok(!("thinking" in params) && !("temperature" in params) && !("tool_choice" in params), "nothing the model rejects is sent");
   assert.equal(params.max_tokens, 32000);
   const { signal, ...rest } = options;
-  assert.deepEqual(rest, { timeout: 600000, maxRetries: 3 }, "the SDK's own timeout and backoff retries");
+  assert.deepEqual(rest, { timeout: 600000, maxRetries: 0 }, "the SDK's own timeout, and none of its hidden retries: each could cost money nobody counts");
   assert.ok(signal instanceof AbortSignal, "and a limit on the whole answer, which the SDK's timeout does not cover");
   const content = params.messages[0].content;
   assert.deepEqual(content.map((b) => b.type), ["text", "text", "image", "text", "image"]);
@@ -88,7 +88,11 @@ test("the client: one structured request to the audit model, streamed, with fall
   assert.deepEqual(content[4].source, { type: "url", url: "https://example.org/a.png" });
 
   // 1000 in at $8 and 500 out at $40 per million = $0.008 + $0.02 = $0.028
-  assert.deepEqual(ai.calls, [{ stage: "site", model: "claude-fable-5-2", servedBy: "claude-fable-5-2", attempt: 1, ms: 4200, inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0, images: 2, usd: 0.028, stopReason: "end_turn", ok: true }]);
+  const { atMostUsd, ...logged } = ai.calls[0];
+  assert.deepEqual([ai.calls.length, logged], [1, { stage: "site", model: "claude-fable-5-2", servedBy: "claude-fable-5-2", attempt: 1, ms: 4200, inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0, images: 2, usd: 0.028, stopReason: "end_turn", ok: true }]);
+  // The most it could cost: 32,000 out at $40 and again at $50 per million (a second model's answer) = $2.88, and what it reads:
+  // a small picture, one of unknown size (4,784 tokens) and little text.
+  assert.ok(atMostUsd > 2.88 + 0.018 * 4.784 && atMostUsd < 3.05, `$${atMostUsd}`);
   assert.deepEqual(contentBlocks([{ type: "text", text: "a" }]), [{ type: "text", text: "a" }]);
 });
 
@@ -227,7 +231,12 @@ test("the client: a refusal is reported, never retried; a fallback's answer is p
   assert.ok(!("betas" in sdk.sent[0].params) && !("fallbacks" in sdk.sent[0].params));
   assert.deepEqual([sdk.sent[0].params.output_config.effort, sdk.sent[0].params.max_tokens], ["xhigh", 9000]);
 
-  // An SDK error becomes ours, and is not asked for again here (the SDK already retried what a retry can fix).
+  // No money for two answers: the question is asked of the audit's own model alone.
+  sdk = fakeSdk([message({ ok: true, note: "" })]);
+  await createAuditAi({ client: sdk }).judge({ ...REQ, roomUsd: 2 });
+  assert.ok(!("fallbacks" in sdk.sent[0].params));
+
+  // An error that is not the API's becomes ours, and is not asked for again.
   sdk = fakeSdk([() => { throw new Error("socket hang up"); }]);
   ai = createAuditAi({ client: sdk, retryWaitMs: 0 });
   await assert.rejects(ai.judge(REQ), (e) => e instanceof PresenceAiError && e.code === "api" && /socket hang up/.test(e.message));
