@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createClient } from "@libsql/client";
+import jpeg from "jpeg-js";
 import { parseJsonc } from "../scripts/check-worker-exports.mjs";
 import { migrate } from "../lib/schema.mjs";
 import { accountData, deleteAccount } from "../lib/account.mjs";
@@ -32,7 +33,21 @@ import {
   updateProfile,
 } from "../lib/presence/profile/store.mjs";
 import { makePdf } from "./helpers/make-pdf.mjs";
-import { LINKEDIN_EXPORT, LINKEDIN_PRIVATE, SECRET_PLACE, holds, makeJpeg, makePng, makeZip } from "./helpers/presence-files.mjs";
+import {
+  LINKEDIN_CONTACTS,
+  LINKEDIN_CONTACTS_EXPORT,
+  LINKEDIN_EXPORT,
+  LINKEDIN_OTHERS,
+  LINKEDIN_PRIVATE,
+  SECRET_PLACE,
+  holds,
+  jpegSegment,
+  makeJpeg,
+  makeMultiPictureJpeg,
+  makeOddJpeg,
+  makePng,
+  makeZip,
+} from "./helpers/presence-files.mjs";
 
 const fails = async (fn, code) => {
   await assert.rejects(async () => fn(), (e) => e instanceof UploadError && e.code === code, `expected UploadError ${code}`);
@@ -152,6 +167,27 @@ test("a photo is stored without what the camera wrote into it, and must be a rea
   assert.throws(() => cleanPhoto(makeJpeg().subarray(0, 40), "jpeg"), (e) => e.code === "bad_image", "cut short");
 });
 
+test("a photo's other pictures go too: everything after the first one's end, and what only some apps write", () => {
+  const pixels = (bytes) => Buffer.from(jpeg.decode(bytes, { useTArray: true }).data);
+  const picture = pixels(cleanPhoto(makeJpeg(), "jpeg").bytes);
+  for (const [name, bytes] of [["a second picture", makeMultiPictureJpeg()], ["other segments", makeOddJpeg()]]) {
+    assert.ok(holds(bytes, SECRET_PLACE), `${name}: the test file carries a location`);
+    const out = cleanPhoto(bytes, "jpeg").bytes;
+    assert.ok(!holds(out, SECRET_PLACE), `${name}: the location is gone`);
+    assert.ok(!holds(out, "MPF"), `${name}: nothing points at a second picture`);
+    assert.deepEqual([...out.subarray(-2)], [0xff, 0xd9], `${name}: the file ends where its picture does`);
+    assert.ok(pixels(out).equals(picture), `${name}: the picture is the same, pixel for pixel`);
+  }
+  // What decides the picture's colours stays: its ICC profile, and Adobe's colour marker.
+  const plain = cleanPhoto(makeJpeg(), "jpeg").bytes;
+  const colour = [jpegSegment(0xe2, Buffer.from("ICC_PROFILE\0\u0001\u0001")), jpegSegment(0xee, Buffer.from("Adobe\0d\0\0\0\0\0"))];
+  const coloured = Buffer.concat([plain.subarray(0, 2), ...colour, plain.subarray(2)]);
+  assert.ok(coloured.equals(cleanPhoto(new Uint8Array(coloured), "jpeg").bytes));
+  // A PNG: chunks no picture needs, an animation's further pictures, and anything after its end.
+  const png = new Uint8Array(Buffer.concat([makePng(240, 300, { extra: ["caBX", "fdAT", "prVt"] }), makeJpeg()]));
+  assert.ok(!holds(cleanPhoto(png, "png").bytes, SECRET_PLACE));
+});
+
 test("readUpload: a photo comes back cleaned, a PDF with its text", async () => {
   const photo = await readUpload("photo", makeJpeg());
   assert.equal(photo.format, "jpeg");
@@ -189,6 +225,24 @@ test("a LinkedIn export keeps only the profile's own tables; messages, connectio
   }
 });
 
+test("a LinkedIn export: email addresses and phone numbers in the owner's own text are taken out, and the rest of it stays", async () => {
+  const zip = await readUpload("linkedin", makeZip(LINKEDIN_CONTACTS_EXPORT));
+  const csv = await readUpload("linkedin", new TextEncoder().encode(LINKEDIN_CONTACTS_EXPORT["Profile.csv"]));
+  for (const out of [zip, csv]) {
+    for (const contact of LINKEDIN_CONTACTS) assert.ok(!out.text.includes(contact) && !holds(out.bytes, contact), `${contact} is not kept`);
+    assert.ok(out.text.includes('Ada,Okafor,Designer - [email address],"I design, and build.\nWrite to [email address] or call [phone number].",Design,[PORTFOLIO:https://ada.example/work]'), out.text);
+  }
+  assert.ok(zip.text.includes('Northwind,Senior Designer,"Led ""checkout"", grew sales 40%. Team line [phone number], [email address]",Leeds,Jan 2019,Mar 2022'), zip.text);
+  assert.ok(zip.text.includes("https://atlas.example/2019/12345678,2019,"), "web addresses and dates are left alone");
+  assert.ok(zip.text.includes("Jan 2020,,5551234567"), "a certificate's number is not a phone number");
+});
+
+test("a LinkedIn export: posts, and other people's recommendations and endorsements, are not kept", async () => {
+  const out = await readUpload("linkedin", makeZip(LINKEDIN_CONTACTS_EXPORT));
+  assert.deepEqual(out.kept, ["Profile.csv", "Positions.csv", "Education.csv", "Skills.csv", "Certifications.csv", "Projects.csv"]);
+  for (const other of LINKEDIN_OTHERS) assert.ok(!out.text.includes(other), `${other} is not kept`);
+});
+
 test("the private files of an export are not even unpacked", async () => {
   const asked = [];
   const zip = makeZip(LINKEDIN_EXPORT);
@@ -204,10 +258,10 @@ test("the private files of an export are not even unpacked", async () => {
   assert.deepEqual((await linkedinExportKept(new Uint8Array(broken))).kept, ["Profile.csv", "Positions.csv", "Education.csv", "Skills.csv"]);
 });
 
-test("the allowlist is the fifteen profile tables, and nothing private is on it", () => {
+test("the allowlist is the twelve profile tables, and nothing private is on it", () => {
   assert.deepEqual([...LINKEDIN_TABLES].sort(), [
-    "Certifications.csv", "Courses.csv", "Education.csv", "Endorsement_Received_Info.csv", "Honors.csv", "Languages.csv", "Positions.csv", "Profile Summary.csv",
-    "Profile.csv", "Projects.csv", "Publications.csv", "Recommendations_Received.csv", "Shares.csv", "Skills.csv", "Volunteering.csv",
+    "Certifications.csv", "Courses.csv", "Education.csv", "Honors.csv", "Languages.csv", "Positions.csv", "Profile Summary.csv",
+    "Profile.csv", "Projects.csv", "Publications.csv", "Skills.csv", "Volunteering.csv",
   ]);
 });
 
