@@ -11,9 +11,9 @@ import { ChevronDown, Download } from "lucide-react";
 // with no profile, or while profiles are off.
 
 type StoredFile = { label: string; name: string; url: string };
-export type ProfileFilesState = { profile: boolean; files: StoredFile[]; audits: { startedAt: string; pictures: StoredFile[]; pages: StoredFile[] }[] };
+export type ProfileFilesState = { profile: boolean; publicPage: string | null; files: StoredFile[]; audits: { startedAt: string; pictures: StoredFile[]; pages: StoredFile[] }[] };
 
-const NONE: ProfileFilesState = { profile: false, files: [], audits: [] };
+const NONE: ProfileFilesState = { profile: false, publicPage: null, files: [], audits: [] };
 
 export function useProfileFiles(signedIn: boolean): ProfileFilesState {
   const [state, setState] = useState(NONE);
@@ -88,6 +88,55 @@ function Upload({ file, onRemoved }: { file: StoredFile; onRemoved: () => void }
         </p>
       )}
     </li>
+  );
+}
+
+/**
+ * A public profile's way back to private, beside its files: for its owner once
+ * an invitation is taken back, when /me no longer lets them in. Making it
+ * public is only ever done on /me.
+ */
+export function ProfileVisibility({ publicPage }: { publicPage: string | null }) {
+  const [state, setState] = useState<"public" | "busy" | "private" | "error">("public");
+  if (!publicPage) return null;
+  const makePrivate = async () => {
+    setState("busy");
+    const init = { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ visibility: "private" }) };
+    setState(await fetch("/api/presence/profile", init).then((r) => (r.ok ? "private" : "error"), () => "error" as const));
+  };
+  const done = state === "private";
+  return (
+    <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:p-5" data-testid="profile-visibility">
+      <div className="min-w-0">
+        <p role="status" className="font-semibold">
+          {done ? "Your profile is private." : "Your profile is public"}
+        </p>
+        <p className="mt-0.5 text-sm text-mute">
+          {done ? (
+            "Nobody else can open its page any more."
+          ) : (
+            <>
+              Anyone can open{" "}
+              <a href={publicPage} className="break-all underline underline-offset-2 hover:text-ink">
+                {publicPage}
+              </a>
+
+              . Once it&apos;s private, only your profile page can make it public again.
+            </>
+          )}
+        </p>
+        {state === "error" && (
+          <p role="alert" className="mt-2 text-sm text-down">
+            That didn&apos;t work. Your profile is still public; try again.
+          </p>
+        )}
+      </div>
+      {!done && (
+        <button type="button" onClick={() => void makePrivate()} disabled={state === "busy"} className={`${button} self-start sm:self-auto`}>
+          {state === "busy" ? "Saving..." : "Make it private"}
+        </button>
+      )}
+    </div>
   );
 }
 

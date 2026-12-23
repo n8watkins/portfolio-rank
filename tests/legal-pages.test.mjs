@@ -146,7 +146,7 @@ test("with the profile on, the approved wording is on both pages; with it off, n
   }
   // The promises that matter most, spelled out: changing one takes the owner's word.
   for (const line of [
-    "Your messages and connections, and the phone numbers and email addresses in the export, are never read or stored.",
+    "Your messages and connections are never read or stored. Phone numbers and email addresses are taken out before anything is stored, though one written in an unusual way can slip through. If you upload the PDF of your profile instead, the whole PDF is kept, including any contact details in it.",
     "Your audits: the results, the scores, the screenshots and a copy of the page taken from your site, with any pictures of a person found on it.",
     "It's sent the text and links in your resume, the text of your LinkedIn, your photos,",
     "Email addresses and phone numbers in that text are swapped for placeholders before it's sent. One written in an unusual way can slip through.",

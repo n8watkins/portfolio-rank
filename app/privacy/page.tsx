@@ -35,8 +35,9 @@ function ProfileSection() {
           </>,
           <>
             <strong>Your LinkedIn:</strong> if you upload LinkedIn&apos;s data export, only the profile parts are kept, such as jobs, education and skills.
-            Your messages and connections, and the phone numbers and email addresses in the export, are never read or stored. If you upload the PDF of your
-            profile instead, the whole PDF is kept. The site never opens LinkedIn itself.
+            Your messages and connections are never read or stored. Phone numbers and email addresses are taken out before anything is stored, though one
+            written in an unusual way can slip through. If you upload the PDF of your profile instead, the whole PDF is kept, including any contact details in
+            it. The site never opens LinkedIn itself.
           </>,
           <>
             <strong>Your audits:</strong> the results, the scores, the screenshots and a copy of the page taken from your site, with any pictures of a person

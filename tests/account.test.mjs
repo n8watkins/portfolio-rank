@@ -209,7 +209,12 @@ test("download: the profile, uploads, their text, audits, steps and invite, whol
   ]);
   assert.deepEqual(files.audits.map((a) => a.pictures), [[{ label: "First screen", name: "site-desktop-top.jpg", url: `/api/presence/audit/shots/${mine.audit}/site-desktop-top` }]]);
   assert.deepEqual(files.audits.map((a) => a.pages), [[{ label: "Copy of the page, ada.example", name: "site.html", url: `/api/presence/audit/shots/${mine.audit}/page-copy-1` }]]);
-  assert.deepEqual(await accountFiles(db, "gh:303"), { profile: false, files: [], audits: [] });
+  assert.deepEqual(await accountFiles(db, "gh:303"), { profile: false, publicPage: null, files: [], audits: [] });
+  // The address of the page, only while it is public.
+  await db.execute({ sql: "UPDATE presence_profiles SET visibility = 'private' WHERE rater_id = ?", args: [ME] });
+  assert.equal((await accountFiles(db, ME)).publicPage, null);
+  await db.execute({ sql: "UPDATE presence_profiles SET visibility = 'public' WHERE rater_id = ?", args: [ME] });
+  assert.equal((await accountFiles(db, ME)).publicPage, "/u/me-login");
 });
 
 test("delete: no presence table keeps a row of the account, and every stored file is named for deletion", async () => {

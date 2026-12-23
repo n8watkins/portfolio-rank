@@ -109,8 +109,9 @@ This is what it stores and who sees it.
   Hidden details in the file, such as the camera and the location, are removed first.
 - **Your resume:** the PDF, and the text read out of it.
 - **Your LinkedIn:** if you upload LinkedIn's data export, only the profile parts are kept, such as jobs, education and skills.
-  Your messages and connections, and the phone numbers and email addresses in the export, are never read or stored.
-  If you upload the PDF of your profile instead, the whole PDF is kept.
+  Your messages and connections are never read or stored.
+  Phone numbers and email addresses are taken out before anything is stored, though one written in an unusual way can slip through.
+  If you upload the PDF of your profile instead, the whole PDF is kept, including any contact details in it.
   The site never opens LinkedIn itself.
 - **Your audits:** the results, the scores, the screenshots and a copy of the page taken from your site, with any pictures of a person found on it.
 - **Your email address,** only if you ask for an email when your audit is ready.

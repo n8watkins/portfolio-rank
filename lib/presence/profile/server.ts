@@ -11,7 +11,7 @@ import { publicScoreView } from "../audit/view.mjs";
 import { presenceProfileEnabled } from "./flag";
 import { hasInvite, isInvited, presenceOpen } from "./invites.mjs";
 import { HANDLE, handleOf } from "./rules.mjs";
-import { ensureProfile, filesOf, isGithubAccount, ownerView, profileByHandle, publicView } from "./store.mjs";
+import { ensureProfile, filesOf, getProfile, isGithubAccount, ownerView, profileByHandle, publicView } from "./store.mjs";
 
 // What the presence pages and API routes share: who is asking, their
 // profile, and the PortfolioRank rank of a site they have proved is theirs.
@@ -106,6 +106,14 @@ export async function mayUseProfile(): Promise<boolean> {
   if (presenceOpen() || session.isAdmin) return true;
   await ensureSchema();
   return hasInvite(db(), { raterId: session.raterId, login });
+}
+
+/** Whether the signed-in GitHub account has a profile already, for the door of /me to point it to its files in settings. One read, and makes nothing. */
+export async function hasOwnProfile(): Promise<boolean> {
+  const account = await ownerAccount();
+  if (typeof account === "string") return false;
+  await ensureSchema();
+  return Boolean(await getProfile(db(), account.raterId));
 }
 
 /** The API's answer to a visitor presenceAccount() turned away. */

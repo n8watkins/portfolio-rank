@@ -78,7 +78,7 @@ test("account: a profile's files and audit screenshots can be fetched from setti
   const login = "files-owner";
   const cookie = await sessionCookie({ id, login });
   const call = (p, init = {}, who = cookie) => fetch(`${base}${p}`, { ...init, headers: { cookie: who, origin: base, ...init.headers } });
-  const NONE = { profile: false, files: [], audits: [] };
+  const NONE = { profile: false, publicPage: null, files: [], audits: [] };
 
   assert.deepEqual(await (await call("/api/account/files")).json(), NONE, "no profile yet");
   assert.deepEqual(await (await call("/api/account/files", {}, "")).json(), NONE, "signed out");
@@ -186,7 +186,8 @@ test("account: an invitation taken back leaves a person their files to download 
     return call("/api/presence/files", { method: "POST", body: form });
   };
   const audit = () => call("/api/presence/audit", { method: "POST" });
-  const saveSite = () => call("/api/presence/profile", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ links: [{ kind: "site", url: "https://ada.example" }] }) });
+  const patch = (body, who, headers = {}) => call("/api/presence/profile", { method: "PATCH", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }, who);
+  const saveSite = () => patch({ links: [{ kind: "site", url: "https://ada.example" }] });
 
   await addInvite(db, login);
   assert.equal((await saveSite()).status, 200);
@@ -222,16 +223,49 @@ test("account: an invitation taken back leaves a person their files to download 
   assert.equal(res.headers.get("content-type"), "application/octet-stream");
   assert.match(await res.text(), /<html/i);
 
+  // A page they had made public: taking it down is the one change left to them, and only on its own.
+  await db.execute({ sql: "UPDATE presence_profiles SET visibility = 'public' WHERE rater_id = ?", args: [`gh:${id}`] });
+  const publicStatus = async () => (await fetch(`${base}/u/${login}`)).status;
+  const refused = async (res) => assert.deepEqual([res.status, (await res.json()).error], [403, "not_invited"]);
+  for (const body of [{ visibility: "public" }, { visibility: "private", headline: "New line" }, { visibility: "private", publicScore: true }, ["private"], null]) await refused(await patch(body));
+  await refused(await patch({ visibility: "private" }, stranger));
+  assert.equal((await db.execute("SELECT COUNT(*) AS n FROM presence_profiles WHERE rater_id = 'gh:8865'")).rows[0].n, 0, "asking makes no profile");
+  assert.equal((await patch({ visibility: "private" }, "")).status, 401);
+  assert.equal((await patch({ visibility: "private" }, cookie, { origin: "https://elsewhere.example" })).status, 403);
+  assert.equal(await publicStatus(), 200, "still public after all of that");
+
+  // The door points them to settings, and tells nobody else that there is anything there.
+  const door = async (who) => (await call("/me", {}, who)).text();
+  assert.match(await door(cookie), /presence-kept-files/);
+  for (const who of [stranger, ""]) assert.doesNotMatch(await door(who), /presence-kept-files/);
+
   // By hand, in settings.
   for (const [width, label, left] of [[390, "Photo", 1], [1280, "Resume", 0]]) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
     await context.addCookies([{ name: "authjs.session-token", value: await sessionToken({ id, login }), url: base }]);
     const page = await context.newPage();
-    await page.goto(`${base}/settings`);
+    const shot = async (what, name) => {
+      if (!process.env.PRESENCE_SHOTS_DIR) return;
+      fs.mkdirSync(process.env.PRESENCE_SHOTS_DIR, { recursive: true });
+      await what.screenshot({ path: path.join(process.env.PRESENCE_SHOTS_DIR, `${name}-${width}.png`) });
+    };
+    await page.goto(`${base}/me`);
+    await shot(page, "gate-kept-files");
+    await page.getByTestId("presence-kept-files").getByRole("link", { name: "Settings" }).click();
     const block = page.getByTestId("profile-files");
     await block.waitFor();
+    const visibility = page.getByTestId("profile-visibility");
+    if (width === 390) {
+      await shot(visibility, "settings-public");
+      await visibility.getByRole("button", { name: "Make it private" }).click();
+      await visibility.getByText("Your profile is private.").waitFor();
+      await shot(visibility, "settings-private");
+      assert.equal(await publicStatus(), 404, "nobody sees the page any more");
+      assert.equal((await fetch(`${base}${listed.files[0].url}`)).status, 404, "nor the photo");
+      await refused(await patch({ visibility: "public" }));
+      assert.equal(await publicStatus(), 404, "and it cannot be made public again");
+    } else assert.equal(await visibility.count(), 0, "nothing to take down once it is private");
     if (process.env.PRESENCE_SHOTS_DIR) {
-      fs.mkdirSync(process.env.PRESENCE_SHOTS_DIR, { recursive: true });
       await block.locator("summary").click();
       await page.screenshot({ path: path.join(process.env.PRESENCE_SHOTS_DIR, `settings-uninvited-${width}.png`), fullPage: true });
     }
@@ -252,5 +286,5 @@ test("account: an invitation taken back leaves a person their files to download 
 
 test("account: with the profile off, settings has no files to offer", async () => {
   const cookie = await sessionCookie({ id: 8863, login: "files-off" });
-  assert.deepEqual(await (await fetch(`${BASE}/api/account/files`, { headers: { cookie } })).json(), { profile: false, files: [], audits: [] });
+  assert.deepEqual(await (await fetch(`${BASE}/api/account/files`, { headers: { cookie } })).json(), { profile: false, publicPage: null, files: [], audits: [] });
 });
