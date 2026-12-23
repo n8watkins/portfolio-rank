@@ -11,6 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { register } from "node:module";
+import { rosterSites } from "./helpers/sites.mjs";
 
 register(
   "data:text/javascript," +
@@ -49,10 +50,9 @@ process.env.LOCAL_DB_FILE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "hom
 delete process.env.TURSO_DATABASE_URL;
 delete process.env.RANKING_V2;
 
-let db, feed;
+let db;
 before(async () => {
   ({ db } = await import("../lib/db.ts"));
-  feed = JSON.parse(fs.readFileSync(new URL("../data/feed.json", import.meta.url), "utf8"));
   await (await import("../lib/db.ts")).ensureSchema();
 });
 
@@ -69,7 +69,7 @@ test("the recently measured list is the newest code measurements of listed sites
 test("a site hidden after the home pool was cached is not on the home page; the hide paths drop the cached pool", async () => {
   const { rankedPool, visiblePool } = await import("../lib/home.ts");
   const { clearPoolStatement, HOME_POOL_KEYS } = await import("../lib/games/pool.mjs");
-  const sites = feed.slice(20, 26).map((p) => ({ url: p.url, name: p.name ?? p.url, rank: 0, tier: null }));
+  const sites = rosterSites(6).map((p) => ({ url: p.url, name: p.name, rank: 0, tier: null }));
   sites.forEach((s, i) => (s.rank = i + 1));
   for (const s of sites) await db().execute({ sql: "INSERT OR REPLACE INTO portfolios (url, status) VALUES (?, 'live')", args: [s.url] });
   // The pool as it was cached a minute ago, every site in it.

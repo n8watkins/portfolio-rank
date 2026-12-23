@@ -7,7 +7,7 @@
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
-import feed from "../data/feed.json" with { type: "json" };
+import { listedSites } from "./helpers/sites.mjs";
 import { migrate } from "../lib/schema.mjs";
 import { runHealthCheck } from "../pipeline/health.mjs";
 import { runRecheck } from "../pipeline/recheck.mjs";
@@ -31,9 +31,8 @@ before(async () => {
   throw new Error(`no server at ${BASE}`);
 });
 
-// A listed site from the middle of the list that no other test renders (profiles are kept 5 minutes).
-const plain = feed.filter((p) => !new URL(p.url).search && new URL(p.url).pathname.replace(/\/+$/, "") === "");
-const target = plain[Math.floor(plain.length / 2) + 7];
+// A listed site no other test renders (profiles are kept 5 minutes).
+const [target] = listedSites("not-working-e2e");
 const pathOf = (url) => `/p/${encodeURIComponent(url)}`;
 const rubric = JSON.stringify({ tier: "A", is_portfolio: true, roles: ["frontend developer"], visual_design: { score: 4, note: "Clean." } });
 

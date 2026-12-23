@@ -14,7 +14,7 @@ import { createGemini, errorDetail, finishReasonOf, GeminiIncompleteError, Gemin
 import { createRequestLog, dailyTotals, ensureGeminiLog, runSummary } from "../pipeline/gemini-log.mjs";
 import { ensureRosterSchema } from "../pipeline/roster.mjs";
 import { MAX_OUTPUT_TOKENS as RUBRIC_CAP } from "../pipeline/rubric.mjs";
-import feed from "../data/feed.json" with { type: "json" };
+import { rosterSites } from "./helpers/sites.mjs";
 
 const KEY = "AIzaSyTESTKEY0123456789abcdefghijklmn";
 const answer = (json, extra = {}) =>
@@ -114,7 +114,7 @@ test("judge rubric: a MAX_TOKENS answer is not stored as a grade", async () => {
        rater_type TEXT NOT NULL DEFAULT 'anon', rater_id TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')), delta INTEGER)`,
     `CREATE TABLE ratings (url TEXT PRIMARY KEY, elo INTEGER NOT NULL DEFAULT 1200, votes INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT (datetime('now')))`,
   ]);
-  const url = feed[0].url;
+  const url = rosterSites(1)[0].url;
   await db.execute({ sql: "INSERT INTO portfolios (url, name, status, shot_key, captured_at) VALUES (?, 'S', 'live', 'k1', datetime('now'))", args: [url] });
   const truncated = { is_portfolio: true, tier: "B" };
   const code = await new Promise((resolve) => {

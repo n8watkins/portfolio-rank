@@ -13,7 +13,7 @@ import { createRequestLog, dailyTotals, ensureGeminiLog, runSummary } from "../p
 import { ensureRubricHistory, replaceGradeStatements } from "../pipeline/rubric-history.mjs";
 import { ensureRosterSchema } from "../pipeline/roster.mjs";
 import { BACKUP_MODEL, PRIMARY_MODEL } from "../pipeline/gemini.mjs";
-import feed from "../data/feed.json" with { type: "json" };
+import { rosterSites } from "./helpers/sites.mjs";
 
 function tempDb() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gemini-mon-"));
@@ -99,7 +99,7 @@ async function judgeRun({ newSites = 1, oldGrades = 0, quota, budget, env = {} }
        rater_type TEXT, rater_id TEXT, created_at TEXT DEFAULT (datetime('now')), delta INTEGER)`,
     `CREATE TABLE ratings (url TEXT PRIMARY KEY, elo INTEGER, votes INTEGER, updated_at TEXT)`,
   ]);
-  const sites = feed.slice(0, newSites + oldGrades);
+  const sites = rosterSites(newSites + oldGrades);
   for (const [i, p] of sites.entries()) {
     const old = i >= newSites ? JSON.stringify(grade(BACKUP_MODEL, "B")) : null;
     await db.execute({

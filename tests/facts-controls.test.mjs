@@ -7,6 +7,7 @@
 // placeholders. Deterministic; no network.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { cpuTimer } from "./helpers/cpu-time.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { FACTS_VERSION, extractLinks, measureFacts, pageLinks, projectLinkCandidates } from "../pipeline/facts.mjs";
@@ -172,15 +173,14 @@ test("the scan is linear: hostile inputs stay fast in measurePage's parts and th
     "unclosed title and script": "<title><script>".repeat(50000),
   };
   for (const [name, html] of Object.entries(inputs)) {
-    const before = process.cpuUsage();
+    const used = cpuTimer();
     const scan = scanPage(html, "https://ana.dev/");
     measureFacts({ html, url: "https://ana.dev", scan });
     pageLinks(html, "https://ana.dev", scan);
     portfolioSignals(html, "Ana");
     visibleText(html);
     titleOf(html);
-    const used = process.cpuUsage(before);
-    const ms = (used.user + used.system) / 1000;
+    const ms = used();
     // This process's own processor time, not the clock: on a busy machine the clock also counts the time
     // spent waiting for a turn (1.2 s for 0.2 s of work with six runs on one core). Each input takes 10 to
     // 200 ms; the backtracking tag regex this guards against took 13 s on the 500 KB one (pipeline/gate.mjs

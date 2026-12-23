@@ -10,7 +10,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createClient } from "@libsql/client";
-import feed from "../data/feed.json" with { type: "json" };
+import { listedSites } from "./helpers/sites.mjs";
 import { listen } from "./helpers/listen.mjs";
 import { ADMIN_ID, sessionCookie } from "./helpers/session.mjs";
 import { INTERNAL_TOKEN_HEADER, REVALIDATE_PROFILES, internalToken } from "../lib/internal-token.mjs";
@@ -19,6 +19,7 @@ const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 // Shares the server's SQLite file: wait for its locks instead of SQLITE_BUSY.
 const db = createClient({ url: process.env.E2E_DB_URL ?? `file:${process.cwd()}/data/e2e.db`, timeout: 10000 });
 const PSI_PORT = Number(process.env.E2E_PSI_PORT ?? 7692);
+const SITES = listedSites("psi-cache");
 const SLOW_MS = 1500;
 const DAY = 24 * 3600 * 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -69,7 +70,7 @@ const seedPsi = (url, at, perf = 0.5, { runs = 2, key = "psi" } = {}) =>
   });
 
 test("a view of a never-measured site says so at once and never calls PageSpeed", async () => {
-  const url = feed[100].url;
+  const url = SITES[0].url;
   await clean(url);
   calls = 0;
   const h = await get("psi", url);
@@ -82,7 +83,7 @@ test("a view of a never-measured site says so at once and never calls PageSpeed"
 });
 
 test("a view returns what is stored as it is, however old: an old row reads as one run, nothing runs behind it", async () => {
-  const url = feed[101].url;
+  const url = SITES[1].url;
   await clean(url);
   // A row from before two runs a device, 120 days old (past the 90 days the daily job re-measures at).
   const at = Date.now() - 120 * DAY;
@@ -103,7 +104,7 @@ test("a view returns what is stored as it is, however old: an old row reads as o
 });
 
 test("a stored failure is returned too, and a view does not retry it", async () => {
-  const url = feed[102].url;
+  const url = SITES[2].url;
   await clean(url);
   await db.execute({ sql: "INSERT OR REPLACE INTO cache (k, v, at) VALUES (?, ?, ?)", args: [`psi:${url}`, JSON.stringify({ ok: false, error: "unreachable" }), Date.now() - 3 * 3600 * 1000] });
   calls = 0;
@@ -115,7 +116,7 @@ test("a stored failure is returned too, and a view does not retry it", async () 
 });
 
 test("no header changes it: even a valid internal token only reads", async () => {
-  const url = feed[103].url;
+  const url = SITES[3].url;
   await clean(url);
   calls = 0;
   const other = await internalToken(process.env.AUTH_SECRET ?? "", REVALIDATE_PROFILES);
@@ -134,7 +135,7 @@ test("no header changes it: even a valid internal token only reads", async () =>
 });
 
 test("a view while a lease is held still just reads", async () => {
-  const url = feed[104].url;
+  const url = SITES[4].url;
   await clean(url);
   await seedPsi(url, Date.now() - DAY, 0.7);
   await db.execute({ sql: "INSERT OR REPLACE INTO cache (k, v, at) VALUES (?, '', ?)", args: [`lease:psi:${url}`, Date.now()] });
@@ -146,7 +147,7 @@ test("a view while a lease is held still just reads", async () => {
 });
 
 test("a site the health check found dead is never shown, and nothing is measured", async () => {
-  const url = feed[109].url;
+  const url = SITES[5].url;
   await clean(url);
   await db.execute({ sql: "INSERT OR REPLACE INTO portfolios (url, status) VALUES (?, 'dead')", args: [url] });
   calls = 0;
@@ -162,7 +163,7 @@ test("an address that is not on the roster is refused", async () => {
 });
 
 test("a stale inspection still returns at once and refreshes behind", async () => {
-  const url = feed[110].url;
+  const url = SITES[6].url;
   await clean(url);
   await db.execute({
     sql: "INSERT OR REPLACE INTO cache (k, v, at) VALUES (?, ?, ?)",
@@ -175,7 +176,7 @@ test("a stale inspection still returns at once and refreshes behind", async () =
 });
 
 test("the admin's Re-measure only asks: nobody else may, and no view runs Lighthouse for it", async () => {
-  const url = feed[111].url;
+  const url = SITES[7].url;
   await clean(url);
   await seedPsi(url, Date.now() - 2 * DAY, 0.5);
   const post = (headers, body = { url }) =>

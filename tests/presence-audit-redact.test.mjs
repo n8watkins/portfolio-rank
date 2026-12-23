@@ -3,6 +3,7 @@
 // looks like it and is left alone, and that it is quick on a long text.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { cpuTimer } from "./helpers/cpu-time.mjs";
 import { redactContacts, redactDeep } from "../lib/presence/audit/redact.mjs";
 
 const E = "[email address]";
@@ -71,9 +72,9 @@ test("running it twice changes nothing, facts are cleaned value by value, and a 
   assert.deepEqual(redactDeep({ a: "Ada\n555-123-4567", b: ["ada@example.com", 5551234567, null], c: { d: true } }), { a: `Ada\n${P}`, b: [E, 5551234567, null], c: { d: true } });
   assert.equal(redactContacts(null), "");
   for (const unit of ["a", "a.", "1", "1 ", "0 1", "a at ", "a@", "+1 ", "email ", "1-", "a dot ", "(", "x_1 "]) {
-    const started = performance.now();
+    const used = cpuTimer();
     redactContacts(unit.repeat(Math.ceil(100_000 / unit.length)));
-    const ms = performance.now() - started;
-    assert.ok(ms < 1500, `${JSON.stringify(unit)} repeated took ${Math.round(ms)}ms`);
+    const ms = used();
+    assert.ok(ms < 1500, `${JSON.stringify(unit)} repeated took ${Math.round(ms)} ms of processor time`);
   }
 });

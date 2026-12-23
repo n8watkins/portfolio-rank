@@ -19,7 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { createClient } from "@libsql/client";
-import feed from "../data/feed.json" with { type: "json" };
+import { listedSites } from "./helpers/sites.mjs";
 import { migrate } from "../lib/schema.mjs";
 import { ensureRosterSchema } from "../pipeline/roster.mjs";
 import { ensureGamesSchema } from "../lib/games/schema.mjs";
@@ -33,9 +33,8 @@ const DIST = ".next-tiers";
 const NOW = Date.parse("2026-12-08T12:00:00Z");
 const CAPTURED = "2026-12-06 10:00:00";
 
-// Twenty listed sites with plain addresses. The first has every basic, the last none of them.
-const plain = feed.filter((p) => !new URL(p.url).search && new URL(p.url).pathname.replace(/\/+$/, "") === "");
-const SITES = plain.slice(600, 620);
+// Twenty listed sites. The first has every basic, the last none of them.
+const SITES = listedSites("tiers-on-e2e");
 const BEST = SITES[0];
 const WORST = SITES[SITES.length - 1];
 
