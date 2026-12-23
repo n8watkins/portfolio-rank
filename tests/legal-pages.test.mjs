@@ -120,7 +120,7 @@ const CORRECTED = [
   ["the auto-open setting, whether the face-off shows scores and which audit fixes you ticked as done.", "the auto-open setting and whether the face-off shows scores."],
   ["how many pairs you can draw or audits you can run. A profile and its audits are keyed the same way", "how many pairs you can draw."],
   ["I don't store the email or display name GitHub gives me when you sign in. A profile stores your GitHub username", "I don't store your GitHub email or display name in the database."],
-  ["whether a vote counts, or whether you can claim a portfolio or run an audit, when a minimum account age is set.", "whether a vote counts when a minimum account age is set."],
+  ["whether a vote counts, or whether you can claim or manage a portfolio or run an audit, when a minimum account age is set.", "whether a vote counts, or whether you can claim or manage a portfolio, when a minimum account age is set."],
   ["For its rankings and posts, PortfolioRank only works with portfolios", "PortfolioRank only works with portfolios"],
   ["complete within 35 days, apart from what Anthropic keeps", "complete within 35 days."],
   ["With a profile, the file also has your profile, the text read out of your uploads, your audits and your invitation", "while you were signed in."],
@@ -167,6 +167,11 @@ test("with the profile on, the approved wording is on both pages; with it off, n
     assert.ok(off.privacy.includes(without), `off: ${without}`);
   }
   for (const [page, body] of Object.entries(off)) assert.doesNotMatch(body, /\baudits?\b(?! log)|Anthropic|Claude|by invitation|LinkedIn|your profile\b/i, `${page} says nothing of profiles or audits while they are off`);
+  // What an emailed report link leaves behind (EMAIL_SENDS_DAYS in pipeline/retention.mjs), in both states.
+  for (const { privacy } of [on, off]) {
+    assert.ok(privacy.includes("only a one-way hash of it is kept, for 35 days, to count emails."));
+    assert.ok(privacy.includes("An email address for a report Not stored: used once to send the email. A one-way hash of it is kept for 35 days, to count emails"));
+  }
   // The site is still free, in both states.
   for (const { terms } of [on, off]) assert.ok(terms.includes("It's free, has no paid plan, and can change or stop at any time"));
   // The date moves with what the page says.
