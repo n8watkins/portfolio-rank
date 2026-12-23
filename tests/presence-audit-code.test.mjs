@@ -255,7 +255,8 @@ test("resume: text as a hiring system reads it, pages from the PDF, links writte
   assert.deepEqual(linksInText("mail rowan@github.com/x or see (https://a.example/b)."), ["https://a.example/b"]);
 
   const fromText = await readResume({ text });
-  assert.deepEqual([fromText.pages, fromText.pdf, fromText.unreadable], [null, null, null]);
+  assert.equal(fromText.pages, null);
+  assert.deepEqual(fromText.links, linksInText(text));
   const c = byId(resumeCodeChecks(fromText, parseResumeDeterministic(fromText.text), { checked: 3, ok: 2, blocked: [], broken: [{ url: "https://nightbus.example.org", status: 404, verdict: "broken" }] }));
   assert.equal(c["resume.reads_as_text"].status, "pass");
   assert.equal(c["resume.length"].status, "not_checked", "pages are counted from a PDF only");
@@ -269,6 +270,11 @@ test("resume: text as a hiring system reads it, pages from the PDF, links writte
   const p = byId(resumeCodeChecks(fromPdf, parseResumeDeterministic(fromPdf.text), null));
   assert.deepEqual([p["resume.length"].status, p["resume.length"].note], ["pass", "1 page."]);
   assert.equal(p["resume.links"].status, "not_checked");
+
+  // A link behind a word joins the ones written out; one address in two spellings is one link.
+  const linked = await readResume({ text: "See https://ada.example/ and more", pdf: makePdf(["x"], { pages: 2, links: ["https://www.ada.example", "http://demo.example/a", "mailto:ada@ada.example", "tel:+15551234567"] }) });
+  assert.deepEqual([linked.pages, linked.links], [2, ["https://ada.example/", "http://demo.example/a"]]);
+  assert.equal(linked.text, "See https://ada.example/ and more", "text already read out of the file is used as it is");
 
   // A PDF with no text layer: a hiring system gets nothing, and the check says so.
   const empty = await readResume({ pdf: makePdf([""]) });
