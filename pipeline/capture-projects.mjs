@@ -174,8 +174,8 @@ export async function settleAndRead(p, net, { until = Date.now() + SETTLE_MAX_MS
  * The site's own projects page (`url`, same host as `page`, the capture's
  * desktop page), read as described at the top. Returns { html, text,
  * finalUrl, via: "load" | "press" } or null. `page` is left on a blank page
- * when the limit passes during a press: the capture has taken everything
- * from it. Web sockets stay refused in the context afterwards (Playwright
+ * after a press, so none of its scripts run on once the guard is lifted: the
+ * capture has taken everything from it. Web sockets stay refused in the context afterwards (Playwright
  * has no way to lift that route), which matters to nothing: the capture only
  * writes after this step.
  */
@@ -265,15 +265,19 @@ export async function readProjectsPage(page, url, { limitMs = PROJECTS_PAGE_MS }
     return { html: seen.html, text: seen.text, finalUrl: pathOf(page.url()) === target ? page.url() : new URL(url).href, via: "press" };
   })();
 
+  /** Sends the home page, when it was pressed, to a blank page, which ends its scripts. */
+  const blank = async () => {
+    if (pressing && page.url() !== "about:blank") await page.goto("about:blank", { timeout: 3000 }).catch(() => {});
+  };
+
   let timer;
   const late = new Promise((resolve) => (timer = setTimeout(() => resolve("late"), limitMs)));
   try {
     const out = await Promise.race([work.catch(() => null), late]);
     if (out !== "late") return out;
-    // Past the limit: stop what is still running, so nothing goes on after the step (the tab is
-    // closed; the home page, when it was pressed, is sent to a blank page, which ends its scripts).
+    // Past the limit: stop what is still running, so nothing goes on after the step.
     await tab?.close().catch(() => {});
-    if (pressing) await page.goto("about:blank", { timeout: 3000 }).catch(() => {});
+    await blank();
     let t2;
     await Promise.race([work.catch(() => null), new Promise((r) => (t2 = setTimeout(r, 3000)))]);
     clearTimeout(t2);
@@ -282,6 +286,8 @@ export async function readProjectsPage(page, url, { limitMs = PROJECTS_PAGE_MS }
     clearTimeout(timer);
     for (const w of watches) w.stop();
     await tab?.close().catch(() => {});
+    // Before the guard is lifted: an event stream it refused tries again 3 seconds later.
+    await blank();
     ctx.off("page", onPage);
     await ctx.unroute("**/*", guard).catch(() => {});
   }
