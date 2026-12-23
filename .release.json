@@ -1,6 +1,7 @@
 {
   "versionFiles": [],
-  "workflows": "package",
   "repository": "n8watkins/portfolio-rank",
-  "visibility": "public"
+  "visibility": "public",
+  "level": "release",
+  "branchRules": false
 }
