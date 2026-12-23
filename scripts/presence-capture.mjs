@@ -25,12 +25,13 @@
 // Environment: TURSO_DATABASE_URL and TURSO_AUTH_TOKEN (or LOCAL_DB_FILE
 // locally); the bucket as R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
 // R2_SECRET_ACCESS_KEY and R2_PRIVATE_BUCKET (or PRESENCE_TEST_FILES_DIR, a
-// local folder, locally).
+// local folder, locally). In production the R2 key is one that opens the
+// private bucket alone. Chromium is given none of these (captureLaunch).
 import { createClient } from "@libsql/client";
 import { isPublicHttpUrl } from "../lib/net-guard.mjs";
 import { folderStore, s3Store } from "../lib/presence/audit/artifacts.mjs";
-import { captureSite, captureTop } from "../lib/presence/audit/capture.mjs";
-import { answerCapture, handOver, waitingCapture } from "../lib/presence/audit/handover.mjs";
+import { captureLaunch, captureSite, captureTop } from "../lib/presence/audit/capture.mjs";
+import { failCapture, handOver, waitingCapture } from "../lib/presence/audit/handover.mjs";
 import { AUDIT_ID } from "../lib/presence/keys.mjs";
 import { UA } from "../pipeline/gate.mjs";
 import { createFilteringProxy } from "../pipeline/net-guard-node.mjs";
@@ -79,7 +80,7 @@ async function main() {
     const { chromium } = await import("playwright");
     // Two full loads of the site (desktop, phone) and its other sites go through one proxy.
     const proxy = await createFilteringProxy({ maxBytes: 300 * 1024 * 1024 });
-    const browser = await chromium.launch({ headless: true, proxy: { server: proxy.url }, args: ["--mute-audio", "--proxy-bypass-list=<-loopback>"] });
+    const browser = await chromium.launch(captureLaunch(proxy.url));
     /** @type {Awaited<ReturnType<typeof captureSite>>} */
     let capture;
     /** @type {import("../lib/presence/audit/types").ExtraSite[]} */
@@ -111,7 +112,7 @@ async function main() {
     say(`done: ${manifest.keys.length} files, ${manifest.site?.portraits.length ?? 0} pictures of a person found`);
   } catch (e) {
     // What went wrong goes in the row, for the audit to tell its owner. The log says only where it stopped.
-    await answerCapture(db, id, { ...waiting, status: "failed", error: `while ${step}: ${String(/** @type {any} */ (e)?.message ?? e).split("\n")[0].slice(0, 200)}` }).catch(() => {});
+    await failCapture(db, id, `while ${step}: ${String(/** @type {any} */ (e)?.message ?? e).split("\n")[0].slice(0, 200)}`).catch(() => {});
     say(`failed while ${step}`);
     // A site that would not open is the site's trouble, and the audit says so to its owner: the job did its
     // work. Anything else (the browser, the bucket, the database) is ours, and fails the run so it is seen.

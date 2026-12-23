@@ -18,7 +18,7 @@ import { bucketStore, contentTypeOf, folderStore, loadCapture, localName, manife
 import { createEmailGate, emailTransport } from "../lib/email/gate.mjs";
 import { afterEnd, noticeAddress, setNotice, sweepAudits } from "../lib/presence/audit/ending.mjs";
 import { PART_SECONDS, auditMinutes, auditProgress } from "../lib/presence/audit/estimate.mjs";
-import { handOver, waitingCapture } from "../lib/presence/audit/handover.mjs";
+import { failCapture, handOver, waitingCapture } from "../lib/presence/audit/handover.mjs";
 import { installCapture, recordCapture, recordStage, replayStage } from "../lib/presence/audit/fixture.mjs";
 import { GOALS, outlineInput, siteTargets, stageInput } from "../lib/presence/audit/inputs.mjs";
 import { SITE_AUDITS_PER_DAY, SITE_USD_PER_DAY, RESERVE_USD, SPEND_ALERT_KEYS, countedUsd, reserveSpend, settleSpend, spendConditions, spendGate, spendToday, spentOn } from "../lib/presence/audit/budget.mjs";
@@ -55,6 +55,7 @@ import { SHOWN, avatarUserId, discoverPhotos, pickPortraits, portraitScore } fro
 import { makeCheck } from "../lib/presence/audit/score.mjs";
 import { auditChanges, ownerResult, publicScoreView, runningView } from "../lib/presence/audit/view.mjs";
 import { AUDIT_ID, AUDIT_KEY, FILE_KEY, auditKey, envSlug, isPresenceKey } from "../lib/presence/keys.mjs";
+import { retryDeletes } from "../lib/presence/profile/deletes.mjs";
 import { ensureProfile, presenceObjectKeys, putFile, updateProfile } from "../lib/presence/profile/store.mjs";
 import { makeJpeg, makePng } from "./helpers/presence-files.mjs";
 
@@ -1366,6 +1367,68 @@ test("a capture that arrives after its audit ended, or is cut off, leaves no fil
   await failAudit(db, d.id, "Stopped.", { now: T0 });
   await ended(d.id);
   assert.deepEqual(storedFor(dir, d.id), []);
+});
+
+test("a capture that breaks while the bucket will not delete either: every stored file stays known", async () => {
+  const { db, store, dir } = await withProfile();
+  const waitingRow = { status: "waiting", site: "https://ada.example/", also: [], env: "test" };
+  const site = { url: "https://ada.example/", capture: fakeCapture() };
+  const remembered = async () => (await db.execute("SELECT object_key FROM presence_file_deletes")).rows.map((r) => localName(String(r.object_key)));
+  /** A bucket that takes three files and then goes away, for deletes too; `then` runs as it goes. */
+  const breaking = (then = async () => {}) => {
+    let n = 0;
+    return {
+      ...store,
+      put: async (...x) => {
+        if (n === 3) {
+          n++;
+          await then();
+        }
+        if (n > 3) throw new Error("the bucket went away");
+        n++;
+        return store.put(...x);
+      },
+      delete: async () => {
+        throw new Error("still away");
+      },
+    };
+  };
+
+  // The job says it failed, as scripts/presence-capture.mjs does: the row still names the files, and the end of the audit deletes them.
+  const a = await start(db);
+  await setCapture(db, a.id, waitingRow, { now: T0 });
+  await assert.rejects(handOver({ db, store: breaking(), id: a.id, waiting: waitingRow, site }), /the bucket went away/, "the job's error is the first one, not the clean-up's");
+  assert.equal(await failCapture(db, a.id, "while storing the capture: the bucket went away"), true);
+  const left = storedFor(dir, a.id);
+  assert.equal(left.length, 3);
+  const { capture } = await getAudit(db, a.id);
+  assert.deepEqual([capture.status, capture.error], ["failed", "while storing the capture: the bucket went away"]);
+  for (const file of left) assert.ok(capture.keys.map(localName).includes(file), "the row still names it");
+  await failAudit(db, a.id, "Stopped.", { now: T0 });
+  await afterEnd({ db, store, gate: null, siteUrl: "" }, a.id);
+  assert.deepEqual(storedFor(dir, a.id), []);
+
+  // The account went meanwhile, and the row with it: the hourly retry knows the files.
+  const b = await start(db, { now: T0 + 1000 });
+  await setCapture(db, b.id, waitingRow, { now: T0 });
+  await assert.rejects(handOver({ db, store: breaking(() => deleteAccount(db, ME)), id: b.id, waiting: waitingRow, site }), /the bucket went away/);
+  assert.equal(await failCapture(db, b.id, "x"), false, "there is no row to write in");
+  const orphans = storedFor(dir, b.id);
+  assert.equal(orphans.length, 3);
+  const waiting = await remembered();
+  for (const file of orphans) assert.ok(waiting.includes(file), "remembered for the hourly retry");
+  await retryDeletes(db, store);
+  assert.deepEqual([storedFor(dir, b.id), await remembered()], [[], []]);
+
+  // All stored, but the account went before the answer, and the bucket refuses the delete.
+  await ensureProfile(db, { raterId: ME, login: "ada" });
+  const c = await start(db, { now: T0 + 24 * 3600_000 });
+  await setCapture(db, c.id, waitingRow, { now: T0 });
+  let puts = 0;
+  const refuses = { ...breaking(), put: async (...x) => (await store.put(...x), ++puts === 7 && (await deleteAccount(db, ME))) };
+  assert.equal(await handOver({ db, store: refuses, id: c.id, waiting: waitingRow, site }), null);
+  assert.deepEqual((await remembered()).sort(), storedFor(dir, c.id).sort());
+  assert.equal(storedFor(dir, c.id).length, 7);
 });
 
 test("giving up on the browser never writes over a capture that has just arrived", async () => {

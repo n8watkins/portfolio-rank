@@ -41,13 +41,8 @@ jobs:
     # Same pin as health.yml: Playwright's Chromium needs ubuntu 24.04.
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    # No secret here: a job's env reaches every step, npm ci's packages included.
     env:
-      TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
-      TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
-      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      R2_PRIVATE_BUCKET: ${{ secrets.R2_PRIVATE_BUCKET }}
       AUDIT: ${{ inputs.audit }}
     steps:
       - uses: actions/checkout@v7
@@ -59,13 +54,23 @@ jobs:
           code: ${{ inputs.code }}
       - name: Check the settings
         id: ready
+        # Whether each secret is set, never its value.
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL != '' }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN != '' }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID != '' }}
+          R2_PRIVATE_ACCESS_KEY_ID: ${{ secrets.R2_PRIVATE_ACCESS_KEY_ID != '' }}
+          R2_PRIVATE_SECRET_ACCESS_KEY: ${{ secrets.R2_PRIVATE_SECRET_ACCESS_KEY != '' }}
+          R2_PRIVATE_BUCKET: ${{ secrets.R2_PRIVATE_BUCKET != '' }}
         run: |
-          for name in TURSO_DATABASE_URL R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_PRIVATE_BUCKET; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Missing secret $name"
-              exit 1
+          missing=0
+          for name in TURSO_DATABASE_URL TURSO_AUTH_TOKEN R2_ACCOUNT_ID R2_PRIVATE_ACCESS_KEY_ID R2_PRIVATE_SECRET_ACCESS_KEY R2_PRIVATE_BUCKET; do
+            if [ "${!name}" != true ]; then
+              echo "::error::Missing GitHub secret $name"
+              missing=1
             fi
           done
+          if [ "$missing" = 1 ]; then exit 1; fi
           if ! printf '%s' "$AUDIT" | grep -Eq '^[A-Za-z0-9_-]{22}$'; then
             echo "::error::The audit input is not an audit id"
             exit 1
@@ -86,8 +91,24 @@ jobs:
         run: npm ci
       - if: steps.ready.outputs.run == 'true'
         run: npx playwright install --with-deps chromium
+      # Chromium's sandbox is made of user namespaces, which Ubuntu's AppArmor
+      # keeps from programs it has no profile for, such as Playwright's
+      # Chromium: without this it stops with "No usable sandbox!" (tried on
+      # this runner on 2026-12-23). The runner is thrown away after the job.
+      - name: Let Chromium use its sandbox
+        if: steps.ready.outputs.run == 'true'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Capture the audit's sites
         if: steps.ready.outputs.run == 'true'
+        # The only step that is given the keys. The storage key opens the
+        # private bucket alone; the one the other jobs share never comes here.
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_PRIVATE_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_PRIVATE_SECRET_ACCESS_KEY }}
+          R2_PRIVATE_BUCKET: ${{ secrets.R2_PRIVATE_BUCKET }}
         run: node scripts/presence-capture.mjs --audit "$AUDIT"
 
   # The same notice as the scheduled jobs: a run that fails, is cancelled or
