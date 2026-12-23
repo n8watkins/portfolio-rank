@@ -21,8 +21,9 @@ name: CI
 #   - a job is skipped only when the sorting answered "false" for it; when
 #     the sorting fails or answers nothing, every job runs (the conditions
 #     below), so a broken sort can never turn into "all skipped, all green";
-#   - the unit tests run inside the required typecheck job, so they gate a
-#     pull request that skips the browser tests.
+#   - the required typecheck job passes only when the types, the lint and both
+#     halves of the unit tests did, so they gate a pull request that skips the
+#     browser tests.
 on:
   pull_request:
     branches: [main]
@@ -64,10 +65,8 @@ jobs:
             node scripts/ci-lanes.mjs --all | tee -a "$GITHUB_OUTPUT"
           fi
 
-  # Typecheck, lint, then the tests that need no running site
-  # (scripts/test-unit.mjs): no build, no server, no database. The E2E job
-  # runs those tests too, with all the others.
-  typecheck:
+  static:
+    name: Types and lint
     needs: lanes
     # Skipped only when the sorting said "false" in so many words. A sorting
     # that failed, or answered nothing, runs the job.
@@ -87,11 +86,48 @@ jobs:
       # eslint.config.mjs. Errors fail the PR.
       - name: Lint
         run: npm run lint
+
+  # The tests that need no running site (scripts/test-unit.mjs): no build, no
+  # server, no database. In two halves side by side: in one job they took 9
+  # minutes on 2026-12-22.
+  unit:
+    name: Unit tests ${{ matrix.part }}
+    needs: lanes
+    if: ${{ !cancelled() && needs.lanes.outputs.typecheck != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/2, 2/2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
       # The capture's tests (splash gates, dialogs, screenshots) open pages in
       # headless Chromium.
       - run: npx playwright install --with-deps chromium
       - name: Unit tests
-        run: npm run test:unit
+        run: npm run test:unit -- --shard ${{ matrix.part }}
+
+  # The one the main ruleset requires by name. always(): in a cancelled run it
+  # must fail, since a skipped job counts as passed.
+  typecheck:
+    needs: [lanes, static, unit]
+    if: ${{ always() && needs.lanes.outputs.typecheck != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Types, lint and every unit test passed
+        env:
+          STATIC: ${{ needs.static.result }}
+          UNIT: ${{ needs.unit.result }}
+        run: |
+          echo "types and lint: $STATIC, unit tests: $UNIT"
+          [ "$STATIC" = success ] && [ "$UNIT" = success ]
 
   # The Cloudflare Worker: binding types match wrangler.jsonc, the OpenNext
   # build succeeds and wrangler can bundle it.
@@ -130,7 +166,7 @@ jobs:
     timeout-minutes: 15
     env:
       # Only the tests that need the running site: whenever this job runs, the
-      # typecheck job runs the unit tests (scripts/test-e2e.sh).
+      # unit jobs run the unit tests (scripts/test-e2e.sh).
       E2E_TESTS: site
     steps:
       - uses: actions/checkout@v7
