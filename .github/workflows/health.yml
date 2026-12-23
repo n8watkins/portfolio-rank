@@ -13,7 +13,7 @@ name: Nightly health check + cleanup
 #      data/additions.json (so a site the community list dropped stays), and
 #      list again the recorded sites whose owner removal was undone, through
 #      one bot pull request that auto-merges, same flow as the daily upstream
-#      sync
+#      sync (data-refresh.yml keeps the two from blocking each other)
 #   4. delete screenshots and rows delisted for 30+ days (votes are kept)
 # See pipeline/health.mjs and AUTOMATION.md.
 # Cloudflare's end-of-day run starts this every night (20:30 Pacific),
@@ -184,12 +184,24 @@ jobs:
           git switch -c "$BRANCH"
           git add data/excluded.json data/feed.json data/additions.json
           git commit -m "$title" -m "Release-note: skip"
+          open=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
           git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force origin "HEAD:refs/heads/$BRANCH"
+          # Main can move while this job works (the other nightly data pull
+          # request, a change by hand): put the commit on the newest main, site
+          # by site, so the pull request does not start out in conflict.
+          git fetch --quiet --no-tags --depth 1 origin main
+          commit=$(node .github/scripts/data-branch.mjs rebase --base HEAD~1 --ours HEAD --onto FETCH_HEAD)
+          if [ -z "$commit" ]; then
+            echo "::notice::main already has every change of this run."
+            if [ -n "$open" ]; then
+              gh pr close "$open" --delete-branch --comment "Superseded: main already has these changes."
+            fi
+            exit 0
+          fi
+          git push --force origin "$commit:refs/heads/$BRANCH"
           body="Sites the health check archived (in the temporary pool for 90+ days and failing a check made on or after that day), removals decided in the review queue, and sites their verified owners removed (\"owner request\"), move to data/excluded.json and out of data/feed.json; archived sites that passed their archive check, and owner requests the admin undid, come back out of data/excluded.json (the archived ones recorded in data/additions.json, so our list keeps them whatever the community list does, and every recorded one back on data/feed.json at once); sites the owner confirmed as portfolios on /admin/review that had left the list go into data/additions.json. They show on /removed once this merges; owner requests are counted there, never named.
 
           Opened by the [nightly health check run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}); it squash-merges itself once the required checks pass."
-          open=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
             gh pr edit "$open" --title "$title" --body "$body"
             pr="$open"
