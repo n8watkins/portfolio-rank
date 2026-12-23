@@ -310,20 +310,70 @@ Before #72 it held only `votes`, `ratings` and eight columns of `portfolios`; su
 Each snapshot expires 35 days after it is written: the bucket's lifecycle rule `expire-backups-35d` on the `backups/` prefix, which is what the privacy page (`/privacy`) promises, so a deletion is complete within 35 days.
 Check it with `npx wrangler r2 bucket lifecycle list portfolio-rank-backups`.
 
-Procedure (the owner runs it; it needs Turso and R2 credentials and touches only a scratch database):
+### Last drill: 2026-12-22
 
-1. Create a scratch database and a token for it: `turso db create pr-restore-test` and `turso db tokens create pr-restore-test`.
-   Keep both in `pass` (for example `portfolio-rank/RESTORE_DATABASE_URL` and `portfolio-rank/RESTORE_AUTH_TOKEN`), never in a file or the chat.
-2. Download last night's snapshot from the private bucket: `npx wrangler r2 object get portfolio-rank-backups/backups/portfoliorank-YYYY-MM-DD.json.gz --remote --file=/tmp/pr-restore.json.gz`.
-   The log line of that night's backup run gives the expected counts (`votes:N ratings:N portfolios:N comparisons:N ...`, one per table).
-3. Restore into the scratch database: `pass-env run -- node scripts/restore-db.mjs /tmp/pr-restore.json.gz`, with the restore credentials as `RESTORE_DATABASE_URL` and `RESTORE_AUTH_TOKEN`.
-   The script reads only those two, refuses to run when `RESTORE_DATABASE_URL` equals `TURSO_DATABASE_URL` or the target has any table, creates the snapshot's tables, loads every row in batches of 200, then the indexes and triggers (so the vote counters come back as saved), runs the migration for anything newer, and prints each table's count against the snapshot, exiting non-zero on any mismatch.
-4. Compare with the backup log line from step 2: every table's count matches.
-5. Spot-check against production: `SELECT COUNT(*) FROM portfolios WHERE ai_rubric IS NOT NULL` and `SELECT n FROM vote_totals WHERE k = 'all'` match; ten random `votes` and `comparisons` rows match by `id`.
-6. Point a local dev server at the scratch database (`pass-env run` with the restore credentials as `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`) and open `/top` and one `/p/[slug]` page: the board and a grade card render.
-7. Delete the scratch database: `turso db destroy pr-restore-test`, and remove the two `pass` entries.
+The backup of 2026-12-22 (12:14 UTC, 13.0 MB, 53.5 MB unpacked) was restored into a local file.
 
-Cost: one scratch database on the Free plan (100 allowed) and a few thousand rows written, well under 1% of the monthly 10 million.
-Proves: the snapshot restores every table and the site runs on it.
-The same round trip runs on throwaway files in CI (`tests/backup-restore.test.mjs`); this drill proves it on the real data and credentials.
+| Check | Result |
+| --- | --- |
+| Download | 7 seconds |
+| Restore, with every table counted against the snapshot | 21 seconds, every table matched (3,539 portfolios, 33 votes, 20 ratings, 21,890 discovery sites) |
+| SQLite integrity check | ok |
+| Against production, 18 hours later | 71 tables identical row for row; the 17 others are ones the nightly jobs, visits or newer code write to |
+| Portfolios | all 3,539 still in production, which had 25 more; the columns that differ are the ones the health check, the capture and the grading write |
+| Graded sites and vote total | 1,995 and 33 in both |
+| The site on the copy | `/`, `/top`, `/removed`, `/blog` and a profile page all answered 200, with 100 sites on `/top` |
+
+Two things it changed: a dropped connection while reading a large table no longer loses the night's backup (`scripts/lib/snapshot.mjs` tries again), and this procedure no longer needs a database on Turso or any key in `pass`.
+Not measured: loading the snapshot into a new Turso database over the network, which a real recovery needs and which takes longer than a local file.
+
+### The drill
+
+It needs only the local `wrangler` login, and the commands run for about a minute in all.
+The backup holds personal data, so it stays in one folder only you can read, and that folder is deleted at the end.
+
+1. Make the folder: `mkdir -m 700 /tmp/pr-restore`.
+2. Download the newest backup: `npx wrangler r2 object get portfolio-rank-backups/backups/portfoliorank-YYYY-MM-DD.json.gz --remote --file=/tmp/pr-restore/snapshot.json.gz`.
+   GitHub starts the backup hours after its 05:00 UTC schedule (between 10:20 and 12:30 in the week of the drill), so before that the newest is the day before's.
+3. Restore it into a local file: `RESTORE_DATABASE_URL=file:/tmp/pr-restore/restored.db node scripts/restore-db.mjs /tmp/pr-restore/snapshot.json.gz`.
+   The script refuses a target that has any table, creates the snapshot's tables, loads every row in batches of 200, then the indexes and triggers (so the vote counters come back as saved), runs the migration for anything newer, and prints each table's count against the snapshot, exiting non-zero on any mismatch.
+4. Compare those counts with the log of that day's backup run (`votes:N ratings:N portfolios:N ...`, one per table), which counted production itself.
+5. Start the site on the copy: `TURSO_DATABASE_URL=file:/tmp/pr-restore/restored.db npx next dev -p 4770`, and open `/top` and one profile page: the board and a grade card render.
+   Leave every other key unset, so nothing can be sent or spent.
+6. Stop the server, delete the folder, and write the date and the numbers into the table above.
+
+The same round trip runs on made-up data in CI (`tests/backup-restore.test.mjs`); the drill proves it on the real data.
 Repeat after any change to the backup script, and at least every quarter.
+
+### If production's database is really lost
+
+1. Try Turso's own point-in-time restore first when the damage is less than a day old (section C): it loses less than the nightly backup.
+2. Otherwise create a new database and a token for it, and restore the newest backup into it with `RESTORE_DATABASE_URL` and `RESTORE_AUTH_TOKEN` set to them (step 3 above).
+3. Point everything at it: `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` as Worker secrets and as GitHub Actions secrets.
+4. Everything since the backup is gone, up to a day: votes, sign-ups, and also deletions.
+   An account or an upload deleted in that time is back in the database, and nothing records which ones, so say so publicly and delete again on request.
+   The files themselves are not back: a deleted upload stays deleted in its bucket.
+   A file uploaded in that time has no row any more, so nothing would ever delete it; compare the private bucket with `presence_files` and remove what no row names.
+
+### Files people upload (the private bucket) have no backup, on purpose
+
+The bucket `portfoliorank-private` (the presence profile, `docs/PRESENCE-AUDIT.md`) is empty and the feature is off.
+Decision proposed on 2026-12-22: launch without a backup of it.
+
+What R2 offers, from Cloudflare's documentation:
+
+- It keeps several copies of every object across data centers, for [eleven nines of durability](https://developers.cloudflare.com/r2/reference/durability/), so losing a file to a broken disk is not the risk.
+  Someone or something deleting it is, and [a delete cannot be undone](https://developers.cloudflare.com/r2/objects/delete-objects/).
+- It has no versioning and no replication to a second bucket: both are on the [list of S3 operations it does not implement](https://developers.cloudflare.com/r2/api/s3/api/).
+- [Bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/) block every delete for a set time.
+  The privacy page promises that a removed photo, resume or LinkedIn file is deleted right away, so a lock on this bucket would break it.
+
+So a backup would have to be a second copy that we make every night, and it is not worth it yet:
+
+- What would be lost is small: the person still has the photo, the resume and the LinkedIn file they uploaded, the text read from them is in the nightly database backup, and an audit's screenshots are kept only for the two newest audits and can be made again.
+- What it would cost is real: a second copy of the most sensitive files the site holds, and files a person deleted would stay in it for weeks, which the privacy page does not say today (it says copies of the text can).
+
+Instead, keep deletes rare: only the Worker's binding and a key limited to this bucket should be able to write to it, no lifecycle rule should expire objects in it, and its public address stays off.
+
+Look at this again when the profile opens to everyone, or when it stores something a person cannot upload again.
+The simplest version then: the nightly backup job copies the uploads (not the `audits/` folder) into `backups/` in `portfolio-rank-backups`, one dated folder a night, so the existing 35-day rule expires them, with a read-only key for the private bucket.

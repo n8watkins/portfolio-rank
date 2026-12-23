@@ -16,7 +16,7 @@ import { ensureNightSchema } from "../pipeline/night.mjs";
 import { ensureRubricHistory } from "../pipeline/rubric-history.mjs";
 import { ensureRosterSchema } from "../pipeline/roster.mjs";
 import { ensureGeminiDaily } from "../pipeline/retention.mjs";
-import { SKIP_TABLES } from "../scripts/lib/snapshot.mjs";
+import { SKIP_TABLES, takeSnapshot } from "../scripts/lib/snapshot.mjs";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "backup-"));
 const file = (name) => path.join(dir, name);
@@ -100,6 +100,21 @@ test("backup then restore brings back every table but the transient ones, row fo
   assert.equal(Number((await back.execute("SELECT n FROM star_counts WHERE url = 'https://a.dev'")).rows[0].n), 2);
   const indexes = async (db) => (await db.execute("SELECT name FROM sqlite_master WHERE type IN ('index', 'trigger') AND sql IS NOT NULL AND tbl_name NOT IN ('cache', 'matchups') ORDER BY name")).rows.map((x) => String(x.name));
   assert.deepEqual(await indexes(back), await indexes(prod));
+});
+
+test("a dropped connection while reading a table is tried again; one that stays broken fails the backup", async () => {
+  const real = createClient({ url: `file:${file("flaky.db")}` });
+  await real.batch(["CREATE TABLE portfolios (url TEXT)", "INSERT INTO portfolios VALUES ('https://a.dev')"]);
+  const flaky = (failures) => ({
+    reads: 0,
+    execute(sql) {
+      if (sql.includes('FROM "portfolios"') && ++this.reads <= failures) throw new TypeError("fetch failed", { cause: new Error("other side closed") });
+      return real.execute(sql);
+    },
+  });
+  const snap = await takeSnapshot(flaky(2), { waitMs: 1 });
+  assert.deepEqual(snap.tables.portfolios.rows, [["https://a.dev"]]);
+  await assert.rejects(takeSnapshot(flaky(3), { waitMs: 1 }), /fetch failed/);
 });
 
 test("an old snapshot (votes, ratings and part of portfolios) still restores", async () => {
