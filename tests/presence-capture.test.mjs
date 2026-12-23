@@ -67,6 +67,7 @@ test("the workflow gives its keys to the capture step alone, and the storage key
   const given = steps.filter((step) => values(step).length);
   assert.equal(given.length, 1);
   assert.match(given[0], /run: node scripts\/presence-capture\.mjs/);
+  assert.match(steps[steps.indexOf(given[0]) - 1], /run: sudo sysctl -w kernel\.apparmor_restrict_unprivileged_userns=0/, "without it the runner has no sandbox for Chromium, which then does not start");
   assert.deepEqual(values(given[0]), [
     ["TURSO_DATABASE_URL", "TURSO_DATABASE_URL"],
     ["TURSO_AUTH_TOKEN", "TURSO_AUTH_TOKEN"],

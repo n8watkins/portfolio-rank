@@ -1,9 +1,10 @@
-# TEMPORARY, for one run on this branch: does Chromium's sandbox start on the
-# runner presence-capture.yml uses? No secret, no write access.
+# TEMPORARY, to be removed with scripts/sandbox-probe.mjs: does Chromium's
+# sandbox start on the runner presence-capture.yml uses? It answered on
+# 2026-12-23 (not as the runner is; yes once user namespaces are allowed), so
+# it no longer runs on pull requests. No secret, no write access.
 name: Sandbox probe
 on:
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

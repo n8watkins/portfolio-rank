@@ -91,6 +91,13 @@ jobs:
         run: npm ci
       - if: steps.ready.outputs.run == 'true'
         run: npx playwright install --with-deps chromium
+      # Chromium's sandbox is made of user namespaces, which Ubuntu's AppArmor
+      # keeps from programs it has no profile for, such as Playwright's
+      # Chromium: without this it stops with "No usable sandbox!" (tried on
+      # this runner on 2026-12-23). The runner is thrown away after the job.
+      - name: Let Chromium use its sandbox
+        if: steps.ready.outputs.run == 'true'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Capture the audit's sites
         if: steps.ready.outputs.run == 'true'
         # The only step that is given the keys. The storage key opens the
