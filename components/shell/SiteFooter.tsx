@@ -2,11 +2,12 @@ import { NewsletterSignup } from "@/components/newsletter/NewsletterSignup";
 import { Coffee } from "lucide-react";
 import { SITE } from "@/lib/site";
 import { ROUTES } from "@/lib/nav";
+import { doorNote, type ProfileDoor } from "@/lib/presence/profile/door";
 import { Wordmark } from "@/components/shell/Wordmark";
 import { BlogFooterLink } from "@/components/shell/useBlogLive";
 import { CONTRIBUTOR_COUNT_LABEL, PORTFOLIO_COUNT_LABEL } from "@/lib/portfolio-count";
 
-type Link = { href: string | null; label: string; ext?: boolean };
+type Link = { href: string | null; label: string; ext?: boolean; note?: string };
 
 const COLS: { title: string; links: Link[] }[] = [
   {
@@ -47,7 +48,14 @@ const POLICIES = [
   { href: "/removal", label: "Remove or don't name me" },
 ];
 
-export function SiteFooter() {
+/** The columns, with the presence profile (/me) closing "Rank" while it is on: the site's one public mention of it. */
+function columns(door: ProfileDoor) {
+  if (door === "off") return COLS;
+  const [rank, ...rest] = COLS;
+  return [{ ...rank, links: [...rank.links, { href: ROUTES.me, label: "Presence profile", note: doorNote(door) }] }, ...rest];
+}
+
+export function SiteFooter({ door }: { door: ProfileDoor }) {
   return (
     <footer className="mt-20 border-t border-edge">
       {/* The newsletter sign-up (not on the blog's own pages, which have theirs); it shows only while the newsletter is live. */}
@@ -89,7 +97,7 @@ export function SiteFooter() {
             </a>
           </div>
         </div>
-        {COLS.map((c) => (
+        {columns(door).map((c) => (
           <nav key={c.title} aria-labelledby={`footer-${c.title}`}>
             <h2 id={`footer-${c.title}`} className="text-xs font-semibold uppercase tracking-wider text-mute">
               {c.title}
@@ -110,6 +118,7 @@ export function SiteFooter() {
                     >
                       {l.label}
                     </a>
+                    {l.note && <p className="text-xs text-mute">{l.note}</p>}
                   </li>
                   )
                 )}

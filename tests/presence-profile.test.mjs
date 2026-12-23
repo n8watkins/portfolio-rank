@@ -8,13 +8,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createClient } from "@libsql/client";
+import jpeg from "jpeg-js";
 import { parseJsonc } from "../scripts/check-worker-exports.mjs";
 import { migrate } from "../lib/schema.mjs";
 import { accountData, deleteAccount } from "../lib/account.mjs";
 import { LIMITS, cleanLink, cleanLinks, cleanPatch, cleanRoles, cleanText, linkKind, linkLabel } from "../lib/presence/profile/rules.mjs";
 import { LINKEDIN_TABLES, UploadError, checkUpload, cleanFileName, cleanPhoto, linkedinExportKept, profileCsvKept, readUpload, readZip, sniffFormat } from "../lib/presence/profile/files.mjs";
+import { afterEnd, sweepAudits } from "../lib/presence/audit/ending.mjs";
+import { deleteOrRemember, retryDeletes } from "../lib/presence/profile/deletes.mjs";
 import {
   UPLOADS_PER_DAY,
+  closeObjectKeys,
   countUpload,
   ensureProfile,
   fileById,
@@ -32,7 +36,21 @@ import {
   updateProfile,
 } from "../lib/presence/profile/store.mjs";
 import { makePdf } from "./helpers/make-pdf.mjs";
-import { LINKEDIN_EXPORT, LINKEDIN_PRIVATE, SECRET_PLACE, holds, makeJpeg, makePng, makeZip } from "./helpers/presence-files.mjs";
+import {
+  LINKEDIN_CONTACTS,
+  LINKEDIN_CONTACTS_EXPORT,
+  LINKEDIN_EXPORT,
+  LINKEDIN_OTHERS,
+  LINKEDIN_PRIVATE,
+  SECRET_PLACE,
+  holds,
+  jpegSegment,
+  makeJpeg,
+  makeMultiPictureJpeg,
+  makeOddJpeg,
+  makePng,
+  makeZip,
+} from "./helpers/presence-files.mjs";
 
 const fails = async (fn, code) => {
   await assert.rejects(async () => fn(), (e) => e instanceof UploadError && e.code === code, `expected UploadError ${code}`);
@@ -152,6 +170,27 @@ test("a photo is stored without what the camera wrote into it, and must be a rea
   assert.throws(() => cleanPhoto(makeJpeg().subarray(0, 40), "jpeg"), (e) => e.code === "bad_image", "cut short");
 });
 
+test("a photo's other pictures go too: everything after the first one's end, and what only some apps write", () => {
+  const pixels = (bytes) => Buffer.from(jpeg.decode(bytes, { useTArray: true }).data);
+  const picture = pixels(cleanPhoto(makeJpeg(), "jpeg").bytes);
+  for (const [name, bytes] of [["a second picture", makeMultiPictureJpeg()], ["other segments", makeOddJpeg()]]) {
+    assert.ok(holds(bytes, SECRET_PLACE), `${name}: the test file carries a location`);
+    const out = cleanPhoto(bytes, "jpeg").bytes;
+    assert.ok(!holds(out, SECRET_PLACE), `${name}: the location is gone`);
+    assert.ok(!holds(out, "MPF"), `${name}: nothing points at a second picture`);
+    assert.deepEqual([...out.subarray(-2)], [0xff, 0xd9], `${name}: the file ends where its picture does`);
+    assert.ok(pixels(out).equals(picture), `${name}: the picture is the same, pixel for pixel`);
+  }
+  // What decides the picture's colours stays: its ICC profile, and Adobe's colour marker.
+  const plain = cleanPhoto(makeJpeg(), "jpeg").bytes;
+  const colour = [jpegSegment(0xe2, Buffer.from("ICC_PROFILE\0\u0001\u0001")), jpegSegment(0xee, Buffer.from("Adobe\0d\0\0\0\0\0"))];
+  const coloured = Buffer.concat([plain.subarray(0, 2), ...colour, plain.subarray(2)]);
+  assert.ok(coloured.equals(cleanPhoto(new Uint8Array(coloured), "jpeg").bytes));
+  // A PNG: chunks no picture needs, an animation's further pictures, and anything after its end.
+  const png = new Uint8Array(Buffer.concat([makePng(240, 300, { extra: ["caBX", "fdAT", "prVt"] }), makeJpeg()]));
+  assert.ok(!holds(cleanPhoto(png, "png").bytes, SECRET_PLACE));
+});
+
 test("readUpload: a photo comes back cleaned, a PDF with its text", async () => {
   const photo = await readUpload("photo", makeJpeg());
   assert.equal(photo.format, "jpeg");
@@ -189,6 +228,24 @@ test("a LinkedIn export keeps only the profile's own tables; messages, connectio
   }
 });
 
+test("a LinkedIn export: email addresses and phone numbers in the owner's own text are taken out, and the rest of it stays", async () => {
+  const zip = await readUpload("linkedin", makeZip(LINKEDIN_CONTACTS_EXPORT));
+  const csv = await readUpload("linkedin", new TextEncoder().encode(LINKEDIN_CONTACTS_EXPORT["Profile.csv"]));
+  for (const out of [zip, csv]) {
+    for (const contact of LINKEDIN_CONTACTS) assert.ok(!out.text.includes(contact) && !holds(out.bytes, contact), `${contact} is not kept`);
+    assert.ok(out.text.includes('Ada,Okafor,Designer - [email address],"I design, and build.\nWrite to [email address] or call [phone number].",Design,[PORTFOLIO:https://ada.example/work]'), out.text);
+  }
+  assert.ok(zip.text.includes('Northwind,Senior Designer,"Led ""checkout"", grew sales 40%. Team line [phone number], [email address]",Leeds,Jan 2019,Mar 2022'), zip.text);
+  assert.ok(zip.text.includes("https://atlas.example/2019/12345678,2019,"), "web addresses and dates are left alone");
+  assert.ok(zip.text.includes("Jan 2020,,5551234567"), "a certificate's number is not a phone number");
+});
+
+test("a LinkedIn export: posts, and other people's recommendations and endorsements, are not kept", async () => {
+  const out = await readUpload("linkedin", makeZip(LINKEDIN_CONTACTS_EXPORT));
+  assert.deepEqual(out.kept, ["Profile.csv", "Positions.csv", "Education.csv", "Skills.csv", "Certifications.csv", "Projects.csv"]);
+  for (const other of LINKEDIN_OTHERS) assert.ok(!out.text.includes(other), `${other} is not kept`);
+});
+
 test("the private files of an export are not even unpacked", async () => {
   const asked = [];
   const zip = makeZip(LINKEDIN_EXPORT);
@@ -204,10 +261,10 @@ test("the private files of an export are not even unpacked", async () => {
   assert.deepEqual((await linkedinExportKept(new Uint8Array(broken))).kept, ["Profile.csv", "Positions.csv", "Education.csv", "Skills.csv"]);
 });
 
-test("the allowlist is the fifteen profile tables, and nothing private is on it", () => {
+test("the allowlist is the twelve profile tables, and nothing private is on it", () => {
   assert.deepEqual([...LINKEDIN_TABLES].sort(), [
-    "Certifications.csv", "Courses.csv", "Education.csv", "Endorsement_Received_Info.csv", "Honors.csv", "Languages.csv", "Positions.csv", "Profile Summary.csv",
-    "Profile.csv", "Projects.csv", "Publications.csv", "Recommendations_Received.csv", "Shares.csv", "Skills.csv", "Volunteering.csv",
+    "Certifications.csv", "Courses.csv", "Education.csv", "Honors.csv", "Languages.csv", "Positions.csv", "Profile Summary.csv",
+    "Profile.csv", "Projects.csv", "Publications.csv", "Skills.csv", "Volunteering.csv",
   ]);
 });
 
@@ -283,6 +340,59 @@ test("a change is saved and read back", async () => {
   assert.equal((await getProfile(db, ADA.raterId)).handle, "ada-okafor");
 });
 
+test("deleting an account ends its running audit before its files are listed, so a capture that finishes then keeps none", async () => {
+  const db = await freshDb();
+  const id = "a".repeat(22);
+  const shot = `private/presence/test/audits/${id}/site.html`;
+  const at = new Date().toISOString();
+  for (const [audit, rater] of [[id, ADA.raterId], ["b".repeat(22), "gh:502"]]) {
+    await db.execute({ sql: "INSERT INTO presence_audits (id, rater_id, status, capture, created_at) VALUES (?, ?, 'running', ?, ?)", args: [audit, rater, JSON.stringify({ status: "waiting" }), at] });
+  }
+  // As scripts/presence-capture.mjs hands its files over: refused, it deletes them itself.
+  const handOver = async () =>
+    (
+      await db.execute({
+        sql: "UPDATE presence_audits SET capture = ? WHERE id = ? AND status IN ('queued', 'running') AND json_extract(capture, '$.status') = 'waiting'",
+        args: [JSON.stringify({ status: "ready", manifest: { keys: [shot] } }), id],
+      })
+    ).rowsAffected;
+  assert.deepEqual(await closeObjectKeys(db, ADA.raterId), []);
+  assert.equal(await handOver(), 0, "after the list was made, nothing more is taken in");
+  const running = (await db.execute("SELECT rater_id FROM presence_audits WHERE status = 'running'")).rows.map((r) => r.rater_id);
+  assert.deepEqual(running, ["gh:502"], "nobody else's audit is touched");
+
+  // One that got in just before is on the list.
+  await db.execute({ sql: "UPDATE presence_audits SET status = 'running' WHERE id = ?", args: [id] });
+  assert.equal(await handOver(), 1);
+  assert.deepEqual(await closeObjectKeys(db, ADA.raterId), [shot]);
+});
+
+test("if deleting an account fails after its audit was ended, no email goes out and nothing of the audit's working data is left", async () => {
+  const db = await freshDb();
+  const [running, ended, other] = ["a".repeat(22), "b".repeat(22), "c".repeat(22)];
+  const at = new Date().toISOString();
+  for (const [id, rater, status] of [[running, ADA.raterId, "running"], [ended, ADA.raterId, "done"], [other, "gh:502", "running"]]) {
+    await db.execute({
+      sql: "INSERT INTO presence_audits (id, rater_id, status, stage, state, notify_email, created_at, heartbeat_at) VALUES (?, ?, ?, 'resume', '{\"quote\":\"from the resume\"}', 'tell-me@example.com', ?, ?)",
+      args: [id, rater, status, at, at],
+    });
+    await db.execute({ sql: "INSERT INTO presence_audit_steps (audit_id, seq, step) VALUES (?, 0, '{}')", args: [id] });
+  }
+  await closeObjectKeys(db, ADA.raterId);
+  // The delete itself fails here, so the rows stay.
+  const row = async (id) => ({ ...(await db.execute({ sql: "SELECT status, stage, state, notify_email FROM presence_audits WHERE id = ?", args: [id] })).rows[0] });
+  assert.deepEqual(await row(running), { status: "failed", stage: null, state: null, notify_email: null });
+  assert.equal((await row(ended)).notify_email, null, "also the address of one whose email had not gone out yet");
+  assert.deepEqual((await db.execute("SELECT audit_id FROM presence_audit_steps")).rows.map((r) => r.audit_id), [other]);
+
+  const sent = [];
+  const ctx = { db, store: null, siteUrl: "https://site.example", gate: { send: async (m) => (sent.push(m), { sent: true }) } };
+  for (const id of [running, ended]) await afterEnd(ctx, id);
+  await sweepAudits(ctx);
+  assert.deepEqual(sent, []);
+  assert.equal((await row(other)).notify_email, "tell-me@example.com", "nobody else's is touched");
+});
+
 test("one file per slot: a new one replaces the old and hands back its key; a photo upload becomes the photo in use", async () => {
   const db = await freshDb();
   await ensureProfile(db, ADA);
@@ -346,6 +456,34 @@ test("who may read a file: its owner always; anyone else only the photo in use o
   await updateProfile(db, SAM.raterId, { visibility: "public", photo_source: "upload" });
   assert.equal(mayReadFile({ file: photo, profile: await getProfile(db, SAM.raterId), viewerId: null }), false);
   assert.equal(mayReadFile({ file: null, profile: await getProfile(db, SAM.raterId), viewerId: SAM.raterId }), false);
+});
+
+test("a file the bucket would not delete is remembered, and deleted once the bucket is back", async () => {
+  const db = await freshDb();
+  const inBucket = new Set([KEY(1), KEY(2), KEY(3)]);
+  let down = true;
+  const store = {
+    delete: async (keys) => {
+      if (down) throw new Error("the bucket is down");
+      for (const k of keys) inBucket.delete(k);
+    },
+  };
+  const waiting = async () => (await db.execute("SELECT object_key, tries FROM presence_file_deletes ORDER BY object_key")).rows.map((r) => [r.object_key, Number(r.tries)]);
+
+  assert.match((await deleteOrRemember(db, store, [KEY(1), null, "somewhere/else"])).message, /bucket is down/);
+  assert.match((await deleteOrRemember(db, null, [KEY(2)])).message, /no bucket/, "no bucket to ask is a failure too");
+  await deleteOrRemember(db, store, [KEY(1)]);
+  assert.deepEqual(await waiting(), [[KEY(1), 0], [KEY(2), 0]], "once each, and only presence's own files");
+
+  await assert.rejects(() => retryDeletes(db, store), /2 files.*bucket is down/, "a retry that fails is an error, so the hourly job reports it");
+  assert.deepEqual(await waiting(), [[KEY(1), 1], [KEY(2), 1]]);
+
+  down = false;
+  assert.equal(await retryDeletes(db, store), 2);
+  assert.deepEqual([await waiting(), [...inBucket]], [[], [KEY(3)]]);
+  assert.equal(await retryDeletes(db, null), 0, "nothing is waiting, so no bucket is needed");
+  assert.equal(await deleteOrRemember(db, store, [KEY(3)]), null);
+  assert.deepEqual([await waiting(), [...inBucket]], [[], []]);
 });
 
 test("uploads are counted per day and capped", async () => {

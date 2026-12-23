@@ -289,10 +289,10 @@ export function PresenceProfile({ initial, initialAudit, rank, publicBase, addHr
             <ScoreSection
               surfaces={surfaces}
               className="order-2"
-              start={<StartAudit surfaces={surfaces} limit={audit.status.limit} starting={audit.starting} problem={audit.problem} failed={audit.status.failed} onStart={() => void audit.start()} />}
+              start={<StartAudit p={p} surfaces={surfaces} limit={audit.status.limit} starting={audit.starting} problem={audit.problem} failed={audit.status.failed} onStart={(email) => void audit.start(email)} />}
               audited={
                 running ? (
-                  <AuditLive running={running} steps={audit.steps} surfaces={surfaces} p={p} />
+                  <AuditLive running={running} steps={audit.steps} surfaces={surfaces} p={p} onEmail={audit.setEmail} />
                 ) : result ? (
                   <AuditScore result={result} changes={audit.status.changes} history={audit.status.history} surfaces={surfaces} failed={audit.status.failed} />
                 ) : null
@@ -364,7 +364,7 @@ export function PresenceProfile({ initial, initialAudit, rank, publicBase, addHr
                       <h3 className="text-2xl font-bold tracking-tight">LinkedIn</h3>
                       <span className={`ml-auto font-mono text-[10.5px] font-medium uppercase tracking-[0.1em] ${p.linkedin ? "text-up" : "text-mute"}`}>{p.linkedin ? "shown to us" : "not connected"}</span>
                     </div>
-                    <p className="mt-2.5 text-[17px] italic leading-snug text-pretty">We never scrape LinkedIn. You show us your profile, we judge it and rewrite it with you.</p>
+                    <p className="mt-2.5 text-[17px] italic leading-snug text-pretty">This site never opens LinkedIn itself. You show us your profile, we judge it and rewrite it with you.</p>
                     <ol className="pp-steps mt-4">
                       {/* SIGN IN WITH LINKEDIN GOES HERE. It needs a LinkedIn developer app the owner sets up;
                           until then this step says so and has no button. It would give name, headline and photo only. */}

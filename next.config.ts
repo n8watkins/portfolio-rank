@@ -9,7 +9,7 @@ import { retiredGraderRedirects } from "./lib/retired-grader.mjs";
 // so the build must see the values the Worker will run with: the variable
 // when the build environment sets it (the test runs), else wrangler.jsonc's
 // value. Flipping one in wrangler.jsonc ships with a deploy, which rebuilds.
-function launchSwitch(name: "GAMES_V2" | "RANKING_V2" | "TOOLS_ENABLED" | "CLAIMS_ENABLED" | "EMAIL_SIGNIN_ENABLED" | "NEWSLETTER_ENABLED" | "FULLPAGE_PREVIEW_ENABLED" | "PRESENCE_PROFILE_ENABLED"):"true" | "false" {
+function launchSwitch(name: "GAMES_V2" | "RANKING_V2" | "TOOLS_ENABLED" | "CLAIMS_ENABLED" | "EMAIL_SIGNIN_ENABLED" | "NEWSLETTER_ENABLED" | "FULLPAGE_PREVIEW_ENABLED" | "PRESENCE_PROFILE_ENABLED" | "PRESENCE_OPEN"):"true" | "false" {
   if (process.env[name] !== undefined) return /^true$/i.test(String(process.env[name])) ? "true" : "false";
   try {
     const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"));
@@ -28,6 +28,8 @@ function launchSwitch(name: "GAMES_V2" | "RANKING_V2" | "TOOLS_ENABLED" | "CLAIM
 for (const name of ["GAMES_V2", "RANKING_V2", "TOOLS_ENABLED", "CLAIMS_ENABLED"] as const) process.env[name] = launchSwitch(name);
 // The presence profile (lib/presence/profile/flag.ts) is read on the server the same way, and inlined below.
 process.env.PRESENCE_PROFILE_ENABLED = launchSwitch("PRESENCE_PROFILE_ENABLED");
+// Whether it is by invitation: prerendered pages say so in the footer (lib/presence/profile/door.ts).
+process.env.PRESENCE_OPEN = launchSwitch("PRESENCE_OPEN");
 
 // Defense-in-depth response headers applied to every route: HSTS (the site is
 // HTTPS-only), clickjacking, MIME sniffing, referrer leakage, and a

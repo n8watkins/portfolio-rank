@@ -644,6 +644,11 @@
     "tagline": "Software Engineer"
   },
   {
+    "name": "Ahmed Saad",
+    "url": "https://ahmedevsaad.com/en/",
+    "tagline": "Freelance WordPress & WooCommerce Developer"
+  },
+  {
     "name": "Ahmed Tokyo",
     "url": "https://ahmedtokyo.com",
     "tagline": "Senior Software Engineer | Ai"
@@ -1620,6 +1625,11 @@
     "name": "Ashzaeen Fatmi Khan",
     "url": "https://www.ashzaeen.com",
     "tagline": "Software Developer | Product Thinker"
+  },
+  {
+    "name": "Asif Alam",
+    "url": "https://asifalam.dev",
+    "tagline": "Lead Engineer | Mobile, Web & Backend"
   },
   {
     "name": "Asif Javed",
@@ -2652,6 +2662,11 @@
     "tagline": "Software Developer | Windows Apps, Web Tools & Games"
   },
   {
+    "name": "Deep Rakesh",
+    "url": "https://deeprakesh.vercel.app",
+    "tagline": "Senior Software Engineer | Frontend React & Next.js | UI/UX Designer"
+  },
+  {
     "name": "Deepak Chauhan",
     "url": "https://deepak-chauhan-portfolio-flax.vercel.app",
     "tagline": "Full Stack Developer | React, Next.js & MERN"
@@ -3012,6 +3027,11 @@
     "name": "Egor Galiy",
     "url": "https://egor.digital",
     "tagline": "Design Engineer | Three.js, WebGL"
+  },
+  {
+    "name": "Egor Kalinin",
+    "url": "https://kalinin.ai",
+    "tagline": "Software Engineer | AI Infrastructure, Python"
   },
   {
     "name": "Ekaterine Mitagvaria",
@@ -3489,6 +3509,11 @@
   {
     "name": "Ghom Krosmonaute",
     "url": "https://ghomkrosmonaute.github.io/?game"
+  },
+  {
+    "name": "Ghoza Nada Iqbal",
+    "url": "https://godza.site",
+    "tagline": "Developer Relations | Smart Contract & Backend Engineer"
   },
   {
     "name": "Ghulam Ahmed",
@@ -9175,6 +9200,11 @@
     "tagline": "AI & Software Dev | Artificial Intelligence & Full Stack Engineering"
   },
   {
+    "name": "Vijay Goswami",
+    "url": "https://vijaygoswami.com",
+    "tagline": "Senior Full Stack Developer | Laravel, Next.js, React Native"
+  },
+  {
     "name": "Vijay Verma",
     "url": "https://vjy.me"
   },
@@ -9323,6 +9353,11 @@
     "name": "Vivek Raval",
     "url": "https://mrthree.netlify.app",
     "tagline": "App | Ios | Web | Ai & Ml Engineer"
+  },
+  {
+    "name": "Vividh Yadav",
+    "url": "https://vividhdesign.github.io",
+    "tagline": "AI & ML Developer | Vector Search & Open Source"
   },
   {
     "name": "Vladimir Rybalsky",
@@ -14779,5 +14814,17 @@
   {
     "name": "Dima Braven",
     "url": "https://dimabraven.com/"
+  },
+  {
+    "name": "Khalid Mahmud",
+    "url": "https://mdkhalidmahmud.com"
+  },
+  {
+    "name": "Felipe Mourão",
+    "url": "https://mouraocode.com.br"
+  },
+  {
+    "name": "Pablo Ramon",
+    "url": "https://pabloramon.com.br"
   }
 ]

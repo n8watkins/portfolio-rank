@@ -268,9 +268,12 @@ export type LinkedInInput = {
 };
 
 export type ResumeInput = {
-  /** The PDF's bytes, or plain text. */
+  /** The file's bytes (a PDF, or plain text). Only our own code reads it: the model is given the text. */
   pdf?: Uint8Array;
+  /** The text already read out of the file, when it was: used as it is. */
   text?: string;
+  /** A resume was uploaded that no text could be read from, so there is something to say about it even without `text`. */
+  uploaded?: boolean;
   targetRoles?: string[];
 };
 
@@ -356,10 +359,12 @@ export type SiteFetcher = (url: string, init: { method?: string; timeoutMs: numb
 export type JudgeRequest = {
   stage: string;
   system: string;
-  /** Text and images, in the order the model should read them. */
-  parts: ({ type: "text"; text: string } | { type: "image"; image: ImageRef } | { type: "pdf"; data: Uint8Array; title: string })[];
+  /** Text and images, in the order the model should read them. Never a document: its text would not be cleaned of contact details. */
+  parts: ({ type: "text"; text: string } | { type: "image"; image: ImageRef })[];
   /** JSON Schema of the answer (schema.mjs). */
   schema: Record<string, unknown>;
+  /** Dollars this audit may still spend: a second try is only made when it fits (run.mjs sets it). */
+  roomUsd?: number;
 };
 
 export type AuditAi = {
@@ -379,4 +384,6 @@ export type AuditDeps = {
   githubToken?: string;
   now?: () => Date;
   onProgress?: (step: ProgressStep) => void;
+  /** Where a failed stage's real error goes (default: one JSON line on the console). Never given any of the person's text. */
+  log?: (event: string, data: Record<string, unknown>) => void;
 };

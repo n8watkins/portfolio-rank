@@ -1350,11 +1350,11 @@
      "id": "photo.expression_fit",
      "surface": "photo",
      "by": "ai",
-     "criterion": "Expression is approachable and the look fits your field.",
+     "criterion": "Your face is easy to see and the look fits your field.",
      "status": "pass",
      "value": 1,
      "weight": 1,
-     "note": "An open smile with a blazer and open collar reads friendly and professional.",
+     "note": "Your face is sharp and unobstructed, and a blazer with an open collar suits your field.",
      "evidence": []
     },
     {
