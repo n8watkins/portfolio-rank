@@ -2,7 +2,10 @@
 
 > Live at `/privacy` (`app/privacy/page.tsx`); keep the two in step. Not legal advice. See [README.md](README.md).
 
-Last updated: December 13, 2026.
+> This is the text while the presence profile is on (`PRESENCE_PROFILE_ENABLED`, `lib/presence/profile/flag.ts`).
+> While it is off, the page leaves out what the last section of this file lists.
+
+Last updated: December 22, 2026 (December 13, 2026 while the profile is off).
 
 PortfolioRank is a side project run by n8builds.
 This page says what the site stores about you, why, who else sees it, and how long it's kept.
@@ -39,7 +42,7 @@ Cookies:
 - **Print pass**: a one-hour pass to print a portfolio's report.
 - **Face-off intro seen**: so the how-to-play card doesn't show again.
 
-Saved only in your browser, never sent to the site: the auto-open setting and whether the face-off shows scores.
+Saved only in your browser, never sent to the site: the auto-open setting, whether the face-off shows scores and which audit fixes you ticked as done.
 A few notes last only while the tab is open, such as whether the sign-in reminder was shown, and a random id for the tab with how it arrived, so the usage counts above can tell one visit from another; it is gone when you close the tab, and it is not a cookie.
 
 The bot check on some forms (Cloudflare Turnstile) sets no cookies on this site.
@@ -56,10 +59,12 @@ If you sign in afterwards, those votes can move to your account.
 GitHub tells PortfolioRank your GitHub id number, username, display name, email, avatar and the date your GitHub account was created.
 
 - Your **session** lives in a signed, encrypted cookie in your browser, not in my database.
-- What I **store** is keyed by your GitHub id number: your votes, your likes, your lists, and counters that limit how many pairs you can draw.
+- What I **store** is keyed by your GitHub id number: your votes, your likes, your lists, and counters that limit how many pairs you can draw or audits you can run.
+  A profile and its audits are keyed the same way (see "If you make a profile or run an audit").
 - Your **lists** can be shared by link; a list marked public can be opened by anyone who has the link.
-- I don't store your GitHub email or display name in the database.
-- The account creation date is used only to tell whether a vote counts when a minimum account age is set.
+- I don't store the email or display name GitHub gives me when you sign in.
+  A profile stores your GitHub username and the name you type, and an audit keeps what it read on your public GitHub profile.
+- The account creation date is used only to tell whether a vote counts, or whether you can claim a portfolio or run an audit, when a minimum account age is set.
 
 **Votes are kept** for as long as the site runs, because the leaderboard is computed from the full vote log.
 That goes for practice votes too: they're tied only to the random id in your cookie.
@@ -92,11 +97,69 @@ To take it off yourself, see "Your choices"; to stay listed but never be named i
   Its address then goes on the public removals list in the site's repository, marked "owner request", without your name; the removed-portfolios page only counts these.
 - If you ask for a report link by email, your address is used to send that one email and is not stored; only a one-way hash of it counts how many emails it got that day.
 
+## If you make a profile or run an audit
+
+The profile is by invitation for now, and it's private until you make it public.
+This is what it stores and who sees it.
+
+### What I store
+
+- **What you type:** your name, your one line, your links, your goal and the roles you want.
+- **Your photo,** if you upload one.
+  Hidden details in the file, such as the camera and the location, are removed first.
+- **Your resume:** the PDF, and the text read out of it.
+- **Your LinkedIn:** if you upload LinkedIn's data export, only the profile parts are kept, such as jobs, education and skills.
+  Your messages and connections, and the phone numbers and email addresses in the export, are never read or stored.
+  If you upload the PDF of your profile instead, the whole PDF is kept.
+  The site never opens LinkedIn itself.
+- **Your audits:** the results, the scores and the screenshots taken of your site.
+- **Your email address,** only if you ask for an email when your audit is ready.
+  It's kept with that audit alone, and erased once the email is sent or the audit ends without one.
+
+### Who can see it
+
+- Your uploads and audit results are private to you.
+  They sit in private storage with no public address.
+  As the person running the site I can technically open them, and I'd only do that to fix a problem or if you ask.
+- If you make your profile public, people see your name, your one line, your photo and your links.
+  Your score shows only if you turn that on.
+  Your resume and LinkedIn never appear.
+
+### What the AI gets
+
+- An audit is written by Claude, an AI made by Anthropic.
+  It's sent the text of your resume and LinkedIn, your photos, screenshots and text from your site, and your public GitHub profile and projects.
+- Email addresses and phone numbers in that text are swapped for placeholders before it's sent.
+  One that shows in a screenshot of your site can still be seen.
+- Under its business terms, Anthropic may not train its models on what I send.
+  It deletes it within 30 days, unless its safety systems flag something or the law requires it to be kept longer.
+  Flagged content can be kept for up to 2 years.
+- The AI is told not to identify you, and not to comment on your age, looks, ethnicity, gender or health.
+  Your face is never matched against other photos to work out who you are.
+- Your uploads are never sent to Google Gemini, never used to rank portfolios and never used in a blog post.
+
+### Deleting it
+
+- You can remove your photo, resume or LinkedIn at any time, and the file is deleted right away.
+  Earlier audit results can still quote it.
+- Deleting your account deletes your profile, uploads and audits together.
+- Copies of the text can stay in the nightly backups for up to 35 days.
+
 ## If you vote in a poll
 
 - Each vote is stored with your account id (or the random id from your practice-vote cookie) and a signed browser id, so each person votes once.
 - No page or API ever shows who voted for what; results are totals.
 - Individual poll votes are deleted 30 days after the poll closes; the totals stay.
+
+## If you report a problem with a profile
+
+- I store the site, the reason you picked, your note if you wrote one, and when.
+- So one person keeps one open report per site and can't flood the list, I store with the report a hash, keyed with a secret only the server holds, of your browser id, or of your account when you're signed in.
+  That hash is cleared once I've handled the report.
+- To stop abuse, I also count reports per person (the same keyed hash) and per network (a hash of your network address, keyed the same way).
+  Those counters are kept at most a day.
+- Only I see reports.
+  A handled report is deleted 180 days later.
 
 ## If you play the games
 
@@ -139,7 +202,7 @@ You join only by typing your address into a sign-up box yourself: voting, signin
 
 ## Google Gemini and the free tier
 
-PortfolioRank only works with portfolios their owners published for the public to see.
+For its rankings and posts, PortfolioRank only works with portfolios their owners published for the public to see.
 It uses Google's Gemini API to grade them and to help write blog posts from the site's data.
 
 - What goes to Gemini: screenshots and page text of portfolio sites, with email addresses and phone numbers swapped for placeholders first, the measured facts, and aggregate numbers from the site.
@@ -154,9 +217,10 @@ PortfolioRank never asks for your own Gemini key.
 
 | Service | What for |
 | --- | --- |
-| Cloudflare | Hosting, the bot check, screenshot and backup storage (R2), page-view counts and sending email |
-| Turso | The database (votes, likes, lists, grades) |
-| GitHub | Sign-in, and the scheduled jobs that update the site |
+| Cloudflare | Hosting, the bot check, screenshot and backup storage (R2), page-view counts and sending email. Also stores your uploads and audit screenshots, privately |
+| Turso | The database (votes, likes, lists, grades). Also stores your profile, the text of your uploads and your audit results |
+| GitHub | Sign-in, and the scheduled jobs that update the site. Also runs the browser that takes the screenshots of your site |
+| Anthropic | Claude, the AI that writes the audits |
 | Google | Gemini (grades, writing) and PageSpeed Insights (speed scores) |
 | Sentry | Error reports |
 | Kit | The newsletter: keeps the list of addresses and sends the emails |
@@ -171,10 +235,16 @@ None of them get your data to sell, and neither do I.
 | Individual poll votes | 30 days after the poll closes; the totals stay |
 | Likes and lists | Until you delete them, or your account |
 | Quiz answers and badges | Until you delete your account |
+| Your profile and uploads | Until you remove them or delete your account |
+| Audit screenshots | For your 2 newest audits |
+| Full audit results | For your 20 newest audits |
+| Audit scores | Until you delete your account |
+| What each audit cost to run (no name or account) | As long as the site runs |
 | Claims and the claims audit log | As long as the site runs; deleting your account removes your name from it |
 | Listed site data | While listed, then deleted 30 days after it leaves the list |
 | Hashed network counters (rate limits) | At most a day |
 | Usage counts (hashed ids, no addresses) | 365 days, or until you delete your account |
+| Problem reports about a profile | Until handled, then 180 days |
 | Reports from the retired grader and their screenshots | Until they are cleaned up, or until you delete your account |
 | An email address for a report | Not stored: used once to send the email |
 | A newsletter address (kept by Kit, not here) | Until you ask me to erase it; unsubscribing stops the emails at once |
@@ -182,7 +252,7 @@ None of them get your data to sell, and neither do I.
 | Nightly database backups | 35 days |
 
 The nightly backup is a copy of the database in private storage.
-Anything deleted from the database can stay in a backup until that backup expires, so every deletion on this page is complete within 35 days.
+Anything deleted from the database can stay in a backup until that backup expires, so every deletion on this page is complete within 35 days, apart from what Anthropic keeps (see "What the AI gets").
 (The bucket's lifecycle rule `expire-backups-35d` enforces this; see docs/ASSUMPTIONS.md section G.)
 
 ## Your choices
@@ -190,10 +260,11 @@ Anything deleted from the database can stay in a backup until that backup expire
 These are self-serve on the Settings page and take effect at once.
 
 - **Download my data**: signed in, one click gives you a JSON file of everything stored against your account: votes, likes, lists, badges, quiz plays, poll votes, claims, the portfolio actions you took, the grades you asked for while signed in and the usage counts recorded while you were signed in.
+  With a profile, the file also has your profile, the text read out of your uploads, your audits and your invitation, and the uploads themselves and your audit screenshots download beside it.
 - **Delete my account**: signed in, type your GitHub username to confirm.
-  Your votes, likes, lists, badges, quiz plays, poll votes, claims, the grades you asked for while signed in and the usage counts recorded while you were signed in are deleted together in one step, and you are signed out.
+  Your votes, likes, lists, badges, quiz plays, poll votes, claims, profile, uploads, audits, the grades you asked for while signed in and the usage counts recorded while you were signed in are deleted together in one step, and you are signed out.
   The leaderboard drops your votes at its next recompute.
-  Kept, because they name no one: anonymous counts, and a portfolio's own state, so a removal or a hidden grade you made stays in force with your account struck from the record of who made it.
+  Kept, because they name no one: anonymous counts, what each audit cost to run, and a portfolio's own state, so a removal or a hidden grade you made stays in force with your account struck from the record of who made it.
 - **Remove my portfolio**: on the claim page, prove the site is yours with a code you put on the page (or a claim I've reviewed), then hide its grade or remove it.
   A removal takes effect a day later and can be cancelled until then.
   For a site that isn't listed yet, including one still waiting to be graded, email me (see [removal.md](removal.md)).
@@ -215,3 +286,19 @@ Governing law: California, United States.
 Add these sections when the features launch in production:
 
 - **Email sign-in**: what the one-time link stores and for how long.
+
+## While the profile is off
+
+The page then leaves out the section "If you make a profile or run an audit", the Anthropic row, the "Also..." sentences in "Who else handles data", and the five rows from "Your profile and uploads" to "What each audit cost to run".
+These sentences read differently:
+
+| Section | With the profile off |
+| --- | --- |
+| Cookies and browser storage | Saved only in your browser, never sent to the site: the auto-open setting and whether the face-off shows scores. |
+| If you sign in with GitHub | What I store is keyed by your GitHub id number: your votes, your likes, your lists, and counters that limit how many pairs you can draw. |
+| If you sign in with GitHub | I don't store your GitHub email or display name in the database. |
+| If you sign in with GitHub | The account creation date is used only to tell whether a vote counts when a minimum account age is set. |
+| Google Gemini and the free tier | PortfolioRank only works with portfolios their owners published for the public to see. |
+| How long things are kept | ...so every deletion on this page is complete within 35 days. |
+| Your choices, Download my data | Without the sentence that starts "With a profile". |
+| Your choices, Delete my account | Without "profile, uploads, audits" and "what each audit cost to run". |

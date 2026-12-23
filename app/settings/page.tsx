@@ -10,6 +10,7 @@ import { ROUTES } from "@/lib/nav";
 import { useClientSession } from "@/lib/session-client";
 import { EMAIL_SIGNIN_ENABLED } from "@/lib/signin/flag";
 import { useNewsletterOn } from "@/components/newsletter/useNewsletterOn";
+import { ProfileFiles, useProfileFiles } from "./ProfileFiles";
 
 // Settings: the account and voting, then what this site keeps in
 // your browser, in plain words. Nothing here tracks you, so there is no
@@ -29,13 +30,15 @@ const LOCAL = [
   { key: "pr_autoopen", what: "Auto-open both sites", why: "The switch above." },
   { key: "pr-show-scores", what: "Show scores in the face-off", why: "Your choice on the Play page." },
 ];
+/** Listed for an account with a presence profile. */
+const TICKS = { key: "presence:ticks", what: "Fixes ticked as done", why: "Your own notes on an audit." };
 
 /**
  * Delete my account: type the GitHub username (or, for an email account,
  * the address), then everything stored about the account is deleted at once
  * (DELETE /api/account) and you are signed out.
  */
-function DeleteAccount({ login }: { login: string }) {
+function DeleteAccount({ login, profile }: { login: string; profile: boolean }) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [state, setState] = useState<"idle" | "busy" | "error">("idle");
@@ -57,7 +60,7 @@ function DeleteAccount({ login }: { login: string }) {
           <p id="delete-label" className="font-semibold">
             Delete my account
           </p>
-          <p className="mt-0.5 text-sm text-mute">Deletes your votes, likes, lists, badges, quiz plays and claims, then signs you out. It can&apos;t be undone.</p>
+          <p className="mt-0.5 text-sm text-mute">Deletes your votes, likes, lists, badges, quiz plays{profile ? ", claims, profile, uploads and audits" : " and claims"}, then signs you out. It can&apos;t be undone.</p>
         </div>
         {!open && (
           <button type="button" onClick={() => setOpen(true)} className={`${smallBtn} shrink-0 text-down`}>
@@ -170,12 +173,15 @@ export default function SettingsPage() {
   const [autoOpen, setAutoOpen] = useStoredFlag("pr_autoopen");
   const session = useClientSession();
   const newsletterOn = useNewsletterOn();
+  const stored = useProfileFiles(Boolean(session && session !== "loading"));
   const openSignIn = useSignIn();
   const [forgot, setForgot] = useState(false);
 
   const forget = () => {
     try {
-      for (const k of LOCAL_KEYS) localStorage.removeItem(k);
+      // The audit fixes ticked as done are kept under one key per audit (components/presence/audit-client.ts).
+      const ticks = Object.keys(localStorage).filter((k) => k.startsWith("presence:ticks:"));
+      for (const k of [...LOCAL_KEYS, ...ticks]) localStorage.removeItem(k);
       document.cookie = "pr-faceoff-intro=; path=/; max-age=0; samesite=lax";
     } catch {}
     setAutoOpen(false);
@@ -276,7 +282,7 @@ export default function SettingsPage() {
             </dl>
             <p className="mt-4 font-medium">Saved in this browser only</p>
             <dl className="mt-2 grid gap-2">
-              {LOCAL.map((c) => (
+              {[...LOCAL, ...(stored.profile ? [TICKS] : [])].map((c) => (
                 <div key={c.key}>
                   <dt className="inline font-medium">{c.what}: </dt>
                   <dd className="inline text-mute">{c.why}</dd>
@@ -321,12 +327,17 @@ export default function SettingsPage() {
           </Row>
           {session && session !== "loading" ? (
             <>
-              <Row id="download" title="Download my data" desc="A JSON file of everything stored about your account: votes, likes, lists, badges, quiz plays and claims.">
+              <Row
+                id="download"
+                title="Download my data"
+                desc={`A JSON file of everything stored about your account: votes, likes, lists, badges, quiz plays${stored.profile ? ", claims, your profile and your audits" : " and claims"}.`}
+              >
                 <a href="/api/account" download className={smallBtn}>
                   Download
                 </a>
               </Row>
-              <DeleteAccount login={session.login} />
+              <ProfileFiles {...stored} />
+              <DeleteAccount login={session.login} profile={stored.profile} />
             </>
           ) : (
             <Row id="data-signin" title="Your account's data" desc="Sign in to download everything stored about your account, or to delete it.">
