@@ -22,6 +22,8 @@ export type SignInPrompt = {
   body?: string;
   /** Label for the dismiss link; null hides it (Escape, the close button and the backdrop still close). */
   skipLabel?: string | null;
+  /** Offers GitHub alone, for something only a GitHub account can use (the presence profile). */
+  githubOnly?: boolean;
 };
 
 type State = SignInPrompt & { callbackUrl?: string; error?: string };
@@ -124,7 +126,7 @@ export function SignInProvider({ children }: { children: React.ReactNode }) {
           Continue with GitHub
         </button>
 
-        {EMAIL_SIGNIN_ENABLED && (
+        {EMAIL_SIGNIN_ENABLED && !s.githubOnly && (
           <>
             <div className="my-4 flex items-center gap-3 text-xs font-medium uppercase tracking-wider text-mute" aria-hidden>
               <span className="h-px flex-1 bg-edge" /> or <span className="h-px flex-1 bg-edge" />
@@ -135,7 +137,9 @@ export function SignInProvider({ children }: { children: React.ReactNode }) {
         )}
 
         <p className="mt-4 text-xs text-mute">
-          {EMAIL_SIGNIN_ENABLED
+          {s.githubOnly
+            ? "GitHub shares only your public profile with us."
+            : EMAIL_SIGNIN_ENABLED
             ? "GitHub shares only your public profile; email, only your address. Either way, one account counts one vote."
             : "We only see your public profile - used to count one vote per person."}
         </p>

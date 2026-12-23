@@ -9,7 +9,7 @@ import { accountTooNew } from "@/lib/rater";
 import { publicScores } from "../audit/jobs.mjs";
 import { publicScoreView } from "../audit/view.mjs";
 import { presenceProfileEnabled } from "./flag";
-import { isInvited, presenceOpen } from "./invites.mjs";
+import { hasInvite, isInvited, presenceOpen } from "./invites.mjs";
 import { HANDLE, handleOf } from "./rules.mjs";
 import { ensureProfile, filesOf, isGithubAccount, ownerView, profileByHandle, publicView } from "./store.mjs";
 
@@ -81,6 +81,19 @@ export async function presenceAccount(): Promise<PresenceAccount | NoPresence> {
   if (await isInvited(db(), account)) return account;
   if (!presenceOpen()) return "not_invited";
   return { ...account, tooNew: accountTooNew({ type: "human", accountCreatedAt: session.accountCreatedAt }) };
+}
+
+/**
+ * Whether presenceAccount() would let this visitor in, without using up an
+ * invite: for showing a link, never for giving access.
+ */
+export async function mayUseProfile(): Promise<boolean> {
+  const session = await auth();
+  const login = String(session?.login ?? "");
+  if (!session?.raterId || !isGithubAccount(session.raterId) || !HANDLE.test(handleOf(login))) return false;
+  if (presenceOpen() || session.isAdmin) return true;
+  await ensureSchema();
+  return hasInvite(db(), { raterId: session.raterId, login });
 }
 
 /** The API's answer to a visitor presenceAccount() turned away. */

@@ -9,6 +9,7 @@ import { gamesEnabled } from "@/lib/games/server";
 import { ROUTES } from "@/lib/nav";
 import { auditStatus } from "@/lib/presence/audit/service";
 import { presenceProfileEnabled } from "@/lib/presence/profile/flag";
+import { presenceOpen } from "@/lib/presence/profile/invites.mjs";
 import { loadOwnPresence, loadSiteRank, presenceAccount } from "@/lib/presence/profile/server";
 import { siteUrl } from "@/lib/site";
 
@@ -25,7 +26,22 @@ import { siteUrl } from "@/lib/site";
 // Off, which is how production runs until the owner turns it on, the page is
 // exactly the one below.
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Your portfolio - PortfolioRank", robots: { index: false } };
+
+const PROFILE_TITLE = "Presence profile - PortfolioRank";
+const PROFILE_DESCRIPTION = "One page for your site, GitHub, photo, LinkedIn and resume, with an audit of how it all comes across. For developers for now, and private until you make it public.";
+
+export function generateMetadata(): Metadata {
+  if (!presenceProfileEnabled()) return { title: "Your portfolio - PortfolioRank", robots: { index: false } };
+  // The same words for everyone, so a link to this page shows what it is and nothing about who sent it.
+  return {
+    title: PROFILE_TITLE,
+    description: PROFILE_DESCRIPTION,
+    robots: { index: false },
+    // The site's own share image: a page that sets openGraph has to name it.
+    openGraph: { type: "website", siteName: "PortfolioRank", title: PROFILE_TITLE, description: PROFILE_DESCRIPTION, url: "/me", images: ["/opengraph-image"] },
+    twitter: { card: "summary_large_image", title: PROFILE_TITLE, description: PROFILE_DESCRIPTION, images: ["/opengraph-image"] },
+  };
+}
 
 function Narrow({ children }: { children: React.ReactNode }) {
   return <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-10 sm:px-6 sm:py-14">{children}</div>;
@@ -34,7 +50,7 @@ function Narrow({ children }: { children: React.ReactNode }) {
 /** /me with the presence profile on: the visitor's profile, or the way in for a visitor who has none. */
 async function PresencePage() {
   const account = await presenceAccount();
-  if (typeof account === "string") return <PresenceGate reason={account} />;
+  if (typeof account === "string") return <PresenceGate reason={account} open={presenceOpen()} />;
   const [profile, rank, audit] = await Promise.all([loadOwnPresence(account), loadSiteRank(account.raterId, { own: true }), auditStatus(account)]);
   return <PresenceProfile initial={profile} initialAudit={audit} rank={rank} publicBase={siteUrl()} addHref={ROUTES.add ?? null} />;
 }
