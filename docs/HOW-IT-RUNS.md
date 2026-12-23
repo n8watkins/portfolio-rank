@@ -712,6 +712,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `email caps` | alerts at 80% of a cap | Running |
 | `audit spend` | alerts at half and all of the day's audit budget | Running (nothing to count while the profile is off) |
 | `audit endings` | ends stopped presence audits, clears their data, sends the email that was asked for | Running (nothing to do while the profile is off) |
+| `presence file deletes` | tries again to delete removed uploads and screenshots the bucket would not delete | Running (nothing to do while the profile is off) |
 | `night watch` | alerts when a night is missing | Running |
 | `second look` | tries unreachable sites from Cloudflare | Running |
 | `tiers` | daily tier cutoffs | Running (letters hidden) |

@@ -14,6 +14,7 @@ import { migrate } from "../lib/schema.mjs";
 import { accountData, deleteAccount } from "../lib/account.mjs";
 import { LIMITS, cleanLink, cleanLinks, cleanPatch, cleanRoles, cleanText, linkKind, linkLabel } from "../lib/presence/profile/rules.mjs";
 import { LINKEDIN_TABLES, UploadError, checkUpload, cleanFileName, cleanPhoto, linkedinExportKept, profileCsvKept, readUpload, readZip, sniffFormat } from "../lib/presence/profile/files.mjs";
+import { afterEnd, sweepAudits } from "../lib/presence/audit/ending.mjs";
 import { deleteOrRemember, retryDeletes } from "../lib/presence/profile/deletes.mjs";
 import {
   UPLOADS_PER_DAY,
@@ -364,6 +365,32 @@ test("deleting an account ends its running audit before its files are listed, so
   await db.execute({ sql: "UPDATE presence_audits SET status = 'running' WHERE id = ?", args: [id] });
   assert.equal(await handOver(), 1);
   assert.deepEqual(await closeObjectKeys(db, ADA.raterId), [shot]);
+});
+
+test("if deleting an account fails after its audit was ended, no email goes out and nothing of the audit's working data is left", async () => {
+  const db = await freshDb();
+  const [running, ended, other] = ["a".repeat(22), "b".repeat(22), "c".repeat(22)];
+  const at = new Date().toISOString();
+  for (const [id, rater, status] of [[running, ADA.raterId, "running"], [ended, ADA.raterId, "done"], [other, "gh:502", "running"]]) {
+    await db.execute({
+      sql: "INSERT INTO presence_audits (id, rater_id, status, stage, state, notify_email, created_at, heartbeat_at) VALUES (?, ?, ?, 'resume', '{\"quote\":\"from the resume\"}', 'tell-me@example.com', ?, ?)",
+      args: [id, rater, status, at, at],
+    });
+    await db.execute({ sql: "INSERT INTO presence_audit_steps (audit_id, seq, step) VALUES (?, 0, '{}')", args: [id] });
+  }
+  await closeObjectKeys(db, ADA.raterId);
+  // The delete itself fails here, so the rows stay.
+  const row = async (id) => ({ ...(await db.execute({ sql: "SELECT status, stage, state, notify_email FROM presence_audits WHERE id = ?", args: [id] })).rows[0] });
+  assert.deepEqual(await row(running), { status: "failed", stage: null, state: null, notify_email: null });
+  assert.equal((await row(ended)).notify_email, null, "also the address of one whose email had not gone out yet");
+  assert.deepEqual((await db.execute("SELECT audit_id FROM presence_audit_steps")).rows.map((r) => r.audit_id), [other]);
+
+  const sent = [];
+  const ctx = { db, store: null, siteUrl: "https://site.example", gate: { send: async (m) => (sent.push(m), { sent: true }) } };
+  for (const id of [running, ended]) await afterEnd(ctx, id);
+  await sweepAudits(ctx);
+  assert.deepEqual(sent, []);
+  assert.equal((await row(other)).notify_email, "tell-me@example.com", "nobody else's is touched");
 });
 
 test("one file per slot: a new one replaces the old and hands back its key; a photo upload becomes the photo in use", async () => {
