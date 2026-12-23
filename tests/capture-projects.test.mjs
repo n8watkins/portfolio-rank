@@ -102,7 +102,8 @@ test("an app that answers 404 to a direct load: only its same-site link is press
   const p = await open("/spa");
   const from = hits.length;
   const got = await readProjectsPage(p, `${base}/app-projects`);
-  await p.waitForTimeout(500);
+  // Longer than the 3 s after which a refused event stream tries again, so a page left open would be seen.
+  await new Promise((r) => setTimeout(r, 4000));
   assert.equal(got?.via, "press");
   assert.match(got.html, /demo11\.example/);
   assert.deepEqual(effects(from), [], JSON.stringify(hits.slice(from)));
