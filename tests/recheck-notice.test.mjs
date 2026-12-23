@@ -8,13 +8,13 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { createClient } from "@libsql/client";
-import feed from "../data/feed.json" with { type: "json" };
+import { listedSites } from "./helpers/sites.mjs";
 import { migrate } from "../lib/schema.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 const DB_URL = process.env.E2E_DB_URL ?? `file:${process.cwd()}/data/portfoliorank.db`;
 const MESSAGE = "Re-checked. Speed numbers and screenshots update within a day.";
-const SITE = feed[300];
+const [SITE] = listedSites("recheck-notice");
 const PROFILE = `${BASE}/p/${encodeURIComponent(SITE.url)}`;
 let browser;
 

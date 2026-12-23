@@ -2,8 +2,8 @@
 // site by siteKeyOf, so /p/jane.dev/?x, /p/jane.dev/#x and /p/jane.dev/Work
 // are jane.dev's profile. A removal or a hidden grade asked under any
 // spelling of the site must apply to every one of them
-// (lib/ownership/same-site.mjs). Offline: a throwaway SQLite file, the real
-// list (data/feed.json), no server, no network.
+// (lib/ownership/same-site.mjs). Offline: a throwaway SQLite file, a list of
+// its own in place of data/feed.json, no server, no network.
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -11,6 +11,13 @@ import os from "node:os";
 import path from "node:path";
 import { register } from "node:module";
 import { createClient } from "@libsql/client";
+
+const FRAGMENT = "https://fragment-own.example/#home";
+const QUERY = "https://query-own.example?utm_source=gh";
+const LIST = JSON.stringify([
+  { name: "Ann Fragment", url: FRAGMENT },
+  { name: "Paco Query", url: QUERY },
+]);
 
 // Lets this file import lib/profile.ts the way Next does: "@/..." from the
 // repository root, extensionless TypeScript, and JSON as a default export.
@@ -33,6 +40,7 @@ export async function resolve(specifier, context, next) {
   throw last;
 }
 export async function load(url, context, next) {
+  if (url.endsWith("/data/feed.json")) return { format: "module", source: "export default " + ${JSON.stringify(LIST)}, shortCircuit: true };
   if (!url.endsWith(".json")) return next(url, context);
   const r = await next(url, { ...context, format: "json", importAttributes: { type: "json" } });
   return { format: "module", source: "export default " + String(r.source), shortCircuit: true };
@@ -81,17 +89,17 @@ test("a removal under one spelling: the profile under ?x, #x and another path ca
 });
 
 test("a listed site whose address carries a fragment: removed under the bare spelling, its profile is gone", async () => {
-  const listed = "https://ethanlanting.dev/#home";
+  const listed = FRAGMENT;
   assert.ok((await loadProfile(listed))?.listed, "on the list");
-  await removeNow("https://ethanlanting.dev/");
+  await removeNow("https://fragment-own.example/");
   assert.equal(await loadProfile(listed), null);
 });
 
 test("a hidden grade under one spelling stays hidden on the profile under another, query included", async () => {
-  const listed = "https://paco.fyi?utm_source=gh";
-  await db().execute({ sql: "INSERT INTO portfolios (url, name, status) VALUES (?, 'Paco', 'live') ON CONFLICT(url) DO NOTHING", args: [listed] });
+  const listed = QUERY;
+  await db().execute({ sql: "INSERT INTO portfolios (url, name, status) VALUES (?, 'Paco Query', 'live') ON CONFLICT(url) DO NOTHING", args: [listed] });
   assert.equal((await loadProfile(listed))?.hideGrade, false);
-  await act("https://www.paco.fyi/", "hide_grade");
+  await act("https://www.query-own.example/", "hide_grade");
   const p = await loadProfile(listed);
   assert.equal(p?.hideGrade, true);
   assert.equal(p?.report, null);

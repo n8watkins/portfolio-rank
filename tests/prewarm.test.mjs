@@ -17,10 +17,11 @@ import { ensureRosterSchema } from "../pipeline/roster.mjs";
 import { FRESHNESS_TABLES } from "../lib/freshness.mjs";
 import { PSI_CALL_TABLES } from "../lib/psi-calls.mjs";
 import { quotaDay } from "../pipeline/quota-day.mjs";
-import feed from "../data/feed.json" with { type: "json" };
+import { madeUpSites, rosterSites } from "./helpers/sites.mjs";
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-// Real roster URLs: the script only prewarms sites on data/feed.json.
+// The script only prewarms sites on the list.
+const feed = rosterSites(18);
 const urls = feed.slice(0, 4).map((p) => p.url);
 const quiet = () => {};
 const inspectOk = async () => json(200, { ok: true });
@@ -55,7 +56,7 @@ test("a per-minute refusal is not the daily quota: the job goes on, and stops on
   assert.equal(r.stats.psi.errors.rate_limited, 3);
   assert.doesNotMatch(r.verdict, /STOPPED/);
   // A streak the size of RATE_LIMITED_STREAK_STOP stops it (nothing is working).
-  const many = feed.slice(0, RATE_LIMITED_STREAK_STOP + 5).map((p) => p.url);
+  const many = madeUpSites(RATE_LIMITED_STREAK_STOP + 5).map((p) => p.url);
   const streak = await runPrewarm({ urls: many, base: "http://x", fetchFn: inspectOk, measure: async () => ({ ok: false, error: "rate_limited" }), pauseMs: 0, log: quiet });
   assert.equal(streak.stats.psi.attempted, RATE_LIMITED_STREAK_STOP);
   assert.match(streak.verdict, /per-minute limit for 10 sites in a row/);

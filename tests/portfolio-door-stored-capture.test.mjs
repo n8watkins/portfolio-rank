@@ -13,7 +13,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
 import { BOT_WALL_REASON, capturedBlocked } from "../pipeline/capture-blocked.mjs";
 import { atTheDoor } from "../lib/reviews/door.mjs";
@@ -23,6 +22,7 @@ import { finishNight, planNight, runBatch, scanStoredCaptures, startNight } from
 import { RUBRIC_VERSION, gradeRecord, parseRubricResponse } from "../pipeline/rubric.mjs";
 import { PRIMARY_MODEL } from "../pipeline/gemini.mjs";
 import { DAY, T0, answer, col, context, drive, faulty, freshDb, grade, hidden, mockGemini, reviewsOf, site } from "./helpers/door-night.mjs";
+import { rosterSites } from "./helpers/sites.mjs";
 
 const ROOT = path.join(import.meta.dirname, "..");
 const owner = "admin:owner";
@@ -134,7 +134,7 @@ test("a: a grade that reaches the door anyway (the fallback grader) is not store
 
 test("a: the fallback grader (judge.mjs rubric) stores no grade and removes nothing for a stored gate capture", async () => {
   const { db, dir, file } = await freshDb();
-  const url = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "feed.json"), "utf8"))[0].url;
+  const [{ url }] = rosterSites(1);
   await site(db, url, { text: GATES["https://loader.dev"], n: 0 });
   const r = spawnSync(process.execPath, ["--import", "./tests/helpers/mock-fetch.mjs", "pipeline/judge.mjs", "rubric", "--rpm", "60000", "--no-browser"], {
     cwd: ROOT,
