@@ -55,12 +55,29 @@ export const toJsonValue = (v) => (typeof v === "bigint" ? (v >= -SAFE && v <= S
 /** The value a snapshot cell stands for: { $int } back to a BigInt, anything else as it is. */
 export const fromJsonValue = (v) => (v && typeof v === "object" && typeof v.$int === "string" ? BigInt(v.$int) : v);
 
+/**
+ * One whole table. A dropped connection is tried again: the largest tables
+ * are megabytes in one answer, and one broken read would otherwise cost the
+ * night its backup (it happened reading production in the drill of 2026-12-22).
+ */
+async function readTable(db, name, { tries = 3, waitMs = 2000 } = {}) {
+  for (let i = 1; ; i++) {
+    try {
+      return await db.execute(`SELECT * FROM "${name}"`);
+    } catch (e) {
+      if (i >= tries) throw e;
+      console.warn(`reading ${name} failed (${e?.cause?.message ?? e?.message ?? e}); trying again`);
+      await new Promise((done) => setTimeout(done, waitMs * i));
+    }
+  }
+}
+
 /** The snapshot object: { format, exported_at, schema, tables: { name: { columns, rows } } }. */
-export async function takeSnapshot(db, { now = new Date() } = {}) {
+export async function takeSnapshot(db, { now = new Date(), waitMs } = {}) {
   const schema = await schemaOf(db);
   const tables = {};
   for (const t of schema.filter((s) => s.type === "table")) {
-    const res = await db.execute(`SELECT * FROM "${t.name}"`);
+    const res = await readTable(db, t.name, { waitMs });
     const blank = BLANK_COLUMNS[t.name] ?? [];
     tables[t.name] = { columns: res.columns, rows: res.rows.map((r) => res.columns.map((c) => (blank.includes(c) ? null : toJsonValue(r[c] ?? null)))) };
   }
