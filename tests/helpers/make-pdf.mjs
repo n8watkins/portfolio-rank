@@ -1,18 +1,29 @@
-// A minimal one-page PDF with plain text lines (Helvetica, no compression),
-// for tests that need a real PDF without a fixture file. The text is
-// Latin-1; anything outside it becomes "?".
+// A minimal PDF with plain text lines (Helvetica, no compression), for tests
+// that need a real PDF without a fixture file. The text is Latin-1; anything
+// outside it becomes "?".
 
 const pdfString = (s) => `(${String(s).replace(/[^\x20-\x7e]/g, "?").replace(/([\\()])/g, "\\$1")})`;
 
-/** The bytes of a PDF showing `lines` top to bottom. */
-export function makePdf(lines) {
+/**
+ * The bytes of a PDF showing `lines` top to bottom on its first page. `pages`
+ * adds empty pages after it; `links` puts link annotations on it, as a word
+ * with an address behind it has.
+ */
+export function makePdf(lines, { pages = 1, links = [] } = {}) {
   const content = ["BT", "/F1 11 Tf", "14 TL", "50 790 Td", ...lines.map((l) => `${pdfString(l)} Tj T*`), "ET"].join("\n");
+  const page = (more) => `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842]${more} >>`;
+  const refs = (numbers) => numbers.map((n) => `${n} 0 R`).join(" ");
+  // Objects 1 to 5 are always there; the other pages and then the links follow.
+  const others = Array.from({ length: pages - 1 }, (_, i) => 6 + i);
+  const annots = links.map((_, i) => 6 + others.length + i);
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    `<< /Type /Pages /Kids [${refs([3, ...others])}] /Count ${pages} >>`,
+    page(` /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R${annots.length ? ` /Annots [${refs(annots)}]` : ""}`),
     `<< /Length ${Buffer.byteLength(content, "latin1")} >>\nstream\n${content}\nendstream`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    ...others.map(() => page("")),
+    ...links.map((url, i) => `<< /Type /Annot /Subtype /Link /Rect [50 ${780 - i * 14} 150 ${792 - i * 14}] /A << /S /URI /URI ${pdfString(url)} >> >>`),
   ];
   let out = "%PDF-1.4\n";
   const offsets = [];
