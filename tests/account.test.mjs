@@ -7,9 +7,13 @@ import os from "node:os";
 import path from "node:path";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
-import { accountData, deleteAccount, gradeShotKeys } from "../lib/account.mjs";
+import { accountData, accountFiles, deleteAccount, gradeShotKeys } from "../lib/account.mjs";
 import { PEOPLE_TABLES, applyTables } from "../lib/pipeline-schema.mjs";
 import { recordEvent } from "../lib/events/core.mjs";
+import { addStep, queueAudit, setCapture } from "../lib/presence/audit/jobs.mjs";
+import { auditKey } from "../lib/presence/keys.mjs";
+import { addInvite, isInvited } from "../lib/presence/profile/invites.mjs";
+import { countUpload, ensureProfile, presenceObjectKeys, putFile, updateProfile } from "../lib/presence/profile/store.mjs";
 
 const ME = "gh:101";
 const YOU = "gh:202";
@@ -140,4 +144,99 @@ test("delete: Most Loved star counts drop the deleted account's starred votes", 
   assert.equal(await count(db, "SELECT n FROM star_counts WHERE url = 'https://c.dev'", []), 2);
   await deleteAccount(db, ME);
   assert.equal(await count(db, "SELECT n FROM star_counts WHERE url = 'https://c.dev'", []), 1);
+});
+
+// ---------------------------------------------------------------------------
+// The presence profile and its audits (docs/legal/privacy.md "Your choices")
+// ---------------------------------------------------------------------------
+
+/** A profile with every kind of row an account can have, as the profile's and the audit's own code writes them. */
+async function withPresence(db, who, login) {
+  await addInvite(db, login);
+  assert.equal(await isInvited(db, { raterId: who, login }), true);
+  await ensureProfile(db, { raterId: who, login });
+  await updateProfile(db, who, { display_name: `Name of ${login}`, headline: "One line." });
+  await countUpload(db, who);
+  for (const [slot, format, text] of [["photo", "jpeg", null], ["resume", "pdf", `Resume text of ${login}`], ["linkedin", "linkedin-text", `LinkedIn text of ${login}`]]) {
+    const { id, key } = fileKey(login, slot);
+    await putFile(db, { id, raterId: who, slot, format, objectKey: key, name: `${slot}.${format === "linkedin-text" ? "zip" : format}`, bytes: 10, text });
+  }
+  const queued = await queueAudit(db, { raterId: who, plan: ["site"] });
+  const shot = auditKey("test", queued.id, "site-desktop-top.jpg");
+  const page = auditKey("test", queued.id, "site.html");
+  await setCapture(db, queued.id, {
+    status: "ready",
+    manifest: { version: 1, site: { url: "https://www.ada.example/work", html: page, desktopTop: { id: "site-desktop-top", label: "First screen", key: shot }, phoneTop: null, desktopSections: [], phoneSections: [], portraits: [] }, also: [], keys: [shot, page] },
+  });
+  await addStep(db, queued.id, { seq: 0, stage: "site", kind: "log", by: "code", log: `Looking at ${login}'s site` });
+  await db.execute({ sql: "UPDATE presence_audits SET result = ? WHERE id = ?", args: [JSON.stringify({ headline: `Verdict on ${login}` }), queued.id] });
+  return { audit: queued.id, keys: [...["photo", "resume", "linkedin"].map((slot) => fileKey(login, slot).key), shot, page] };
+}
+const fileKey = (login, slot) => ({ id: `${login}-${slot}-id`.padEnd(22, "x"), key: `private/presence/test/${`${login}-${slot}`.padEnd(43, "x")}` });
+
+/** What stays when an account goes: what each audit cost (lib/presence/audit/tables.mjs), and files the bucket has yet to delete (lib/presence/profile/schema.mjs). */
+const NO_ACCOUNT = ["presence_audit_spend", "presence_file_deletes"];
+
+/** Every presence table there is, but the ones that name no account. */
+async function presenceTables(db) {
+  const r = await db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'presence_%' ORDER BY name");
+  return r.rows.map((x) => String(x.name)).filter((name) => !NO_ACCOUNT.includes(name));
+}
+
+test("download: the profile, uploads, their text, audits, steps and invite, whole and nobody else's", async () => {
+  const db = await seeded();
+  const mine = await withPresence(db, ME, "me-login");
+  await withPresence(db, YOU, "you-login");
+  const data = await accountData(db, ME, { login: "me-login" });
+  // A presence table added later fails here until the download covers it.
+  for (const table of await presenceTables(db)) assert.ok(data.tables[table]?.length, `${table} is in the download`);
+  assert.equal(data.tables.presence_profiles[0].display_name, "Name of me-login");
+  assert.deepEqual(data.tables.presence_files.map((f) => f.text).sort(), ["LinkedIn text of me-login", "Resume text of me-login", null].sort());
+  assert.match(String(data.tables.presence_audits[0].result), /Verdict on me-login/);
+  assert.match(String(data.tables.presence_audit_steps[0].step), /Looking at me-login's site/);
+  assert.equal(data.tables.presence_invites[0].login, "me-login");
+  const text = JSON.stringify(data);
+  assert.ok(!text.includes("you-login") && !text.includes(YOU));
+  assert.ok(!text.includes(fileKey("me-login", "resume").key), "an upload's key in the bucket stays on the server");
+
+  // The files the JSON cannot hold, by the routes that serve them.
+  const files = await accountFiles(db, ME);
+  assert.equal(files.profile, true);
+  assert.deepEqual(files.files.map((f) => [f.label, f.name, f.url]), [
+    ["Photo", "photo.jpeg", `/api/presence/files/${fileKey("me-login", "photo").id}`],
+    ["Resume", "resume.pdf", `/api/presence/files/${fileKey("me-login", "resume").id}`],
+    ["LinkedIn", "linkedin-profile.txt", `/api/presence/files/${fileKey("me-login", "linkedin").id}`],
+  ]);
+  assert.deepEqual(files.audits.map((a) => a.pictures), [[{ label: "First screen", name: "site-desktop-top.jpg", url: `/api/presence/audit/shots/${mine.audit}/site-desktop-top` }]]);
+  assert.deepEqual(files.audits.map((a) => a.pages), [[{ label: "Copy of the page, ada.example", name: "site.html", url: `/api/presence/audit/shots/${mine.audit}/page-copy-1` }]]);
+  assert.deepEqual(await accountFiles(db, "gh:303"), { profile: false, publicPage: null, files: [], audits: [] });
+  // The address of the page, only while it is public.
+  await db.execute({ sql: "UPDATE presence_profiles SET visibility = 'private' WHERE rater_id = ?", args: [ME] });
+  assert.equal((await accountFiles(db, ME)).publicPage, null);
+  await db.execute({ sql: "UPDATE presence_profiles SET visibility = 'public' WHERE rater_id = ?", args: [ME] });
+  assert.equal((await accountFiles(db, ME)).publicPage, "/u/me-login");
+});
+
+test("delete: no presence table keeps a row of the account, and every stored file is named for deletion", async () => {
+  const db = await seeded();
+  const mine = await withPresence(db, ME, "me-login");
+  const yours = await withPresence(db, YOU, "you-login");
+  assert.deepEqual((await presenceObjectKeys(db, ME)).sort(), [...mine.keys].sort());
+  const before = await accountData(db, YOU);
+  const spend = await count(db, "SELECT COUNT(*) AS n FROM presence_audit_spend");
+  await deleteAccount(db, ME);
+  for (const table of await presenceTables(db)) {
+    const rows = JSON.stringify((await db.execute(`SELECT * FROM ${table}`)).rows.map((r) => ({ ...r })));
+    for (const trace of [ME, "me-login", mine.audit]) assert.ok(!rows.includes(trace), `${table} still holds ${trace}`);
+  }
+  assert.deepEqual((await accountData(db, ME)).tables, {});
+  assert.deepEqual((await accountData(db, YOU)).tables, before.tables, "someone else's data is untouched");
+  assert.deepEqual((await presenceObjectKeys(db, YOU)).sort(), [...yours.keys].sort());
+  // What each audit cost stays, and names no account.
+  assert.equal(await count(db, "SELECT COUNT(*) AS n FROM presence_audit_spend"), spend);
+  for (const table of NO_ACCOUNT) {
+    const columns = (await db.execute(`PRAGMA table_info(${table})`)).rows.map((r) => String(r.name));
+    assert.ok(columns.length > 0, table);
+    assert.deepEqual(columns.filter((c) => /rater|login|email|name/.test(c)), [], table);
+  }
 });

@@ -26,7 +26,7 @@ They are editorial choices, kept in that one file.
 
 | Place | The model judges | Code measures |
 |---|---|---|
-| Photo | Real photo of a person, framing, light, background, expression and fit | Pixel size, the same image everywhere |
+| Photo | Real photo of a person, framing, light, background, a face that is easy to see and a look that fits the field | Pixel size, the same image everywhere |
 | Site | Five-second test, best work first, voice, visual craft, nothing stale | Full name on the first screen, a primary action on the first screen, how far down the first project is on a phone, speed, phone width, HTTPS, broken links, head tags, alt text and named links, contrast, a clean load, own domain and contact |
 | GitHub | Pins are the strongest work, READMEs explain and show, same story as the site | Profile README, photo, bio and site link; pin descriptions, topics and demo links; recent activity |
 | LinkedIn | Headline, About, banner, experience and Featured, skills fit | Custom address, dates and titles against the resume |
@@ -139,6 +139,7 @@ Without them every finding says the comparison was not measured.
 
 The model is told to judge the picture, never the person.
 It does not identify anyone and does not comment on age, looks or anything similar.
+It is told not to infer or mention how anyone feels.
 "The same image everywhere" compares pictures: identical files by hash, and otherwise whether the model sees the same original.
 It is never a judgment that two different pictures show the same person.
 
@@ -152,7 +153,29 @@ From the export only the headline, About, positions, skills and schools are read
 The address, postcode and birth date in `Profile.csv` are not.
 
 The resume is read with the builder's reader (`lib/builder/resume.mjs`).
-When it is a PDF the model also sees the document, so it can judge the layout.
+The model gets the resume's text and never the PDF, so nothing judges the layout, and the result says so.
+Our own code opens the PDF for what its text cannot tell: how many pages it has, and the web addresses behind its words (link annotations, from the first 20 pages).
+Those links are checked with the ones written out, 25 at most, and count as links from the resume to the other places.
+When the PDF is missing or cannot be opened, the text kept from the upload is used, and the length and hidden links are marked as not checked.
+A PDF that opens but has no text in it (a scan) makes no model call: the result says a hiring system would see nothing, gives the one fix, and leaves the judged criteria "unsure".
+A resume with neither a file that opens nor any text is a failed place that asks for a new upload.
+
+## Contact details
+
+No email address and no phone number in a person's text is sent to the model (`redact.mjs`).
+An address becomes `[email address]` and a number `[phone number]`.
+This happens in `contentBlocks` in `ai.mjs`, which every text of every call goes through, so a stage cannot forget it.
+There is no way to send a document through the client, because a file's text would go past it.
+
+Each stage also replaces them in what it read before it cuts a text to length, for two reasons.
+A cut could leave half an address, and quotes are looked up in the text the model was shown, so the two have to be the same.
+Code's own checks (is there an email in the resume, does the site link to a contact) read the original.
+The brief tells the model what the placeholders are, so it does not report them as faults.
+
+It covers international formats, labelled local numbers, `tel:` and `mailto:` links, and addresses written to hide from robots ("ada [at] example [dot] com").
+Years, dates, versions, metrics, web addresses, `git@github.com:` and GitHub's noreply addresses are left alone.
+It works on patterns, so an unusual format can slip through, and a few plain ten-digit numbers are taken for a phone.
+Pictures are not changed: a contact detail that shows in a screenshot can still be seen.
 
 ## The model client
 
@@ -163,8 +186,14 @@ When it is a PDF the model also sees the document, so it can judge the layout.
   There is no fallback to another provider and no code-only audit standing in for a full one.
 - Answers use structured outputs (a JSON Schema per call, `schema.mjs`) and are validated again by our own code.
 - An answer that is cut off or does not fit its schema is asked for once more.
+  An answer has room for 32,000 tokens, thinking included.
+  One that ran out of it is asked for again with 48,000 and one effort level lower, since the same request would be cut off at the same place.
+  The model's own limit is 128,000.
+- That second try is only made when its worst case still fits what the audit may cost, and when at least three minutes of the question's time are left.
 - The SDK retries connection errors, 408, 409, 429 and 5xx with exponential backoff, three times.
-- Each request has a ten-minute timeout and is streamed.
+- Requests are streamed.
+  The API has ten minutes to begin an answer, and one question with its retries ends within 13 minutes, inside the 20 a Workflow step has.
+  An answer stopped in the middle is counted at the most it can have cost.
 - A refusal is reported and never retried as it is.
   Server-side fallbacks let the API re-run a declined request on another Claude model, and the log names the model that answered.
 - Every attempt is logged with its tokens, time and cost.
@@ -193,6 +222,8 @@ An account's audit runs one stage per Workflow step and stores the state in betw
 Pictures are part of the input, not the state, so keep them where the caller keeps uploads.
 A stage that fails marks its place as failed and the audit goes on.
 Running that stage again replaces it.
+The person reads a plain sentence about what happened and that the place is left out of the score (`TOLD` in `run.mjs`).
+The real error goes to `deps.log`, one `presence_audit.stage_failed` line on the console by default, with the error's code, the stop reasons and the provider's request id, and never any of the person's text.
 
 Each stage emits `ProgressStep`s: a narration line, the question being asked, the image being looked at, and short log lines marked code or AI.
 They arrive through `deps.onProgress` and are kept in `state.steps`, so a page can narrate a running audit by polling the stored state.
@@ -203,6 +234,8 @@ The site stage checks at most 150 links, six at a time, to stay inside a Worker'
 ## Running an audit for an account
 
 A signed-in person starts their own audit from `/me` (behind `PRESENCE_PROFILE_ENABLED`).
+While `PRESENCE_OPEN` is not `true`, only the GitHub accounts the owner invited at `/admin/presence` and the admin can use the profile or start an audit (`lib/presence/profile/invites.mjs`).
+Once it is open to all, an account younger than `MIN_GITHUB_ACCOUNT_AGE_DAYS` (30) that nobody invited cannot start one.
 The audit is a row in `presence_audits`, and the page only ever reads rows.
 
 ### What it reads
@@ -213,6 +246,7 @@ Everything comes from the person's presence profile (`inputs.mjs`), and nothing 
 - The GitHub login is the account that is signed in.
 - LinkedIn is the text kept from their upload, never fetched from LinkedIn.
 - The resume is the text read out of their PDF, with their target roles.
+  The resume stage also loads the PDF from the private store, for our code only.
 - The goal is the one they chose (a full-time role, contract work, customers).
 - Peers are not supplied, so the peer comparison is not part of an account's audit.
 
@@ -231,23 +265,79 @@ A Workflow was chosen over the alternatives for these reasons.
 - A Durable Object alarm could do it, but it would mean writing by hand what a Workflow already gives: durable steps, a retry per step, a sleep that costs nothing, and a history of each run in the dashboard.
 - The repo already runs its end-of-day jobs as a Workflow, so this adds no new kind of moving part.
 
+One step may take 20 minutes (`STEP_MAX_MS` in `jobs.mjs`).
+That is more than the 13 minutes one question may take with its retries (`JUDGE_MAX_MS`), because a step that is cut off is run, and billed, again.
+It is less than the 25 minutes of silence after which an audit counts as lost (`STALLED_MS`), so a step still at work is never taken for one that is gone.
+
 Where there is no Workflow (local development and the test runs) the same job runs as a loop in the server process (`runToEnd`), and the next status read picks it up again if the process restarted.
+
+### How long it takes
+
+`estimate.mjs` holds the time each part takes and adds up the parts of this audit's plan.
+
+- Measured in the recorded full run: GitHub 178 seconds, site 188, photos 78, everything together 100, the critic 222.
+- Assumed: the browser capture at 150 to 300 seconds, because the capture job has not run on GitHub Actions yet.
+- Not measured: the resume and LinkedIn at 60 to 200 seconds each, because no real run has had them.
+
+The range the page shows is a quarter under and a quarter over that sum: 7 to 13 minutes for GitHub alone, 9 to 19 with a site, 11 to 25 with everything.
+A second try after a cut-off answer can add several minutes.
+It is rare, so it is not in the range, and the page says so in words.
+
+While an audit runs the page shows the time so far beside the usual range, never a countdown.
+It says when a run is past its range, and when there has been no sign of life for three minutes (`QUIET_MS`).
+When there are more real runs, put their times in `PART_SECONDS`.
 
 ### The rules
 
 `jobs.mjs` holds the rules, and the database decides each of them, not a read followed by a write.
 
 - One at a time: a partial unique index allows one queued or running audit per account.
-- A daily cap: `AUDITS_PER_DAY` (3) per account per UTC day. An audit that ends having read nothing gives its count back.
+- A daily cap: `AUDITS_PER_DAY` (3) per account per UTC day.
+- A site limit (`budget.mjs`): all accounts together may start `SITE_AUDITS_PER_DAY` (10) audits and spend `SITE_USD_PER_DAY` ($40) per UTC day.
+  A running audit counts as `RESERVE_USD` ($4) until it is done, then as what it cost.
+  The owner is alerted at half and at all of it.
+- One audit's ceiling: past `AUDIT_MAX_USD` ($8) it asks the model nothing more and ends with what it has.
+  A question started just under the ceiling can pass it by its first answer, about $1.55 at most for the largest recorded question; a second try cannot, because it has to fit.
+- No refund once money is spent: a failed audit gives its count and its place in the day back only when it never asked the model anything.
+- The last line of defence is a monthly spend limit on the Anthropic account, which the owner sets in Anthropic's console.
 - One runner: a step holds the audit's lease while it works (`claimAudit`, 90 seconds long, renewed every 20 seconds). A second runner that reaches the same audit is told to wait and runs nothing, so a stage is never paid for twice. A runner that died stops renewing, and the next one takes over when the lease runs out.
-- A lost runner: a running audit with no heartbeat for 25 minutes is marked failed the next time anyone looks, and its count for the day comes back.
-- History: every finished audit stays as a row. The newest 2 keep their screenshots, the newest 20 their full result, and all keep their scores.
+- A lost runner: a running audit with no heartbeat for 25 minutes is marked failed the next time anyone looks or by the hourly task, whichever comes first, and its count for the day comes back when it had spent nothing.
+- History: every finished audit stays as a row. The newest 2 keep their screenshots, the newest 20 their full result, and all keep their scores. A failed audit keeps no screenshots.
+
+### When an audit ends
+
+An audit can end with a result, fail, lose its runner, or be ended because its account is being deleted (`closeObjectKeys` in `lib/presence/profile/store.mjs`).
+Each of these clears its working state, its stage and its steps along with the change of status, because they quote the person's resume and LinkedIn.
+A write that arrives after the end, or after the account is gone, changes nothing: no step, no state, no capture and no new audit.
+
+`ending.mjs` `afterEnd` then does the rest, and is safe to run any number of times.
+
+- It deletes a failed audit's screenshots from the bucket at once, and those of older finished ones. The row forgets its files only once they are deleted.
+- It sends the email, if an address was left.
+
+The hourly Worker task `audit endings` (`worker/audit-endings.ts`, `sweepAudits`) is the safety net.
+It ends audits whose runner is gone when nobody is looking, clears working data that was left behind, and runs `afterEnd` again for every audit that still has an address or a failed capture's files.
+
+### The email when it is ready
+
+A person may leave an address when they start an audit or while it runs, and close the page.
+It is optional, and it is kept in `presence_audits.notify_email` with that audit alone.
+
+- Only the audit's owner can set or clear it, and only while the audit runs: `PUT` and `DELETE /api/presence/audit/email`.
+- Taking it back is never refused, also not to someone whose invitation was taken back.
+- It is erased in the same transaction that reads it to send the email, so there is never a second email. The price is that an email the provider refuses is not tried again; the result is on the page either way.
+- Deleting the account erases it before anything else is deleted, so a delete that fails sends nothing.
+- An audit that could not be started at all sends none, because the person was told on the spot.
+- The email says that the audit is ready or that it did not finish, and links to `/me`. It holds no score, no finding and no name, because the address may be someone else's.
+- The email gate (`lib/email/gate.mjs`, kind `audit-ready`) allows 20 a day in all and 6 to one address in 30 days, and they count towards the 3 a day any visitor's address may get.
+- The address is never logged, and it is blank in the backups (`scripts/lib/snapshot.mjs`).
 
 ### The browser capture
 
 The Worker has no browser, and the repo's existing captures all run in GitHub Actions with Playwright, so the audit's capture does too.
 The audit's first step starts `.github/workflows/presence-capture.yml` with a `workflow_dispatch` (the same `GITHUB_DISPATCH_TOKEN` the nightly jobs use).
 That job runs `scripts/presence-capture.mjs --audit <id>`: it reads the addresses to open from the audit's row, opens them in headless Chromium through the filtering proxy, stores the screenshots, the rendered pages and the pictures of a person it found in the private bucket, and writes the manifest into the row.
+It names its files in the row before it stores them, and only while the audit still waits (`handover.mjs`), so a capture that comes too late or is killed half way leaves nothing in the bucket that no row knows about.
 The stages that need no capture (GitHub, resume, LinkedIn) run while the browser works.
 The audit then waits for the manifest for nine minutes at most (`CAPTURE_WAIT_MS`) and goes on without it after that, with the browser-only checks "not checked".
 The Actions log is public, so the script prints no address, no name and nothing it read.
@@ -266,7 +356,7 @@ So a site picture goes to the photo stage marked `found`, the model says what ea
 
 ### What is stored, and who sees it
 
-Three tables (`tables.mjs`, spread into `lib/schema.mjs`): `presence_audits` (the job, its state while it runs, the result, and the scores copied out), `presence_audit_steps` (the narration of a running audit, one row per step) and `presence_audit_days` (the count for the cap).
+Three tables (`tables.mjs`, spread into `lib/schema.mjs`): `presence_audits` (the job, its state and the address to tell while it runs, the result, and the scores copied out), `presence_audit_steps` (the narration of a running audit, one row per step) and `presence_audit_days` (the count for the cap).
 Deleting an account deletes its audits and their files.
 
 Uploads and captures live in the private bucket `portfoliorank-private` (binding `PRESENCE_PRIVATE`), which has no public address of any kind.
@@ -335,6 +425,8 @@ It writes `audit.json` (the result), `audit.md` (the same, readable), `state.jso
 `tests/presence-audit-score.test.mjs` covers the formula.
 `tests/presence-audit-code.test.mjs` covers the code checks against a recording of the public GitHub API and a site (`tests/fixtures/presence-audit/`).
 `tests/presence-audit-ai.test.mjs` covers the client against a stand-in for the SDK, the schemas, the fail-closed path, and a whole audit with scripted answers.
+`tests/presence-audit-inputs.test.mjs` runs a whole audit through the real client and checks that no contact detail is in any request, and covers the resume's PDF from the private store.
+`tests/presence-audit-redact.test.mjs` covers what is replaced and what is left alone.
 `tests/presence-audit-job.test.mjs` covers an account's audit as a job: picking up after a stage that failed, one audit at a time, the daily cap, one runner at a time, a lost runner, what is stored and kept, what the owner and the public are each given, the pictures found for the photo stage, and the bucket's key rules.
 `tests/presence-audit-e2e.test.mjs` plays a recorded audit (`tests/fixtures/presence-audit-run/`) through the routes and the page in a browser at phone and desktop widths, against the production build with the switch on.
 That recording is one real audit with every name, address and picture replaced.

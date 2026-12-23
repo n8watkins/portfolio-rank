@@ -35,11 +35,17 @@ import { db as database, ensureSchema } from "../lib/db";
 import { purgeGoneProfiles } from "../pipeline/not-working.mjs";
 import { INTERNAL_TOKEN_HEADER, REVALIDATE_PROFILES, internalToken } from "../lib/internal-token.mjs";
 import { emailAlertsTick } from "./email-alerts";
+import { auditSpendTick } from "./audit-spend";
+import { auditEndingsTick } from "./audit-endings";
+import type { PresenceAuditEnv } from "./presence-audit";
 import { nightWatchTick } from "./night-watch";
 import { recheckStartTick } from "./recheck-start";
+import { secondLookTick } from "./second-look";
 import { prewarmStartTick } from "./prewarm-start";
 import { runEach } from "../pipeline/hourly.mjs";
 import { reviewAutoApplyEnabled, reviewAutoApplyTick } from "./review";
+import { bucketStore } from "../lib/presence/audit/artifacts.mjs";
+import { retryDeletes } from "../lib/presence/profile/deletes.mjs";
 
 // The end-of-day Workflow (wrangler.jsonc workflows, binding NIGHT).
 export { EndOfDayWorkflow } from "./night";
@@ -224,8 +230,22 @@ const worker = {
           ["edge purge", () => purgeAfterHour(ctx, env, at)],
           // An alert at 80% of any email cap (./email-alerts.ts).
           ["email caps", () => emailAlertsTick(env as NightEnv, at)],
+          // An alert at half and at all of the day's budget for presence audits (./audit-spend.ts).
+          ["audit spend", () => auditSpendTick(env as NightEnv, at)],
+          // Presence audits whose runner is gone, and any the end of which was cut short (./audit-endings.ts).
+          ["audit endings", () => auditEndingsTick(env as PresenceAuditEnv, at)],
+          // Files people removed that the bucket would not delete, until it does (../lib/presence/profile/deletes.mjs).
+          ["presence file deletes", async () => {
+            await ensureSchema();
+            return retryDeletes(database(), env.PRESENCE_PRIVATE ? bucketStore(env.PRESENCE_PRIVATE) : null);
+          }],
           // An alert when last night's run never started or died (./night-watch.ts).
           ["night watch", () => nightWatchTick(env as NightEnv, at)],
+          // Sites GitHub's machine could not connect to are tried from here before they count as failing (./second-look.ts).
+          ["second look", async () => {
+            await ensureSchema();
+            return secondLookTick(at, { db: database() });
+          }],
           // Tiers by ELO (./tiers.ts): the daily cutoffs when due (a background write). Profiles show the letter only with
           // RANKING_V2, so only then do the ones whose letter changed leave the edge cache.
           ["tiers", () => tiersTick(at, { purgeTags: /^true$/i.test(String(env.RANKING_V2 ?? "")) ? purgeTagsOf(ctx) : undefined })],

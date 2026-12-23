@@ -32,14 +32,15 @@ The grader hand-off this replaced (2026-12-13) never ran in production; its `que
 Owner, 2026-12-13: "discovery should just be automatic unless there's a question that it's a portfolio, which you can have some condition for; then it goes to me for review."
 The condition is code, in `pipeline/discovery/confidence.mjs`, with its thresholds as named constants (no AI decides).
 
-- **Clearly a portfolio** when the page has all four of: a person's name, a role or technical words (`MIN_ROLE_WORDS`), work shown (at least `MIN_WORK_LINKS` project, demo or work link, a projects or work heading, or a resume), and a way to contact (an email link, a contact page or form, LinkedIn, a booking link, or contact words).
-  And none of: product or company words, a blog title, a template's own demo address, an unclear field (`other`), or a thin page (fewer than `MIN_TEXT_CHARS` characters of text, or a page built only by scripts).
+- **Clearly a portfolio** when the page has all four of: a person's name (`pageOwner` in `check.mjs`: from the title, the main heading or an introduction such as "Hi, I'm Jane"; two capitalised words found only in the page's text are usually its menu and count only when the address has them), a role or technical words (`MIN_ROLE_WORDS`), work shown (at least `MIN_WORK_LINKS` project, demo or work link, a projects or work heading, or a resume), and a way to contact (an email link, a contact page or form, LinkedIn, a booking link, or contact words).
+  And none of: product, company or school words, a blog title, one project's page (`/projects/<name>`), a demo or template's own page, an unclear field (`other`), or a thin page (fewer than `MIN_TEXT_CHARS` characters of text, or a page built only by scripts).
   A page the rule could not read (a bot checkpoint, or a language it cannot read) is never clear: it always goes to the owner.
   The site becomes `approved`, decided by `rule:discovery-clear`.
 - **Anything else** gets a row on the owner's review page (`status_reviews`, batch `discovery`, group "Found by discovery, not clearly a portfolio") with the reasons it was unsure, at most `REVIEW_WAITING_MAX` waiting at once; the rest stay `pending` until he has decided some.
   "Add to the list" makes it `approved`, decided by him; "Leave it off" drops it as `not_portfolio`, and discovery never suggests it again.
 - **Listing** (`list.mjs`, in `sync-upstream.yml` after the owner's relists): every `approved` site goes into `data/additions.json` as `{ name, url, source: "discovery" }` and into `feed.json`, and its row becomes `listed` with the time.
   The sites the owner confirmed go first and are not capped; the rule's are listed oldest first, at most `AUTO_LIST_PER_DAY` (150) a Pacific day.
+  The rule's listing is paused since 2026-12-21 (`AUTO_LISTING` in `confidence.mjs`): its sites stay `approved` and wait, and only the owner's confirmations are listed.
   From there it is like any listed site: the roster sync adds it, the nightly capture measures it, and its place starts from its code score; people's votes move it from there.
   A site an exclusion keeps out (`data/excluded.json`) is never listed and is dropped as `excluded`; one already on the list is marked `listed` without a new entry and uses no place in the day's pace.
   A `listed` site whose entry is missing from `additions.json` (a data pull request that never merged) is written again on the next run.

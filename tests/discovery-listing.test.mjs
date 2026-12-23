@@ -14,7 +14,7 @@ import { migrate } from "../lib/schema.mjs";
 import { TRIAL, addFound, seen, seenKey, settle } from "../lib/discovery/sites.mjs";
 import { trialField, trialSites } from "../lib/discovery/trial.mjs";
 import { DISCOVERY_BATCH, GROUPS, confirmedRelists, decideReviews } from "../lib/reviews/store.mjs";
-import { AUTO_LIST_PER_DAY, MIN_TEXT_CHARS, REVIEW_WAITING_MAX, confidence, signalsOf, unsureText } from "../pipeline/discovery/confidence.mjs";
+import { AUTO_LISTING, AUTO_LIST_PER_DAY, MIN_TEXT_CHARS, REVIEW_WAITING_MAX, confidence, signalsOf, unsureText } from "../pipeline/discovery/confidence.mjs";
 import { filterPage, trialRules } from "../pipeline/discovery/filter.mjs";
 import { RULE_ACTOR, route } from "../pipeline/discovery/route.mjs";
 import { DISCOVERY_SOURCE, listDiscovered, planDiscoveryAdditions } from "../pipeline/discovery/list.mjs";
@@ -101,7 +101,7 @@ test("trial: the tag is written with the row, kept through the route and the lis
   assert.equal((await tag("https://sam.video/")).trial, TRIAL);
   // Listed: the public additions entry has no tag; the database keeps it with the address for good.
   const dir = dataDir();
-  await listDiscovered(db, { dataDir: dir, now: NOW });
+  await listDiscovered(db, { dataDir: dir, now: NOW, perDay: AUTO_LIST_PER_DAY });
   const added = JSON.parse(fs.readFileSync(path.join(dir, "additions.json"), "utf8"));
   assert.deepEqual(added.find((a) => a.url === "https://sam.video/"), { name: "Sam Ortiz", url: "https://sam.video/", source: DISCOVERY_SOURCE });
   assert.doesNotMatch(fs.readFileSync(path.join(dir, "additions.json"), "utf8"), /trial|scope-2026/);
@@ -224,6 +224,19 @@ test("listing: at most the day's pace, oldest first; the next day carries on; fi
     ["https://s4.dev/", NEXT_DAY.toISOString()],
   ]);
   assert.equal((await seen(db, "https://s5.dev/")).reason, "excluded");
+});
+
+test("listing paused: the rule's sites wait as approved, and the owner's confirmations are still listed", async () => {
+  assert.equal(AUTO_LISTING, false);
+  const db = await freshDb();
+  await pending(db, [1, 2].map((n) => ({ url: `https://s${n}.dev/` })));
+  await route(db, { now: NOW });
+  await db.execute({ sql: "UPDATE discovery_sites SET decided_by = 'admin:owner' WHERE id = ?", args: [BigInt(seenKey("https://s2.dev/"))] });
+  const dir = dataDir();
+  const r = await listDiscovered(db, { dataDir: dir, now: NOW });
+  assert.deepEqual([r.listed, r.waiting], [1, 1]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, "additions.json"), "utf8")).map((a) => a.url), ["https://s2.dev/"]);
+  assert.equal((await seen(db, "https://s1.dev/")).status, "approved");
 });
 
 test("the review page's words for a discovery row: Add to the list, or Leave it off", () => {

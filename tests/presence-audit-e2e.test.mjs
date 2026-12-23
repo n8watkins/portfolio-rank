@@ -9,7 +9,7 @@
 // and its rows, the capture store, the result, the page.
 //
 // PRESENCE_SHOTS_DIR saves a screenshot of each state.
-import { after, before, test } from "node:test";
+import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import net from "node:net";
@@ -20,7 +20,11 @@ import { createClient } from "@libsql/client";
 import { chromium } from "playwright";
 import { sessionCookie, sessionToken } from "./helpers/session.mjs";
 import { makeJpeg } from "./helpers/presence-files.mjs";
-import { AUDITS_PER_DAY } from "../lib/presence/audit/jobs.mjs";
+import { folderStore } from "../lib/presence/audit/artifacts.mjs";
+import { installCapture } from "../lib/presence/audit/fixture.mjs";
+import { addressHash } from "../lib/email/gate.mjs";
+import { AUDITS_PER_DAY, newAuditId } from "../lib/presence/audit/jobs.mjs";
+import { putFile } from "../lib/presence/profile/store.mjs";
 
 const OFF = process.env.E2E_BASE_URL;
 const DB_URL = process.env.E2E_DB_URL;
@@ -50,7 +54,7 @@ before(async () => {
   const port = await freePort();
   ON = `http://localhost:${port}`;
   server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(port)], {
-    env: { ...process.env, PRESENCE_PROFILE_ENABLED: "true", PRESENCE_TEST_FILES_DIR: FILES_DIR, PRESENCE_AUDIT_FIXTURE: FIXTURE, PRESENCE_AUDIT_FIXTURE_STEP_MS: String(STEP_MS), PORT: String(port), E2E_BASE_URL: ON, SITE_URL: ON },
+    env: { ...process.env, PRESENCE_PROFILE_ENABLED: "true", PRESENCE_OPEN: "true", PRESENCE_TEST_FILES_DIR: FILES_DIR, PRESENCE_AUDIT_FIXTURE: FIXTURE, PRESENCE_AUDIT_FIXTURE_STEP_MS: String(STEP_MS), PORT: String(port), E2E_BASE_URL: ON, SITE_URL: ON },
     stdio: "ignore",
     detached: true,
   });
@@ -63,6 +67,10 @@ before(async () => {
     await new Promise((r) => setTimeout(r, 1000));
   }
   throw new Error("the server with the presence profile on did not start");
+});
+// The site's limit of audits a day is all accounts' together: each test here gets a fresh day.
+beforeEach(async () => {
+  if (!skip) await db.execute("DELETE FROM presence_audit_spend");
 });
 after(() => {
   try {
@@ -236,6 +244,77 @@ test("an account that has added nothing still has its GitHub to audit, and only 
   assert.equal(done.result.surfaces.github.status, "read");
   assert.deepEqual([done.result.surfaces.site.status, done.result.surfaces.site.score], ["missing", null], "no site was given, so none was audited");
   assert.equal(done.result.hasShots, false, "and no browser was asked for");
+});
+
+// ---------------------------------------------------------------------------
+// The email when it's ready
+// ---------------------------------------------------------------------------
+
+const addressOf = async (id) => (await db.execute({ sql: "SELECT notify_email FROM presence_audits WHERE id = ?", args: [id] })).rows[0]?.notify_email ?? null;
+/** Every email to one address, once `n` are there (the last one is sent just after the audit's row says done). */
+async function mailTo(to, n) {
+  for (let i = 0; ; i++) {
+    const { rows } = await db.execute({ sql: "SELECT kind, subject, text FROM email_outbox WHERE to_addr = ? ORDER BY id", args: [to] });
+    if (rows.length >= n || i > 40) return rows;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+test("an address given with an audit gets one email when it ends, is its owner's alone, and is erased", { skip, timeout: 240000 }, async () => {
+  const cookie = await account(8850, "audit-mail");
+  const stranger = await account(8851, "audit-mail-stranger");
+  const start = (body, who = cookie) => api("POST", "/api/presence/audit", body, who);
+  const change = (method, body, who = cookie, options) => api(method, "/api/presence/audit/email", body, who, options);
+
+  // Checked before anything starts.
+  for (const email of ["nope", "a@b", "a b@example.com", "a@example.com,b@example.com", "a@example.com\nBcc: b@example.com", 7, { a: 1 }]) {
+    const out = await start({ email });
+    assert.deepEqual([out.status, out.body.error], [400, "bad_email"], JSON.stringify(email));
+  }
+  assert.deepEqual(await auditRows("gh:8850"), [], "nothing started");
+
+  const started = await start({ email: "  ada-mail@example.com " });
+  assert.equal(started.status, 202);
+  const audit = started.body.id;
+  assert.equal(await addressOf(audit), "ada-mail@example.com");
+  assert.equal((await api("GET", "/api/presence/audit", undefined, cookie)).body.running.email, "ada-mail@example.com", "its owner sees which address it is");
+
+  // Nobody else can read, set or clear it, and it takes a real address from this site.
+  assert.ok(!JSON.stringify((await api("GET", "/api/presence/audit", undefined, stranger)).body).includes("ada-mail"));
+  assert.equal((await change("PUT", { audit, email: "thief@example.com" }, stranger)).status, 409);
+  assert.equal((await change("DELETE", { audit }, stranger)).status, 409);
+  assert.equal((await change("PUT", { audit, email: "x@example.com" }, "")).status, 401);
+  assert.equal((await change("PUT", { audit, email: "x@example.com" }, cookie, { origin: "https://evil.example" })).status, 403);
+  assert.equal((await change("PUT", { audit, email: "nope" })).body.error, "bad_email");
+  assert.equal(await addressOf(audit), "ada-mail@example.com", "none of that changed it");
+
+  // Its owner can take it back and give another.
+  assert.deepEqual((await change("DELETE", { audit })).body, { email: null });
+  assert.equal(await addressOf(audit), null);
+  assert.deepEqual((await change("PUT", { audit, email: "ada-second@example.com" })).body, { email: "ada-second@example.com" });
+
+  const done = await settled(cookie);
+  const mail = await mailTo("ada-second@example.com", 1);
+  assert.equal(mail.length, 1);
+  assert.deepEqual([mail[0].kind, mail[0].subject], ["audit-ready", "Your PortfolioRank audit is ready"]);
+  assert.ok(mail[0].text.includes(`${ON}/me`));
+  assert.ok(!mail[0].text.includes(done.result.headline) && !/score/i.test(mail[0].text), "it says nothing of the result");
+  assert.equal(await addressOf(audit), null, "erased");
+  assert.equal((await mailTo("ada-mail@example.com", 0)).length, 0, "the address taken back got nothing");
+  assert.equal((await change("PUT", { audit, email: "late@example.com" })).body.error, "not_running");
+  await settled(cookie);
+  assert.equal((await mailTo("ada-second@example.com", 1)).length, 1, "looking again sends nothing");
+
+  // An address that had its emails for the day is refused before anything starts, without saying why.
+  const sent = (await db.execute({ sql: "SELECT at, day, kind, to_hash FROM email_sends WHERE to_hash = ?", args: [addressHash("ada-second@example.com")] })).rows;
+  assert.equal(sent.length, 1);
+  for (let i = 0; i < 2; i++) await db.execute({ sql: "INSERT INTO email_sends (at, day, kind, to_hash, status) VALUES (?, ?, ?, ?, 'sent')", args: [sent[0].at, sent[0].day, sent[0].kind, sent[0].to_hash] });
+  const refused = await start({ email: "ada-second@example.com" }, stranger);
+  assert.deepEqual([refused.status, refused.body.error], [503, "email_unavailable"]);
+  assert.deepEqual(await auditRows("gh:8851"), []);
+
+  // And the switch being off, there is no such route.
+  assert.equal((await change("PUT", { audit, email: "x@example.com" }, cookie, { base: OFF })).status, 404);
 });
 
 // ---------------------------------------------------------------------------
@@ -455,6 +534,154 @@ test("in a browser: press Audit, watch it work, read the result, tick fixes and 
 
       assert.deepEqual(errors, [], "no script error on the page");
       assert.deepEqual(outside, [], "the page asked nothing outside this site");
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+/** An audit someone else is running: this server finds it held and only reads it. */
+async function heldAudit(raterId, { minutes, quietMinutes = 0, email = null }) {
+  const id = newAuditId();
+  const at = (ms) => new Date(Date.now() - ms).toISOString();
+  const steps = RECORDED.steps.filter((s) => s.stage !== "critic" || s.kind === "start").map((s, seq) => ({ ...s, seq }));
+  const manifest = await installCapture(FIXTURE, folderStore(FILES_DIR), { env: "test", auditId: id });
+  await db.execute({
+    sql: `INSERT INTO presence_audits (id, rater_id, status, plan, stage, capture, created_at, started_at, heartbeat_at, lease, lease_until, notify_email)
+          VALUES (?, ?, 'running', ?, 'critic', ?, ?, ?, ?, 'elsewhere', ?, ?)`,
+    args: [id, raterId, JSON.stringify(["github", "site", "photo", "together", "critic"]), JSON.stringify({ status: "ready", manifest }), at(minutes * 60_000), at(minutes * 60_000), at(quietMinutes * 60_000), at(-3600_000), email],
+  });
+  await db.batch(steps.map((s) => ({ sql: "INSERT INTO presence_audit_steps (audit_id, seq, step) VALUES (?, ?, ?)", args: [id, s.seq, JSON.stringify(s)] })));
+  return id;
+}
+
+/** One state for the owner to look at: a tall window from the top of the page, so the fixed bars sit at its edges. */
+async function state(page, name, view) {
+  if (!SHOTS) return;
+  fs.mkdirSync(SHOTS, { recursive: true });
+  await pictures(page);
+  await page.setViewportSize({ width: VIEWS[view].width, height: view === "phone" ? 1720 : 1240 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(SHOTS, `${name}-${view}.png`) });
+  await page.setViewportSize(VIEWS[view]);
+}
+
+test("in a browser: what is sent, how long it takes, a slow one, a failed one, and the email", { skip, timeout: 280000 }, async () => {
+  const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
+  try {
+    for (const [view, id, login] of [["phone", 8852, "Audit-Wait-Phone"], ["wide", 8853, "Audit-Wait-Wide"]]) {
+      const rater = `gh:${id}`;
+      await account(id, login);
+      const { context, page } = await open(browser, { id, login, view });
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(String(e)));
+      const words = async (testid) => ((await page.getByTestId(testid).textContent()) ?? "").replace(/\s+/g, " ");
+      const fits = async (when) => {
+        assert.equal(await sideways(page), 0, `${view}, ${when}: no sideways scroll`);
+        assert.deepEqual(await nameless(page), [], `${view}, ${when}`);
+      };
+
+      // Before: who writes it and what is sent, only what this person has given.
+      await page.goto(`${ON}/me`, { waitUntil: "networkidle" });
+      let note = await words("audit-consent");
+      assert.match(note, /Claude, an AI made by Anthropic, writes the audit/);
+      assert.match(note, /screenshots and text of your sites/);
+      assert.match(note, /Email addresses and phone numbers in the text are hidden first/);
+      assert.doesNotMatch(note, /resume|LinkedIn/, "nothing they have not given");
+      for (const [slot, format, name, text] of [["resume", "pdf", "ada-resume.pdf", "Ada Lovelace. Staff engineer."], ["linkedin", "linkedin-pdf", "ada-linkedin.pdf", "Ada Lovelace. Engineer."]]) {
+        await putFile(db, { id: `${slot}-${id}`, raterId: rater, slot, format, objectKey: `private/presence/test/${`${slot}${id}`.padEnd(43, "x")}`, name, bytes: 48_000, text });
+      }
+      await page.reload({ waitUntil: "networkidle" });
+      note = await words("audit-consent");
+      assert.match(note, /the text of your resume, the text of your LinkedIn/);
+      assert.equal(await page.getByTestId("audit-consent").locator("a").getAttribute("href"), "/privacy#profile");
+      assert.match(await page.locator("form", { has: page.getByTestId("audit-start") }).textContent(), /Usually \d+ to \d+ minutes/);
+      const box = await page.getByTestId("audit-start").boundingBox();
+      assert.ok(box && box.y + box.height < VIEWS[view].height, `${view}: the button is still in the first screen`);
+      await fits("before");
+      await state(page, "1-before", view);
+
+      // A wrong address starts nothing and says why.
+      await page.getByTestId("audit-email").fill("ada@");
+      await page.getByTestId("audit-start").click();
+      await page.getByRole("alert").filter({ hasText: "email address" }).waitFor();
+      assert.deepEqual(await auditRows(rater), []);
+
+      // One that runs longer than usual.
+      const slow = await heldAudit(rater, { minutes: 27 });
+      await page.reload({ waitUntil: "networkidle" });
+      assert.match(await words("audit-time"), /27 min so far, usually \d+ to \d+ min · now checking its own findings · 4 of 4 read/);
+      assert.match(await words("audit-long"), /taking longer than usual/);
+      await fits("long");
+      await state(page, "3-running-long", view);
+
+      // The address can still be given, and taken back.
+      const to = `wait-${view}@example.com`;
+      const form = page.getByTestId("audit-email-form");
+      await form.getByRole("button").click();
+      await form.getByRole("alert").waitFor();
+      await form.getByTestId("audit-email").fill(to);
+      await form.getByRole("button").click();
+      const kept = page.getByTestId("audit-email-kept");
+      await kept.waitFor();
+      assert.ok((await words("audit-email-kept")).includes(to));
+      assert.equal(await addressOf(slow), to);
+      await fits("address kept");
+      await state(page, "3-running-long-email-kept", view);
+      await kept.getByRole("button").click();
+      await form.waitFor();
+      assert.equal(await addressOf(slow), null);
+      await form.getByTestId("audit-email").fill(to);
+      await form.getByRole("button").click();
+      await kept.waitFor();
+
+      // Its runner went quiet: the page says so.
+      await db.execute({ sql: "UPDATE presence_audits SET heartbeat_at = ? WHERE id = ?", args: [new Date(Date.now() - 7 * 60_000).toISOString(), slow] });
+      await page.getByTestId("audit-quiet").waitFor();
+      assert.match(await words("audit-quiet"), /Nothing has moved for 7 minutes/);
+      assert.equal(await page.getByTestId("audit-long").count(), 0, "one message at a time");
+      await state(page, "4-running-quiet", view);
+
+      // And past the limit the page itself ends it: said on screen, one honest email, the address gone.
+      await db.execute({ sql: "UPDATE presence_audits SET heartbeat_at = ? WHERE id = ?", args: [new Date(Date.now() - 26 * 60_000).toISOString(), slow] });
+      await page.getByTestId("audit-failed").waitFor();
+      assert.match(await words("audit-failed"), /did not finish/);
+      await fits("failed");
+      await state(page, "5-failed", view);
+      assert.deepEqual((await mailTo(to, 1)).map((m) => m.subject), ["Your PortfolioRank audit didn't finish"]);
+      assert.equal(await addressOf(slow), null);
+
+      // Started again with an address: running, then ready, with one email.
+      await page.getByTestId("audit-email").fill(to);
+      await page.getByTestId("audit-start").click();
+      await page.getByTestId("audit-live").waitFor();
+      assert.ok((await words("audit-email-kept")).includes(to));
+      assert.match(await words("audit-time"), /Under a minute so far, usually/);
+      await page.locator(".pp-view img").first().waitFor({ timeout: 60000 });
+      await state(page, "2-running", view);
+      await page.getByTestId("audit-score").waitFor({ timeout: 90000 });
+      assert.deepEqual((await mailTo(to, 2)).map((m) => m.subject), ["Your PortfolioRank audit didn't finish", "Your PortfolioRank audit is ready"]);
+      // With a result there is one line and the link, not the whole note.
+      assert.equal(await page.getByTestId("audit-consent").count(), 0);
+      assert.match(await words("audit-consent-short"), /Claude, an AI made by Anthropic/);
+      await fits("ready");
+      await state(page, "6-ready", view);
+
+      // A part that could not be read says why, once.
+      const why = "The AI's answer for this part came back unfinished or unusable, so there was nothing we could show you. This part is left out of your score, not marked down. Your next audit will try it again.";
+      const { rows } = await db.execute({ sql: "SELECT id, result FROM presence_audits WHERE rater_id = ? AND status = 'done'", args: [rater] });
+      const result = JSON.parse(rows[0].result);
+      Object.assign(result.surfaces.resume, { status: "failed", score: null, checks: [], error: why });
+      await db.execute({ sql: "UPDATE presence_audits SET result = ? WHERE id = ?", args: [JSON.stringify(result), rows[0].id] });
+      await page.reload({ waitUntil: "networkidle" });
+      const all = (await page.locator("main").textContent()).replace(/\s+/g, " ");
+      assert.equal(all.split("came back unfinished").length, 2, "said once");
+      assert.equal(all.split("left out of your score").length, 2, "and nothing repeats it");
+      await fits("a part that failed");
+      if (SHOTS) await page.getByTestId("audit-ledger").screenshot({ path: path.join(SHOTS, `7-ready-one-part-failed-${view}.png`) });
+      assert.deepEqual(errors, []);
       await context.close();
     }
   } finally {

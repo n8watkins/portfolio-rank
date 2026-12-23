@@ -27,7 +27,9 @@
 //   connection, a temporary DNS failure on the runner, a browser that could
 //   not start or crashed, or the check itself crashing, each after a retry
 //   and the browser's second opinion. A definite answer from either opinion
-//   (refused, a connect timeout, an HTTP error) is still a failure
+//   (refused, an HTTP error) is still a failure; a connection that never
+//   opened is one only when Cloudflare's network cannot reach the site either
+//   (./second-look.mjs)
 //   a run that could not tell for over MAX_UNKNOWN_SHARE of the sites, or
 //   whose browser never started, records nothing and fails; a site unknown
 //   for UNKNOWN_DAYS_TO_OWNER days running goes to the owner (/admin/alerts)
@@ -99,6 +101,7 @@ import {
   reasonClass,
 } from "./not-working.mjs";
 import { listKey } from "./list-key.mjs";
+import { askSecondLook, secondLooks } from "./second-look.mjs";
 import { isHiddenRow } from "../lib/hidden.mjs";
 import { GRADER_POOL_KEY } from "../lib/grader/report.mjs";
 import { clearPoolStatement } from "../lib/games/pool.mjs";
@@ -346,6 +349,8 @@ const gateWall = (gate) =>
 // are not on the list: nothing answers at the address.
 const BROWSER_TRANSIENT =
   /Timeout \d+ms exceeded|net::ERR_(CONNECTION_RESET|CONNECTION_CLOSED|EMPTY_RESPONSE|HTTP2_PROTOCOL_ERROR|QUIC_PROTOCOL_ERROR|SPDY_PROTOCOL_ERROR|TIMED_OUT|NETWORK_CHANGED|NETWORK_IO_SUSPENDED|NAME_RESOLUTION_FAILED|INTERNET_DISCONNECTED|ABORTED)\b/i;
+// The browser never got a connection: the site may be down, or only out of this machine's reach (./second-look.mjs).
+const BROWSER_NO_CONNECTION = /ERR_(CONNECTION_TIMED_OUT|ADDRESS_UNREACHABLE)\b/;
 // The browser itself failing, not the site: it could not start (render.mjs
 // BrowserUnavailableError, Playwright's "browserType.launch: Executable doesn't
 // exist"), the tab or the browser crashed or closed, or the check's own code
@@ -418,7 +423,7 @@ export async function checkSite(
     if (!render) {
       if (wall || (gate.status !== "error" && (gate.httpStatus === 202 || CHALLENGE_MARKUP.test(String(gate.html ?? ""))))) return blocked(gate.httpStatus, finalUrl);
       if (gate.transient) return unknown(gate.reason, finalUrl);
-      return { ok: false, reason: gate.status === "error" ? gate.reason : "renders blank", finalUrl };
+      return { ok: false, reason: gate.status === "error" ? gate.reason : "renders blank", finalUrl, noConnection: gate.noConnection };
     }
     let page;
     rendered = true;
@@ -438,8 +443,8 @@ export async function checkSite(
       // name that does not resolve) even over a plain request that only timed out or was dropped, and
       // the plain request's (refused, connect timeout, TLS, an HTTP error) when the browser told nothing.
       // A browser that broke gave no second opinion at all: the check is incomplete, so inconclusive.
-      if (!broke && !BROWSER_TRANSIENT.test(String(e?.message ?? e))) return { ok: false, reason: `does not load (${browserSaid})`, finalUrl };
-      if (!broke && gate.status === "error" && !gate.transient) return { ok: false, reason: `does not load (${gate.reason})`, finalUrl };
+      if (!broke && !BROWSER_TRANSIENT.test(String(e?.message ?? e))) return { ok: false, reason: `does not load (${browserSaid})`, finalUrl, noConnection: BROWSER_NO_CONNECTION.test(browserSaid) };
+      if (!broke && gate.status === "error" && !gate.transient) return { ok: false, reason: `does not load (${gate.reason})`, finalUrl, noConnection: gate.noConnection };
       // Neither opinion learned anything about the site: inconclusive, never a failed check.
       return unknown(`${gate.status === "error" ? gate.reason : "plain request answered"}; browser: ${browserSaid}`, finalUrl, broke?.launch ? { browserDown: true } : {});
     }
@@ -450,9 +455,9 @@ export async function checkSite(
     if (String(page.finalUrl ?? "").startsWith("chrome-error://")) {
       // render.mjs passes the failed navigation's error (navError); the page's own text is the fallback.
       const code = `${page.navError ?? ""} ${page.text ?? ""}`.match(/\b(ERR_[A-Z0-9_]+)\b/)?.[1];
-      if (code && !BROWSER_TRANSIENT.test(`net::${code}`)) return { ok: false, reason: BROWSER_ERROR_PAGE, finalUrl };
+      if (code && !BROWSER_TRANSIENT.test(`net::${code}`)) return { ok: false, reason: BROWSER_ERROR_PAGE, finalUrl, noConnection: BROWSER_NO_CONNECTION.test(code) };
       if (wall) return blocked(gate.httpStatus, finalUrl);
-      if (gate.status === "error" && !gate.transient) return { ok: false, reason: `does not load (${gate.reason})`, finalUrl };
+      if (gate.status === "error" && !gate.transient) return { ok: false, reason: `does not load (${gate.reason})`, finalUrl, noConnection: gate.noConnection };
       return unknown(`the browser's error page${code ? ` (${code})` : ""}`, finalUrl);
     }
     finalUrl = page.finalUrl || finalUrl;
@@ -712,6 +717,20 @@ export async function runHealthCheck({
   });
   const results = checked.slice(0, entries.length);
   const controlResults = checked.slice(entries.length);
+  // A site this machine could not connect to is failing only when Cloudflare's network got nothing from it
+  // either (./second-look.mjs); until it has answered, and when it did reach the site, this check could not tell.
+  const noConnection = results.filter((r) => r.ok === false && r.noConnection);
+  if (noConnection.length) {
+    const canAsk = (await columnsOf(db, "second_looks")).size > 0;
+    const seen = canAsk ? await secondLooks(db, noConnection.map((r) => r.url), now) : { unreachable: new Set(), reached: new Set() };
+    for (const r of noConnection) {
+      if (seen.unreachable.has(r.url)) continue;
+      const said = seen.reached.has(r.url) ? "Cloudflare reaches it" : "waiting for a try from Cloudflare";
+      log(`${r.url} - could not connect from here; ${said}: not counted`);
+      Object.assign(r, unknown(`${r.reason}; ${said}`, r.finalUrl));
+    }
+    if (canAsk && !dryRun) await askSecondLook(db, noConnection.map((r) => r.url), now);
+  }
 
   const abort = (message, extra = {}) => ({ aborted: true, checked: entries.length, message, ...extra });
   // The runner, not the sites: nothing is recorded, and the job fails so the owner hears of it.
@@ -775,7 +794,7 @@ export async function runHealthCheck({
   // https://www.gianlucafiore.it serves the site). That address passing means the site works: the failure
   // is not counted, and health_marks.answers_at records where it answers for the owner's Health pool page.
   // Never another host: that is a move (redirectVerdict).
-  const rescueOf = (r) => (r.ok === false ? sameSiteAddress(r.url, rows.get(r.url)) : null);
+  const rescueOf = (r) => (r.ok === false || (r.ok === null && r.noConnection) ? sameSiteAddress(r.url, rows.get(r.url)) : null);
   const rescues = results.filter((r) => rescueOf(r));
   if (rescues.length) {
     await mapPool(rescues, concurrency, async (r) => {
@@ -786,6 +805,7 @@ export async function runHealthCheck({
       Object.assign(r, { ok: true, reason: "", finalUrl: again.finalUrl ?? at, signals: again.signals, answersAt: at, listedFailed: r.reason });
       delete r.moved;
       delete r.hijack;
+      delete r.unknown;
     });
   }
 
