@@ -58,8 +58,8 @@ function ProfileSection() {
       <LegalSubheading>What the AI gets</LegalSubheading>
       <Bullets
         items={[
-          "An audit is written by Claude, an AI made by Anthropic. It's sent the text of your resume and LinkedIn, your photos, screenshots and text from your site, and your public GitHub profile and projects.",
-          "Email addresses and phone numbers in that text are swapped for placeholders before it's sent. One that shows in a screenshot of your site can still be seen.",
+          "An audit is written by Claude, an AI made by Anthropic. It's sent the text and links in your resume, the text of your LinkedIn, your photos, screenshots and text from your site, and your public GitHub profile and projects.",
+          "Email addresses and phone numbers in that text are swapped for placeholders before it's sent. One written in an unusual way can slip through. One that shows in a screenshot of your site can still be seen.",
           "Under its business terms, Anthropic may not train its models on what I send. It deletes it within 30 days, unless its safety systems flag something or the law requires it to be kept longer. Flagged content can be kept for up to 2 years.",
           "The AI is told not to identify you, and not to comment on your age, looks, ethnicity, gender or health. Your face is never matched against other photos to work out who you are.",
           "Your uploads are never sent to Google Gemini, never used to rank portfolios and never used in a blog post.",

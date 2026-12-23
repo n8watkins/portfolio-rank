@@ -128,8 +128,9 @@ This is what it stores and who sees it.
 ### What the AI gets
 
 - An audit is written by Claude, an AI made by Anthropic.
-  It's sent the text of your resume and LinkedIn, your photos, screenshots and text from your site, and your public GitHub profile and projects.
+  It's sent the text and links in your resume, the text of your LinkedIn, your photos, screenshots and text from your site, and your public GitHub profile and projects.
 - Email addresses and phone numbers in that text are swapped for placeholders before it's sent.
+  One written in an unusual way can slip through.
   One that shows in a screenshot of your site can still be seen.
 - Under its business terms, Anthropic may not train its models on what I send.
   It deletes it within 30 days, unless its safety systems flag something or the law requires it to be kept longer.

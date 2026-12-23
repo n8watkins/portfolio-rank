@@ -73,7 +73,7 @@ function Upload({ file, onRemoved }: { file: StoredFile; onRemoved: () => void }
       </div>
       {(state === "asking" || state === "busy") && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-          <p className="mr-auto text-mute">Delete this file for good?</p>
+          <p className="w-full text-mute sm:mr-auto sm:w-auto">Delete this file for good?</p>
           <button type="button" autoFocus onClick={() => setState("idle")} disabled={state === "busy"} className={button}>
             Keep it
           </button>
