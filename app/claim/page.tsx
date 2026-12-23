@@ -80,7 +80,7 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
               placeholder="yourname.dev"
               autoComplete="url"
               required
-              className="h-11 min-w-0 flex-1 rounded-lg border border-edge bg-bg px-3 text-sm outline-none focus:border-accent"
+              className="h-11 w-full min-w-0 rounded-lg border border-edge bg-bg px-3 text-base outline-none focus:border-accent sm:flex-1 sm:text-sm"
             />
             <button type="submit" className={btnPrimary}>
               Find it

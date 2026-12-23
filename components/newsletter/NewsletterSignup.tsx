@@ -1,6 +1,7 @@
 "use client";
 
 import { useNewsletterStatus } from "./useNewsletterOn";
+import { useBlogLive } from "@/components/shell/useBlogLive";
 import { readersLine } from "@/lib/newsletter/count.mjs";
 import { useRef, useState } from "react";
 import { usePathname } from "next/navigation";
@@ -29,7 +30,8 @@ const ERRORS: Record<string, string> = {
  * form, for /blog and the footer). Renders nothing until the newsletter is
  * known to be live (useNewsletterStatus: the build flag and the owner's
  * switch). From PUBLIC_COUNT_MIN confirmed subscribers it says how many
- * ("Join 37 readers."); below that, nothing about the count.
+ * ("Join 37 readers."); below that, nothing about the count. Until the blog
+ * has a published post it says so, and promises only the first one.
  */
 export function NewsletterSignup({ form, layout = "stack", className = "" }: { form: SignupForm; layout?: "stack" | "wide"; className?: string }) {
   const token = useRef<string | null>(null);
@@ -38,6 +40,8 @@ export function NewsletterSignup({ form, layout = "stack", className = "" }: { f
   const [armed, setArmed] = useState(false);
   const path = usePathname() ?? "";
   const { on, readers } = useNewsletterStatus();
+  // A page under /blog/ is a post or a tag of posts, whatever the check says.
+  const hasPosts = useBlogLive() || /^\/blog\/./.test(path);
   if (!on) return null;
   // The blog's pages have their own sign-up, which the footer's would repeat
   // just below; so does a profile, whose rail has one (components/profile-next/Rail.tsx);
@@ -96,11 +100,13 @@ export function NewsletterSignup({ form, layout = "stack", className = "" }: { f
         <Mail className="h-3.5 w-3.5" aria-hidden /> Newsletter
       </p>
       <h2 id={id} className={`mt-2 font-bold tracking-tight text-balance ${layout === "wide" ? "text-xl sm:text-2xl" : "text-lg"}`}>
-        New posts by email
+        {hasPosts ? "New posts by email" : "Get the first post by email"}
       </h2>
       <p className="mt-1.5 text-sm leading-relaxed text-mute text-pretty">
-        What the best developer portfolios do, from PortfolioRank&apos;s own data. One email a post, at most two a week.
-        {readers != null && (
+        {hasPosts
+          ? "What the best developer portfolios do, from PortfolioRank's own data. One email a post, at most two a week."
+          : "What the best developer portfolios do, from PortfolioRank's own data. No posts are out yet: sign up and we'll email you the first one, then one email a post, at most two a week."}
+        {hasPosts && readers != null && (
           <>
             {" "}
             <span className="font-semibold text-ink" data-newsletter-readers={readers}>

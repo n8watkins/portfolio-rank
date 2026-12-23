@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { SITE } from "@/lib/site";
+import { SUBMIT_LINK } from "@/lib/nav";
 
 const ITEMS: { q: string; a: React.ReactNode }[] = [
   {
@@ -26,7 +26,7 @@ const ITEMS: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: "What are Superstars (⭐)?",
-    a: "You earn one ⭐ every 5 votes. Spend it on a site you think is exceptional - it counts double and adds a visible ⭐ to that portfolio's 'Most Loved' tally.",
+    a: "You earn one ⭐ every 5 votes. Spend it on a site you think is exceptional - that vote counts double.",
   },
   {
     q: "Why does it judge screenshots instead of the live site?",
@@ -49,14 +49,13 @@ const ITEMS: { q: string; a: React.ReactNode }[] = [
     a: (
       <>
         <a
-          href={SITE.submit}
-          target="_blank"
-          rel="noopener noreferrer"
+          href={SUBMIT_LINK.href}
+          {...(SUBMIT_LINK.newTab ? { target: "_blank", rel: "noopener noreferrer" } : {})}
           className="text-accent hover:underline"
         >
-          Submit it
+          Add your portfolio
         </a>{" "}
-        - once it&apos;s approved, it&apos;s added, screenshotted and graded.
+        - it&apos;s free. Every check runs, and once it&apos;s approved it joins the rankings and the face-offs.
       </>
     ),
   },
