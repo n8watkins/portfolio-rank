@@ -59,6 +59,12 @@ test("account: the download and the deletion include grades requested while sign
 // With the presence profile on: a second server, whose files go to a folder of its own
 // ---------------------------------------------------------------------------
 
+/**
+ * Gives back the places this account's audits took of the few the whole site has in a day
+ * (lib/presence/audit/budget.mjs): every test file shares one database, and the others need them.
+ */
+const giveBackAudits = (id) => db.execute({ sql: "DELETE FROM presence_audit_spend WHERE audit_id IN (SELECT id FROM presence_audits WHERE rater_id = ?)", args: [`gh:${id}`] });
+
 test("account: a profile's files and audit screenshots can be fetched from settings, and all of it goes with the account", { timeout: 240000 }, async (t) => {
   const FILES_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "account-files-"));
   const { base, stop } = await startWithProfileOn({ PRESENCE_TEST_FILES_DIR: FILES_DIR, PRESENCE_AUDIT_FIXTURE: path.resolve("tests/fixtures/presence-audit-run"), PRESENCE_AUDIT_FIXTURE_STEP_MS: "0" });
@@ -93,6 +99,8 @@ test("account: a profile's files and audit screenshots can be fetched from setti
     assert.ok(i < 300 && !status.failed, "the audit finished");
     await new Promise((r) => setTimeout(r, 200));
   }
+
+  await giveBackAudits(id);
 
   const listed = await (await call("/api/account/files")).json();
   assert.deepEqual(listed.files.map((f) => f.label), ["Photo", "Resume", "LinkedIn"]);
@@ -188,6 +196,7 @@ test("account: an invitation taken back leaves a person their files to download 
     assert.ok(i < 300, "the audit finished");
     await new Promise((r) => setTimeout(r, 200));
   }
+  await giveBackAudits(id);
   assert.equal(await removeInvite(db, login), true);
 
   // Nothing new.
