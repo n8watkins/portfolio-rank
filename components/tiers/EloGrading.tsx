@@ -93,8 +93,8 @@ export async function EloGrading() {
               all of them count. A practice vote moves nothing. {PEOPLE_VOTES_NOTE}
             </li>
             <li>
-              Two portfolios share a place, shown as &ldquo;=12&rdquo;, only when they have the same points and the same rating from
-              votes. A shared place shares one letter, and its &ldquo;top N%&rdquo; counts everyone in it.
+              Two portfolios share a place only when they have the same points and the same rating from votes; the leaderboard lists
+              them together under it. A shared place shares one letter, and its &ldquo;top N%&rdquo; counts everyone in it.
             </li>
             <li>
               Your place among all ranked portfolios sets your tier from day one: A is the top 30%, B the next 40%, C the rest.

@@ -1,4 +1,6 @@
 import { Activity, ArrowRight, BookOpen, Code, Users, CalendarCheck, Check, ExternalLink, History, Sparkles, Sun, Swords, Target, X } from "lucide-react";
+import { Fragment } from "react";
+import { SharedPlace, withTies } from "@/components/tiers/SharedPlace";
 import { EloTierBadge, RankBadge, TierBadge } from "@/components/ui/badges";
 import { sectionTitle } from "@/components/ui/styles";
 import { ScreenshotFrame } from "@/components/ui/ScreenshotFrame";
@@ -28,8 +30,9 @@ function BoardRow({ r, tier, elo = false, score = true }: { r: BoardItem; tier: 
   return (
     <li>
       <a href={r.href} className="group flex items-center gap-3.5 rounded-xl px-2 py-3 transition hover:bg-raised">
-        <span className="flex w-9 shrink-0 justify-end">
-          <RankBadge rank={r.rank} tied={r.tied} />
+        {/* A shared place is named once, above the tie; on a phone its rows use the column's width. */}
+        <span className={`flex w-9 shrink-0 justify-end ${r.tied ? "max-sm:contents" : ""}`}>
+          {r.tied ? <span className="sr-only">Shared place {r.rank}</span> : <RankBadge rank={r.rank} />}
         </span>
         <Thumb src={r.hero} domain={domainOf(r.url)} className="aspect-[16/10] w-[4.5rem] rounded-md transition group-hover:border-edge-strong max-sm:hidden" />
         <span className="min-w-0 flex-1">
@@ -49,14 +52,17 @@ function Board({ rows, scoreLabel, elo = false }: { rows: BoardItem[]; scoreLabe
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-center gap-3.5 px-2 pb-1 text-[11px] font-medium uppercase tracking-wider text-mute" aria-hidden>
-        <span className="w-9 text-right">#</span>
+        <span className={`w-9 text-right ${rows.some((r) => r.tied) ? "max-sm:hidden" : ""}`}>#</span>
         <span className="w-[4.5rem] max-sm:hidden" />
         <span className="flex-1">Portfolio</span>
         {scoreLabel && <span className="w-12 text-right">{scoreLabel}</span>}
       </div>
       <ol className="flex flex-1 flex-col justify-between">
-        {rows.map((r) => (
-          <BoardRow key={r.url} r={r} tier={scoreLabel === "Tier"} elo={elo} score={Boolean(scoreLabel)} />
+        {withTies(rows).map(({ row, starts, shown }) => (
+          <Fragment key={row.url}>
+            {starts && <SharedPlace {...row} shown={shown} className="my-1 rounded-lg px-3 py-1.5" />}
+            <BoardRow r={row} tier={scoreLabel === "Tier"} elo={elo} score={Boolean(scoreLabel)} />
+          </Fragment>
         ))}
       </ol>
     </div>
@@ -77,7 +83,7 @@ export function TopTen({ top, className = "" }: { top: TopTenData; className?: s
             <Users className="h-3.5 w-3.5" aria-hidden /> By face-off votes
           </p>
         )}
-        {top.kind === "ranked" && <p className="text-xs text-mute">By code checks and votes</p>}
+        {top.kind === "ranked" && <p className="text-xs text-mute">{top.votesCount ? "By code checks and votes" : "By code checks, until votes move them"}</p>}
       </div>
       {top.kind === "ranked" ? (
         <Board rows={top.rows} scoreLabel="Tier" elo />

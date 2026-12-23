@@ -6,6 +6,7 @@ import { shotBases } from "@/lib/shots";
 import { domainOf, shotUrl, whyFor, type Why } from "@/lib/leaderboard";
 import { readTierMeta, standingOf, topRows } from "@/lib/tiers-db.mjs";
 import { placingRating, sameStanding, sharedPlaces } from "@/lib/tiers.mjs";
+import { formatPoints } from "@/lib/check-points.mjs";
 import { COUNTED_RATER } from "@/lib/ranking/vote-log.mjs";
 import { ownerMarks } from "@/lib/ownership/same-site.mjs";
 import { isProvisional } from "@/lib/tiers-copy";
@@ -37,8 +38,13 @@ export type RankedSite = {
   top: number | null;
   /** The place: 1 plus the sites strictly ahead, so a tie (the same rating and code score, lib/tiers.mjs sameStanding) shares it. */
   rank: number;
-  /** True when another site shares this place: shown as "=12". */
+  /** True when another site shares this place: a board names the place once, above the tie (components/tiers/SharedPlace.tsx). */
   tied: boolean;
+  /** How many sites share this place, itself included; `sharedByMore` when the tie runs past the rows read, so it is at least this many. */
+  sharedBy: number;
+  sharedByMore: boolean;
+  /** The Code checks score as people see it ("99.9"), what a provisional place comes from; null for a grade its owner hid. */
+  codeScore: string | null;
 };
 
 /** The first `limit` listed, graded portfolios in the ranked order, with the library size and when the places were last worked out. */
@@ -47,12 +53,19 @@ export async function rankedSites(limit = 100, { fresh = false } = {}): Promise<
   const shown = rows.filter((r) => byUrl.has(r.url) && !hidden.has(r.url));
   // Places under the tie rule, worked out on every row read so a tie that runs past the last row shown still reads as one.
   const places = sharedPlaces(shown.map((r) => ({ rating: placingRating(r), points: r.points })), sameStanding);
+  const sizes = new Map<number, number>();
+  for (const p of places) sizes.set(p.place, (sizes.get(p.place) ?? 0) + 1);
+  // Every row asked for came back, so the last tie may go on past them.
+  const cutTie = rows.length === limit + 50 ? places.at(-1)?.place : undefined;
   const sites = shown.slice(0, limit).map((r, i) => {
     const s = standingOf(r, meta);
     const f = byUrl.get(r.url)!;
     // A grade its owner hid shows no letter; a site Gemini has not graded has its Tier all the same.
-    const tier = marks.gradeHidden(r.url) ? "" : (s.tier ?? "B");
-    return { url: r.url, name: f.name, tagline: f.tagline ?? null, domain: domainOf(r.url), tier, elo: s.elo, votes: s.votes, provisional: isProvisional(s.votes), top: s.top, rank: places[i].place, tied: places[i].tied };
+    const gradeHidden = marks.gradeHidden(r.url);
+    const tier = gradeHidden ? "" : (s.tier ?? "B");
+    const { place, tied } = places[i];
+    const codeScore = gradeHidden || r.points == null ? null : formatPoints(r.points, 100);
+    return { url: r.url, name: f.name, tagline: f.tagline ?? null, domain: domainOf(r.url), tier, elo: s.elo, votes: s.votes, provisional: isProvisional(s.votes), top: s.top, rank: place, tied, sharedBy: sizes.get(place) ?? 1, sharedByMore: place === cutTie, codeScore };
   });
   const m = meta as { n?: number; at?: string } | null;
   return { sites, total: m?.n ?? sites.length, updatedAt: typeof m?.at === "string" ? m.at : null };
