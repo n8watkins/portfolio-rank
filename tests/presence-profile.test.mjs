@@ -17,6 +17,7 @@ import { LINKEDIN_TABLES, UploadError, checkUpload, cleanFileName, cleanPhoto, l
 import { deleteOrRemember, retryDeletes } from "../lib/presence/profile/deletes.mjs";
 import {
   UPLOADS_PER_DAY,
+  closeObjectKeys,
   countUpload,
   ensureProfile,
   fileById,
@@ -336,6 +337,33 @@ test("a change is saved and read back", async () => {
   // A column a patch must never carry is ignored even if it got this far.
   await updateProfile(db, ADA.raterId, { handle: "root", rater_id: "gh:1" });
   assert.equal((await getProfile(db, ADA.raterId)).handle, "ada-okafor");
+});
+
+test("deleting an account ends its running audit before its files are listed, so a capture that finishes then keeps none", async () => {
+  const db = await freshDb();
+  const id = "a".repeat(22);
+  const shot = `private/presence/test/audits/${id}/site.html`;
+  const at = new Date().toISOString();
+  for (const [audit, rater] of [[id, ADA.raterId], ["b".repeat(22), "gh:502"]]) {
+    await db.execute({ sql: "INSERT INTO presence_audits (id, rater_id, status, capture, created_at) VALUES (?, ?, 'running', ?, ?)", args: [audit, rater, JSON.stringify({ status: "waiting" }), at] });
+  }
+  // As scripts/presence-capture.mjs hands its files over: refused, it deletes them itself.
+  const handOver = async () =>
+    (
+      await db.execute({
+        sql: "UPDATE presence_audits SET capture = ? WHERE id = ? AND status IN ('queued', 'running') AND json_extract(capture, '$.status') = 'waiting'",
+        args: [JSON.stringify({ status: "ready", manifest: { keys: [shot] } }), id],
+      })
+    ).rowsAffected;
+  assert.deepEqual(await closeObjectKeys(db, ADA.raterId), []);
+  assert.equal(await handOver(), 0, "after the list was made, nothing more is taken in");
+  const running = (await db.execute("SELECT rater_id FROM presence_audits WHERE status = 'running'")).rows.map((r) => r.rater_id);
+  assert.deepEqual(running, ["gh:502"], "nobody else's audit is touched");
+
+  // One that got in just before is on the list.
+  await db.execute({ sql: "UPDATE presence_audits SET status = 'running' WHERE id = ?", args: [id] });
+  assert.equal(await handOver(), 1);
+  assert.deepEqual(await closeObjectKeys(db, ADA.raterId), [shot]);
 });
 
 test("one file per slot: a new one replaces the old and hands back its key; a photo upload becomes the photo in use", async () => {

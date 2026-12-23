@@ -129,7 +129,7 @@ This is what it stores and who sees it.
 ### What the AI gets
 
 - An audit is written by Claude, an AI made by Anthropic.
-  It's sent the text and links in your resume, the text of your LinkedIn, your photos, screenshots and text from your site, and your public GitHub profile and projects.
+  It's sent your name, one line, goal and roles, the text and links in your resume, the text of your LinkedIn, your photos, screenshots and text from your site, and your public GitHub profile and projects.
 - Email addresses and phone numbers in that text are swapped for placeholders before it's sent.
   One written in an unusual way can slip through.
   One that shows in a screenshot of your site can still be seen.
@@ -241,6 +241,7 @@ None of them get your data to sell, and neither do I.
 | Audit screenshots | For your 2 newest audits |
 | Full audit results | For your 20 newest audits |
 | Audit scores | Until you delete your account |
+| An email address for an audit | Until the email is sent or the audit ends. A one-way hash of it is kept for 35 days, to count emails |
 | What each audit cost to run (no name or account) | As long as the site runs |
 | Claims and the claims audit log | As long as the site runs; deleting your account removes your name from it |
 | Listed site data | While listed, then deleted 30 days after it leaves the list |
@@ -291,7 +292,7 @@ Add these sections when the features launch in production:
 
 ## While the profile is off
 
-The page then leaves out the section "If you make a profile or run an audit", the Anthropic row, the "Also..." sentences in "Who else handles data", and the five rows from "Your profile and uploads" to "What each audit cost to run".
+The page then leaves out the section "If you make a profile or run an audit", the Anthropic row, the "Also..." sentences in "Who else handles data", and the six rows from "Your profile and uploads" to "What each audit cost to run".
 These sentences read differently:
 
 | Section | With the profile off |

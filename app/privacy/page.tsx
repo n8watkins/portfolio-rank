@@ -59,7 +59,7 @@ function ProfileSection() {
       <LegalSubheading>What the AI gets</LegalSubheading>
       <Bullets
         items={[
-          "An audit is written by Claude, an AI made by Anthropic. It's sent the text and links in your resume, the text of your LinkedIn, your photos, screenshots and text from your site, and your public GitHub profile and projects.",
+          "An audit is written by Claude, an AI made by Anthropic. It's sent your name, one line, goal and roles, the text and links in your resume, the text of your LinkedIn, your photos, screenshots and text from your site, and your public GitHub profile and projects.",
           "Email addresses and phone numbers in that text are swapped for placeholders before it's sent. One written in an unusual way can slip through. One that shows in a screenshot of your site can still be seen.",
           "Under its business terms, Anthropic may not train its models on what I send. It deletes it within 30 days, unless its safety systems flag something or the law requires it to be kept longer. Flagged content can be kept for up to 2 years.",
           "The AI is told not to identify you, and not to comment on your age, looks, ethnicity, gender or health. Your face is never matched against other photos to work out who you are.",
@@ -403,6 +403,7 @@ export default function PrivacyPage() {
                   ["Audit screenshots", "For your 2 newest audits"],
                   ["Full audit results", "For your 20 newest audits"],
                   ["Audit scores", "Until you delete your account"],
+                  ["An email address for an audit", "Until the email is sent or the audit ends. A one-way hash of it is kept for 35 days, to count emails"],
                   ["What each audit cost to run (no name or account)", "As long as the site runs"],
                 ] as [string, string][])
               : []),

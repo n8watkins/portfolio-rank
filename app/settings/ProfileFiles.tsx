@@ -120,7 +120,6 @@ export function ProfileVisibility({ publicPage }: { publicPage: string | null })
               <a href={publicPage} className="break-all underline underline-offset-2 hover:text-ink">
                 {publicPage}
               </a>
-
               . Once it&apos;s private, only your profile page can make it public again.
             </>
           )}
