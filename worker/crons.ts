@@ -36,5 +36,5 @@ export const SCHEDULED_TASKS: Readonly<Record<string, readonly string[]>> = {
     "discovery week end",
   ],
   weekly: ["goals", "model watch"],
-  "five-minute": ["newsletter"],
+  "five-minute": ["newsletter", "audit switch"],
 };

@@ -54,7 +54,7 @@ export default async function AdminPresencePage() {
           </dl>
           <p className="mt-3 text-xs text-mute text-pretty">
             {spend.full && "Today's limit is used up: new audits are refused until midnight UTC. "}
-            An audit still running counts as ${RESERVE_USD} until it is done. The day ends at midnight UTC.
+            An audit still running counts as at least ${RESERVE_USD} until it is done. The day ends at midnight UTC.
           </p>
         </section>
       </div>

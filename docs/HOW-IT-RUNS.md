@@ -707,7 +707,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `30 3 * * *` and `30 4 * * *` | nightly | `night start` (only the one that is 20:30 Pacific acts) | Running |
 | `15 * * * *` | hourly | the tasks in section 3 | Running, with the states in section 3 |
 | `0 16 * * MON` | weekly | `goals`, then `model watch` | Running |
-| `*/5 * * * *` | five-minute | `newsletter` | Running; waits for your switch |
+| `*/5 * * * *` | five-minute | `newsletter`, then `audit switch` | Running; waits for your switch |
 
 ### Worker tasks
 
@@ -722,6 +722,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `email caps` | alerts at 80% of a cap | Running |
 | `audit spend` | alerts at half and all of the day's audit budget | Off until the next release (nothing to count while the profile is off) |
 | `audit endings` | ends stopped presence audits, clears their data, sends the email that was asked for | Off until the next release (nothing to do while the profile is off) |
+| `audit switch` | every five minutes while the presence profile is off: ends any audit still running | Off until the next release |
 | `presence file deletes` | tries again to delete removed uploads and screenshots the bucket would not delete | Off until the next release (nothing to do while the profile is off) |
 | `night watch` | alerts when a night is missing | Running |
 | `job watch` | emails you when a scheduled GitHub job failed or never ran, and what the health check found | Off until the next release |

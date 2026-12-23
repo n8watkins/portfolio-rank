@@ -36,7 +36,7 @@ import { purgeGoneProfiles } from "../pipeline/not-working.mjs";
 import { INTERNAL_TOKEN_HEADER, REVALIDATE_PROFILES, internalToken } from "../lib/internal-token.mjs";
 import { emailAlertsTick } from "./email-alerts";
 import { auditSpendTick } from "./audit-spend";
-import { auditEndingsTick } from "./audit-endings";
+import { auditEndingsTick, auditSwitchTick } from "./audit-endings";
 import type { PresenceAuditEnv } from "./presence-audit";
 import { nightWatchTick } from "./night-watch";
 import { jobWatchTick } from "./job-watch";
@@ -281,6 +281,8 @@ const worker = {
       await runEach(
         [
           ["newsletter", () => newsletterTick(env as unknown as NewsletterEnv, at)],
+          // While presence audits are switched off: ends any still running (./audit-endings.ts).
+          ["audit switch", () => auditSwitchTick(env as PresenceAuditEnv, at)],
         ],
         { report: (e, task) => Sentry.captureException(e, { tags: { cron: "five-minute", task } }), log: (line) => console.log(JSON.stringify(line)) }
       );

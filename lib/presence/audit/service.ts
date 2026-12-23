@@ -5,6 +5,7 @@ import { emailGate, workerEnv } from "@/lib/grader/server";
 import { siteUrl } from "@/lib/site";
 import { testStandInsAllowed } from "@/lib/test-mode.mjs";
 import { AUDIT_ID, envSlug } from "@/lib/presence/keys.mjs";
+import { presenceProfileEnabled } from "@/lib/presence/profile/flag";
 import type { PresenceAccount } from "@/lib/presence/profile/server";
 import { presenceStore } from "@/lib/presence/profile/storage";
 import { ensureProfile } from "@/lib/presence/profile/store.mjs";
@@ -43,7 +44,7 @@ function seam(name: "PRESENCE_AUDIT_FIXTURE" | "PRESENCE_AUDIT_RECORD" | "PRESEN
 
 /** What the end of an audit needs, from this request's surroundings (./ending.mjs). */
 async function endContext(): Promise<EndContext> {
-  return { db: db(), store: await presenceStore(), gate: await emailGate(db()), siteUrl: siteUrl(), log };
+  return { db: db(), store: await presenceStore(), gate: await emailGate(db()), siteUrl: siteUrl(), enabled: () => presenceProfileEnabled(), log };
 }
 
 // ------------------------------------------------------------ the local runner
@@ -92,6 +93,7 @@ async function localContext(store: FileStore): Promise<JobContext> {
     store,
     gate: await emailGate(db()),
     siteUrl: siteUrl(),
+    enabled: () => presenceProfileEnabled(),
     runner: "local",
     deps: fixture ? (onProgress) => ({ ai: { calls: [] } as never, fetcher, onProgress }) : presenceAuditDeps,
     loadInput: (row, stage: StageId) => stageInput({ db: db(), store, fetcher, raterId: row.raterId, capture: row.capture, stage }),
