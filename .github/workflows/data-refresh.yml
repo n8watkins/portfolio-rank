@@ -1,0 +1,74 @@
+name: Refresh data pull requests
+
+# Two bot pull requests change the same data files every night: the daily sync
+# (sync-upstream.yml, branch data/sync-upstream) and the health check
+# (health.yml, branch data/health-exclusions). When one merges, or someone
+# changes a data file by hand, the other can be left in conflict, and GitHub
+# cannot merge it by itself. After every change to those files on main, this
+# moves an open one that is in conflict onto the newest main, site by site
+# (.github/scripts/data-branch.mjs); its checks run again and it merges itself.
+# One that is not in conflict is left alone, so its checks are not run twice.
+on:
+  push:
+    branches: [main]
+    paths:
+      - data/feed.json
+      - data/additions.json
+      - data/excluded.json
+  workflow_dispatch:
+
+concurrency:
+  group: data-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    if: github.repository == 'n8watkins/portfolio-rank' # not in forks: they have no bot
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The whole history: where a data branch left main can be days back.
+          fetch-depth: 0
+          # Pushes with the bot token, whose pushes start the checks (GITHUB_TOKEN's do not).
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Mint a bot token
+        id: bot
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ vars.SYNC_BOT_APP_ID }}
+          private-key: ${{ secrets.SYNC_BOT_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Move the pull requests in conflict onto main
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          BOT_SLUG: ${{ steps.bot.outputs.app-slug }}
+        run: |
+          bot_id=$(gh api "/users/${BOT_SLUG}%5Bbot%5D" --jq .id)
+          git config user.name "${BOT_SLUG}[bot]"
+          git config user.email "${bot_id}+${BOT_SLUG}[bot]@users.noreply.github.com"
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          failed=
+          for branch in data/sync-upstream data/health-exclusions; do
+            open=$(gh pr list --head "$branch" --base main --state open --json number --jq '.[0].number // empty')
+            [ -n "$open" ] || continue
+            # One that fails does not stop the other from being looked at.
+            if ! result=$(node .github/scripts/data-branch.mjs refresh "$branch"); then
+              echo "::error::#$open ($branch) could not be moved onto main."
+              failed=1
+              continue
+            fi
+            echo "#$open ($branch): $result"
+            if [ "$result" = "empty" ]; then
+              gh pr close "$open" --delete-branch --comment "Superseded: main already has these changes."
+            fi
+          done
+          [ -z "$failed" ]

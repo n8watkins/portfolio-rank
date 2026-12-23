@@ -110,7 +110,7 @@ export default function AboutPostsPage() {
               . I fix or unpublish it within 14 days.
             </p>
             <p>
-              Grades and rankings are opinions, from people&apos;s votes and an AI judge, measured against{" "}
+              Grades and rankings are opinions, from automatic checks and people&apos;s votes, measured against{" "}
               <a href={ROUTES.grading ?? "/grading"} className="font-medium text-ink underline decoration-edge-strong underline-offset-2 hover:decoration-accent">
                 published criteria
               </a>

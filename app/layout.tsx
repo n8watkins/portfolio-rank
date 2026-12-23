@@ -13,7 +13,7 @@ const inter = Inter({ subsets: ["latin"], display: "swap" });
 
 const TITLE = "PortfolioRank - the best developer portfolios, ranked";
 const DESCRIPTION =
-  `${PORTFOLIO_COUNT_LABEL} community-curated developer portfolios, ranked by your votes and AI. Browse, compare, get inspired.`;
+  `${PORTFOLIO_COUNT_LABEL} community-curated developer portfolios, ranked by code checks and your votes. Browse, compare, get inspired.`;
 
 export const viewport: Viewport = {
   themeColor: "#070709",

@@ -59,7 +59,7 @@ function LimitRow({ r }: { r: Row }) {
         </p>
         <p className="text-sm tabular-nums">
           {r.used == null ? (
-            <span className="text-mute">not measured yet</span>
+            <span className={r.source === "snapshot" ? "font-bold text-down" : "text-mute"}>not measured</span>
           ) : (
             <>
               <span className={`font-bold ${r.level === "danger" ? "text-down" : ""}`}>{amount(r.used, r.unit)}</span>{" "}
@@ -77,7 +77,7 @@ function LimitRow({ r }: { r: Row }) {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={r.share == null ? undefined : Math.min(100, Math.round(share * 100))}
-        aria-valuetext={r.used == null ? "not measured yet" : `${pct(share)} of the free limit`}
+        aria-valuetext={r.used == null ? "not measured" : `${pct(share)} of the free limit`}
       >
         <div className={`h-full rounded-full ${tone.bar}`} style={{ width: `${r.used == null ? 0 : Math.max(r.used > 0 ? 1.5 : 0, Math.min(1, share) * 100)}%` }} />
         {/* The warning line: act before a limit, not at it. */}
@@ -90,6 +90,7 @@ function LimitRow({ r }: { r: Row }) {
         {r.share != null && " · "}
         <span className="text-mute">Over the limit: {r.over}.</span>
       </p>
+      {r.used == null && "needs" in r && r.needs && <p className="mt-0.5 text-xs text-mute">Nothing is watching this limit. It needs {r.needs}.</p>}
       {(r.at || r.stale) && r.source === "snapshot" && (
         <p className={`mt-0.5 flex items-center gap-1 text-xs ${r.stale ? "text-down" : "text-mute"}`}>
           <Clock className="h-3 w-3 shrink-0" aria-hidden />
@@ -141,9 +142,9 @@ export default async function AdminLimitsPage() {
       <div className="-mt-2 mb-6 flex flex-wrap gap-2 text-sm" aria-label="Summary">
         <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-semibold ${attention ? "border-down/40 bg-down/5 text-down" : "border-up/40 bg-up/5"}`}>
           {attention ? <CircleAlert className="h-4 w-4" aria-hidden /> : <CircleCheck className="h-4 w-4 text-up" aria-hidden />}
-          {attention ? `${attention} past the warning line` : "Everything under the warning line"}
+          {attention ? `${attention} past the warning line` : l.unmeasured ? "Everything measured is under the warning line" : "Everything under the warning line"}
         </span>
-        <span className="inline-flex items-center rounded-full border border-edge px-3 py-1 text-mute">
+        <span className={`inline-flex items-center rounded-full border border-edge px-3 py-1 ${l.unmeasured ? "text-down" : "text-mute"}`}>
           {measured} of {l.rows.length} measured
         </span>
         <span className={`inline-flex items-center gap-1.5 rounded-full border border-edge px-3 py-1 ${l.stale ? "text-down" : "text-mute"}`}>

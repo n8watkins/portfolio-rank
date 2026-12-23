@@ -13,7 +13,7 @@ They're short on purpose; the privacy policy ([privacy.md](privacy.md)) says wha
 
 ## What the site is
 
-PortfolioRank ranks public developer portfolios from people's votes, an AI grade and automatic checks.
+PortfolioRank ranks public developer portfolios: automatic checks set where a site starts, and people's votes move it from there.
 It's free, has no paid plan, and can change or stop at any time (for profiles and audits, see below).
 
 ## Play fair
@@ -49,7 +49,7 @@ Checking a site adds it to PortfolioRank; you can ask for removal at any time (s
 
 ## Grades are opinions
 
-Grades, ranks and posts are opinions, from people's votes and an AI judge, measured against published criteria.
+Grades, ranks and posts are opinions, from automatic checks and people's votes, measured against published criteria.
 They are not a verdict on the developer, and they can be wrong.
 If something is wrong, tell me and I'll fix it.
 

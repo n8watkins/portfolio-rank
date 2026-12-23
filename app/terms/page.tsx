@@ -33,8 +33,8 @@ export default function TermsPage() {
     >
       <LegalSection id="what" title="What the site is">
         <p>
-          PortfolioRank ranks public developer portfolios from people&apos;s votes, an AI grade and automatic checks. It&apos;s free, has no paid plan, and can
-          change or stop at any time
+          PortfolioRank ranks public developer portfolios: automatic checks set where a site starts, and people&apos;s votes move it from there. It&apos;s
+          free, has no paid plan, and can change or stop at any time
           {profileOn && (
             <>
               {" "}
@@ -105,7 +105,7 @@ export default function TermsPage() {
 
       <LegalSection id="opinions" title="Grades are opinions">
         <p>
-          Grades, ranks and posts are opinions, from people&apos;s votes and an AI judge, measured against{" "}
+          Grades, ranks and posts are opinions, from automatic checks and people&apos;s votes, measured against{" "}
           <a href="/grading" className={linkClass}>
             published criteria
           </a>
