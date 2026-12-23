@@ -170,7 +170,7 @@ test("a stage that still fails says plainly what happened, and the log says why 
     const logged = [];
     const ai = createAuditAi({ client: fakeSdk(answers), retryWaitMs: 0 });
     const state = await runStage(input, createState(NOW), "resume", { ai, fetcher: async () => null, now: () => NOW, log: (event, data) => logged.push({ event, ...data }) });
-    assert.ok(!/Nightingale|Lovelace/.test(JSON.stringify(logged)), "nothing the person wrote is logged");
+    assert.ok(!/Nightingale|Lovelace/.test(JSON.stringify([logged, state.calls])), "nothing the person wrote is logged, nor kept in the log of calls");
     return { error: state.surfaces.resume.error, logged };
   };
   const cut = await run([message('{"summary": "Nightingale', { stop_reason: "max_tokens" })]);
