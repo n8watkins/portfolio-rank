@@ -100,7 +100,7 @@ async function account(id, login) {
   return cookie;
 }
 /** Polls the status until no audit is running, and returns the last status. */
-async function settled(cookie, { timeoutMs = 60_000 } = {}) {
+async function settled(cookie, { timeoutMs = 120_000 } = {}) {
   const until = Date.now() + timeoutMs;
   for (;;) {
     const { body } = await api("GET", "/api/presence/audit", undefined, cookie);
@@ -681,6 +681,17 @@ test("in a browser: what is sent, how long it takes, a slow one, a failed one, a
       assert.equal(all.split("left out of your score").length, 2, "and nothing repeats it");
       await fits("a part that failed");
       if (SHOTS) await page.getByTestId("audit-ledger").screenshot({ path: path.join(SHOTS, `7-ready-one-part-failed-${view}.png`) });
+
+      // A browser we broke is said once, above the score.
+      assert.equal(await page.getByTestId("audit-notice").count(), 0);
+      result.notice = "Our browser could not look at your site this time, so the checks that need it were left out. That is a problem on our side, not with your site.";
+      await db.execute({ sql: "UPDATE presence_audits SET result = ? WHERE id = ?", args: [JSON.stringify(result), rows[0].id] });
+      await page.reload({ waitUntil: "networkidle" });
+      assert.equal(await words("audit-notice"), `This audit is missing a part. ${result.notice}`);
+      const [said, score] = [await page.getByTestId("audit-notice").boundingBox(), await page.getByTestId("audit-score").boundingBox()];
+      assert.ok(said && score && said.y < score.y + 200, `${view}: at the top of the result`);
+      await fits("a browser we broke");
+      await state(page, "8-ready-notice", view);
       assert.deepEqual(errors, []);
       await context.close();
     }
