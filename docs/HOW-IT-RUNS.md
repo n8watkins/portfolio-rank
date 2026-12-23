@@ -117,6 +117,7 @@ Each task runs on its own, so one that fails is reported to Sentry and the rest 
 5. **Email caps** (`email caps`, `worker/email-alerts.ts`): an alert at 80% of any email cap.
    Right after it, `audit spend` (`worker/audit-spend.ts`) alerts at half and at all of the day's budget for presence audits.
    Then `audit endings` (`worker/audit-endings.ts`) ends presence audits whose runner is gone and finishes what the end of any audit left undone: its working data, a failed one's screenshots, and the one email to an address left for it, which is erased.
+   Then `presence file deletes` (`lib/presence/profile/deletes.mjs`) tries again to delete the uploads and screenshots the bucket would not delete when a person removed them, and is reported to Sentry while the bucket still refuses.
    Running.
 6. **Night watch** (`night watch`, `worker/night-watch.ts`): an alert when last night's run never started, or started and died.
    Running.
