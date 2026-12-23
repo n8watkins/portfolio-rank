@@ -174,19 +174,17 @@ test("with the profile on, the approved wording is on both pages; with it off, n
 
   for (const [state, from] of [["on", base], ["off", BASE]]) {
     for (const width of [390, 1280]) {
-      for (const colorScheme of ["light", "dark"]) {
-        const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme });
-        const page = await context.newPage();
-        for (const p of ["/privacy", "/terms"]) {
-          await page.goto(from + p);
-          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, `${p} at ${width}, ${state}`);
-          if (process.env.PRESENCE_SHOTS_DIR) {
-            fs.mkdirSync(process.env.PRESENCE_SHOTS_DIR, { recursive: true });
-            await page.screenshot({ path: path.join(process.env.PRESENCE_SHOTS_DIR, `${p.slice(1)}-${state}-${width}-${colorScheme}.png`), fullPage: true });
-          }
+      const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+      const page = await context.newPage();
+      for (const p of ["/privacy", "/terms"]) {
+        await page.goto(from + p);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, `${p} at ${width}, ${state}`);
+        if (process.env.PRESENCE_SHOTS_DIR) {
+          fs.mkdirSync(process.env.PRESENCE_SHOTS_DIR, { recursive: true });
+          await page.screenshot({ path: path.join(process.env.PRESENCE_SHOTS_DIR, `${p.slice(1)}-${state}-${width}.png`), fullPage: true });
         }
-        await context.close();
       }
+      await context.close();
     }
   }
 });

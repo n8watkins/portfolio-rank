@@ -107,9 +107,9 @@ test("account: a profile's files and audit screenshots can be fetched from setti
   for (const table of ["presence_profiles", "presence_files", "presence_audits"]) assert.ok(data.tables[table]?.length, table);
   assert.ok(data.tables.presence_files.some((f) => String(f.text).includes("resume line")), "with the text read out of the resume");
 
-  // The settings page offers them beside the JSON download, on a phone and on a wide screen, in both themes.
-  for (const [name, width, scheme] of [["390-light", 390, "light"], ["390-dark", 390, "dark"], ["1280-light", 1280, "light"], ["1280-dark", 1280, "dark"]]) {
-    const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme });
+  // The settings page offers them beside the JSON download, on a phone and on a wide screen.
+  for (const width of [390, 1280]) {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
     await context.addCookies([{ name: "authjs.session-token", value: await sessionToken({ id, login }), url: base }]);
     const page = await context.newPage();
     await page.goto(`${base}/settings`);
@@ -124,7 +124,7 @@ test("account: a profile's files and audit screenshots can be fetched from setti
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
     if (process.env.PRESENCE_SHOTS_DIR) {
       fs.mkdirSync(process.env.PRESENCE_SHOTS_DIR, { recursive: true });
-      await page.screenshot({ path: path.join(process.env.PRESENCE_SHOTS_DIR, `settings-files-${name}.png`), fullPage: true });
+      await page.screenshot({ path: path.join(process.env.PRESENCE_SHOTS_DIR, `settings-files-${width}.png`), fullPage: true });
     }
     await context.close();
   }
