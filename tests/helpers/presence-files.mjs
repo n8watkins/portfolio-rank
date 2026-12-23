@@ -38,8 +38,8 @@ export function makeZip(files, { store = false } = {}) {
 /** The text a camera would write into a photo: where it was taken. */
 export const SECRET_PLACE = "GPS 52.3702N 4.8952E Keizersgracht";
 
-/** A JPEG of `width` x `height` with an EXIF block (APP1) and a comment, both naming SECRET_PLACE. */
-export function makeJpeg(width = 320, height = 400) {
+/** A JPEG of `width` x `height` with nothing in it but the picture. */
+function plainJpeg(width, height) {
   const data = Buffer.alloc(width * height * 4);
   for (let i = 0; i < data.length; i += 4) {
     data[i] = 180;
@@ -47,19 +47,44 @@ export function makeJpeg(width = 320, height = 400) {
     data[i + 2] = 90;
     data[i + 3] = 255;
   }
-  const plain = jpeg.encode({ data, width, height }, 80).data;
-  const segment = (marker, body) => {
-    const len = Buffer.alloc(2);
-    len.writeUInt16BE(body.length + 2);
-    return Buffer.concat([Buffer.from([0xff, marker]), len, body]);
-  };
-  const exif = segment(0xe1, Buffer.concat([Buffer.from("Exif\0\0"), Buffer.from(SECRET_PLACE)]));
-  const comment = segment(0xfe, Buffer.from(SECRET_PLACE));
+  return jpeg.encode({ data, width, height }, 80).data;
+}
+
+/** One marker segment of a JPEG. */
+export const jpegSegment = (marker, body) => {
+  const len = Buffer.alloc(2);
+  len.writeUInt16BE(body.length + 2);
+  return Buffer.concat([Buffer.from([0xff, marker]), len, Buffer.from(body)]);
+};
+
+/** A JPEG of `width` x `height` with an EXIF block (APP1) and a comment, both naming SECRET_PLACE. */
+export function makeJpeg(width = 320, height = 400) {
+  const plain = plainJpeg(width, height);
+  const exif = jpegSegment(0xe1, Buffer.concat([Buffer.from("Exif\0\0"), Buffer.from(SECRET_PLACE)]));
+  const comment = jpegSegment(0xfe, Buffer.from(SECRET_PLACE));
   return new Uint8Array(Buffer.concat([plain.subarray(0, 2), exif, comment, plain.subarray(2)]));
 }
 
-/** A PNG of `width` x `height` with a text chunk naming SECRET_PLACE. */
-export function makePng(width = 240, height = 300) {
+/**
+ * A phone's photo that holds more than one picture (Multi-Picture Format): an
+ * APP2 "MPF" index in the first, which is clean itself, and a second JPEG
+ * after its end with SECRET_PLACE in its own EXIF.
+ */
+export function makeMultiPictureJpeg(width = 320, height = 400) {
+  const first = plainJpeg(width, height);
+  return new Uint8Array(Buffer.concat([first.subarray(0, 2), jpegSegment(0xe2, Buffer.from("MPF\0MM\0*")), first.subarray(2), makeJpeg(240, 240)]));
+}
+
+/** A JPEG with SECRET_PLACE where only some apps write it: other APP segments, and segments after the picture's data. */
+export function makeOddJpeg(width = 320, height = 400) {
+  const plain = plainJpeg(width, height);
+  const place = Buffer.from(SECRET_PLACE);
+  const apps = [0xe0, 0xe2, 0xe3, 0xeb, 0xef].map((marker) => jpegSegment(marker, place));
+  return new Uint8Array(Buffer.concat([plain.subarray(0, 2), ...apps, plain.subarray(2, -2), jpegSegment(0xfe, place), jpegSegment(0xe1, place), plain.subarray(-2)]));
+}
+
+/** A PNG of `width` x `height` with a text chunk naming SECRET_PLACE, and the same in a chunk of each type in `extra`. */
+export function makePng(width = 240, height = 300, { extra = [] } = {}) {
   const chunk = (type, body) => {
     const len = Buffer.alloc(4);
     len.writeUInt32BE(body.length);
@@ -76,7 +101,14 @@ export function makePng(width = 240, height = 300) {
   row[0] = 0;
   const idat = zlib.deflateSync(Buffer.concat(Array.from({ length: height }, () => row)));
   return new Uint8Array(
-    Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("tEXt", Buffer.from(`Comment\0${SECRET_PLACE}`)), chunk("IDAT", idat), chunk("IEND", Buffer.alloc(0))])
+    Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      chunk("IHDR", ihdr),
+      chunk("tEXt", Buffer.from(`Comment\0${SECRET_PLACE}`)),
+      chunk("IDAT", idat),
+      ...extra.map((type) => chunk(type, Buffer.from(SECRET_PLACE))),
+      chunk("IEND", Buffer.alloc(0)),
+    ])
   );
 }
 
@@ -116,3 +148,26 @@ export const LINKEDIN_PRIVATE = [
   "LS1 4AB",
   "ada.private",
 ];
+
+/**
+ * An export whose owner wrote contact details into their own text, and whose
+ * other tables hold posts and other people's names and words: none of
+ * LINKEDIN_CONTACTS or LINKEDIN_OTHERS may be stored.
+ */
+export const LINKEDIN_CONTACTS_EXPORT = {
+  ...LINKEDIN_EXPORT,
+  "Profile.csv":
+    "First Name,Last Name,Headline,Summary,Industry,Websites\n" +
+    'Ada,Okafor,Designer - ada.headline@example.com,"I design, and build.\nWrite to ada.summary@example.com or call +44 20 7946 0958.",Design,[PORTFOLIO:https://ada.example/work]\n',
+  "Positions.csv":
+    "Company Name,Title,Description,Location,Started On,Finished On\n" +
+    'Northwind,Senior Designer,"Led ""checkout"", grew sales 40%. Team line (555) 123-4567, team@northwind.example",Leeds,Jan 2019,Mar 2022\n',
+  "Projects.csv": "Title,Description,Url,Started On,Finished On\nAtlas,Contact ada [at] atlas [dot] example,https://atlas.example/2019/12345678,2019,\n",
+  "Certifications.csv": "Name,Url,Authority,Started On,Finished On,License Number\nUX Basics,,Contoso,Jan 2020,,5551234567\n",
+  "Recommendations_Received.csv": "First Name,Last Name,Company,Job Title,Text,Creation Date,Status\nPriya,Raman,Contoso,Lead,Ada is a joy to work with,01/02/21,VISIBLE\n",
+  "Endorsement_Received_Info.csv":
+    "Endorsement Date,Skill Name,Endorser First Name,Endorser Last Name,Endorser Public Url,Endorsement Status\n2021/01/02,Figma,Tomas,Lindqvist,www.linkedin.com/in/tomas-l,ACCEPTED\n",
+  "Shares.csv": "Date,ShareLink,ShareCommentary,SharedUrl,MediaUrl,Visibility\n2021-01-02,https://www.linkedin.com/feed/update/1,Hot take about standups,,,MEMBER_NETWORK\n",
+};
+export const LINKEDIN_CONTACTS = ["ada.headline", "ada.summary", "7946", "123-4567", "northwind.example", "atlas [dot]"];
+export const LINKEDIN_OTHERS = ["Priya", "Raman", "a joy to work with", "Tomas", "Lindqvist", "standups", "Recommendations_Received", "Endorsement", "Shares.csv"];

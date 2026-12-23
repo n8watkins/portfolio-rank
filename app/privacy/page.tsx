@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
-import { Bullets, LegalPage, LegalSection, LegalTable, Mail, XLink, linkClass } from "@/components/legal/Legal";
+import { Bullets, LEGAL_UPDATED, LEGAL_UPDATED_WITH_PROFILE, LegalPage, LegalSection, LegalSubheading, LegalTable, Mail, XLink, linkClass } from "@/components/legal/Legal";
+import { presenceProfileEnabled } from "@/lib/presence/profile/flag";
 
 // The privacy policy, from docs/legal/privacy.md (keep the two in step).
-// In the owner's voice: plain, first person, run by n8builds. Static: prerendered at build time.
+// In the owner's voice: plain, first person, run by n8builds.
+//
+// What it says about profiles and audits shows only while PRESENCE_PROFILE_ENABLED
+// is on, read on every request: a prerendered copy would keep the answer of
+// the build. The edge never keeps this page either (worker/edge-cache.ts).
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Privacy - PortfolioRank",
@@ -10,10 +16,76 @@ export const metadata: Metadata = {
   alternates: { canonical: "/privacy" },
 };
 
+/** The section on profiles and audits. The owner approved this wording on 2026-12-22, except the line on the email address. */
+function ProfileSection() {
+  return (
+    <LegalSection id="profile" title="If you make a profile or run an audit">
+      <p>The profile is by invitation for now, and it&apos;s private until you make it public. This is what it stores and who sees it.</p>
+      <LegalSubheading>What I store</LegalSubheading>
+      <Bullets
+        items={[
+          <>
+            <strong>What you type:</strong> your name, your one line, your links, your goal and the roles you want.
+          </>,
+          <>
+            <strong>Your photo,</strong> if you upload one. Hidden details in the file, such as the camera and the location, are removed first.
+          </>,
+          <>
+            <strong>Your resume:</strong> the PDF, and the text read out of it.
+          </>,
+          <>
+            <strong>Your LinkedIn:</strong> if you upload LinkedIn&apos;s data export, only the profile parts are kept, such as jobs, education and skills.
+            Your messages and connections are never read or stored. Phone numbers and email addresses are taken out before anything is stored, though one
+            written in an unusual way can slip through. If you upload the PDF of your profile instead, the whole PDF is kept, including any contact details in
+            it. The site never opens LinkedIn itself.
+          </>,
+          <>
+            <strong>Your audits:</strong> the results, the scores, the screenshots and a copy of the page taken from your site, with any pictures of a person
+            found on it.
+          </>,
+          <>
+            <strong>Your email address,</strong> only if you ask for an email when your audit is ready. It&apos;s kept with that audit alone, and erased once
+            the email is sent or the audit ends without one.
+          </>,
+        ]}
+      />
+      <LegalSubheading>Who can see it</LegalSubheading>
+      <Bullets
+        items={[
+          "Your uploads and audit results are private to you. They sit in private storage with no public address. As the person running the site I can technically open them, and I'd only do that to fix a problem or if you ask.",
+          "If you make your profile public, people see your name, your one line, your photo and your links. Your score shows only if you turn that on. Your resume and LinkedIn never appear.",
+        ]}
+      />
+      <LegalSubheading>What the AI gets</LegalSubheading>
+      <Bullets
+        items={[
+          "An audit is written by Claude, an AI made by Anthropic. It's sent your name, one line, goal and roles, the text and links in your resume, the text of your LinkedIn, your photos, screenshots and text from your site, and your public GitHub profile and projects.",
+          "Email addresses and phone numbers in that text are swapped for placeholders before it's sent. One written in an unusual way can slip through. One that shows in a screenshot of your site can still be seen.",
+          "Under its business terms, Anthropic may not train its models on what I send. It deletes it within 30 days, unless its safety systems flag something or the law requires it to be kept longer. Flagged content can be kept for up to 2 years.",
+          "The AI is told not to identify you, and not to comment on your age, looks, ethnicity, gender or health. Your face is never matched against other photos to work out who you are.",
+          "Your uploads are never sent to Google Gemini, never used to rank portfolios and never used in a blog post.",
+        ]}
+      />
+      <LegalSubheading>Deleting it</LegalSubheading>
+      <Bullets
+        items={[
+          "You can remove your photo, resume or LinkedIn at any time, and the file is deleted right away. Earlier audit results can still quote it.",
+          "Deleting your account deletes your profile, uploads and audits together.",
+          "Copies of the text can stay in the nightly backups for up to 35 days.",
+        ]}
+      />
+    </LegalSection>
+  );
+}
+
 export default function PrivacyPage() {
+  const profileOn = presenceProfileEnabled();
+  /** Text that is only true, or only needed, while the profile is on. */
+  const also = (text: string) => (profileOn ? text : "");
   return (
     <LegalPage
       title="Privacy"
+      updated={profileOn ? LEGAL_UPDATED_WITH_PROFILE : LEGAL_UPDATED}
       intro={
         <>
           <p>
@@ -87,7 +159,8 @@ export default function PrivacyPage() {
           ]}
         />
         <p>
-          Saved only in your browser, never sent to the site: the auto-open setting and whether the face-off shows scores. A few notes last only while the
+          Saved only in your browser, never sent to the site: the auto-open setting{profileOn ? ", " : " and "}whether the face-off shows scores
+          {also(" and which audit fixes you ticked as done")}. A few notes last only while the
           tab is open, such as whether the sign-in reminder was shown, and a random id for the tab with how it arrived, so the usage counts above can tell
           one visit from another; it is gone when you close the tab, and it is not a cookie.
         </p>
@@ -112,13 +185,29 @@ export default function PrivacyPage() {
             </>,
             <>
               What I <strong>store</strong> is keyed by your GitHub id number: your votes, your likes, your lists, and counters that limit how many pairs you
-              can draw.
+              can draw{also(" or audits you can run")}.
+              {profileOn && (
+                <>
+                  {" "}
+                  A profile and its audits are keyed the same way (see{" "}
+                  <a href="#profile" className={linkClass}>
+                    If you make a profile or run an audit
+                  </a>
+                  ).
+                </>
+              )}
             </>,
             <>
               Your <strong>lists</strong> can be shared by link; a list marked public can be opened by anyone who has the link.
             </>,
-            <>I don&apos;t store your GitHub email or display name in the database.</>,
-            <>The account creation date is used only to tell whether a vote counts when a minimum account age is set.</>,
+            <>
+              I don&apos;t store {profileOn ? "the email or display name GitHub gives me when you sign in" : "your GitHub email or display name in the database"}.
+              {also(" A profile stores your GitHub username and the name you type, and an audit keeps what it read on your public GitHub profile.")}
+            </>,
+            <>
+              The account creation date is used only to tell whether a vote counts{also(", or whether you can claim a portfolio or run an audit,")} when a minimum
+              account age is set.
+            </>,
           ]}
         />
         <p>
@@ -193,6 +282,8 @@ export default function PrivacyPage() {
         />
       </LegalSection>
 
+      {profileOn && <ProfileSection />}
+
       <LegalSection id="polls" title="If you vote in a poll">
         <Bullets
           items={[
@@ -263,7 +354,7 @@ export default function PrivacyPage() {
 
       <LegalSection id="gemini" title="Google Gemini and the free tier">
         <p>
-          PortfolioRank only works with portfolios their owners published for the public to see. It uses Google&apos;s Gemini API to grade them and to help
+          {profileOn ? "For its rankings and posts, PortfolioRank" : "PortfolioRank"} only works with portfolios their owners published for the public to see. It uses Google&apos;s Gemini API to grade them and to help
           write blog posts from the site&apos;s data.
         </p>
         <Bullets
@@ -283,9 +374,13 @@ export default function PrivacyPage() {
         <LegalTable
           head={["Service", "What for"]}
           rows={[
-            ["Cloudflare", "Hosting, the bot check, screenshot and backup storage (R2), page-view counts and sending email"],
-            ["Turso", "The database (votes, likes, lists, grades)"],
-            ["GitHub", "Sign-in, and the scheduled jobs that update the site"],
+            [
+              "Cloudflare",
+              `Hosting, the bot check, screenshot and backup storage (R2), page-view counts and sending email${also(". Also stores your uploads and audit screenshots, privately")}`,
+            ],
+            ["Turso", `The database (votes, likes, lists, grades)${also(". Also stores your profile, the text of your uploads and your audit results")}`],
+            ["GitHub", `Sign-in, and the scheduled jobs that update the site${also(". Also runs the browser that takes the screenshots of your site")}`],
+            ...(profileOn ? ([["Anthropic", "Claude, the AI that writes the audits"]] as [string, string][]) : []),
             ["Google", "Gemini (grades, writing) and PageSpeed Insights (speed scores)"],
             ["Sentry", "Error reports"],
             ["Kit", "The newsletter: keeps the list of addresses and sends the emails"],
@@ -302,6 +397,16 @@ export default function PrivacyPage() {
             ["Individual poll votes", "30 days after the poll closes; the totals stay"],
             ["Likes and lists", "Until you delete them, or your account"],
             ["Quiz answers and badges", "Until you delete your account"],
+            ...(profileOn
+              ? ([
+                  ["Your profile and uploads", "Until you remove them or delete your account"],
+                  ["Audit screenshots", "For your 2 newest audits"],
+                  ["Full audit results", "For your 20 newest audits"],
+                  ["Audit scores", "Until you delete your account"],
+                  ["An email address for an audit", "Until the email is sent or the audit ends. A one-way hash of it is kept for 35 days, to count emails"],
+                  ["What each audit cost to run (no name or account)", "As long as the site runs"],
+                ] as [string, string][])
+              : []),
             ["Claims and the claims audit log", "As long as the site runs; deleting your account removes your name from it"],
             ["Listed site data", "While listed, then deleted 30 days after it leaves the list"],
             ["Hashed network counters (rate limits)", "At most a day"],
@@ -316,7 +421,7 @@ export default function PrivacyPage() {
         />
         <p>
           The nightly backup is a copy of the database in private storage. Anything deleted from the database can stay in a backup until that backup
-          expires, so every deletion on this page is complete within 35 days.
+          expires, so every deletion on this page is complete within 35 days{also(", apart from what Anthropic keeps (see \"What the AI gets\")")}.
         </p>
       </LegalSection>
 
@@ -334,12 +439,15 @@ export default function PrivacyPage() {
               <strong>Download my data:</strong> signed in, one click gives you a JSON file of everything stored against your account: votes, likes, lists,
               badges, quiz plays, poll votes, claims, the portfolio actions you took, the grades you asked for while signed in and the usage counts recorded
               while you were signed in.
+              {also(
+                " With a profile, the file also has your profile, the text read out of your uploads, your audits and your invitation, and the uploads themselves and your audit screenshots download beside it."
+              )}
             </>,
             <>
               <strong>Delete my account:</strong> signed in, type your GitHub username to confirm. Your votes, likes, lists, badges, quiz plays, poll votes,
-              claims, the grades you asked for while signed in and the usage counts recorded while you were signed in are deleted together in one step, and you
-              are signed out. The leaderboard drops your votes at
-              its next recompute. Kept, because they name no one: anonymous counts, and a portfolio&apos;s own state, so a removal or a hidden grade you made
+              claims, {also("profile, uploads, audits, ")}the grades you asked for while signed in and the usage counts recorded while you were signed in are
+              deleted together in one step, and you are signed out. The leaderboard drops your votes at
+              its next recompute. Kept, because they name no one: anonymous counts, {also("what each audit cost to run, ")}and a portfolio&apos;s own state, so a removal or a hidden grade you made
               stays in force with your account struck from the record of who made it.
             </>,
             <>

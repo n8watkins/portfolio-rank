@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.33.2 - 2026-12-22
+
+### Fixed
+
+- Working portfolios are no longer marked as down when only our checker has trouble reaching them.
+
+## 0.33.1 - 2026-12-22
+
+### Fixed
+
+- Portfolios found by discovery now show the owner's real name instead of words from the page's menu.
+
+## 0.33.0 - 2026-12-22
+
+### Fixed
+
+- New sites found by discovery are no longer listed automatically while we improve how it recognizes portfolios.
+
 ## 0.32.0 - 2026-12-16
 
 _Maintenance release: no user-facing changes._

@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
-import { Bullets, LegalPage, LegalSection, Mail, XLink, linkClass } from "@/components/legal/Legal";
+import { Bullets, LEGAL_UPDATED, LEGAL_UPDATED_WITH_PROFILE, LegalPage, LegalSection, Mail, XLink, linkClass } from "@/components/legal/Legal";
+import { presenceProfileEnabled } from "@/lib/presence/profile/flag";
 
 // The terms of use, from docs/legal/terms.md (keep the two in step).
-// Static: prerendered at build time.
+// The section on profiles and audits shows only while PRESENCE_PROFILE_ENABLED
+// is on, read on every request (as in app/privacy/page.tsx).
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Terms - PortfolioRank",
@@ -11,9 +14,11 @@ export const metadata: Metadata = {
 };
 
 export default function TermsPage() {
+  const profileOn = presenceProfileEnabled();
   return (
     <LegalPage
       title="Terms"
+      updated={profileOn ? LEGAL_UPDATED_WITH_PROFILE : LEGAL_UPDATED}
       intro={
         <>
           <p>
@@ -29,7 +34,18 @@ export default function TermsPage() {
       <LegalSection id="what" title="What the site is">
         <p>
           PortfolioRank ranks public developer portfolios from people&apos;s votes, an AI grade and automatic checks. It&apos;s free, has no paid plan, and can
-          change or stop at any time.
+          change or stop at any time
+          {profileOn && (
+            <>
+              {" "}
+              (for profiles and audits, see{" "}
+              <a href="#profiles" className={linkClass}>
+                below
+              </a>
+              )
+            </>
+          )}
+          .
         </p>
       </LegalSection>
 
@@ -54,6 +70,38 @@ export default function TermsPage() {
           ).
         </p>
       </LegalSection>
+
+      {/* The owner approved this wording on 2026-12-22. */}
+      {profileOn && (
+        <LegalSection id="profiles" title="Profiles and audits">
+          <Bullets
+            items={[
+              <>
+                <strong>Only upload what&apos;s yours:</strong> your own resume, your own LinkedIn, and a photo of you that you&apos;re allowed to use.
+              </>,
+              <>
+                <strong>It stays yours.</strong> You let the site store it and send it to the AI to run your audit, and show the parts you choose to make
+                public. Nothing more.
+              </>,
+              <>
+                <strong>An audit is advice from an AI, and it can be wrong.</strong> Check a suggestion before you act on it, above all before you change a
+                fact on your resume. It doesn&apos;t promise you a job, an interview or a client.
+              </>,
+              <>
+                <strong>Audits are for you, about you.</strong> Don&apos;t use one to decide whether to hire, reject or rank someone else.
+              </>,
+              <>
+                <strong>There are limits:</strong> how many audits you can run a day, and how many the whole site can run. One that fails partway can still
+                count.
+              </>,
+              <>
+                <strong>By invitation:</strong> I can change, pause or end the profile and audits, or take back an invitation. If I end them, I&apos;ll tell
+                you first so you can download what&apos;s yours.
+              </>,
+            ]}
+          />
+        </LegalSection>
+      )}
 
       <LegalSection id="opinions" title="Grades are opinions">
         <p>

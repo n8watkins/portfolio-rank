@@ -51,7 +51,7 @@ before(async () => {
   const port = await freePort();
   ON = `http://localhost:${port}`;
   server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(port)], {
-    env: { ...process.env, PRESENCE_PROFILE_ENABLED: "true", PRESENCE_TEST_FILES_DIR: FILES_DIR, PORT: String(port), E2E_BASE_URL: ON, SITE_URL: ON },
+    env: { ...process.env, PRESENCE_PROFILE_ENABLED: "true", PRESENCE_OPEN: "true", PRESENCE_TEST_FILES_DIR: FILES_DIR, PORT: String(port), E2E_BASE_URL: ON, SITE_URL: ON },
     stdio: "ignore",
     detached: true,
   });

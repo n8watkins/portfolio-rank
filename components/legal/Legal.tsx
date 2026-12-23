@@ -1,11 +1,15 @@
 import type { ReactNode } from "react";
 
 // The building blocks of the policy pages (/privacy, /terms, /removal), from
-// the drafts in docs/legal. Plain static markup: the pages are prerendered and
-// do no work per request.
+// the drafts in docs/legal. Plain markup, no work beyond rendering it.
 
 /** The date the policy pages last changed; shown at the top of each. */
 export const LEGAL_UPDATED = "December 13, 2026";
+/**
+ * The date /privacy and /terms show while the presence profile is on (lib/presence/profile/flag.ts), when they
+ * also carry the profile's sections. Set it to the day the switch is turned on: that is the day the pages change.
+ */
+export const LEGAL_UPDATED_WITH_PROFILE = "December 22, 2026";
 export const CONTACT_EMAIL = "nate@n8builds.dev";
 /** Who runs PortfolioRank, as the policy pages name it (owner decision 2026-11-13). */
 export const OPERATOR = "n8builds";
@@ -13,12 +17,12 @@ export const CONTACT_X = "https://x.com/n8watkins";
 
 export const linkClass = "font-medium text-ink underline decoration-edge-strong underline-offset-2 hover:decoration-accent";
 
-export function LegalPage({ title, intro, children }: { title: string; intro: ReactNode; children: ReactNode }) {
+export function LegalPage({ title, intro, updated = LEGAL_UPDATED, children }: { title: string; intro: ReactNode; updated?: string; children: ReactNode }) {
   return (
     <div className="mx-auto max-w-3xl px-4 pb-20 sm:px-6">
       <header className="py-6">
         <h1 className="text-3xl font-bold tracking-tight text-balance">{title}</h1>
-        <p className="mt-1 text-sm text-mute">Last updated {LEGAL_UPDATED}</p>
+        <p className="mt-1 text-sm text-mute">Last updated {updated}</p>
         <div className="mt-4 space-y-3 text-[15px] leading-relaxed text-mute">{intro}</div>
       </header>
       <div className="grid gap-10">{children}</div>
@@ -43,6 +47,11 @@ export function LegalSection({ id, title, children }: { id: string; title: strin
       <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-mute [&_strong]:font-semibold [&_strong]:text-ink">{children}</div>
     </section>
   );
+}
+
+/** A smaller heading inside a policy section. */
+export function LegalSubheading({ children }: { children: ReactNode }) {
+  return <h3 className="pt-3 text-base font-semibold text-ink">{children}</h3>;
 }
 
 /** A bulleted list in a policy section. */

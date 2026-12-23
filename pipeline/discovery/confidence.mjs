@@ -13,6 +13,12 @@ import { BLOG_TITLE, NOT_PORTFOLIO } from "./filter.mjs";
 
 /** Sites listed by the rule a day. The nightly capture takes new sites before its 150 re-captures, and the speed check warms 400 a day; 150 more a day lists the pilot's clear sites in about two and a half weeks (owner, 2026-12-13). */
 export const AUTO_LIST_PER_DAY = 150;
+/**
+ * Whether the rule may list sites on its own. Paused (owner, 2026-12-21): it took menu words for
+ * people's names and listed products and templates. While false, the sites it cleared wait as
+ * `approved`; the ones the owner confirms on /admin/review are still listed.
+ */
+export const AUTO_LISTING = false;
 /** Discovery rows waiting for the owner on /admin/review at once: more wait in discovery until he has decided some. */
 export const REVIEW_WAITING_MAX = 25;
 /** Fewer characters of page text than this is a thin page. */
@@ -29,7 +35,22 @@ const WORK_FOREIGN = /(\b(proyectos|projetos|projets|projekte|progetti|projeler|
 const WORK_MENU = /\b(projects|works|portfolio|case studies|selected work)\b/i;
 const WORK_MENU_ITEM = /(?:^|\s)Work\s+[A-Z]/;
 /** A title that calls the page a person's portfolio or freelance work: freelancer words ("clients", "let's work together") don't make it a company. */
+/** One project's page, a case study or an example inside a site, not the portfolio itself: /projects/orion, /case-studies/x. */
+const PROJECT_PATH = /\/(projects?|projetos|proyectos|works?|case-stud(y|ies)|concepts?|examples?|demos?|tools?|blog|posts?|articles?)\/[^/]+/i;
+/** A demo or a template shown as if it were someone's page: "demo" or "sample" in the address, or the page says so. */
+const DEMO_ADDRESS = /(^|[^a-z])(demo|sample|template)([^a-z]|$)|sample[a-z]*portfolio/i;
+const DEMO_TEXT = /\b(fictional (demo|person|portfolio)|(use|get|buy) this template|(portfolio|website) template|demo artwork|placeholder (content|text))\b/i;
+/** A school, a shop or a company in the title or description: an organisation's site, whatever name the title reads as. */
+const ORGANISATION = /\b(training (institute|company)|academy (for|of)|we connect|marketplace|open[- ]source cms|framework for|for (startups|small businesses|local businesses|professional service firms)|web design studio|(software|web|app) development (company|studio)|(brand|design|creative)[\w ,&]* studio)\b/i;
 const PERSONAL_TITLE = /\b(portfolio|freelance|freelancer)\b/i;
+
+const pathOf = (url) => {
+  try {
+    return new URL(String(url)).pathname;
+  } catch {
+    return "";
+  }
+};
 
 /**
  * The signals the rule weighs, from a kept page's evidence (check.mjs
@@ -56,7 +77,9 @@ export function signalsOf(e, f = {}) {
     contact: Boolean(e.contact),
     product: NOT_PORTFOLIO.some(([name, rx]) => name !== "docs" && rx.test(head)) && !(e.person && PERSONAL_TITLE.test(String(e.title ?? ""))),
     blog: BLOG_TITLE.test(String(e.title ?? "")),
-    demo: e.template === "address",
+    organisation: ORGANISATION.test(`${e.title ?? ""} ${e.description ?? ""}`) && !PERSONAL_TITLE.test(String(e.title ?? "")),
+    project: PROJECT_PATH.test(pathOf(e.finalUrl ?? e.url)),
+    demo: e.template === "address" || DEMO_ADDRESS.test(String(e.finalUrl ?? e.url ?? "")) || DEMO_TEXT.test(`${head} ${String(e.text ?? "").slice(0, 600)}`),
     unclearField: (f.field ?? "other") === "other",
     thin: Number(e.textChars ?? String(e.text ?? "").length) < MIN_TEXT_CHARS || Boolean(e.jsShell),
   };
@@ -72,7 +95,9 @@ export const UNSURE = {
   contact: "no way to contact",
   product: "product or company words",
   blog: "a blog title",
-  demo: "a template's own demo address",
+  organisation: "a company's or a school's words",
+  project: "one project's page, not the portfolio itself",
+  demo: "a demo or a template's own page",
   unclearField: "unclear field of work",
   thin: "very thin page",
 };
@@ -89,7 +114,7 @@ export function confidence(s) {
   const why = [];
   for (const k of ["person", "role", "work", "contact"]) if (!s[k]) why.push(k);
   if (s.unreadLanguage) why.push("unreadLanguage");
-  for (const k of ["product", "blog", "demo", "unclearField", "thin"]) if (s[k]) why.push(k);
+  for (const k of ["product", "organisation", "blog", "project", "demo", "unclearField", "thin"]) if (s[k]) why.push(k);
   return { auto: why.length === 0, why };
 }
 

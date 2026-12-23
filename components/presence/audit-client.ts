@@ -19,7 +19,10 @@ const POLL_MS = 2000;
 
 const SAY: Record<string, string> = {
   signin_required: "You've been signed out. Sign in again and retry.",
+  not_invited: "The audit is by invitation for now.",
+  account_too_new: "Your GitHub account is too new to run an audit. Your profile is saved: come back once the account is a month old.",
   daily_limit: "That is today's audits used. Fix a few things and audit again tomorrow.",
+  site_limit: "Today's audits are all taken. Come back tomorrow: your profile is saved and ready.",
   nothing_to_audit: "There is nothing to audit yet. Add your site or upload your resume first.",
   no_runner: "The audit could not be started. Nothing was counted against today's limit: try again in a minute.",
 };
@@ -77,11 +80,12 @@ export function useAudit(initial: AuditStatus) {
     };
   }, [runningId, take]);
 
-  const start = useCallback(async () => {
+  /** Starts an audit; `email` is told once when it ends. */
+  const start = useCallback(async (email = "") => {
     setStarting(true);
     setProblem("");
     try {
-      const res = await fetch("/api/presence/audit", { method: "POST" });
+      const res = await fetch("/api/presence/audit", { method: "POST", ...(email.trim() ? { headers: { "content-type": "application/json" }, body: JSON.stringify({ email: email.trim() }) } : {}) });
       const body = (await res.json().catch(() => null)) as { id?: string; error?: string; message?: string } | null;
       // 409: one is already running (another tab). Follow that one.
       if (!res.ok && res.status !== 409) setProblem(body?.message ?? SAY[body?.error ?? ""] ?? "The audit could not be started. Try again.");
@@ -94,7 +98,23 @@ export function useAudit(initial: AuditStatus) {
     }
   }, [take]);
 
-  return { status, steps, starting, problem, start };
+  /** Sets the address to tell when the running audit ends, or takes it back (null). Returns what went wrong, or "". */
+  const setEmail = useCallback(
+    async (email: string | null): Promise<string> => {
+      try {
+        const res = await fetch("/api/presence/audit/email", { method: email ? "PUT" : "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ audit: runningId, ...(email ? { email } : {}) }) });
+        const body = (await res.json().catch(() => null)) as { email?: string | null; error?: string; message?: string } | null;
+        if (!res.ok) return body?.message ?? SAY[body?.error ?? ""] ?? "That didn't save. Try again.";
+        setStatus((had) => (had.running?.id === runningId ? { ...had, running: { ...had.running, email: body?.email ?? null } } : had));
+        return "";
+      } catch {
+        return "Couldn't reach PortfolioRank. Check your connection and try again.";
+      }
+    },
+    [runningId]
+  );
+
+  return { status, steps, starting, problem, start, setEmail };
 }
 
 // ------------------------------------------------------- fixes ticked as done

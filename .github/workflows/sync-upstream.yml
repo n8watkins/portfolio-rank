@@ -166,9 +166,9 @@ jobs:
         run: node pipeline/review-additions.mjs
 
       # 0b) Sites discovery cleared (clearly a portfolio, or confirmed by the
-      #     owner on /admin/review) go into data/additions.json, at most 50 the
-      #     rule cleared a day, oldest first (pipeline/discovery/list.mjs). Does
-      #     nothing while discovery is off.
+      #     owner on /admin/review) go into data/additions.json, at most
+      #     AUTO_LIST_PER_DAY the rule cleared a day, oldest first, and none of
+      #     the rule's while AUTO_LISTING is off (pipeline/discovery/list.mjs).
       - name: Add sites discovery cleared
         run: node pipeline/discovery/list.mjs
 

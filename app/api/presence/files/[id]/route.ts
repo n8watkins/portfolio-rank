@@ -3,7 +3,7 @@ import { db, ensureSchema } from "@/lib/db";
 import { sameOrigin } from "@/lib/polls/server";
 import { FORMAT_EXT, FORMAT_TYPES } from "@/lib/presence/profile/files.mjs";
 import { presenceProfileEnabled } from "@/lib/presence/profile/flag";
-import { PRIVATE, loadOwnPresence, notFound, presenceAccount, refuse, viewerId } from "@/lib/presence/profile/server";
+import { PRIVATE, loadOwnPresence, notFound, ownerAccount, refuse, refuseVisitor, viewerId } from "@/lib/presence/profile/server";
 import { deleteObjects, getObject } from "@/lib/presence/profile/storage";
 import { fileById, getProfile, mayReadFile, removeFile } from "@/lib/presence/profile/store.mjs";
 
@@ -11,7 +11,7 @@ import { fileById, getProfile, mayReadFile, removeFile } from "@/lib/presence/pr
 // GET    /api/presence/files/<id>  the file, to whoever may read it (lib/presence/profile/store.mjs
 //        mayReadFile): its owner, or anyone for the photo in use on a public profile. Everything
 //        else answers 404, the same as a file that does not exist, so an id tells nothing.
-// DELETE /api/presence/files/<id>  the owner removes it: { profile }
+// DELETE /api/presence/files/<id>  the owner removes it, invited or not: { profile }
 export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
@@ -46,9 +46,8 @@ export async function GET(_req: Request, { params }: Params) {
 export async function DELETE(req: Request, { params }: Params) {
   if (!presenceProfileEnabled()) return notFound();
   if (!sameOrigin(req)) return refuse(403, "bad_origin");
-  const who = await presenceAccount();
-  if (who === "signed_out") return refuse(401, "signin_required");
-  if (who === "not_github") return refuse(403, "github_only");
+  const who = await ownerAccount();
+  if (typeof who === "string") return refuseVisitor(who);
   const { id } = await params;
   await ensureSchema();
   const key = await removeFile(db(), who.raterId, id);

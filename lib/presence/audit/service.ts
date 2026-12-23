@@ -1,12 +1,15 @@
 import { db, ensureSchema, onWorkers } from "@/lib/db";
+import { runInBackground } from "@/lib/background";
 import { publicFetcher } from "@/lib/grader/quick";
-import { workerEnv } from "@/lib/grader/server";
+import { emailGate, workerEnv } from "@/lib/grader/server";
+import { siteUrl } from "@/lib/site";
 import { testStandInsAllowed } from "@/lib/test-mode.mjs";
 import { AUDIT_ID, envSlug } from "@/lib/presence/keys.mjs";
 import type { PresenceAccount } from "@/lib/presence/profile/server";
 import { presenceStore } from "@/lib/presence/profile/storage";
 import { ensureProfile } from "@/lib/presence/profile/store.mjs";
 import { contentTypeOf, manifestImages, type FileStore } from "./artifacts.mjs";
+import { AUDIT_EMAIL_KIND, afterEnd, noticeAddress, setNotice, type EndContext } from "./ending.mjs";
 import { outlineInput, siteTargets, stageInput } from "./inputs.mjs";
 import { jobPlan, runToEnd, type JobContext } from "./job.mjs";
 import { AUDITS_PER_DAY, activeAudit, auditHistory, failAudit, getAudit, getAuditLight, latestAudit, latestDone, queueAudit, startedToday, stepsAfter, type AuditRow } from "./jobs.mjs";
@@ -36,6 +39,11 @@ const log = (event: string, data: Record<string, unknown> = {}) => console.log(J
 function seam(name: "PRESENCE_AUDIT_FIXTURE" | "PRESENCE_AUDIT_RECORD" | "PRESENCE_AUDIT_FIXTURE_STEP_MS" | "PRESENCE_TEST_FILES_DIR" | "PRESENCE_AUDIT_CAPTURE"): string | undefined {
   if (!testStandInsAllowed(process.env)) return undefined;
   return process.env[name] || undefined;
+}
+
+/** What the end of an audit needs, from this request's surroundings (./ending.mjs). */
+async function endContext(): Promise<EndContext> {
+  return { db: db(), store: await presenceStore(), gate: await emailGate(db()), siteUrl: siteUrl(), log };
 }
 
 // ------------------------------------------------------------ the local runner
@@ -82,6 +90,8 @@ async function localContext(store: FileStore): Promise<JobContext> {
   return {
     db: db(),
     store,
+    gate: await emailGate(db()),
+    siteUrl: siteUrl(),
     runner: "local",
     deps: fixture ? (onProgress) => ({ ai: { calls: [] } as never, fetcher, onProgress }) : presenceAuditDeps,
     loadInput: (row, stage: StageId) => stageInput({ db: db(), store, fetcher, raterId: row.raterId, capture: row.capture, stage }),
@@ -100,7 +110,8 @@ function runLocally(id: string): void {
     try {
       const store = await presenceStore();
       if (!store) {
-        await failAudit(db(), id, "There is nowhere to keep the audit's files on this machine.", { refund: true });
+        await failAudit(db(), id, "There is nowhere to keep the audit's files on this machine.");
+        await afterEnd(await endContext(), id);
         return;
       }
       const ctx = await localContext(store);
@@ -120,10 +131,10 @@ function runLocally(id: string): void {
 
 // ------------------------------------------------------------------ the routes
 
-export type StartOutcome = { id: string } | { error: "nothing_to_audit" | "running" | "daily_limit" | "no_runner"; id?: string };
+export type StartOutcome = { id: string } | { error: "nothing_to_audit" | "running" | "daily_limit" | "site_limit" | "no_runner"; id?: string };
 
-/** Starts an audit of the account's profile as it stands now. */
-export async function startAudit(account: PresenceAccount): Promise<StartOutcome> {
+/** Starts an audit of the account's profile as it stands now. `notifyEmail` is a checked address to tell when it ends. */
+export async function startAudit(account: PresenceAccount, { notifyEmail = null }: { notifyEmail?: string | null } = {}): Promise<StartOutcome> {
   await ensureSchema();
   await ensureProfile(db(), account);
   const outline = await outlineInput(db(), account.raterId);
@@ -133,7 +144,7 @@ export async function startAudit(account: PresenceAccount): Promise<StartOutcome
   const env = (await workerEnv()) as Record<string, unknown>;
   // The sites are fixed for the whole audit here, with what the capture job needs to do its part.
   const capture = targets.site ? { status: "wanted", site: targets.site, also: targets.also, name: outline.input.subject.name ?? "", env: envSlug(env.SITE_ENV ?? process.env.SITE_ENV) } : null;
-  const queued = await queueAudit(db(), { raterId: account.raterId, plan, capture });
+  const queued = await queueAudit(db(), { raterId: account.raterId, plan, capture, notifyEmail });
   if ("error" in queued) return queued;
   const id = queued.id;
   if (onWorkers()) {
@@ -143,7 +154,9 @@ export async function startAudit(account: PresenceAccount): Promise<StartOutcome
       await workflow.create({ id: `presence-audit-${id}`, params: { auditId: id } });
     } catch (e) {
       log("presence_audit.start_failed", { id, error: String((e as Error)?.message ?? e).slice(0, 200) });
-      await failAudit(db(), id, "The audit could not be started. Nothing was charged against today's limit: try again in a minute.", { refund: true });
+      await failAudit(db(), id, "The audit could not be started. Try again in a minute.");
+      // The page says so at once: the address goes, and no email does.
+      await afterEnd(await endContext(), id, { tell: false });
       return { error: "no_runner", id };
     }
   } else {
@@ -151,6 +164,21 @@ export async function startAudit(account: PresenceAccount): Promise<StartOutcome
   }
   log("presence_audit.started", { id, plan: plan.join(","), capture: Boolean(capture) });
   return { id };
+}
+
+/** Sets or clears (null) the address to tell when the account's running audit ends. False when that audit is over, or not this account's. */
+export async function setAuditEmail(account: PresenceAccount, auditId: string, email: string | null): Promise<boolean> {
+  if (!AUDIT_ID.test(auditId)) return false;
+  await ensureSchema();
+  return setNotice(db(), { id: auditId, raterId: account.raterId, email });
+}
+
+/** Whether an email about an audit could go to this address now (lib/email/gate.mjs caps). */
+export async function auditEmailOpen(email: string): Promise<boolean> {
+  await ensureSchema();
+  const refused = await (await emailGate(db())).check({ kind: AUDIT_EMAIL_KIND, to: email });
+  if (refused) log("presence_audit.email_refused", { reason: refused });
+  return !refused;
 }
 
 export type AuditStatus = Awaited<ReturnType<typeof auditStatus>>;
@@ -172,7 +200,11 @@ export async function auditStatus(account: PresenceAccount, { after = -1 }: { af
   const steps = active ? await stepsAfter(client, active.id, after) : [];
   // A running view built from the steps since `after` alone would forget what earlier steps said of each surface.
   const allSteps = active && after >= 0 ? await stepsAfter(client, active.id, -1) : steps;
-  const running = active ? { ...runningView(active, allSteps), steps: runningView(active, steps).steps } : null;
+  const running = active
+    ? { ...runningView(active, allSteps), steps: runningView(active, steps).steps, email: active.notify ? await noticeAddress(client, { id: active.id, raterId: account.raterId }) : null }
+    : null;
+  // Its runner was gone and this read ended it (activeAudit), or went before it could finish up: that is done here.
+  if (!active && last && (last.notify || (last.status === "failed" && last.capture))) runInBackground(endContext().then((ctx) => afterEnd(ctx, last.id)));
   return {
     running,
     result: done?.result ? { id: done.id, hasShots: manifestImages(done.capture?.manifest).size > 0, shots: [...manifestImages(done.capture?.manifest).keys()], ...ownerResult(done.result) } : null,

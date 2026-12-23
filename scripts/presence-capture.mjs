@@ -28,8 +28,9 @@
 // local folder, locally).
 import { createClient } from "@libsql/client";
 import { isPublicHttpUrl } from "../lib/net-guard.mjs";
-import { folderStore, s3Store, saveCapture } from "../lib/presence/audit/artifacts.mjs";
+import { folderStore, s3Store } from "../lib/presence/audit/artifacts.mjs";
 import { captureSite, captureTop } from "../lib/presence/audit/capture.mjs";
+import { answerCapture, handOver, waitingCapture } from "../lib/presence/audit/handover.mjs";
 import { AUDIT_ID } from "../lib/presence/keys.mjs";
 import { UA } from "../pipeline/gate.mjs";
 import { createFilteringProxy } from "../pipeline/net-guard-node.mjs";
@@ -55,23 +56,6 @@ async function fileStore() {
   }
   if (process.env.PRESENCE_TEST_FILES_DIR) return folderStore(process.env.PRESENCE_TEST_FILES_DIR);
   throw new Error("nowhere to store the capture: set the R2_* variables and R2_PRIVATE_BUCKET, or PRESENCE_TEST_FILES_DIR locally");
-}
-
-/** The capture column of a row that is still waiting for this job, or null. */
-async function waitingCapture(/** @type {import("@libsql/client").Client} */ db, /** @type {string} */ id) {
-  const row = (await db.execute({ sql: "SELECT capture FROM presence_audits WHERE id = ? AND status IN ('queued', 'running')", args: [id] })).rows[0];
-  if (!row?.capture) return null;
-  const capture = JSON.parse(String(row.capture));
-  return capture?.status === "waiting" ? capture : null;
-}
-
-/** Writes the capture column, only while the audit still waits for it. Returns whether it did. */
-async function answer(/** @type {import("@libsql/client").Client} */ db, /** @type {string} */ id, /** @type {unknown} */ capture) {
-  const r = await db.execute({
-    sql: "UPDATE presence_audits SET capture = ?, heartbeat_at = ? WHERE id = ? AND status IN ('queued', 'running') AND json_extract(capture, '$.status') = 'waiting'",
-    args: [JSON.stringify(capture), new Date().toISOString(), id],
-  });
-  return r.rowsAffected > 0;
 }
 
 async function main() {
@@ -119,18 +103,15 @@ async function main() {
     }
     step = "storing the capture";
     say(step);
-    const manifest = await saveCapture(store, { env: String(waiting.env ?? "local"), auditId: id }, { url: site, capture, also: extras });
-    const taken = await answer(db, id, { ...waiting, status: "ready", manifest });
-    if (!taken) {
-      // The audit stopped waiting (it timed out, or was ended): nothing points at these files.
-      await store.delete(manifest.keys).catch(() => {});
-      say("the audit no longer waits for this capture; its files were removed");
+    const manifest = await handOver({ db, store, id, waiting, site: { url: site, capture, also: extras } });
+    if (!manifest) {
+      say("the audit no longer waits for this capture; none of its files were kept");
       return;
     }
     say(`done: ${manifest.keys.length} files, ${manifest.site?.portraits.length ?? 0} pictures of a person found`);
   } catch (e) {
     // What went wrong goes in the row, for the audit to tell its owner. The log says only where it stopped.
-    await answer(db, id, { ...waiting, status: "failed", error: `while ${step}: ${String(/** @type {any} */ (e)?.message ?? e).split("\n")[0].slice(0, 200)}` }).catch(() => {});
+    await answerCapture(db, id, { ...waiting, status: "failed", error: `while ${step}: ${String(/** @type {any} */ (e)?.message ?? e).split("\n")[0].slice(0, 200)}` }).catch(() => {});
     say(`failed while ${step}`);
     // A site that would not open is the site's trouble, and the audit says so to its owner: the job did its
     // work. Anything else (the browser, the bucket, the database) is ours, and fails the run so it is seen.

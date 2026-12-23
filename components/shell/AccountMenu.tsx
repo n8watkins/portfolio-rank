@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { signOut } from "next-auth/react";
-import { History, LogOut, Settings, ShieldCheck, Sparkles, User } from "lucide-react";
+import { History, IdCard, LogOut, Settings, ShieldCheck, Sparkles, User } from "lucide-react";
 import { useSignIn, type SignInPrompt } from "@/components/SignInModal";
 import { ROUTES, type PrimaryAction } from "@/lib/nav";
+import type { ProfileDoor } from "@/lib/presence/profile/door";
+import { useProfileAccess } from "@/lib/presence/profile/useProfileAccess";
 import { useClientSession, type ClientSession } from "@/lib/session-client";
 
 /** What the shell's Sign in (header and phone More sheet) asks. */
@@ -124,8 +126,9 @@ function SettingsGear({ className = "" }: { className?: string }) {
  * Signed out: a gear linking to Settings, hidden on the narrowest phones where the More sheet links
  * to Settings, and Sign in, which opens the site's one sign-in dialog.
  */
-export function AccountMenu({ action }: { action: PrimaryAction | null }) {
+export function AccountMenu({ action, door }: { action: PrimaryAction | null; door: ProfileDoor }) {
   const session = useClientSession();
+  const hasProfile = useProfileAccess(door, session);
   const openSignIn = useSignIn();
   const { open, wrap, menu, buttonProps } = useMenu();
 
@@ -168,6 +171,15 @@ export function AccountMenu({ action }: { action: PrimaryAction | null }) {
           {action && (
             <a role="menuitem" href={action.href} className={item}>
               <Sparkles className="h-4 w-4 text-mute" aria-hidden /> {action.label}
+            </a>
+          )}
+          {/* Only while the presence profile is on, and for an account that gets in. */}
+          {hasProfile && ROUTES.me && (
+            <a role="menuitem" href={ROUTES.me} className={item}>
+              <IdCard className="h-4 w-4 shrink-0 text-mute" aria-hidden />
+              <span>
+                Presence profile <span className="block text-xs text-mute">For developers for now</span>
+              </span>
             </a>
           )}
           {ROUTES.profile && (

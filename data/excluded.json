@@ -538,10 +538,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://kamipresents.com",
@@ -550,12 +551,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The domain is expired and shows a parked page, not a personal portfolio.",
       "haiku": "This is an expired-domain error page from a hosting provider, with no person's content on it. It falls under the broken or error page exclusion."
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://kenfack-me.vercel.app",
@@ -564,12 +566,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a 404 error page, not a functional portfolio.",
       "haiku": "The page is a broken 404 error page, with no name, role or way to work shown, so it is excluded."
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://kidus.ca",
@@ -578,10 +581,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://kritan560.github.io/portfolio",
@@ -590,12 +594,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The page is a broken 404 error.",
       "haiku": "This is a broken page: the address returns GitHub's 404 error with no content about a person, so it is excluded."
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://krushna.gridly.xyz",
@@ -604,10 +609,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://kuldeepjadeja.dev",
@@ -616,10 +622,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://kwamehdhegbo.com",
@@ -628,10 +635,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://lalith-d-portfolio.netlify.app",
@@ -640,12 +648,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a broken 404 error page.",
       "haiku": "The page is a broken Netlify error page with no name, role or work visible, so it is not a portfolio."
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://lukecele-research.vercel.app",
@@ -654,12 +663,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a 404 error page.",
       "haiku": "The page is a broken 404 deployment error page with no content about a person, so it is not a portfolio."
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://main.dodjas56cfa3.amplifyapp.com",
@@ -668,10 +678,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://marstruong.com",
@@ -680,22 +691,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
-  },
-  {
-    "url": "https://mdkhalidmahmud.com",
-    "name": "Khalid Mahmud",
-    "removed": "2026-11-13",
-    "kind": "dead",
-    "reason": "The domain no longer resolves",
-    "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
-    "evidence": {
-      "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://missaelr.com/en",
@@ -704,10 +704,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://mohitjoe.vercel.app",
@@ -716,24 +717,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a broken deployment/error page.",
       "haiku": "The page is a 404 deployment error with no content about a person, so it falls under the broken or error page exclusion."
-    }
-  },
-  {
-    "url": "https://mouraocode.com.br",
-    "name": "Felipe Mourão",
-    "removed": "2026-11-13",
-    "kind": "dead",
-    "reason": "The domain no longer resolves",
-    "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
-    "evidence": {
-      "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://n-cv.vercel.app",
@@ -742,12 +732,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a broken 404 error page.",
       "haiku": "The page is an error page with no name, role or way to work, so it is a broken page."
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://n4ryn.com",
@@ -756,10 +747,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://naveenkumarm.space",
@@ -768,10 +760,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://nja-systems.vercel.app",
@@ -780,12 +773,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "This is a broken page, not a portfolio.",
       "haiku": "This is a 404 error page with no name, role or work shown, so it is an error page rather than a portfolio."
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://notesc.netlify.app",
@@ -794,24 +788,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a 404 error page, not a portfolio.",
       "haiku": "The page is a broken Netlify error page, not a portfolio. No name, role or work link is shown."
-    }
-  },
-  {
-    "url": "https://pabloramon.com.br",
-    "name": "Pablo Ramon",
-    "removed": "2026-11-13",
-    "kind": "dead",
-    "reason": "The domain no longer resolves",
-    "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
-    "evidence": {
-      "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://parinithmavurapu.vercel.app",
@@ -820,12 +803,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a 404 error page, not a portfolio.",
       "haiku": "This is a broken deployment error page with no name, role or way to reach work, so it is not a portfolio."
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://portfolio-nu-lovat-90.vercel.app/project",
@@ -834,12 +818,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The page is a 404 error page, not a personal portfolio.",
       "haiku": "This is an error page with no name, role or work visible, so it is not a portfolio that can be judged."
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://portfoliojuanfranciscocisneros.web.app",
@@ -848,12 +833,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The page is a broken deployment error, not a portfolio.",
       "haiku": "The page is a Firebase hosting error with no name, role or work shown, so it is a broken page and is excluded."
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://raggiodev.vercel.app",
@@ -862,12 +848,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a broken 404 page.",
       "haiku": "The page is a broken 404 error page with no content about a person, so it is not a working portfolio."
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://rathodram.is-a.dev",
@@ -876,12 +863,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a broken 404 error page.",
       "haiku": "The page is a 404 error page with no content about a person, so it is a broken page."
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://rathodramraj.vercel.app",
@@ -890,12 +878,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The page is a 404 error page, not a personal portfolio.",
       "haiku": "This is a deployment error page with no name, role or work visible, so it is not a portfolio that can be judged."
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://rohitsoni007.github.io/portfolio",
@@ -904,12 +893,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a 404 error page, not a portfolio.",
       "haiku": "The page is a broken error page with no content about a person, so it is not a portfolio."
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://rsakib.com",
@@ -918,10 +908,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://saswatamondal.me",
@@ -930,10 +921,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://sebilune.dev",
@@ -942,10 +934,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://setrathex.com.tr",
@@ -954,10 +947,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://sitham.dev",
@@ -966,10 +960,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://subratdwivedi.dev",
@@ -978,10 +973,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://suraj-yadav0.github.io/terminal-portfolio",
@@ -990,12 +986,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a 404 error page and does not contain portfolio content.",
       "haiku": "The address shows a GitHub Pages error page, 'Site not found', so it is a broken page with no name, role or work."
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://swaroop.codes",
@@ -1004,10 +1001,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://syedomer.me",
@@ -1016,10 +1014,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://talhakilic.com.tr",
@@ -1028,10 +1027,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://tejafolio.dev",
@@ -1040,10 +1040,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-19",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-20"
   },
   {
     "url": "https://thesimpanze.github.io/Portofolio-Rasyid",
@@ -2150,5 +2151,598 @@
       "gemini": "visual design: The design is clean and minimalist but lacks any unique personality or content; five second test: The site is blocked by a gate, so it fails to communicate who the person is or what they do; storytelling: There is no content to evaluate regarding projects or professional narrative; writing: The copy is sparse and generic, serving only as a technical error message; memorability: A generic 'access restricted' screen is entirely unmemorable; motion: There is no discernible motion between the frames provided.",
       "signals": 3
     }
+  },
+  {
+    "url": "https://aihero.dev/",
+    "name": "Become a Real AI Hero",
+    "reason": "Replaced by the same person's main portfolio page",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://algoryme.com/",
+    "name": "Desarrollo de software a medida en Barcelona",
+    "reason": "A company's, school's or blog's site, not one person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://athena-os.ai/",
+    "name": "Athena OS",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://attitudetallyacademy.com/",
+    "name": "Best Computer Training Institute in Yamuna Vihar",
+    "reason": "A company's, school's or blog's site, not one person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://awanafnan17.github.io/Uraib-Dost",
+    "name": "Buildora Projects",
+    "reason": "One project's page, not the portfolio itself",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://bfiadonu.github.io/",
+    "name": "Sermon Clips Uploader",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://blog.amansharma.cv/",
+    "name": "Aman Sharma blogs",
+    "reason": "Replaced by the same person's main portfolio page",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://bootform.github.io/vitepress-portfolio",
+    "name": "Maya Torres",
+    "reason": "A template or demo, not a real person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://brutalistwebsites.com/",
+    "name": "Brutalist Websites",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://bu-digitalmarketing.github.io/kik-thajchalai",
+    "name": "somvfxcat",
+    "reason": "A template or demo, not a real person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://builds.guerz.lol/",
+    "name": "freeCodeCamp RWD Builds",
+    "reason": "Replaced by the same person's main portfolio page",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://career-portfolio-demo.vercel.app/",
+    "name": "Career portfolio template",
+    "reason": "Replaced by the same person's main portfolio page",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://clarafold.com/",
+    "name": "Clarafold",
+    "reason": "A company's, school's or blog's site, not one person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://culturedevops.com/en",
+    "name": "Culture DevOps",
+    "reason": "A company's, school's or blog's site, not one person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://curio-components.vercel.app/",
+    "name": "Curio",
+    "reason": "Replaced by the same person's main portfolio page",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://danylkoweb.com/",
+    "name": "Home",
+    "reason": "A company's, school's or blog's site, not one person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://dev-showcase-sepia.vercel.app/",
+    "name": "dev-showcase-sepia.vercel.app",
+    "reason": "Replaced by the same person's main portfolio page",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://devalltect00.github.io/",
+    "name": "Devalltect",
+    "reason": "Replaced by the same person's main portfolio page",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://digifluss.com/",
+    "name": "Siti, software su misura, integrazioni e AI",
+    "reason": "A company's, school's or blog's site, not one person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://discover-me-demo.netlify.app/",
+    "name": "Alex Rivera",
+    "reason": "A template or demo, not a real person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://dwz72978-stack.github.io/ecommerce-growth-analytics",
+    "name": "一家英国礼品电商的 12 个月增长体检",
+    "reason": "One project's page, not the portfolio itself",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://efe-ebomwonyi.vercel.app/nine41",
+    "name": "nine41",
+    "reason": "Replaced by the same person's main portfolio page",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://eisuke29.github.io/portfolio/work2.html",
+    "name": "チャンバラ -RING OUT-",
+    "reason": "Replaced by the same person's main portfolio page",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://erickmurakami.github.io/projects/quarkus-schema-per-tenant",
+    "name": "Schema per Tenant",
+    "reason": "Replaced by the same person's main portfolio page",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://figma-ai-agent.vercel.app/",
+    "name": "Case Study",
+    "reason": "Replaced by the same person's main portfolio page",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://flisk.sh/",
+    "name": "Flisk",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://getbraian.github.io/",
+    "name": "BrAIan",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://goportfolio.cloud/",
+    "name": "goportfolio.cloud",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://growth-erp-portfolio.vercel.app/",
+    "name": "Growth ERP",
+    "reason": "One project's page, not the portfolio itself",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://humbertovillanueva.dev/case-studies/dispatchtrack-lite",
+    "name": "DispatchTrack Lite Case Study",
+    "reason": "Replaced by the same person's main portfolio page",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://iengphogit.github.io/portfolio-template",
+    "name": "Alex Morgan",
+    "reason": "A template or demo, not a real person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://ikodaistudio.github.io/",
+    "name": "IkodaI Studio",
+    "reason": "A company's, school's or blog's site, not one person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://imransheikh-ai.github.io/sahra-retail-lakehouse",
+    "name": "Sahra Pipeline Guide",
+    "reason": "One project's page, not the portfolio itself",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://jracademy.ai/tools/job-hunter",
+    "name": "职聘 Desktop",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://kanban.utitytools.com/",
+    "name": "ackboard",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://kidochat.atanyco.com/",
+    "name": "KidoChat",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://nikolasraposo-portfolio.vercel.app/projetos/orion",
+    "name": "Orion",
+    "reason": "Replaced by the same person's main portfolio page",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://nirmaltechlabsapps.github.io/",
+    "name": "NCL Calculator",
+    "reason": "One project's page, not the portfolio itself",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://novard.ai/",
+    "name": "Novard",
+    "reason": "A company's, school's or blog's site, not one person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://odessis.in/",
+    "name": "Odessis",
+    "reason": "Replaced by the same person's main portfolio page",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://ohne.dev/examples/rayleigh",
+    "name": "Rayleigh",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://orbitaspace.com.br/projetos/radar-absenteismo",
+    "name": "Radar de Absenteísmo",
+    "reason": "Replaced by the same person's main portfolio page",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://pagani-huayra-ochre.vercel.app/",
+    "name": "Huayra BC",
+    "reason": "Replaced by the same person's main portfolio page",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://pronovahq.com/",
+    "name": "AI Automation Services for Professional Service Firms",
+    "reason": "A company's, school's or blog's site, not one person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://react-hook-form.com/",
+    "name": "React Hook Form",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://redoyhossain.github.io/Portfolio-Demo",
+    "name": "Mary",
+    "reason": "A template or demo, not a real person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://remotedevelopers.com/",
+    "name": "Create a Developer Portfolio in Seconds",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://samplenovaportfolio.netlify.app/",
+    "name": "Nova Glass",
+    "reason": "A template or demo, not a real person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://shafa.185-211-59-57.backname.io/portfolio",
+    "name": "Shafa Leads",
+    "reason": "One project's page, not the portfolio itself",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://softwareplusai.github.io/",
+    "name": "Projects & Demos",
+    "reason": "A company's, school's or blog's site, not one person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://studiohustle.github.io/",
+    "name": "Studio Hustle",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://stylusnexus.github.io/",
+    "name": "Stylus Nexus Open Work",
+    "reason": "A company's, school's or blog's site, not one person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://taskford.com/en",
+    "name": "TaskFord",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://theaiworkroom.com/",
+    "name": "The AI Workroom",
+    "reason": "A company's, school's or blog's site, not one person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://tiddlywiki.com/",
+    "name": "TiddlyWiki v5.4.1",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://tinypng.com/",
+    "name": "TinyPNG",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://v4.brittanychiang.com/",
+    "name": "Brittany Chiang",
+    "reason": "An older version of a portfolio already on the list",
+    "kind": "duplicate",
+    "duplicate_of": "https://brittanychiang.com",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://wakatime.com/",
+    "name": "WakaTime",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://workforpie.com/",
+    "name": "Workforpie",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://woyuxiaji.cn/",
+    "name": "VaKao",
+    "reason": "A company's, school's or blog's site, not one person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://wrapmarket.com/",
+    "name": "Wrapmarket",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://yaslogist.com/",
+    "name": "YASLOGIST",
+    "reason": "A company's, school's or blog's site, not one person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://zkelder.dev/apex",
+    "name": "Apex",
+    "reason": "Replaced by the same person's main portfolio page",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://foliolab.vercel.app/",
+    "name": "FolioLab",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://getvera.dev/",
+    "name": "Vera",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://gloudacademy.com/",
+    "name": "Best Software Training Institute in Tirunelveli & Chennai",
+    "reason": "A company's, school's or blog's site, not one person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://hyperc.com/",
+    "name": "HyperC",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://isaech.solutions/",
+    "name": "Home",
+    "reason": "A company's, school's or blog's site, not one person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://itmeo.com/",
+    "name": "Itmeo",
+    "reason": "Replaced by the same person's main portfolio page",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://jobsearch.greenrobot.com/jobs.php",
+    "name": "GreenRobot Job Search",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://jryahia.github.io/showcase-reddit-content-agent",
+    "name": "Reddit Content Agent",
+    "reason": "One project's page, not the portfolio itself",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://weoddit.com/",
+    "name": "Oddit",
+    "reason": "A product, tool, game or gallery, not a portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://zentra.createz.workers.dev/",
+    "name": "ZENTRA Creates",
+    "reason": "A company's, school's or blog's site, not one person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "rule:discovery-recheck"
+  },
+  {
+    "url": "https://rudy.systems/",
+    "name": "Rudy Systems",
+    "reason": "A company's, school's or blog's site, not one person's portfolio",
+    "kind": "not_portfolio",
+    "removed": "2026-12-22",
+    "decided_by": "owner"
   }
 ]

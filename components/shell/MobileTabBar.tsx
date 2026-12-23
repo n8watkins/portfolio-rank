@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BookOpen, Ellipsis, Gamepad2, LayoutGrid, Newspaper, Plus, Settings, ShieldCheck, Trophy, User, Vote, X } from "lucide-react";
 import { ROUTES, navKeyFor, type NavKey, type PrimaryAction } from "@/lib/nav";
+import type { ProfileDoor } from "@/lib/presence/profile/door";
 import { useClientSession } from "@/lib/session-client";
 import { useSignIn } from "@/components/SignInModal";
 import { SHELL_SIGN_IN } from "@/components/shell/AccountMenu";
@@ -32,8 +33,10 @@ const tab =
  * Phones and tablets: Play, Top, Add and More along the bottom (Top, Play, Browse and More while /add is off).
  * Client navigation without prefetch, like the header (HeaderNav).
  */
-export function MobileTabBar({ action }: { action: PrimaryAction | null }) {
-  const current = navKeyFor(usePathname() ?? "/");
+export function MobileTabBar({ action, door }: { action: PrimaryAction | null; door: ProfileDoor }) {
+  const pathname = usePathname() ?? "/";
+  // As the presence profile, /me is its own page and no longer part of Add.
+  const current = door !== "off" && pathname === ROUTES.me ? "other" : navKeyFor(pathname);
   const session = useClientSession();
   const openSignIn = useSignIn();
   const [more, setMore] = useState(false);
