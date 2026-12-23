@@ -62,6 +62,7 @@ export function PresenceGate({ reason, open }: { reason: NoPresence; open: boole
               title="Sign in to make your profile"
               body={open ? "Use GitHub: your profile starts from your GitHub account." : "Profiles are by invitation for now. Use the GitHub account you gave us."}
               skipLabel="Not now"
+              githubOnly
             >
               <SocialIcon path={GH_PATH} className="h-4 w-4 fill-current" />
               Sign in with GitHub

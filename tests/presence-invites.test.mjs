@@ -209,6 +209,22 @@ test("on: the admin always has the link, an email account never, and open to all
   assert.match(await html(CLOSED, "/me", email), /by invitation\.[\s\S]*signed in with email[\s\S]*If you were invited/);
 });
 
+test("on: signing in from /me offers GitHub only, and the header's sign-in still offers email", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const dialog = page.getByRole("dialog");
+    for (const [button, emails] of [[page.getByRole("main").getByRole("button", { name: "Sign in with GitHub" }), 0], [page.getByRole("banner").getByRole("button", { name: "Sign in" }), 1]]) {
+      await page.goto(`${CLOSED}/me`, { waitUntil: "networkidle" });
+      await button.click();
+      await dialog.getByRole("button", { name: "Continue with GitHub" }).waitFor();
+      assert.equal(await dialog.getByRole("button", { name: "Email me a sign-in link" }).count(), emails);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test("a public profile's title and description are its owner's; a private one's say nothing, and neither is indexed", { skip }, async () => {
   const cookie = await sessionCookie({ id: 88514, login: "door-public" });
   const patch = (body) => call(OPEN, "PATCH", "/api/presence/profile", cookie, body);
