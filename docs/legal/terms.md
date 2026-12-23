@@ -2,7 +2,10 @@
 
 > Live at `/terms` (`app/terms/page.tsx`); keep the two in step. Not legal advice. See [README.md](README.md).
 
-Last updated: December 1, 2026.
+> This is the text while the presence profile is on (`PRESENCE_PROFILE_ENABLED`, `lib/presence/profile/flag.ts`).
+> While it is off, the page leaves out what the last section of this file lists.
+
+Last updated: December 22, 2026 (December 13, 2026 while the profile is off).
 
 PortfolioRank is a free side project run by n8builds.
 By using the site you agree to these terms.
@@ -11,7 +14,7 @@ They're short on purpose; the privacy policy ([privacy.md](privacy.md)) says wha
 ## What the site is
 
 PortfolioRank ranks public developer portfolios from people's votes, an AI grade and automatic checks.
-It's free, has no paid plan, and can change or stop at any time.
+It's free, has no paid plan, and can change or stop at any time (for profiles and audits, see below).
 
 ## Play fair
 
@@ -27,6 +30,22 @@ I can remove votes, lists, claims or accounts that break these rules, and block 
 
 Only check or add sites that are public.
 Checking a site adds it to PortfolioRank; you can ask for removal at any time (see [removal.md](removal.md)).
+
+## Profiles and audits
+
+- **Only upload what's yours:** your own resume, your own LinkedIn, and a photo of you that you're allowed to use.
+- **It stays yours.**
+  You let the site store it and send it to the AI to run your audit, and show the parts you choose to make public.
+  Nothing more.
+- **An audit is advice from an AI, and it can be wrong.**
+  Check a suggestion before you act on it, above all before you change a fact on your resume.
+  It doesn't promise you a job, an interview or a client.
+- **Audits are for you, about you.**
+  Don't use one to decide whether to hire, reject or rank someone else.
+- **There are limits:** how many audits you can run a day, and how many the whole site can run.
+  One that fails partway can still count.
+- **By invitation:** I can change, pause or end the profile and audits, or take back an invitation.
+  If I end them, I'll tell you first so you can download what's yours.
 
 ## Grades are opinions
 
@@ -54,3 +73,7 @@ PortfolioRank is not meant for anyone under 16.
 When these terms change, the date at the top changes too, and big changes get a note on the site.
 Governing law: California, United States.
 Questions: nate@n8builds.dev or [@n8watkins on X](https://x.com/n8watkins).
+
+## While the profile is off
+
+The page then leaves out the section "Profiles and audits" and the words "(for profiles and audits, see below)".

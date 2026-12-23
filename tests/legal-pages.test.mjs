@@ -5,7 +5,15 @@
 // they fit a phone without sideways scrolling.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { chromium } from "playwright";
+import { startWithProfileOn } from "./helpers/presence-server.mjs";
+
+const LEGAL = fs.readFileSync(new URL("../components/legal/Legal.tsx", import.meta.url), "utf8");
+const dateOf = (name) => LEGAL.match(new RegExp(`const ${name} = "([^"]+)"`))[1];
+const LEGAL_UPDATED = dateOf("LEGAL_UPDATED");
+const LEGAL_UPDATED_WITH_PROFILE = dateOf("LEGAL_UPDATED_WITH_PROFILE");
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 const PAGES = [
@@ -78,4 +86,107 @@ test("the footer on every page links the three policies; the pages fit a phone",
   }
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+// ---------------------------------------------------------------------------
+// Profiles and audits: on the pages only while PRESENCE_PROFILE_ENABLED is on
+// ---------------------------------------------------------------------------
+
+/** A page's readable text, as a visitor sees it: no gaps where React marks its own text. */
+const seen = (html) => text(html.replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<!-- -->/g, "").replace(/<\/?(?:strong|a)\b[^>]*>/g, "").replace(/&quot;/g, '"'));
+
+/** The sentences of one "## " section of a page's Markdown source, without its marks. */
+function source(file, title) {
+  const md = fs.readFileSync(new URL(`../docs/legal/${file}`, import.meta.url), "utf8");
+  const body = md.split(`\n## ${title}\n`)[1]?.split("\n## ")[0];
+  assert.ok(body, `${file} has "${title}"`);
+  return body.split("\n").map((l) => l.replace(/^(?:- |### |\s+)/, "").replaceAll("**", "").trim()).filter(Boolean);
+}
+
+const ROWS = [
+  "Anthropic Claude, the AI that writes the audits",
+  "Also stores your uploads and audit screenshots, privately",
+  "Also stores your profile, the text of your uploads and your audit results",
+  "Also runs the browser that takes the screenshots of your site",
+  "Your profile and uploads Until you remove them or delete your account",
+  "Audit screenshots For your 2 newest audits",
+  "Full audit results For your 20 newest audits",
+  "Audit scores Until you delete your account",
+  "What each audit cost to run (no name or account) As long as the site runs",
+];
+/** [with the profile on, with it off]: sentences that would be untrue in the other state. */
+const CORRECTED = [
+  ["the auto-open setting, whether the face-off shows scores and which audit fixes you ticked as done.", "the auto-open setting and whether the face-off shows scores."],
+  ["how many pairs you can draw or audits you can run. A profile and its audits are keyed the same way", "how many pairs you can draw."],
+  ["I don't store the email or display name GitHub gives me when you sign in. A profile stores your GitHub username", "I don't store your GitHub email or display name in the database."],
+  ["whether a vote counts, or whether you can claim a portfolio or run an audit, when a minimum account age is set.", "whether a vote counts when a minimum account age is set."],
+  ["For its rankings and posts, PortfolioRank only works with portfolios", "PortfolioRank only works with portfolios"],
+  ["complete within 35 days, apart from what Anthropic keeps", "complete within 35 days."],
+  ["With a profile, the file also has your profile, the text read out of your uploads, your audits and your invitation", "while you were signed in."],
+  ["claims, profile, uploads, audits, the grades you asked for", "claims, the grades you asked for"],
+  ["anonymous counts, what each audit cost to run, and a portfolio's own state", "anonymous counts, and a portfolio's own state"],
+];
+
+test("with the profile on, the approved wording is on both pages; with it off, nothing mentions it", { timeout: 240000 }, async (t) => {
+  const { base, stop } = await startWithProfileOn();
+  t.after(stop);
+  const get = async (from, p) => {
+    const res = await fetch(from + p);
+    assert.equal(res.status, 200);
+    // Rendered on every request, so the page can never show the switch as an earlier build or request had it.
+    assert.match(res.headers.get("cache-control") ?? "", /no-store/, `${p} is not kept by any cache`);
+    return seen(await res.text());
+  };
+  const on = { privacy: await get(base, "/privacy"), terms: await get(base, "/terms") };
+  const off = { privacy: await get(BASE, "/privacy"), terms: await get(BASE, "/terms") };
+
+  for (const [page, title] of [["privacy", "If you make a profile or run an audit"], ["terms", "Profiles and audits"]]) {
+    assert.ok(on[page].includes(title), title);
+    for (const line of source(`${page}.md`, title)) assert.ok(on[page].includes(line), `${page}, on: ${line}`);
+  }
+  // The promises that matter most, spelled out: changing one takes the owner's word.
+  for (const line of [
+    "Your messages and connections, and the phone numbers and email addresses in the export, are never read or stored.",
+    "Email addresses and phone numbers in that text are swapped for placeholders before it's sent.",
+    "Anthropic may not train its models on what I send. It deletes it within 30 days, unless",
+    "Your uploads are never sent to Google Gemini, never used to rank portfolios and never used in a blog post.",
+    "Deleting your account deletes your profile, uploads and audits together.",
+    "erased once the email is sent or the audit ends without one.",
+  ]) assert.ok(on.privacy.includes(line), line);
+  assert.ok(on.terms.includes("If I end them, I'll tell you first so you can download what's yours."));
+  for (const row of ROWS) {
+    assert.ok(on.privacy.includes(row), `on: ${row}`);
+    assert.ok(!off.privacy.includes(row), `off: ${row}`);
+  }
+  for (const [with_, without] of CORRECTED) {
+    assert.ok(on.privacy.includes(with_), `on: ${with_}`);
+    assert.ok(!off.privacy.includes(with_), `off: ${with_}`);
+    assert.ok(off.privacy.includes(without), `off: ${without}`);
+  }
+  for (const [page, body] of Object.entries(off)) assert.doesNotMatch(body, /\baudits?\b(?! log)|Anthropic|Claude|by invitation|LinkedIn|your profile\b/i, `${page} says nothing of profiles or audits while they are off`);
+  // The site is still free, in both states.
+  for (const { terms } of [on, off]) assert.ok(terms.includes("It's free, has no paid plan, and can change or stop at any time"));
+  // The date moves with what the page says.
+  for (const p of ["privacy", "terms"]) {
+    assert.ok(on[p].includes(`Last updated ${LEGAL_UPDATED_WITH_PROFILE}`), `${p}, on`);
+    assert.ok(off[p].includes(`Last updated ${LEGAL_UPDATED}`), `${p}, off`);
+  }
+
+  for (const [state, from] of [["on", base], ["off", BASE]]) {
+    for (const width of [390, 1280]) {
+      for (const colorScheme of ["light", "dark"]) {
+        const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme });
+        const page = await context.newPage();
+        for (const p of ["/privacy", "/terms"]) {
+          await page.goto(from + p);
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, `${p} at ${width}, ${state}`);
+          if (process.env.PRESENCE_SHOTS_DIR) {
+            fs.mkdirSync(process.env.PRESENCE_SHOTS_DIR, { recursive: true });
+            await page.screenshot({ path: path.join(process.env.PRESENCE_SHOTS_DIR, `${p.slice(1)}-${state}-${width}-${colorScheme}.png`), fullPage: true });
+          }
+        }
+        await context.close();
+      }
+    }
+  }
 });
