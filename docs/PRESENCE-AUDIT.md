@@ -192,7 +192,7 @@ Pictures are not changed: a contact detail that shows in a screenshot can still 
 - That second try is only made when its worst case still fits what the audit may cost, and when at least three minutes of the question's time are left.
 - The SDK retries connection errors, 408, 409, 429 and 5xx with exponential backoff, three times.
 - Requests are streamed.
-  The API has ten minutes to begin an answer, and one question with its retries ends within 13 minutes, inside the 15 a Workflow step has.
+  The API has ten minutes to begin an answer, and one question with its retries ends within 13 minutes, inside the 20 a Workflow step has.
   An answer stopped in the middle is counted at the most it can have cost.
 - A refusal is reported and never retried as it is.
   Server-side fallbacks let the API re-run a declined request on another Claude model, and the log names the model that answered.
@@ -265,7 +265,27 @@ A Workflow was chosen over the alternatives for these reasons.
 - A Durable Object alarm could do it, but it would mean writing by hand what a Workflow already gives: durable steps, a retry per step, a sleep that costs nothing, and a history of each run in the dashboard.
 - The repo already runs its end-of-day jobs as a Workflow, so this adds no new kind of moving part.
 
+One step may take 20 minutes (`STEP_MAX_MS` in `jobs.mjs`).
+That is more than the 13 minutes one question may take with its retries (`JUDGE_MAX_MS`), because a step that is cut off is run, and billed, again.
+It is less than the 25 minutes of silence after which an audit counts as lost (`STALLED_MS`), so a step still at work is never taken for one that is gone.
+
 Where there is no Workflow (local development and the test runs) the same job runs as a loop in the server process (`runToEnd`), and the next status read picks it up again if the process restarted.
+
+### How long it takes
+
+`estimate.mjs` holds the time each part takes and adds up the parts of this audit's plan.
+
+- Measured in the recorded full run: GitHub 178 seconds, site 188, photos 78, everything together 100, the critic 222.
+- Assumed: the browser capture at 150 to 300 seconds, because the capture job has not run on GitHub Actions yet.
+- Not measured: the resume and LinkedIn at 60 to 200 seconds each, because no real run has had them.
+
+The range the page shows is a quarter under and a quarter over that sum: 7 to 13 minutes for GitHub alone, 9 to 19 with a site, 11 to 25 with everything.
+A second try after a cut-off answer can add several minutes.
+It is rare, so it is not in the range, and the page says so in words.
+
+While an audit runs the page shows the time so far beside the usual range, never a countdown.
+It says when a run is past its range, and when there has been no sign of life for three minutes (`QUIET_MS`).
+When there are more real runs, put their times in `PART_SECONDS`.
 
 ### The rules
 
@@ -281,14 +301,43 @@ Where there is no Workflow (local development and the test runs) the same job ru
 - No refund once money is spent: a failed audit gives its count and its place in the day back only when it never asked the model anything.
 - The last line of defence is a monthly spend limit on the Anthropic account, which the owner sets in Anthropic's console.
 - One runner: a step holds the audit's lease while it works (`claimAudit`, 90 seconds long, renewed every 20 seconds). A second runner that reaches the same audit is told to wait and runs nothing, so a stage is never paid for twice. A runner that died stops renewing, and the next one takes over when the lease runs out.
-- A lost runner: a running audit with no heartbeat for 25 minutes is marked failed the next time anyone looks, and its count for the day comes back when it had spent nothing.
-- History: every finished audit stays as a row. The newest 2 keep their screenshots, the newest 20 their full result, and all keep their scores.
+- A lost runner: a running audit with no heartbeat for 25 minutes is marked failed the next time anyone looks or by the hourly task, whichever comes first, and its count for the day comes back when it had spent nothing.
+- History: every finished audit stays as a row. The newest 2 keep their screenshots, the newest 20 their full result, and all keep their scores. A failed audit keeps no screenshots.
+
+### When an audit ends
+
+An audit can end with a result, fail, lose its runner, or be ended because its account is being deleted (`closeObjectKeys` in `lib/presence/profile/store.mjs`).
+Each of these clears its working state, its stage and its steps along with the change of status, because they quote the person's resume and LinkedIn.
+A write that arrives after the end, or after the account is gone, changes nothing: no step, no state, no capture and no new audit.
+
+`ending.mjs` `afterEnd` then does the rest, and is safe to run any number of times.
+
+- It deletes a failed audit's screenshots from the bucket at once, and those of older finished ones. The row forgets its files only once they are deleted.
+- It sends the email, if an address was left.
+
+The hourly Worker task `audit endings` (`worker/audit-endings.ts`, `sweepAudits`) is the safety net.
+It ends audits whose runner is gone when nobody is looking, clears working data that was left behind, and runs `afterEnd` again for every audit that still has an address or a failed capture's files.
+
+### The email when it is ready
+
+A person may leave an address when they start an audit or while it runs, and close the page.
+It is optional, and it is kept in `presence_audits.notify_email` with that audit alone.
+
+- Only the audit's owner can set or clear it, and only while the audit runs: `PUT` and `DELETE /api/presence/audit/email`.
+- Taking it back is never refused, also not to someone whose invitation was taken back.
+- It is erased in the same transaction that reads it to send the email, so there is never a second email. The price is that an email the provider refuses is not tried again; the result is on the page either way.
+- Deleting the account erases it before anything else is deleted, so a delete that fails sends nothing.
+- An audit that could not be started at all sends none, because the person was told on the spot.
+- The email says that the audit is ready or that it did not finish, and links to `/me`. It holds no score, no finding and no name, because the address may be someone else's.
+- The email gate (`lib/email/gate.mjs`, kind `audit-ready`) allows 20 a day in all and 6 to one address in 30 days, and they count towards the 3 a day any visitor's address may get.
+- The address is never logged, and it is blank in the backups (`scripts/lib/snapshot.mjs`).
 
 ### The browser capture
 
 The Worker has no browser, and the repo's existing captures all run in GitHub Actions with Playwright, so the audit's capture does too.
 The audit's first step starts `.github/workflows/presence-capture.yml` with a `workflow_dispatch` (the same `GITHUB_DISPATCH_TOKEN` the nightly jobs use).
 That job runs `scripts/presence-capture.mjs --audit <id>`: it reads the addresses to open from the audit's row, opens them in headless Chromium through the filtering proxy, stores the screenshots, the rendered pages and the pictures of a person it found in the private bucket, and writes the manifest into the row.
+It names its files in the row before it stores them, and only while the audit still waits (`handover.mjs`), so a capture that comes too late or is killed half way leaves nothing in the bucket that no row knows about.
 The stages that need no capture (GitHub, resume, LinkedIn) run while the browser works.
 The audit then waits for the manifest for nine minutes at most (`CAPTURE_WAIT_MS`) and goes on without it after that, with the browser-only checks "not checked".
 The Actions log is public, so the script prints no address, no name and nothing it read.
@@ -307,7 +356,7 @@ So a site picture goes to the photo stage marked `found`, the model says what ea
 
 ### What is stored, and who sees it
 
-Three tables (`tables.mjs`, spread into `lib/schema.mjs`): `presence_audits` (the job, its state while it runs, the result, and the scores copied out), `presence_audit_steps` (the narration of a running audit, one row per step) and `presence_audit_days` (the count for the cap).
+Three tables (`tables.mjs`, spread into `lib/schema.mjs`): `presence_audits` (the job, its state and the address to tell while it runs, the result, and the scores copied out), `presence_audit_steps` (the narration of a running audit, one row per step) and `presence_audit_days` (the count for the cap).
 Deleting an account deletes its audits and their files.
 
 Uploads and captures live in the private bucket `portfoliorank-private` (binding `PRESENCE_PRIVATE`), which has no public address of any kind.

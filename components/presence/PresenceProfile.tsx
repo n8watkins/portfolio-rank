@@ -289,10 +289,10 @@ export function PresenceProfile({ initial, initialAudit, rank, publicBase, addHr
             <ScoreSection
               surfaces={surfaces}
               className="order-2"
-              start={<StartAudit surfaces={surfaces} limit={audit.status.limit} starting={audit.starting} problem={audit.problem} failed={audit.status.failed} onStart={() => void audit.start()} />}
+              start={<StartAudit p={p} surfaces={surfaces} limit={audit.status.limit} starting={audit.starting} problem={audit.problem} failed={audit.status.failed} onStart={(email) => void audit.start(email)} />}
               audited={
                 running ? (
-                  <AuditLive running={running} steps={audit.steps} surfaces={surfaces} p={p} />
+                  <AuditLive running={running} steps={audit.steps} surfaces={surfaces} p={p} onEmail={audit.setEmail} />
                 ) : result ? (
                   <AuditScore result={result} changes={audit.status.changes} history={audit.status.history} surfaces={surfaces} failed={audit.status.failed} />
                 ) : null

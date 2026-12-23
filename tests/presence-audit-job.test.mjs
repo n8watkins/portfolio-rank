@@ -12,9 +12,13 @@ import path from "node:path";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
 import { accountData, deleteAccount } from "../lib/account.mjs";
-import { PresenceAiError } from "../lib/presence/audit/ai.mjs";
+import { JUDGE_MAX_MS, PresenceAiError } from "../lib/presence/audit/ai.mjs";
 import { CRITERIA, aiKeys } from "../lib/presence/audit/criteria.mjs";
 import { bucketStore, contentTypeOf, folderStore, loadCapture, localName, manifestImages, s3Store, saveCapture } from "../lib/presence/audit/artifacts.mjs";
+import { createEmailGate, emailTransport } from "../lib/email/gate.mjs";
+import { afterEnd, noticeAddress, setNotice, sweepAudits } from "../lib/presence/audit/ending.mjs";
+import { PART_SECONDS, auditMinutes, auditProgress } from "../lib/presence/audit/estimate.mjs";
+import { handOver, waitingCapture } from "../lib/presence/audit/handover.mjs";
 import { installCapture, recordCapture, recordStage, replayStage } from "../lib/presence/audit/fixture.mjs";
 import { GOALS, outlineInput, siteTargets, stageInput } from "../lib/presence/audit/inputs.mjs";
 import { SITE_AUDITS_PER_DAY, SITE_USD_PER_DAY, AUDIT_MAX_USD, RESERVE_USD, SPEND_ALERT_KEYS, UNKNOWN_CALL_USD, countedUsd, openCalls, recordCalls, reserveSpend, settleSpend, spendConditions, spendToday, spentOn } from "../lib/presence/audit/budget.mjs";
@@ -26,19 +30,23 @@ import {
   LEASE_MS,
   NOT_COUNTED,
   STALLED_MS,
+  STEP_MAX_MS,
   activeAudit,
+  addStep,
   auditHistory,
   auditObjectKeys,
   claimAudit,
   failAudit,
   getAudit,
   getAuditLight,
+  giveUpCapture,
   latestAudit,
   latestDone,
   newAuditId,
   publicScores,
   queueAudit,
   renewLease,
+  setCapture,
   startedToday,
   stepsAfter,
 } from "../lib/presence/audit/jobs.mjs";
@@ -345,6 +353,7 @@ test("the daily cap: so many audits a day, the count comes back with a new day, 
 test("the site's limit: all accounts together get so many audits and so many dollars a day", async () => {
   const { db } = await withProfile();
   const as = (n, now = T0) => queueAudit(db, { raterId: `gh:${1000 + n}`, plan: ["github"], now });
+  for (const n of [50, ...Array.from({ length: SITE_AUDITS_PER_DAY + 4 }, (_, i) => i)]) await ensureProfile(db, { raterId: `gh:${1000 + n}`, login: `site-${n}` });
   const started = await Promise.all(Array.from({ length: SITE_AUDITS_PER_DAY + 4 }, (_, i) => as(i)));
   assert.equal(started.filter((o) => "id" in o).length, SITE_AUDITS_PER_DAY, "at the same moment, never one more");
   const refused = started.findIndex((o) => o.error === "site_limit");
@@ -395,7 +404,7 @@ test("a failed audit that asked the model keeps its count, also when the runner 
   const second = await start(db, { now: T0 + 1000 });
   await openCalls(db, second.id);
   assert.equal(await activeAudit(db, ME, { now: T0 + STALLED_MS + 5000 }), null);
-  assert.equal((await getAuditLight(db, second.id)).error, `The audit stopped before it finished. ${COUNTED}`);
+  assert.equal((await getAuditLight(db, second.id)).error, `It was cut off part way. ${COUNTED}`);
   assert.equal(await startedToday(db, ME, { now: T0 }), 2);
   // A second try after a lost one counts the lost one's call.
   await openCalls(db, second.id);
@@ -427,7 +436,7 @@ test("a running audit whose runner is gone is failed the next time anyone looks,
   assert.equal(await activeAudit(db, ME, { now: T0 + STALLED_MS + 1000 }), null);
   const row = await getAuditLight(db, id);
   assert.equal(row.status, "failed");
-  assert.match(row.error, /stopped before it finished/);
+  assert.match(row.error, /cut off part way/);
   assert.equal(await startedToday(db, ME, { now: T0 }), 0, "its count for the day came back");
   const again = await start(db, { now: T0 + STALLED_MS + 2000 });
   assert.match(again.id, AUDIT_ID);
@@ -1121,4 +1130,315 @@ test("a recorded audit plays back through the real job: same steps, same result,
   assert.equal(live.length, recorded.result.steps.length - 1, "every stage step was narrated live (the capture's step is the job's own)");
   assert.ok(replayed.capture.manifest.keys.every((k) => k.includes(second.id)), "the capture belongs to the new audit");
   assert.equal((await loadCapture(again.store, replayed.capture.manifest, { screens: true })).capture.desktopSections.length, 2);
+});
+
+// ---------------------------------------------------------------------------
+// What an ended audit leaves behind
+// ---------------------------------------------------------------------------
+
+const countRows = async (db, table) => Number((await db.execute(`SELECT COUNT(*) AS n FROM ${table}`)).rows[0].n);
+const storedFor = (dir, id) => (fs.existsSync(path.join(dir, "files")) ? fs.readdirSync(path.join(dir, "files")).filter((f) => f.includes(id)) : []);
+
+test("a failed audit keeps none of what it was working with: no state, no steps, no screenshots", async () => {
+  const { db, store, dir } = await withProfile();
+  const clock = { t: T0 };
+  const { id } = await start(db);
+  const startCapture = async () => ({ status: "ready", manifest: await saveCapture(store, { env: "test", auditId: id }, { url: "https://ada.example/", capture: fakeCapture() }) });
+  const ctx = context({ db, store, clock, startCapture, runStage: fakeStage({ throwOn: { stage: "linkedin", times: 99 } }) });
+  await advance(ctx, id);
+  await advance(ctx, id);
+  assert.ok((await getAudit(db, id)).state, "while it runs it has its state");
+  assert.equal(storedFor(dir, id).length, 7);
+  assert.equal((await runToEnd(ctx, id, { sleep: async () => {} })).status, "failed");
+  const row = (await db.execute({ sql: "SELECT status, state, stage, capture, error FROM presence_audits WHERE id = ?", args: [id] })).rows[0];
+  assert.deepEqual([row.status, row.state, row.stage, row.capture], ["failed", null, null, null]);
+  assert.match(String(row.error), /stopped on an error/, "it still says why");
+  assert.equal(await countRows(db, "presence_audit_steps"), 0);
+  assert.deepEqual(storedFor(dir, id), []);
+
+  // One whose runner is gone: cleared the next time anyone looks.
+  const second = await start(db, { now: T0 + 1000 });
+  await advance(context({ db, store, clock: { t: T0 + 1000 }, runStage: fakeStage() }), second.id);
+  await advance(context({ db, store, clock: { t: T0 + 1000 }, runStage: fakeStage() }), second.id);
+  assert.ok((await getAudit(db, second.id)).state);
+  assert.equal(await activeAudit(db, ME, { now: T0 + STALLED_MS + 5000 }), null);
+  assert.equal((await getAudit(db, second.id)).state, null);
+  assert.equal(await countRows(db, "presence_audit_steps"), 0);
+});
+
+test("an account deleted while its audit runs stays deleted, whatever the runner still writes", async () => {
+  const { db, store, dir } = await withProfile();
+  const clock = { t: T0 };
+  const { id } = await start(db);
+  const stage = fakeStage();
+  const runStage = async (input, prior, name, deps) => {
+    if (name === "resume") await deleteAccount(db, ME);
+    return stage(input, prior, name, deps);
+  };
+  assert.deepEqual(await runToEnd(context({ db, store, clock, runStage }), id, { sleep: async () => {} }), { status: "gone" });
+  for (const table of ["presence_audits", "presence_audit_steps", "presence_audit_days", "presence_profiles", "presence_files"]) assert.equal(await countRows(db, table), 0, table);
+  assert.deepEqual(storedFor(dir, id), []);
+
+  // A step that arrives after the audit ended is not kept either.
+  await ensureProfile(db, { raterId: ME, login: "ada" });
+  const next = await start(db, { now: T0 + 1000 });
+  await failAudit(db, next.id, "Stopped.", { now: T0 + 1000 });
+  await addStep(db, next.id, { seq: 0, stage: "site", kind: "log", at: new Date(T0).toISOString(), by: "code", log: "late" });
+  assert.equal(await countRows(db, "presence_audit_steps"), 0);
+});
+
+test("a start that loses the race with deleting the account leaves nothing", async () => {
+  const { db } = await withProfile();
+  await deleteAccount(db, ME);
+  assert.deepEqual(await queueAudit(db, { raterId: ME, plan: ["github", "critic"], now: T0 }), { error: "nothing_to_audit" });
+  for (const table of ["presence_audits", "presence_audit_days", "presence_audit_spend"]) assert.equal(await countRows(db, table), 0, table);
+});
+
+test("a capture whose upload breaks half way leaves no file", async () => {
+  const { store, dir } = await withProfile();
+  const id = newAuditId();
+  let left = 3;
+  const broken = { ...store, put: async (...args) => { if (left-- <= 0) throw new Error("the bucket went away"); return store.put(...args); } };
+  await assert.rejects(saveCapture(broken, { env: "test", auditId: id }, { url: "https://ada.example/", capture: fakeCapture() }), /went away/);
+  assert.deepEqual(storedFor(dir, id), []);
+});
+
+// ---------------------------------------------------------------------------
+// The email when it's ready (lib/presence/audit/ending.mjs)
+// ---------------------------------------------------------------------------
+
+const TO = "ada@example.com";
+const addressOf = async (db, id) => (await db.execute({ sql: "SELECT notify_email FROM presence_audits WHERE id = ?", args: [id] })).rows[0]?.notify_email ?? null;
+const outbox = async (db) => (await db.execute("SELECT kind, to_addr, subject, text FROM email_outbox ORDER BY id")).rows;
+/** The real gate on the test outbox. */
+const outboxGate = (db, { now = () => new Date(T0), caps, log = () => {} } = {}) =>
+  createEmailGate({ db, transport: emailTransport({ SITE_ENV: "test", EMAIL_TRANSPORT: "outbox" }, { db }), secret: "test-secret-not-real", now, log, ...(caps ? { caps } : {}) });
+const quick = { sleep: async () => {} };
+
+test("one email when the audit is ready: no score, no finding, no name, and the address is erased", async () => {
+  const { db, store } = await withProfile();
+  const { id } = await start(db);
+  assert.equal(await setNotice(db, { id, raterId: ME, email: TO }), true);
+  const said = [];
+  const ctx = { ...context({ db, store, clock: { t: T0 }, runStage: fakeStage() }), gate: outboxGate(db, { log: (l) => said.push(l) }), siteUrl: "https://site.example", log: (...a) => said.push(JSON.stringify(a)) };
+  assert.deepEqual(await runToEnd(ctx, id, quick), { status: "done" });
+  const mail = await outbox(db);
+  assert.equal(mail.length, 1);
+  assert.deepEqual([mail[0].kind, mail[0].to_addr, mail[0].subject], ["audit-ready", TO, "Your PortfolioRank audit is ready"]);
+  assert.match(mail[0].text, /https:\/\/site\.example\/me\b/);
+  const row = await getAudit(db, id);
+  for (const secret of ["Ada", "ada.example", row.result.headline, "of 100", ...row.result.fixes.map((f) => f.title)]) assert.ok(!mail[0].text.includes(secret), `the email does not say "${secret}"`);
+  assert.doesNotMatch(mail[0].text, /score|\u2014/i);
+  assert.equal(await addressOf(db, id), null);
+  assert.ok(!said.join("\n").includes(TO), "no log names the address");
+  assert.ok(!JSON.stringify(row).includes(TO));
+  assert.ok(!JSON.stringify((await db.execute("SELECT * FROM email_sends")).rows).includes(TO));
+  // Run again, by a retried step, the sweep or a page: nothing more is sent.
+  await advance(ctx, id);
+  await afterEnd(ctx, id);
+  await sweepAudits(ctx, { now: T0 });
+  assert.equal((await outbox(db)).length, 1);
+});
+
+test("one email however many runners reach the end at once, also after a crash before it was sent", async () => {
+  const { db, store } = await withProfile();
+  const { id } = await start(db);
+  await setNotice(db, { id, raterId: ME, email: TO });
+  // The runner died right after writing the result: nothing that follows the end was done.
+  await db.execute({ sql: "UPDATE presence_audits SET status = 'done', score = 70, surfaces = '{}', finished_at = created_at WHERE id = ?", args: [id] });
+  const ctx = { ...context({ db, store, clock: { t: T0 }, runStage: fakeStage() }), gate: outboxGate(db), siteUrl: "https://site.example" };
+  await Promise.all([advance(ctx, id), advance(ctx, id), afterEnd(ctx, id), sweepAudits(ctx, { now: T0 }), afterEnd(ctx, id)]);
+  assert.equal((await outbox(db)).length, 1);
+  assert.equal(await addressOf(db, id), null);
+});
+
+test("an audit that ends without a result sends one honest email, and the address is erased on every way out", async () => {
+  // It fails on an error.
+  const { db, store } = await withProfile();
+  const ends = { gate: outboxGate(db, { caps: { day: 100, kinds: {}, perRecipient: 100, reserve: {} } }), siteUrl: "https://site.example" };
+  const first = await start(db);
+  await setNotice(db, { id: first.id, raterId: ME, email: TO });
+  assert.equal((await runToEnd({ ...context({ db, store, clock: { t: T0 }, runStage: fakeStage({ throwOn: { stage: "github", times: 99 } }) }), ...ends }, first.id, quick)).status, "failed");
+  const mail = await outbox(db);
+  assert.equal(mail.length, 1);
+  assert.equal(mail[0].subject, "Your PortfolioRank audit didn't finish");
+  assert.match(mail[0].text, /there is no result/);
+  assert.equal(await addressOf(db, first.id), null);
+
+  // Its runner is gone and nobody looks: the sweep ends it, and clears everything.
+  const second = await start(db, { now: T0 + 1000 });
+  await setNotice(db, { id: second.id, raterId: ME, email: TO });
+  await advance({ ...context({ db, store, clock: { t: T0 + 1000 }, runStage: fakeStage() }), ...ends }, second.id);
+  assert.equal(await sweepAudits({ db, store, ...ends }, { now: T0 + 60_000 }), 0, "a running audit is left alone");
+  assert.equal(await addressOf(db, second.id), TO);
+  assert.equal(await sweepAudits({ db, store, ...ends }, { now: T0 + STALLED_MS + 5000 }), 1);
+  assert.equal((await getAudit(db, second.id)).status, "failed");
+  assert.equal(await addressOf(db, second.id), null);
+  assert.equal((await outbox(db)).length, 2);
+
+  // It never started: the page says so on the spot, so there is no email.
+  const third = await start(db, { now: T0 + 2000 });
+  await setNotice(db, { id: third.id, raterId: ME, email: TO });
+  await failAudit(db, third.id, "The audit could not be started.", { now: T0 + 2000 });
+  await afterEnd({ db, store, ...ends }, third.id, { tell: false });
+  assert.equal(await addressOf(db, third.id), null);
+
+  // The provider refuses, or there is no way to send: erased all the same, and not tried again.
+  let tries = 0;
+  const refusing = createEmailGate({ db, secret: "s", now: () => new Date(T0), log: () => {}, transport: { name: "x", send: async () => { tries++; throw new Error(`no route to ${TO}`); } } });
+  for (const gate of [refusing, null]) {
+    const { id } = await start(db, { now: T0 + 3000 });
+    await setNotice(db, { id, raterId: ME, email: TO });
+    await failAudit(db, id, "Stopped.", { now: T0 + 3000 });
+    for (let i = 0; i < 2; i++) await afterEnd({ db, store, gate, siteUrl: "x" }, id);
+    assert.equal(await addressOf(db, id), null);
+  }
+  assert.equal(tries, 1);
+
+  // The account is deleted while it runs: the row goes, and no email is sent.
+  const last = await start(db, { now: T0 + 24 * 3600_000 });
+  await setNotice(db, { id: last.id, raterId: ME, email: TO });
+  await deleteAccount(db, ME);
+  await afterEnd({ db, store, ...ends }, last.id);
+  assert.equal((await db.execute("SELECT COUNT(*) AS n FROM presence_audits WHERE notify_email IS NOT NULL")).rows[0].n, 0);
+  assert.equal((await outbox(db)).length, 2);
+});
+
+test("only the audit's owner sets, reads or clears the address, and only while it runs", async () => {
+  const { db } = await withProfile();
+  const { id } = await start(db);
+  assert.equal(await setNotice(db, { id, raterId: "gh:202", email: "thief@example.com" }), false);
+  assert.equal(await setNotice(db, { id, raterId: ME, email: TO }), true);
+  assert.equal(await noticeAddress(db, { id, raterId: "gh:202" }), null);
+  assert.equal(await noticeAddress(db, { id, raterId: ME }), TO);
+  const active = await activeAudit(db, ME, { now: T0 });
+  assert.equal(active.notify, true, "a row says there is one, never which");
+  assert.ok(!JSON.stringify(active).includes(TO));
+  assert.equal(await setNotice(db, { id, raterId: "gh:202", email: null }), false);
+  assert.equal(await setNotice(db, { id, raterId: ME, email: null }), true);
+  assert.equal(await addressOf(db, id), null);
+  await failAudit(db, id, "Stopped.", { now: T0 });
+  assert.equal(await setNotice(db, { id, raterId: ME, email: TO }), false, "an audit that is over takes no address");
+  assert.equal(await addressOf(db, id), null);
+});
+
+// ---------------------------------------------------------------------------
+// The capture job's files (lib/presence/audit/handover.mjs)
+// ---------------------------------------------------------------------------
+
+test("a capture that arrives after its audit ended, or is cut off, leaves no file", async () => {
+  const { db, store, dir } = await withProfile();
+  const waitingRow = { status: "waiting", site: "https://ada.example/", also: [], env: "test" };
+  const site = { url: "https://ada.example/", capture: fakeCapture() };
+  const ended = async (id) => afterEnd({ db, store, gate: null, siteUrl: "" }, id);
+
+  // On time: the audit has it.
+  const a = await start(db);
+  await setCapture(db, a.id, waitingRow, { now: T0 });
+  assert.ok(await handOver({ db, store, id: a.id, waiting: await waitingCapture(db, a.id), site }));
+  assert.equal(storedFor(dir, a.id).length, 7);
+  assert.equal((await getAudit(db, a.id)).capture.status, "ready");
+  await failAudit(db, a.id, "Stopped.", { now: T0 });
+  await ended(a.id);
+  assert.deepEqual(storedFor(dir, a.id), []);
+
+  // The audit was over before the upload: nothing is stored.
+  const b = await start(db, { now: T0 + 1000 });
+  await setCapture(db, b.id, waitingRow, { now: T0 });
+  await failAudit(db, b.id, "Stopped.", { now: T0 });
+  let puts = 0;
+  assert.equal(await handOver({ db, store: { ...store, put: async (...x) => (puts++, store.put(...x)) }, id: b.id, waiting: waitingRow, site }), null);
+  assert.equal(puts, 0);
+
+  // The audit ended, or went with its account, while the files were being stored.
+  for (const gone of ["failed", "deleted"]) {
+    const c = await queueAudit(db, { raterId: ME, plan: ["site"], now: T0 + 24 * 3600_000 });
+    await setCapture(db, c.id, waitingRow, { now: T0 });
+    let n = 0;
+    const slow = {
+      ...store,
+      put: async (...x) => {
+        await store.put(...x);
+        if (++n !== 3) return;
+        if (gone === "deleted") return void (await deleteAccount(db, ME));
+        await failAudit(db, c.id, "Stopped.", { now: T0 });
+        await ended(c.id);
+      },
+    };
+    assert.equal(await handOver({ db, store: slow, id: c.id, waiting: waitingRow, site }), null);
+    assert.deepEqual(storedFor(dir, c.id), [], gone);
+  }
+
+  // The capture job was killed half way: the row names the files, so the end of the audit deletes them.
+  await ensureProfile(db, { raterId: ME, login: "ada" });
+  const d = await queueAudit(db, { raterId: ME, plan: ["site"], now: T0 + 48 * 3600_000 });
+  await setCapture(db, d.id, waitingRow, { now: T0 });
+  const dead = async () => {
+    throw new Error("killed");
+  };
+  await assert.rejects(handOver({ db, store: { ...store, delete: dead, put: async (...x) => (await store.put(...x), dead()) }, id: d.id, waiting: waitingRow, site }), /killed/);
+  assert.equal(storedFor(dir, d.id).length, 1);
+  await failAudit(db, d.id, "Stopped.", { now: T0 });
+  await ended(d.id);
+  assert.deepEqual(storedFor(dir, d.id), []);
+});
+
+test("giving up on the browser never writes over a capture that has just arrived", async () => {
+  const { db } = await withProfile();
+  const { id } = await start(db);
+  await setCapture(db, id, { status: "ready", manifest: { keys: ["k"] } }, { now: T0 });
+  assert.equal(await giveUpCapture(db, id, { now: T0 }), false);
+  assert.equal((await getAudit(db, id)).capture.status, "ready");
+  await setCapture(db, id, { status: "waiting", keys: ["k"] }, { now: T0 });
+  assert.equal(await giveUpCapture(db, id, { now: T0 }), true);
+  assert.deepEqual((await getAudit(db, id)).capture, { status: "timeout", keys: ["k"] }, "the files it may still be storing stay named");
+});
+
+test("a bucket that does not answer keeps the files on the row until they are really gone", async () => {
+  const { db, store, dir } = await withProfile();
+  const { id } = await start(db);
+  const manifest = await saveCapture(store, { env: "test", auditId: id }, { url: "https://ada.example/", capture: fakeCapture() });
+  await setCapture(db, id, { status: "ready", manifest }, { now: T0 });
+  await failAudit(db, id, "Stopped.", { now: T0 });
+  const down = { ...store, delete: async () => { throw new Error("down"); } };
+  await afterEnd({ db, store: down, gate: null, siteUrl: "" }, id);
+  assert.equal((await auditObjectKeys(db, ME)).length, 7, "still named, so deleting the account finds them too");
+  assert.equal(await sweepAudits({ db, store, gate: null, siteUrl: "" }, { now: T0 }), 1);
+  assert.deepEqual([storedFor(dir, id), await auditObjectKeys(db, ME)], [[], []]);
+});
+
+// ---------------------------------------------------------------------------
+// How long it takes (lib/presence/audit/estimate.mjs)
+// ---------------------------------------------------------------------------
+
+test("the estimate is a range that grows with what is included, and holds the recorded run", () => {
+  const bare = auditMinutes(["github", "photo", "together", "critic"]);
+  const site = auditMinutes(["github", "site", "photo", "together", "critic"]);
+  const all = auditMinutes(["github", "resume", "linkedin", "site", "photo", "together", "critic"]);
+  assert.ok(bare.from <= site.from && site.from <= all.from && bare.to < site.to && site.to < all.to, JSON.stringify([bare, site, all]));
+  const recorded = JSON.parse(fs.readFileSync("tests/fixtures/presence-audit-run/state.json", "utf8"));
+  const seconds = {};
+  for (const c of recorded.calls) seconds[c.stage] = (seconds[c.stage] ?? 0) + c.ms / 1000;
+  for (const [stage, s] of Object.entries(seconds)) assert.ok(Math.abs(s - PART_SECONDS[stage][0]) <= 1, `${stage}: ${s} s recorded, ${PART_SECONDS[stage][0]} s in the estimate`);
+  const minutes = Object.values(seconds).reduce((a, b) => a + b, 0) / 60;
+  assert.ok(minutes > site.from && minutes < site.to);
+});
+
+test("a running audit says what it does now and the time so far, and says so when it is slow or silent", () => {
+  const plan = ["github", "site", "photo", "together", "critic"];
+  const { from, to } = auditMinutes(plan);
+  const at = (minutes, over = {}) => auditProgress({ plan, stage: "critic", elapsedMs: minutes * 60_000, quietMs: 5000, ...over });
+  assert.deepEqual(at(0.5), { now: "checking its own findings", soFar: "Under a minute so far", usual: `usually ${from} to ${to} min`, long: false, quietMinutes: 0 });
+  assert.equal(at(4, { stage: "capture" }).now, "waiting for your site's screenshots");
+  assert.equal(at(4, { stage: null }).now, "getting ready");
+  assert.equal(at(to).long, false);
+  assert.equal(at(to + 1).long, true);
+  assert.equal(at(8, { quietMs: 6 * 60_000 }).quietMinutes, 6);
+  assert.match(fs.readFileSync("components/presence/AuditPanel.tsx", "utf8"), new RegExp(`quiet for ${STALLED_MS / 60_000} minutes`), "the page names the real limit");
+});
+
+test("a step has room for a whole question and its other work, and ends before the audit is taken for lost", () => {
+  assert.ok(STEP_MAX_MS >= JUDGE_MAX_MS + 5 * 60_000);
+  assert.ok(STALLED_MS >= STEP_MAX_MS + LEASE_MS);
+  assert.match(fs.readFileSync("worker/presence-audit.ts", "utf8"), /const STEP = .*timeout: STEP_MAX_MS/);
 });

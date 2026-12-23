@@ -124,3 +124,14 @@ test("--check fails on an email address, a GitHub id, a session token and a pers
   // A cookie's name, as the cookie check stores it for a site on Auth.js, is not a token.
   assert.equal(bad(JSON.stringify([{ name: "__Secure-next-auth.session-token", party: "first", tracking: null }])).code, 0);
 });
+
+test("the address waiting on an audit is in no backup, and no audit is in the shared copy", async () => {
+  const db = createClient({ url: `file:${file(`prod${n++}.db`)}` });
+  await migrate(db);
+  await db.execute("INSERT INTO presence_audits (id, rater_id, status, plan, created_at, notify_email) VALUES ('a1', 'gh:1', 'running', '[]', '2026-12-22', 'ada@example.com')");
+  const snap = await takeSnapshot(db);
+  assert.equal(snap.tables.presence_audits.rows.length, 1, "the audit itself is backed up");
+  assert.ok(!JSON.stringify(snap).includes("ada@example.com"));
+  const { snap: out } = scrubSnapshot(snap);
+  assert.ok(!("presence_audits" in out.tables));
+});

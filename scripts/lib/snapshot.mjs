@@ -16,6 +16,9 @@
 //             from the tables it summarises.
 //   email_signin_tokens  one-time sign-in links: 15 minutes of state, and
 //             a backup has no use for a sign-in link.
+// And one column, empty in every copy (BLANK_COLUMNS):
+//   presence_audits.notify_email  the address to tell when a running audit
+//             ends: erased when it does, so no backup may keep it.
 // Everything else is in, including the polls (lib/polls/schema.mjs: polls,
 // their totals, the vote rows behind the one-vote rule and the generation
 // log), likes and lists (people's own data), the Gemini request log
@@ -26,6 +29,8 @@
 
 export const SNAPSHOT_FORMAT = 2;
 export const SKIP_TABLES = new Set(["cache", "matchups", "rate_limits", "grade_caps", "email_outbox", "badge_checks", "email_signin_tokens"]);
+/** Columns whose values never go into a snapshot, by table. */
+export const BLANK_COLUMNS = { presence_audits: ["notify_email"] };
 
 const internal = (name) => name.startsWith("sqlite_") || name.startsWith("libsql_") || name.startsWith("_litestream");
 
@@ -56,7 +61,8 @@ export async function takeSnapshot(db, { now = new Date() } = {}) {
   const tables = {};
   for (const t of schema.filter((s) => s.type === "table")) {
     const res = await db.execute(`SELECT * FROM "${t.name}"`);
-    tables[t.name] = { columns: res.columns, rows: res.rows.map((r) => res.columns.map((c) => toJsonValue(r[c] ?? null))) };
+    const blank = BLANK_COLUMNS[t.name] ?? [];
+    tables[t.name] = { columns: res.columns, rows: res.rows.map((r) => res.columns.map((c) => (blank.includes(c) ? null : toJsonValue(r[c] ?? null)))) };
   }
   return { format: SNAPSHOT_FORMAT, exported_at: now.toISOString(), schema, tables };
 }

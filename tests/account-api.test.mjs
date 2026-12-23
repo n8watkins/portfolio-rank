@@ -204,6 +204,20 @@ test("account: an invitation taken back leaves a person their files to download 
   for (const res of [await upload("resume", makePdf(["Another resume, a new one"]), "new.pdf"), await audit(), await saveSite()]) {
     assert.deepEqual([res.status, (await res.json()).error], [403, "not_invited"]);
   }
+  // An audit that still runs: the address left for its email can be taken back, by them alone, and none can be given.
+  const running = "r".repeat(22);
+  const now = new Date().toISOString();
+  await db.execute({ sql: "INSERT INTO presence_audits (id, rater_id, status, notify_email, created_at, heartbeat_at) VALUES (?, ?, 'running', 'tell-me@example.com', ?, ?)", args: [running, `gh:${id}`, now, now] });
+  const address = async () => (await db.execute({ sql: "SELECT notify_email FROM presence_audits WHERE id = ?", args: [running] })).rows[0].notify_email;
+  const email = (method, body, who) => call("/api/presence/audit/email", { method, headers: { "content-type": "application/json" }, body: JSON.stringify({ audit: running, ...body }) }, who);
+  const given = await email("PUT", { email: "another@example.com" });
+  assert.deepEqual([given.status, (await given.json()).error], [403, "not_invited"]);
+  assert.equal((await email("DELETE", {}, await sessionCookie({ id: 8865, login: "files-stranger-2" }))).status, 409, "not theirs");
+  assert.equal(await address(), "tell-me@example.com");
+  assert.equal((await email("DELETE", {})).status, 200);
+  assert.equal(await address(), null);
+  await db.execute({ sql: "DELETE FROM presence_audits WHERE id = ?", args: [running] });
+
   // Everything that is already theirs, and still nobody else's.
   const listed = await (await call("/api/account/files")).json();
   assert.deepEqual(listed.files.map((f) => f.label), ["Photo", "Resume"]);
