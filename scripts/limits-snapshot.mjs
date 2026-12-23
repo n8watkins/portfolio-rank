@@ -15,8 +15,9 @@
 //
 // Where the numbers come from:
 //   Turso       the Platform API with TURSO_PLATFORM_TOKEN and TURSO_ORG
-//               (a platform token, not a database token), else the turso CLI
-//               when it is installed and logged in (`turso plan show`)
+//               (a platform token, not a database token;
+//               lib/admin/turso-usage.mjs), else the turso CLI when it is
+//               installed and logged in (`turso plan show`)
 //   Cloudflare  CLOUDFLARE_API_TOKEN (Account Analytics Read and R2 read) and
 //               CLOUDFLARE_ACCOUNT_ID: R2 account metrics and the GraphQL
 //               Analytics API
@@ -29,6 +30,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { parsePlanShow, saveSnapshots } from "../lib/admin/limits.mjs";
+import { measureTurso } from "../lib/admin/turso-usage.mjs";
 
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
@@ -47,15 +49,13 @@ async function turso() {
   const token = process.env.TURSO_PLATFORM_TOKEN;
   const org = process.env.TURSO_ORG;
   if (token && org) {
-    const res = await fetch(`https://api.turso.tech/v1/organizations/${encodeURIComponent(org)}/usage`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) });
-    if (!res.ok) return notes.push(`turso: the Platform API answered ${res.status}`);
-    const body = await res.json();
-    const u = body?.organization?.usage ?? {};
-    const dbs = (body?.organization?.databases ?? []).map((d) => ({ name: d.name, read: d.usage?.rows_read ?? null, written: d.usage?.rows_written ?? null, storage: d.usage?.storage_bytes ?? null }));
-    const detail = { databases: dbs, via: "platform-api" };
-    values["turso.read"] = { used: Number(u.rows_read ?? 0), detail };
-    values["turso.write"] = { used: Number(u.rows_written ?? 0), detail };
-    values["turso.storage"] = { used: Number(u.storage_bytes ?? 0), detail };
+    try {
+      const r = await measureTurso({ token, org });
+      Object.assign(values, r.values);
+      if (r.note) notes.push(`turso: ${r.note}`);
+    } catch (e) {
+      notes.push(`turso: not measured, ${String(e?.message ?? e).slice(0, 200)}`);
+    }
     return;
   }
   const cli = [process.env.TURSO_CLI, path.join(process.env.HOME ?? "", ".turso", "turso"), "turso"].filter(Boolean).find((p) => p === "turso" || fs.existsSync(p));

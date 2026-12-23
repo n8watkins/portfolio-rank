@@ -120,7 +120,8 @@ Each task runs on its own, so one that fails is reported to Sentry and the rest 
    Then `presence file deletes` (`lib/presence/profile/deletes.mjs`) tries again to delete the uploads and screenshots the bucket would not delete when a person removed them, and is reported to Sentry while the bucket still refuses.
    Running.
 6. **Night watch** (`night watch`, `worker/night-watch.ts`): an alert when last night's run never started, or started and died.
-   Running.
+   Right after it, `job watch` (`worker/job-watch.ts`) emails you when a scheduled GitHub job failed or never ran, and what the nightly health check needs you for, and `limit alerts` (`worker/limit-alerts.ts`) warns well before the database reaches a Turso limit.
+   Running; the two after it start with the next release.
 7. **Second look** (`second look`, `worker/second-look.ts`, `pipeline/second-look.mjs`): tries, from Cloudflare, the sites GitHub's machine could not connect to, so a site is hidden only when neither network can reach it.
    It does nothing when no check asked.
    Running.
@@ -653,14 +654,16 @@ Each one watches the jobs above.
 | When | What | State |
 | --- | --- | --- |
 | a failed run | The jobs with their own failure notice file or update a GitHub issue: `sync-upstream.yml`, `health.yml`, `recheck.yml`, `backup.yml`, `limits.yml`, `prewarm.yml`, `discover.yml`. | Running |
-| a failed run | The others file nothing: `security.yml`, `regrade-not-portfolio.yml`. | Running |
+| a failed run | The others file nothing: `security.yml`, `auto-merge.yml`, `regrade-not-portfolio.yml`. | Running |
 | hourly | Night watch: an alert when last night's run never started or died. | Running |
+| hourly | Job watch: one email when any GitHub job with a schedule failed or did not run at all, and one for anything the nightly health check needs you for. A reminder at most once a day while it lasts, none after it works again. | Off until the next release |
+| hourly | Limit alerts: an email when the database is past half of a Turso limit (once a week) or past 80% or on pace to pass it (once a day). | Off until the next release, and until the snapshot has a Turso token |
 | hourly | Email caps: an alert at 80% of a cap. | Running |
 | after each night | Owner alerts: quota used up, a stage stopped, parked items, traction, a missing or expiring dispatch token. | Running |
 | after each night | Owner alerts: a weekly summary of the open capture problems, each group's count and its change since the last email, with the page's link (`lib/capture-problems.mjs`). Emailed at most once in 7 days, and only when a count has gone up since the last email (a rise inside the 7 days is reported after them if it is still there; after the alert clears, a problem that comes back counts as new). The other nights it is shown in the admin but not emailed. Never on staging. | Off until the next release |
 | any time | The Capture problems page (`/admin/capture-problems`), listed sites only: A a re-capture failed and the old capture is kept, B a first capture failed, C the stored capture is a bot check or has under 200 characters of text (captures from before page text was stored are counted apart as not checked), D a re-capture got worse. Each row has its reason, capture date and thumbnail, Gemini's grade, the health state and whether it has an open row on your review page. | Off until the next release |
 | daily | A backup of the database (`backup.yml`), and a check that it is fresh (`limits.yml`). | Running |
-| daily | A snapshot of free limits for Turso, R2 and Workers (`limits.yml`). | Running |
+| daily | A snapshot of free limits for Turso, R2 and Workers (`limits.yml`). | Running for R2 and Workers; Turso is not measured until its token is set (`OWNER-TODO.md`) |
 | weekly | Model watch and your goals email (Worker), and the security scan (`security.yml`). | Running |
 | on a push | The direct push alarm reports a push to main that skipped a pull request (`direct-push.yml`). | Running |
 
@@ -695,7 +698,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | Cron (UTC) | Group | Tasks, in order | State today |
 | --- | --- | --- | --- |
 | `30 3 * * *` and `30 4 * * *` | nightly | `night start` (only the one that is 20:30 Pacific acts) | Running |
-| `15 * * * *` | hourly | the nine tasks in section 3 | Running, with the states in section 3 |
+| `15 * * * *` | hourly | the tasks in section 3 | Running, with the states in section 3 |
 | `0 16 * * MON` | weekly | `goals`, then `model watch` | Running |
 | `*/5 * * * *` | five-minute | `newsletter` | Running; waits for your switch |
 
@@ -714,6 +717,8 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `audit endings` | ends stopped presence audits, clears their data, sends the email that was asked for | Running (nothing to do while the profile is off) |
 | `presence file deletes` | tries again to delete removed uploads and screenshots the bucket would not delete | Running (nothing to do while the profile is off) |
 | `night watch` | alerts when a night is missing | Running |
+| `job watch` | emails you when a scheduled GitHub job failed or never ran, and what the health check found | Off until the next release |
+| `limit alerts` | emails you well before the database reaches a Turso limit | Off until the next release, and until the snapshot has a Turso token |
 | `second look` | tries unreachable sites from Cloudflare | Running |
 | `tiers` | daily tier cutoffs | Running (letters hidden) |
 | `review auto-apply` | applies passing review rows | Running (`REVIEW_AUTO_APPLY` true) |

@@ -27,6 +27,11 @@ New values go into pass-env with `pass-env set <entry>` in your own terminal; ag
 - [x] `AUTH_SECRET` on the Worker; R2, Turso and sync secrets in Actions: set.
 - [ ] `GITHUB_DISPATCH_TOKEN`: fine-grained token for this repo only, Actions read and write; `pass-env set portfolio-rank/GITHUB_DISPATCH_TOKEN`; the agent sends it to the Worker. Lets Cloudflare start the screenshot jobs on time.
 - [x] Turso login in pass-env, for the recompute and restore commands: `portfolio-rank/TURSO_DATABASE_URL` and `portfolio-rank/TURSO_AUTH_TOKEN` are set and read production (checked read-only 2026-11-10).
+- [ ] `TURSO_PLATFORM_TOKEN`: lets the daily snapshot measure the database's use, so you are warned before Turso would block it.
+  1. Find the organization's name: `turso org list`.
+  2. Make a token that can only read: `turso auth api-tokens mint portfolio-rank-limits --org <organization> --scope read --scope org:read`.
+  3. Store it: `pass-env set portfolio-rank/TURSO_PLATFORM_TOKEN`.
+  4. The agent sends it to the repository's Actions secrets and sets the Actions variable `TURSO_ORG`.
 - [x] `KIT_API_KEY` in pass-env (`portfolio-rank/KIT_API_KEY`): set, and Kit accepts it (checked read-only 2026-12-01 with `scripts/kit-check.mjs`: one active form, no subscribers yet).
 - [ ] Newsletter launch, in this order (AUTOMATION.md "Newsletter"):
   1. The key on the Worker: `pass-env pipe portfolio-rank/KIT_API_KEY -- npx wrangler secret put KIT_API_KEY` (an agent can run it; it changes nothing people see).
