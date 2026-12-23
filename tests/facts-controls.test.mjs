@@ -172,19 +172,21 @@ test("the scan is linear: hostile inputs stay fast in measurePage's parts and th
     "unclosed title and script": "<title><script>".repeat(50000),
   };
   for (const [name, html] of Object.entries(inputs)) {
-    const t0 = performance.now();
+    const before = process.cpuUsage();
     const scan = scanPage(html, "https://ana.dev/");
     measureFacts({ html, url: "https://ana.dev", scan });
     pageLinks(html, "https://ana.dev", scan);
     portfolioSignals(html, "Ana");
     visibleText(html);
     titleOf(html);
-    const ms = performance.now() - t0;
-    // Each input takes 20 to 100 ms on an idle machine. A quadratic scan or a backtracking regex on
-    // these sizes takes minutes, so 10 s still catches one by a wide margin, while a machine loaded by
-    // parallel builds (about 2 s seen at a load average of 48) cannot fail it. A ratio of two sizes was
-    // tried and was noisier: very large strings grow a little faster than linear under memory pressure.
-    assert.ok(ms < 10000, `${name}: ${Math.round(ms)} ms`);
+    const used = process.cpuUsage(before);
+    const ms = (used.user + used.system) / 1000;
+    // This process's own processor time, not the clock: on a busy machine the clock also counts the time
+    // spent waiting for a turn (1.2 s for 0.2 s of work with six runs on one core). Each input takes 10 to
+    // 200 ms; the backtracking tag regex this guards against took 13 s on the 500 KB one (pipeline/gate.mjs
+    // visibleText). A ratio of two sizes was tried and was noisier: very large strings grow a little faster
+    // than linear under memory pressure.
+    assert.ok(ms < 3000, `${name}: ${Math.round(ms)} ms of processor time`);
   }
 });
 
