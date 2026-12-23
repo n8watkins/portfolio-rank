@@ -205,8 +205,8 @@ export default function PrivacyPage() {
               {also(" A profile stores your GitHub username and the name you type, and an audit keeps what it read on your public GitHub profile.")}
             </>,
             <>
-              The account creation date is used only to tell whether a vote counts{also(", or whether you can claim a portfolio or run an audit,")} when a minimum
-              account age is set.
+              The account creation date is used only to tell whether a vote counts, or whether you can claim or manage a portfolio{also(" or run an audit")},
+              when a minimum account age is set.
             </>,
           ]}
         />
@@ -275,8 +275,8 @@ export default function PrivacyPage() {
               page only counts these.
             </>,
             <>
-              If you ask for a report link by email, your address is used to send that one email and is not stored; only a one-way hash of it counts how many
-              emails it got that day.
+              If you ask for a report link by email, your address is used to send that one email and is not stored; only a one-way hash of it is kept, for 35
+              days, to count emails.
             </>,
           ]}
         />
@@ -413,7 +413,7 @@ export default function PrivacyPage() {
             ["Usage counts (hashed ids, no addresses)", "365 days, or until you delete your account"],
             ["Problem reports about a profile", "Until handled, then 180 days"],
             ["Reports from the retired grader and their screenshots", "Until they are cleaned up, or until you delete your account"],
-            ["An email address for a report", "Not stored: used once to send the email"],
+            ["An email address for a report", "Not stored: used once to send the email. A one-way hash of it is kept for 35 days, to count emails"],
             ["A newsletter address (kept by Kit, not here)", "Until you ask me to erase it; unsubscribing stops the emails at once"],
             ["Gemini request log (which job asked, when, tokens used; no visitor data)", "90 days, then only daily totals"],
             ["Nightly database backups", "35 days"],

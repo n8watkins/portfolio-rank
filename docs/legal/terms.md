@@ -5,7 +5,7 @@
 > This is the text while the presence profile is on (`PRESENCE_PROFILE_ENABLED`, `lib/presence/profile/flag.ts`).
 > While it is off, the page leaves out what the last section of this file lists.
 
-Last updated: December 22, 2026 (December 13, 2026 while the profile is off).
+Last updated: December 22, 2026.
 
 PortfolioRank is a free side project run by n8builds.
 By using the site you agree to these terms.
