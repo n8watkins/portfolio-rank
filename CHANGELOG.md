@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.34.0 - 2026-12-23
+
+### New
+
+- The leaderboard names a shared place once and shows what puts each portfolio there, and How it works is now four short steps.
+
+### Fixed
+
+- Submit yours now opens the site's own Add page, the claim form is easy to use on phones, and the site says plainly what ranks a portfolio.
+
 ## 0.33.2 - 2026-12-22
 
 ### Fixed

@@ -4,6 +4,42 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.34.0",
+      "tag": "v0.34.0",
+      "date": "2026-12-23",
+      "time": "2026-12-23T08:53:44Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.34.0",
+      "previous": "v0.33.2",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "new",
+          "type": "feat",
+          "scope": "leaderboard",
+          "text": "The leaderboard names a shared place once and shows what puts each portfolio there, and How it works is now four short steps.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "af610015f442e5994879895fdac820aff135c442",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/af610015f442e5994879895fdac820aff135c442"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "pages",
+          "text": "Submit yours now opens the site's own Add page, the claim form is easy to use on phones, and the site says plainly what ranks a portfolio.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "5b8ae5b1162d2704ae0b69e3b19a2d90d73d113c",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/5b8ae5b1162d2704ae0b69e3b19a2d90d73d113c"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.33.2",
       "tag": "v0.33.2",
       "date": "2026-12-22",
