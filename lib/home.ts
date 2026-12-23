@@ -49,8 +49,10 @@ type PoolSite = {
   name: string;
   /** Its place in the order /top shows (boardOrder); a tie shares it (lib/tiers.mjs sameStanding). */
   rank: number;
-  /** True when another site shares the place ("=1"). */
+  /** True when another site shares the place. */
   tied?: boolean;
+  /** True while the place comes from the code score alone (lib/tiers-copy.ts isProvisional). */
+  provisional?: boolean;
   /** Its "top N%" as /top and its profile state it, with tiers shown (a tie counts whole); else null. */
   top?: number | null;
   /** Its Tier (every letter) while tiers are shown, else null: shown only when public. Never Gemini's letter. */
@@ -72,7 +74,7 @@ const rankingV2 = () => /^true$/i.test(String(process.env.RANKING_V2 ?? ""));
 async function boardOrder(limit: number): Promise<{ sites: PoolSite[]; total: number }> {
   if (rankingV2()) {
     const { sites, total } = await rankedSites(limit);
-    return { sites: sites.map((s) => ({ url: s.url, name: s.name, rank: s.rank, tied: s.tied, top: s.top, tier: s.tier })), total };
+    return { sites: sites.map((s) => ({ url: s.url, name: s.name, rank: s.rank, tied: s.tied, provisional: s.provisional, top: s.top, tier: s.tier })), total };
   }
   // The whole ELO board (people's votes only, so a few hundred rows), so `total` is its size.
   const all = await eloOrder(100_000);
@@ -150,6 +152,9 @@ export type BoardItem = {
   line: string;
   rank: number;
   tied: boolean;
+  /** How many share the place, and whether there may be more (lib/tiers-board.ts RankedSite). */
+  sharedBy: number;
+  sharedByMore: boolean;
   hero: string | null;
   /** What the score column shows: ELO, or the tier on the new boards. */
   score: string;
@@ -160,7 +165,7 @@ export type TopTen =
   /** RANKING_V2 off: the first 10 of the people's ELO board /top shows (lib/leaderboard.ts eloOrder), the score its ELO. */
   | { kind: "elo"; rows: BoardItem[] }
   /** Tiers by ELO (RANKING_V2): the ranked board's first 10 (lib/tiers-board.ts), the score a tier by ELO. */
-  | { kind: "ranked"; rows: BoardItem[] };
+  | { kind: "ranked"; rows: BoardItem[]; /** Some row has enough votes for them to count towards its place. */ votesCount: boolean };
 
 /**
  * The top 10: the same first 10 rows /top shows, read fresh, in each flag
@@ -169,17 +174,18 @@ export type TopTen =
  * Gemini's order or letter (owner, 2026-11-22).
  */
 async function topTen(): Promise<TopTen> {
-  const item = (url: string, rank: number, score: string, tied = false): BoardItem => {
+  const item = (url: string, rank: number, score: string, tie = { tied: false, sharedBy: 1, sharedByMore: false }): BoardItem => {
     const p = byUrl.get(url);
-    return { url, name: p?.name ?? domainOf(url), line: p?.tagline || domainOf(url), rank, tied, hero: null, score, href: reportPath(url) };
+    return { url, name: p?.name ?? domainOf(url), line: p?.tagline || domainOf(url), rank, tied: tie.tied, sharedBy: tie.sharedBy, sharedByMore: tie.sharedByMore, hero: null, score, href: reportPath(url) };
   };
   const shown = rankingV2();
+  const sites = shown ? (await rankedSites(10)).sites : [];
   const rows: BoardItem[] = shown
-    ? (await rankedSites(10)).sites.map((s) => item(s.url, s.rank, isPublicTier(s.tier) ? s.tier : "", s.tied))
+    ? sites.map((s) => item(s.url, s.rank, isPublicTier(s.tier) ? s.tier : "", s))
     : (await eloOrder(10)).map((r, i) => item(r.url, i + 1, String(Math.round(r.elo))));
   const shots = await shotBases(rows.map((r) => r.url));
   for (const r of rows) r.hero = shots.has(r.url) ? heroOf(shots.get(r.url)!) : null;
-  return { kind: shown ? "ranked" : "elo", rows };
+  return shown ? { kind: "ranked", rows, votesCount: sites.some((s) => !s.provisional) } : { kind: "elo", rows };
 }
 
 /** `tier`: the site's public Tier while tiers are shown, else null; never Gemini's letter. */
@@ -290,7 +296,7 @@ export type PortfolioOfTheDay = {
   top: number;
   total: number;
   /** What `rank` is a place in: /top's order in this flag state. */
-  order: "code checks and votes" | "face-off votes";
+  order: "code checks" | "code checks and votes" | "face-off votes";
   best: { label: string; note: string }[];
   facts: { id: string; label: string; pass: boolean }[];
   href: string;
@@ -333,7 +339,7 @@ async function portfolioOfTheDay(pool: PoolSite[], total: number, skip: Set<stri
       tied: p.tied === true,
       top: p.top ?? topPct(p.rank, total),
       total,
-      order: rankingV2() ? "code checks and votes" : "face-off votes",
+      order: !rankingV2() ? "face-off votes" : p.provisional ? "code checks" : "code checks and votes",
       // No Gemini answer is shown (owner, 2026-11-23).
       best: [],
       facts: facts.slice(0, 6),

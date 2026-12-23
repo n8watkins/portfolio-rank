@@ -32,7 +32,7 @@ What is left to do in the database is in "Retiring the AI votes and the old tabl
    Equal points start equal; who was measured first never counts.
    No vote is made up.
 4. **Ties** (owner, 2026-12-13: "they should only tie if they are the same code score and have the same elo from votes").
-   Two sites share a place, shown as "=12", only when both the rating they are placed by and the Code checks score are equal.
+   Two sites share a place, named once above them, only when both the rating they are placed by and the Code checks score are equal.
    Otherwise the higher rating comes first, then the higher score; the address only lists a tie in a steady order.
    A tie shares one letter, its middle place's, so a big tie neither inflates nor shrinks the shares; its "top N%" counts the whole tie (its last place), so no one in it claims more than the tie covers.
    The same rule holds on `/top`, the home page's Top 10, profiles and `GET /api/leaderboard` (`rank` shared, `tied` true).
@@ -122,9 +122,10 @@ With it `"true"`, visitors see:
 
 - `/top`: the ranked board of the library in the code checks order (the first 100), each row with its public letter, instead of the ELO board of the sites that got a vote.
   Above it: how many portfolios are ranked, how many people's votes have counted (practice votes and the retired AI judge's rows are left out) and the date of the last daily run.
-  One line above the board says what Provisional means: until a portfolio has 5 people's votes, its place comes from its code checks alone ([lib/tiers-copy.ts](lib/tiers-copy.ts) `PROVISIONAL_NOTE`; separate from the 10 face-offs that count as settled).
+  One note above the board says that until a portfolio has 5 people's votes, its place comes from its code score alone (separate from the 10 face-offs that count as settled), and says so plainly while no row on the board has them.
+  Each row shows what places it: its code score, or its ELO and votes once it has 5.
   Rows carry no mark; the profile marks its own place Provisional, and How grading works says the same.
-  Shared places read "=12".
+  A tie has one line above it, "1st place, shared by 7, in no order", instead of the same number on every row ([components/tiers/SharedPlace.tsx](components/tiers/SharedPlace.tsx)).
   A "Votes only" link leads to `/top/votes`, the ELO board from people's votes alone, which is `/top` itself while the switch is off.
 - The home page's Top 10 and featured site from the same order, with letters and shared places.
   Its "Recently measured" card lists the sites the code checks measured last, whatever the switch (it listed Gemini's last grades before).

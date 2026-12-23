@@ -25,5 +25,8 @@ export const PROVISIONAL_BELOW: number = PROVISIONAL_VOTES;
 /** True while a place is provisional (fewer than PROVISIONAL_BELOW counted votes). */
 export const isProvisional = (votes: number) => votes < PROVISIONAL_BELOW;
 
-/** What "Provisional" means, said the same way on the board, the profile and How grading works. */
-export const PROVISIONAL_NOTE = `Provisional: until a portfolio has ${PROVISIONAL_BELOW} people's votes, its place comes from its code checks alone. From the ${PROVISIONAL_BELOW}th vote on, every vote it got counts.`;
+/** "1st", "2nd", "3rd", "11th", "22nd": a place in words. */
+export function ordinal(n: number): string {
+  const suffix = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n.toLocaleString("en-US")}${suffix}`;
+}

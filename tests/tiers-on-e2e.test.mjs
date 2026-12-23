@@ -25,6 +25,7 @@ import { ensureRosterSchema } from "../pipeline/roster.mjs";
 import { ensureGamesSchema } from "../lib/games/schema.mjs";
 import { refreshTiers } from "../lib/tiers-store.mjs";
 import { applyFaceoff, readTierMeta, standingOf, topRows } from "../lib/tiers-db.mjs";
+import { formatPoints } from "../lib/check-points.mjs";
 import { isPublicTier, placingRating, sameStanding, sharedPlaces } from "../lib/tiers.mjs";
 
 const skip = !process.env.E2E_BASE_URL;
@@ -141,6 +142,10 @@ const mainOf = (html) => html.slice(html.indexOf("<main"), html.indexOf("</main>
 /** The sites a board lists, in the order shown. */
 const listed = (html) => [...mainOf(html).matchAll(/<li[^>]*><a href="\/p\/([^"]+)"/g)].map((m) => decodeURIComponent(m[1]));
 
+/** The ties in the expected order: the place, how many share it and where they start in the list. */
+const tiesOf = (rows) => rows.flatMap((e, i) => (e.tied && rows[i - 1]?.place !== e.place ? [{ place: e.place, n: rows.filter((x) => x.place === e.place).length, from: i }] : []));
+const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
+
 /** What the old system said; none of it may be on a page any more. */
 const OLD_PROMISES = [/AI comparison counts/i, /an AI comparison (a quarter|half)/i, /AI's comparisons/i, /crowd's and an AI's view/i, /Merged/, /Ranked by ELO from face-off votes/, /face-offs set your tier/, /lean on the AI grade/, /No AI model decides anything/, /AI judge (also voted|cast until)/, /still count/];
 
@@ -169,11 +174,7 @@ test("/top is the ranked board in the code checks order, with letters, and says 
   const main = mainOf(top.html);
   assert.deepEqual(listed(top.html), expected.map((e) => e.url));
   for (const text of [
-    "Every portfolio starts from code checks of its page, its speed and its share card; people's face-off votes refine the order.",
-    "Your tier comes from your place.",
-    "a place from the Code checks score, out of 100",
-    "people's face-off votes move it from there; sign in for yours to count",
-    "No AI vote counts and no AI comparison runs: only people",
+    "Code checks set where a portfolio starts. People's face-off votes move it from there.",
     "It is not a verdict on the developer.",
   ]) {
     assert.ok(main.replace(/\s+/g, " ").includes(text), `/top says "${text}"`);
@@ -187,14 +188,25 @@ test("/top is the ranked board in the code checks order, with letters, and says 
   // The pool, the people's votes counted (not the practice vote) and the date of the last daily run.
   const text = main.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   for (const fact of [`${SITES.length} portfolios ranked`, "0 people's votes counted", "Updated daily, last on Dec 8, 2026"]) assert.ok(text.includes(fact), `/top says "${fact}"`);
-  // Provisional is said once, at the top of the board, not marked on each row.
+  // What places the rows is said once, at the top of the board, not marked on each row, and plainly while no row has enough votes.
   assert.equal([...main.matchAll(/data-provisional-note/g)].length, 1);
-  assert.ok(text.includes("Provisional: until a portfolio has 5 people's votes, its place comes from its code checks alone."));
+  assert.ok(text.includes("Votes haven't moved these yet."), text.slice(0, 900));
+  assert.ok(text.includes("A portfolio needs 5 votes before they count towards its place, and none here has them, so this order is the code score alone."));
   assert.doesNotMatch(main, /data-provisional="true"|>Provisional</);
-  // Shared places read "=N", once per site in the tie; the others plain.
-  for (const e of expected.filter((x) => x.tied && x.place > 0)) assert.ok(main.includes(`>=${e.place}<`), `"=${e.place}" for ${e.url}`);
-  const shownTies = [...main.slice(main.indexOf('href="/p/')).matchAll(/>=(\d+)</g)].length;
-  assert.equal(shownTies, expected.filter((x) => x.tied).length);
+  // A shared place is named once, above the tie, with how many share it; no row repeats it as "=N".
+  const ties = tiesOf(expected);
+  assert.ok(ties.length > 1 && ties.some((t) => t.n > 2), "the fixture has several ties");
+  assert.deepEqual([...main.matchAll(/data-shared-place="(\d+)"/g)].map((m) => Number(m[1])), ties.map((t) => t.place));
+  for (const t of ties) assert.ok(text.replace(/\s+,/g, ",").includes(`${ordinal(t.place)} place shared by ${t.n}, in no order`), `the tie at ${t.place}`);
+  assert.doesNotMatch(main, />=\d+</);
+  // Each row shows what places it, the code score; not "0 votes", nor an ELO no vote has touched. The grade its owner hid shows none.
+  assert.equal([...main.matchAll(/>code score</g)].length, expected.length);
+  expected.forEach((e, i) => {
+    const from = main.indexOf(`href="/p/${encodeURIComponent(e.url)}"`);
+    const row = main.slice(from, main.indexOf("</a>", from));
+    assert.ok(row.includes(i === 1 ? ">-<" : `>${formatPoints(e.points, 100)}<`), `${e.url} shows its code score`);
+  });
+  assert.ok(!text.includes("0 votes") && !/\bELO\b/.test(text.slice(text.indexOf("Placed by"))));
   // The vote-only board, linked and at its own address.
   assert.match(main, /<a href="\/top\/votes"[^>]*>Votes only<\/a>/);
   assert.match(top.html, /<meta name="description" content="Developer portfolios ranked from code checks of each page, refined by people(&#x27;|')s face-off votes\."/);
@@ -241,7 +253,7 @@ test("How grading works and the home page say a tier starts from code checks and
   for (const text of [
     "Until 5 people's votes have counted, a place is marked Provisional: it comes from the code checks alone.",
     "so one lucky win never puts it in the top 10.",
-    "Two portfolios share a place, shown as “=12”, only when they have the same points and the same rating from votes.",
+    "Two portfolios share a place only when they have the same points and the same rating from votes; the leaderboard lists them together under it.",
     "Equal points start level and share a place until votes set them apart; who was measured first never counts.",
     "Your tier starts from code checks of your page, its speed and its share card. People's face-off votes refine it from there.",
     "No AI model grades a page.",
@@ -261,7 +273,8 @@ test("How grading works and the home page say a tier starts from code checks and
 
   const home = await get("/");
   assert.equal(home.status, 200);
-  assert.ok(home.html.includes("By code checks and votes"), "the home page's Top 10 names its order");
+  assert.ok(home.html.includes("By code checks, until votes move them"), "the home page's Top 10 names its order");
+  assert.ok(home.html.includes("Code checks set where each one starts; your votes in face-offs move it from there."));
   // The Top 10 shows the same letters /top shows: none for the grade its owner hid.
   const from = home.html.indexOf('id="top10"');
   const top10 = home.html.slice(from, home.html.indexOf("</ol>", from));
@@ -280,9 +293,26 @@ test("How grading works and the home page say a tier starts from code checks and
   // shows only with GRADER_ENABLED, which this harness turns on and production has off.
   const gemini = homeText.replace(/Grades run on Google Gemini\S{1,6}s free tier\.[^.]*your own Gemini key\./, "").search(/\bGemini\b/);
   assert.equal(gemini, -1, `the home page names no AI model: "${homeText.slice(Math.max(0, gemini - 120), gemini + 60)}"`);
-  // The Top 10 shows the shared places as /top does.
-  for (const e of expected.slice(0, 10).filter((x) => x.tied)) assert.ok(top10.includes(`>=${e.place}<`), `the Top 10 shows "=${e.place}"`);
+  // The Top 10 names a shared place once, as /top does, and says when it lists only part of the tie.
+  const inTen = tiesOf(expected).filter((t) => t.from < 10);
+  assert.deepEqual([...top10.matchAll(/data-shared-place="(\d+)"/g)].map((m) => Number(m[1])), inTen.map((t) => t.place));
+  const top10Text = top10.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/\s+,/g, ",");
+  for (const t of inTen) {
+    const shown = Math.min(t.n, 10 - t.from);
+    assert.ok(top10Text.includes(`shared by ${t.n}, ${shown < t.n ? `${shown} shown, ` : ""}in no order`), `the tie at ${t.place}: ${top10Text}`);
+  }
+  assert.doesNotMatch(top10, />=\d+</);
   for (const old of OLD_PROMISES) assert.doesNotMatch(mainOf(home.html), old);
+});
+
+test("How it works is short and true: four steps, no video promised", { skip }, async () => {
+  const how = await get("/how");
+  assert.equal(how.status, 200);
+  const text = mainOf(how.html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  for (const step of ["1. A portfolio joins the list", "2. Code checks it", "3. People vote", "4. Its place sets its tier"]) assert.ok(text.includes(step), step);
+  assert.ok(text.includes("That score sets where the portfolio starts.") && text.includes("Once a portfolio has 5 votes, they move its place too."));
+  assert.doesNotMatch(text, /video|coming soon/i);
+  for (const old of OLD_PROMISES) assert.doesNotMatch(text, old);
 });
 
 test("showing tiers creates no comparison table and asks no AI", { skip }, async () => {
