@@ -20,6 +20,8 @@ import { createClient } from "@libsql/client";
 import { chromium } from "playwright";
 import { sessionCookie, sessionToken } from "./helpers/session.mjs";
 import { makeJpeg } from "./helpers/presence-files.mjs";
+import { folderStore } from "../lib/presence/audit/artifacts.mjs";
+import { installCapture } from "../lib/presence/audit/fixture.mjs";
 import { addressHash } from "../lib/email/gate.mjs";
 import { AUDITS_PER_DAY, newAuditId } from "../lib/presence/audit/jobs.mjs";
 import { putFile } from "../lib/presence/profile/store.mjs";
@@ -543,14 +545,27 @@ test("in a browser: press Audit, watch it work, read the result, tick fixes and 
 async function heldAudit(raterId, { minutes, quietMinutes = 0, email = null }) {
   const id = newAuditId();
   const at = (ms) => new Date(Date.now() - ms).toISOString();
-  const steps = RECORDED.steps.filter((s) => ["github", "site", "photo"].includes(s.stage) || s.stage === "together").map((s, seq) => ({ ...s, seq }));
+  const steps = RECORDED.steps.filter((s) => s.stage !== "critic" || s.kind === "start").map((s, seq) => ({ ...s, seq }));
+  const manifest = await installCapture(FIXTURE, folderStore(FILES_DIR), { env: "test", auditId: id });
   await db.execute({
     sql: `INSERT INTO presence_audits (id, rater_id, status, plan, stage, capture, created_at, started_at, heartbeat_at, lease, lease_until, notify_email)
-          VALUES (?, ?, 'running', ?, 'critic', '{"status":"ready"}', ?, ?, ?, 'elsewhere', ?, ?)`,
-    args: [id, raterId, JSON.stringify(["github", "site", "photo", "together", "critic"]), at(minutes * 60_000), at(minutes * 60_000), at(quietMinutes * 60_000), at(-3600_000), email],
+          VALUES (?, ?, 'running', ?, 'critic', ?, ?, ?, ?, 'elsewhere', ?, ?)`,
+    args: [id, raterId, JSON.stringify(["github", "site", "photo", "together", "critic"]), JSON.stringify({ status: "ready", manifest }), at(minutes * 60_000), at(minutes * 60_000), at(quietMinutes * 60_000), at(-3600_000), email],
   });
   await db.batch(steps.map((s) => ({ sql: "INSERT INTO presence_audit_steps (audit_id, seq, step) VALUES (?, ?, ?)", args: [id, s.seq, JSON.stringify(s)] })));
   return id;
+}
+
+/** One state for the owner to look at: a tall window from the top of the page, so the fixed bars sit at its edges. */
+async function state(page, name, view) {
+  if (!SHOTS) return;
+  fs.mkdirSync(SHOTS, { recursive: true });
+  await pictures(page);
+  await page.setViewportSize({ width: VIEWS[view].width, height: view === "phone" ? 1720 : 1240 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(SHOTS, `${name}-${view}.png`) });
+  await page.setViewportSize(VIEWS[view]);
 }
 
 test("in a browser: what is sent, how long it takes, a slow one, a failed one, and the email", { skip, timeout: 280000 }, async () => {
@@ -563,9 +578,9 @@ test("in a browser: what is sent, how long it takes, a slow one, a failed one, a
       const errors = [];
       page.on("pageerror", (e) => errors.push(String(e)));
       const words = async (testid) => ((await page.getByTestId(testid).textContent()) ?? "").replace(/\s+/g, " ");
-      const fits = async (state) => {
-        assert.equal(await sideways(page), 0, `${view}, ${state}: no sideways scroll`);
-        assert.deepEqual(await nameless(page), [], `${view}, ${state}`);
+      const fits = async (when) => {
+        assert.equal(await sideways(page), 0, `${view}, ${when}: no sideways scroll`);
+        assert.deepEqual(await nameless(page), [], `${view}, ${when}`);
       };
 
       // Before: who writes it and what is sent, only what this person has given.
@@ -586,7 +601,7 @@ test("in a browser: what is sent, how long it takes, a slow one, a failed one, a
       const box = await page.getByTestId("audit-start").boundingBox();
       assert.ok(box && box.y + box.height < VIEWS[view].height, `${view}: the button is still in the first screen`);
       await fits("before");
-      await shot(page, `1-before-${view}`);
+      await state(page, "1-before", view);
 
       // A wrong address starts nothing and says why.
       await page.getByTestId("audit-email").fill("ada@");
@@ -597,10 +612,10 @@ test("in a browser: what is sent, how long it takes, a slow one, a failed one, a
       // One that runs longer than usual.
       const slow = await heldAudit(rater, { minutes: 27 });
       await page.reload({ waitUntil: "networkidle" });
-      assert.match(await words("audit-time"), /27 min so far, usually \d+ to \d+ · now checking its own findings · 4 of 4 read/);
+      assert.match(await words("audit-time"), /27 min so far, usually \d+ to \d+ min · now checking its own findings · 4 of 4 read/);
       assert.match(await words("audit-long"), /taking longer than usual/);
       await fits("long");
-      await shot(page, `3-running-long-${view}`);
+      await state(page, "3-running-long", view);
 
       // The address can still be given, and taken back.
       const to = `wait-${view}@example.com`;
@@ -614,7 +629,7 @@ test("in a browser: what is sent, how long it takes, a slow one, a failed one, a
       assert.ok((await words("audit-email-kept")).includes(to));
       assert.equal(await addressOf(slow), to);
       await fits("address kept");
-      await shot(page, `3-running-long-email-kept-${view}`);
+      await state(page, "3-running-long-email-kept", view);
       await kept.getByRole("button").click();
       await form.waitFor();
       assert.equal(await addressOf(slow), null);
@@ -627,14 +642,14 @@ test("in a browser: what is sent, how long it takes, a slow one, a failed one, a
       await page.getByTestId("audit-quiet").waitFor();
       assert.match(await words("audit-quiet"), /Nothing has moved for 7 minutes/);
       assert.equal(await page.getByTestId("audit-long").count(), 0, "one message at a time");
-      await shot(page, `4-running-quiet-${view}`);
+      await state(page, "4-running-quiet", view);
 
       // And past the limit the page itself ends it: said on screen, one honest email, the address gone.
       await db.execute({ sql: "UPDATE presence_audits SET heartbeat_at = ? WHERE id = ?", args: [new Date(Date.now() - 26 * 60_000).toISOString(), slow] });
       await page.getByTestId("audit-failed").waitFor();
       assert.match(await words("audit-failed"), /did not finish/);
       await fits("failed");
-      await shot(page, `5-failed-${view}`);
+      await state(page, "5-failed", view);
       assert.deepEqual((await mailTo(to, 1)).map((m) => m.subject), ["Your PortfolioRank audit didn't finish"]);
       assert.equal(await addressOf(slow), null);
 
@@ -643,16 +658,29 @@ test("in a browser: what is sent, how long it takes, a slow one, a failed one, a
       await page.getByTestId("audit-start").click();
       await page.getByTestId("audit-live").waitFor();
       assert.ok((await words("audit-email-kept")).includes(to));
-      assert.match(await words("audit-time"), /under a minute so far, usually/);
+      assert.match(await words("audit-time"), /Under a minute so far, usually/);
       await page.locator(".pp-view img").first().waitFor({ timeout: 60000 });
-      await shot(page, `2-running-${view}`);
+      await state(page, "2-running", view);
       await page.getByTestId("audit-score").waitFor({ timeout: 90000 });
       assert.deepEqual((await mailTo(to, 2)).map((m) => m.subject), ["Your PortfolioRank audit didn't finish", "Your PortfolioRank audit is ready"]);
       // With a result there is one line and the link, not the whole note.
       assert.equal(await page.getByTestId("audit-consent").count(), 0);
       assert.match(await words("audit-consent-short"), /Claude, an AI made by Anthropic/);
       await fits("ready");
-      await shot(page, `6-ready-${view}`);
+      await state(page, "6-ready", view);
+
+      // A part that could not be read says why, once.
+      const why = "The AI's answer for this part came back unfinished or unusable, so there was nothing we could show you. This part is left out of your score, not marked down. Your next audit will try it again.";
+      const { rows } = await db.execute({ sql: "SELECT id, result FROM presence_audits WHERE rater_id = ? AND status = 'done'", args: [rater] });
+      const result = JSON.parse(rows[0].result);
+      Object.assign(result.surfaces.resume, { status: "failed", score: null, checks: [], error: why });
+      await db.execute({ sql: "UPDATE presence_audits SET result = ? WHERE id = ?", args: [JSON.stringify(result), rows[0].id] });
+      await page.reload({ waitUntil: "networkidle" });
+      const all = (await page.locator("main").textContent()).replace(/\s+/g, " ");
+      assert.equal(all.split("came back unfinished").length, 2, "said once");
+      assert.equal(all.split("left out of your score").length, 2, "and nothing repeats it");
+      await fits("a part that failed");
+      if (SHOTS) await page.getByTestId("audit-ledger").screenshot({ path: path.join(SHOTS, `7-ready-one-part-failed-${view}.png`) });
       assert.deepEqual(errors, []);
       await context.close();
     }

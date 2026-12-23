@@ -404,7 +404,7 @@ test("a failed audit that asked the model keeps its count, also when the runner 
   const second = await start(db, { now: T0 + 1000 });
   await openCalls(db, second.id);
   assert.equal(await activeAudit(db, ME, { now: T0 + STALLED_MS + 5000 }), null);
-  assert.equal((await getAuditLight(db, second.id)).error, `The audit stopped before it finished. ${COUNTED}`);
+  assert.equal((await getAuditLight(db, second.id)).error, `It was cut off part way. ${COUNTED}`);
   assert.equal(await startedToday(db, ME, { now: T0 }), 2);
   // A second try after a lost one counts the lost one's call.
   await openCalls(db, second.id);
@@ -436,7 +436,7 @@ test("a running audit whose runner is gone is failed the next time anyone looks,
   assert.equal(await activeAudit(db, ME, { now: T0 + STALLED_MS + 1000 }), null);
   const row = await getAuditLight(db, id);
   assert.equal(row.status, "failed");
-  assert.match(row.error, /stopped before it finished/);
+  assert.match(row.error, /cut off part way/);
   assert.equal(await startedToday(db, ME, { now: T0 }), 0, "its count for the day came back");
   const again = await start(db, { now: T0 + STALLED_MS + 2000 });
   assert.match(again.id, AUDIT_ID);
@@ -1428,7 +1428,7 @@ test("a running audit says what it does now and the time so far, and says so whe
   const plan = ["github", "site", "photo", "together", "critic"];
   const { from, to } = auditMinutes(plan);
   const at = (minutes, over = {}) => auditProgress({ plan, stage: "critic", elapsedMs: minutes * 60_000, quietMs: 5000, ...over });
-  assert.deepEqual(at(0.5), { now: "checking its own findings", soFar: "under a minute so far", usual: `usually ${from} to ${to}`, long: false, quietMinutes: 0 });
+  assert.deepEqual(at(0.5), { now: "checking its own findings", soFar: "Under a minute so far", usual: `usually ${from} to ${to} min`, long: false, quietMinutes: 0 });
   assert.equal(at(4, { stage: "capture" }).now, "waiting for your site's screenshots");
   assert.equal(at(4, { stage: null }).now, "getting ready");
   assert.equal(at(to).long, false);

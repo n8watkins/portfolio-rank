@@ -141,7 +141,7 @@ export function StartAudit({ p, surfaces, limit, starting, problem, failed, onSt
           {!starting && <ArrowRight className="h-4 w-4" aria-hidden />}
         </button>
         <p className={`${mono} leading-relaxed text-mute`}>
-          {left === 0 ? "That is today's audits used. Come back tomorrow." : `Usually ${usual.from} to ${usual.to} minutes, longer if a part needs a second try. ${ready} of ${real.length} surfaces ready; the rest are left out, not marked down.`}
+          {left === 0 ? "That is today's audits used. Come back tomorrow." : `Usually ${usual.from} to ${usual.to} minutes, longer if a part needs a second try. ${ready < real.length ? "What isn't ready is left out, not marked down." : ""}`}
         </p>
       </div>
       {problem && (
@@ -334,13 +334,17 @@ function pictureName(id: string): string {
 
 function Viewfinder({ src, id, capture }: { src: string | null; id: string | null; capture: string }) {
   const [broken, setBroken] = useState(false);
+  // A picture that failed before the page came alive fired its error with nobody listening.
+  const failedEarly = (img: HTMLImageElement | null) => {
+    if (img?.complete && img.naturalWidth === 0) setBroken(true);
+  };
   const waiting = capture === "waiting" || capture === "wanted";
   const person = id === "avatar-github" || id === "photo-upload" || Boolean(id?.startsWith("site-portrait"));
   return (
     <div className="pp-view mt-4" data-live="true">
       {src && !broken ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="The picture the audit is looking at right now" data-fit={person ? "contain" : "cover"} onError={() => setBroken(true)} />
+        <img src={src} alt="The picture the audit is looking at right now" data-fit={person ? "contain" : "cover"} ref={failedEarly} onError={() => setBroken(true)} />
       ) : (
         <p className={`absolute inset-0 grid place-items-center px-6 text-center ${mono} leading-relaxed text-mute`}>
           {waiting ? "A browser is opening your site and taking its screenshots. Reading what needs no browser meanwhile." : "Reading text: nothing to look at for this part."}
