@@ -6,6 +6,7 @@ import { RankBadge } from "@/components/ui/badges";
 import { useReducedMotion } from "@/components/ui/motion";
 import { btnIcon } from "@/components/ui/styles";
 import type { ShowItem } from "@/lib/home";
+import { ordinal } from "@/lib/tiers-copy";
 import { tierLabel } from "@/lib/tiers.mjs";
 
 const EVERY = 4200;
@@ -91,8 +92,8 @@ export function Showcase({ items }: { items: ShowItem[] }) {
             <a key={it.url} href={it.href} aria-label={`See the report for ${it.name}`} className={`${frame} group cursor-pointer`} style={style}>
               {img}
               <span className="absolute left-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur" aria-hidden>
-                #{it.rank}
-                {it.tier ? ` · Tier ${tierLabel(it.tier)}` : ""}
+                {/* A shared place is said in the caption, not as a "#1" on every card of the tie. */}
+                {[it.tied ? null : `#${it.rank}`, it.tier ? `Tier ${tierLabel(it.tier)}` : null].filter(Boolean).join(" · ") || "Top portfolio"}
               </span>
               <span className="absolute inset-0 grid place-items-center bg-black/0 transition-colors duration-200 group-hover:bg-black/35 group-focus-visible:bg-black/35" aria-hidden>
                 <span className="translate-y-1 rounded-full bg-black/75 px-4 py-2 text-sm font-semibold text-white opacity-0 shadow-lg backdrop-blur transition duration-200 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100">
@@ -108,12 +109,11 @@ export function Showcase({ items }: { items: ShowItem[] }) {
       <div className="mt-4 flex items-center justify-between gap-3">
         {/* The caption names the front card; it isn't a second link. */}
         <p className="flex min-w-0 items-center gap-2.5" aria-live={stopped ? "polite" : "off"}>
-          <RankBadge rank={cur.rank} tied={cur.tied} />
+          {!cur.tied && <RankBadge rank={cur.rank} />}
           <span className="min-w-0">
             <span className="block truncate text-sm font-semibold">{cur.name}</span>
             <span className="block truncate text-xs text-mute">
-              {cur.domain}
-              {cur.tier ? ` · Tier ${tierLabel(cur.tier)}` : ""}
+              {cur.tied ? `Shares ${ordinal(cur.rank)} place · ${cur.domain}` : `${cur.domain}${cur.tier ? ` · Tier ${tierLabel(cur.tier)}` : ""}`}
             </span>
           </span>
         </p>

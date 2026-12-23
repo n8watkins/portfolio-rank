@@ -4,7 +4,8 @@
 // run when they point at the production database in TURSO_DATABASE_URL, so
 // it can never write to production. The whole procedure, including the
 // checks after it, is docs/ASSUMPTIONS.md section G.
-//   pass-env run -- node scripts/restore-db.mjs /tmp/pr-restore.json.gz
+// The target can be a local file, which needs no credentials:
+//   RESTORE_DATABASE_URL=file:/private/folder/restored.db node scripts/restore-db.mjs /private/folder/snapshot.json.gz
 import { createClient } from "@libsql/client";
 import { gunzipSync } from "node:zlib";
 import { readFileSync } from "node:fs";
