@@ -198,6 +198,8 @@ Each chain is a list of steps in the order they happen.
    A refusal fails the run, which files an issue.
 4. **The list change becomes a pull request that merges itself** (`sync-upstream.yml`, branch `data/sync-upstream`).
    A change under `data/` on main then rebuilds production's release over the new list (`deploy.yml`).
+   The nightly health check can have its own pull request open on the same files (branch `data/health-exclusions`).
+   Each job puts its change on the newest main just before it pushes, and when one merges and leaves the other in conflict, `data-refresh.yml` moves that one onto the new main, site by site, so it merges the same night.
 5. **Capture** (`sync-upstream.yml`, `pipeline/capture.mjs`).
    The database roster is synced first: rows not on the list are marked delisted, and rows back on it are listed again, with a 15% safety limit.
    A browser then visits each new site, takes the screenshots, and saves the page text and the facts code can measure, read from both the desktop and the phone view (`pipeline/facts.mjs`, facts version 4).
@@ -672,6 +674,7 @@ Each one watches the jobs above.
 | --- | --- | --- | --- |
 | `sync-upstream.yml` (Sync upstream + ingest) | started by the night at 20:30 Pacific; fallback 06:00 UTC; manual | the free checks: list, capture, evidence | Running |
 | `health.yml` (Nightly health check + cleanup) | started by the night; fallback 12:00 UTC; manual | health check, owner removals, weekly exclusions, purge | Running |
+| `data-refresh.yml` (Refresh data pull requests) | a push to main that changes the list's data files; manual | frees a nightly data pull request that another one left in conflict | Running |
 | `recheck.yml` (Hourly re-check of sites that stopped working) | started by the hourly task when due; fallback :40; manual | re-checks failing sites | Running |
 | `regrade-not-portfolio.yml` (Re-check not-a-portfolio grades) | manual only | a one-off re-check tool | Off |
 | `remeasure-all.yml` (Re-capture and re-measure the whole list) | manual only | re-captures every listed site in parallel shards after the measuring code changed, no AI | Off |

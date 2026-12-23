@@ -198,6 +198,7 @@ jobs:
       # 3) If upstream changed something, put feed.json on the data/sync-upstream
       #    branch (force-updated from main each run) and open or refresh one
       #    pull request that squash-merges itself once the required checks pass.
+      #    data-refresh.yml keeps it mergeable when main moves after that.
       - name: Detect feed.json change
         id: feed
         run: |
@@ -240,7 +241,19 @@ jobs:
           git add data/feed.json data/additions.json data/excluded.json
           git commit -m "$title"
           git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force origin "HEAD:refs/heads/$BRANCH"
+          # Main can move while this job works (the other nightly data pull
+          # request, a change by hand): put the commit on the newest main, site
+          # by site, so the pull request does not start out in conflict.
+          git fetch --quiet --no-tags --depth 1 origin main
+          commit=$(node .github/scripts/data-branch.mjs rebase --base HEAD~1 --ours HEAD --onto FETCH_HEAD)
+          if [ -z "$commit" ]; then
+            echo "::notice::main already has every change of this run."
+            if [ -n "$open" ]; then
+              gh pr close "$open" --delete-branch --comment "Superseded: main already has these changes."
+            fi
+            exit 0
+          fi
+          git push --force origin "$commit:refs/heads/$BRANCH"
           body="Daily refresh of data/feed.json from emmabostian/developer-portfolios (merged README).
 
           Opened by the [Sync upstream + ingest run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}); it squash-merges itself once the required checks pass."
