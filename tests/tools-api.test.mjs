@@ -7,7 +7,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createClient } from "@libsql/client";
-import feed from "../data/feed.json" with { type: "json" };
+import { listedSites } from "./helpers/sites.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 const db = createClient({ url: process.env.E2E_DB_URL ?? `file:${process.cwd()}/data/e2e.db`, timeout: 10000 });
@@ -196,7 +196,7 @@ test("speed: mobile and desktop from PageSpeed, plain fixes, saved where the pro
 });
 
 test("a listed portfolio is refreshed in place: its profile's Lighthouse, no discovery row", { skip: !enabled }, async () => {
-  const listed = feed[205].url;
+  const listed = listedSites("tools-api")[0].url;
   const u = new URL(listed);
   const typed = `www.${u.hostname.replace(/^www\./, "")}${u.pathname.replace(/\/$/, "")}/`;
   const r = await post("speed", { url: typed, fresh: true });
@@ -210,7 +210,7 @@ test("a listed portfolio is refreshed in place: its profile's Lighthouse, no dis
 });
 
 test("a visitor's single run never replaces a listed site's stored average of two runs", { skip: !enabled }, async () => {
-  const listed = feed[206].url;
+  const listed = listedSites("tools-api")[1].url;
   const average = { ok: true, strategy: "mobile", scores: { performance: 77 }, metrics: [], runs: 2, runsAttempted: 2, runScores: [70, 84] };
   const at = Date.now() - 5 * 24 * 3600 * 1000;
   for (const k of [`psi:${listed}`, `psi-desktop:${listed}`]) await db.execute({ sql: "INSERT OR REPLACE INTO cache (k, v, at) VALUES (?, ?, ?)", args: [k, JSON.stringify(average), at] });

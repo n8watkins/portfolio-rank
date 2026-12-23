@@ -47,25 +47,27 @@ test("/removed has a label for every kind it lists (owner requests are counted, 
   for (const k of new Set(objects.map((e) => e.kind))) if (k !== "owner_request") assert.ok(REMOVED_KINDS[k], `no label for ${k}`);
 });
 
-test("generate_feed.py drops an excluded site whatever the spelling, with the new fields present", () => {
+/** The feed generate_feed.py makes of a list with these addresses, without the sites in `exclude`. */
+function feedOf(urls, exclude) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "feed-"));
-  const dup = objects.find((e) => e.kind === "duplicate");
-  const dead = objects.find((e) => e.kind === "dead");
-  const np = objects.find((e) => e.kind === "not_portfolio");
-  const variant = (u) => {
-    const x = new URL(u);
-    return `${x.protocol}//www.${x.hostname.replace(/^www\./, "")}${x.pathname}/`;
-  };
-  const readme = [
-    `- [Kept](https://example-kept.dev) [Developer]`,
-    `- [Dup](${variant(dup.url)}) [Developer]`,
-    `- [Dead](${variant(dead.url)}) [Developer]`,
-    `- [Np](${np.url}) [Developer]`,
-  ].join("\n");
-  fs.writeFileSync(path.join(dir, "README.md"), `${readme}\n`);
-  execFileSync("python3", [path.join(ROOT, "pipeline", "generate_feed.py"), path.join(dir, "README.md"), path.join(dir, "feed.json"), "--exclude", path.join(ROOT, "data", "excluded.json")], { stdio: "pipe" });
-  const out = JSON.parse(fs.readFileSync(path.join(dir, "feed.json"), "utf8"));
-  assert.deepEqual(out.map((p) => p.url), ["https://example-kept.dev"]);
+  fs.writeFileSync(path.join(dir, "README.md"), `${urls.map((u) => `- [Someone](${u}) [Developer]`).join("\n")}\n`);
+  execFileSync("python3", [path.join(ROOT, "pipeline", "generate_feed.py"), path.join(dir, "README.md"), path.join(dir, "feed.json"), "--exclude", exclude], { stdio: "pipe" });
+  return JSON.parse(fs.readFileSync(path.join(dir, "feed.json"), "utf8")).map((p) => p.url);
+}
+
+test("generate_feed.py drops an excluded site of every kind whatever the spelling, with the new fields present", () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "excluded-")), "excluded.json");
+  const common = { name: "Someone", removed: "2026-11-13", reason: "Checked again", decided_by: "ai", evidence: { prompt: "v2" } };
+  fs.writeFileSync(file, JSON.stringify([
+    { ...common, url: "https://dup.example", kind: "duplicate", duplicate_of: "https://example-kept.dev" },
+    { ...common, url: "http://www.dead.example/me", kind: "dead", recheck_after: "2027-01-13" },
+    { ...common, url: "https://np.example/", kind: "not_portfolio" },
+  ]));
+  assert.deepEqual(feedOf(["https://example-kept.dev", "https://www.dup.example/", "https://dead.example/me/", "https://np.example"], file), ["https://example-kept.dev"]);
+});
+
+test("generate_feed.py reads the exclusions on file and drops every one of them", () => {
+  assert.deepEqual(feedOf(["https://example-kept.dev", ...objects.map((e) => e.url)], path.join(ROOT, "data", "excluded.json")), ["https://example-kept.dev"]);
 });
 
 test("discovery treats every excluded site as already known, also found at its root or with a path added", () => {
@@ -83,7 +85,7 @@ test("discovery treats every excluded site as already known, also found at its r
     assert.ok(known.has(variant), `${e.url} found as ${variant}`);
     checked++;
   }
-  assert.ok(checked > 100, `${checked} entries probed`);
+  assert.ok(checked > objects.length / 4, `${checked} of ${objects.length} entries probed`);
 });
 
 test("dead entries: due ones are checked; one that answers leaves, the others wait a month (the archive)", async () => {

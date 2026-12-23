@@ -8,13 +8,13 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { createClient } from "@libsql/client";
-import feed from "../data/feed.json" with { type: "json" };
+import { listedSites } from "./helpers/sites.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 const DB_URL = process.env.E2E_DB_URL ?? `file:${process.cwd()}/data/portfoliorank.db`;
 const db = createClient({ url: DB_URL, timeout: 10000 });
 // Ten graded sites, so the quiz has a pool (lib/games/pool.mjs: the graded sites, best grade first).
-const SITES = feed.slice(200, 210).map((p) => p.url);
+const SITES = listedSites("play-ui").map((p) => p.url);
 const gradesBefore = new Map();
 let browser;
 

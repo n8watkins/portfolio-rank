@@ -8,13 +8,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
-import feed from "../data/feed.json" with { type: "json" };
+import { listedSites } from "./helpers/sites.mjs";
 import { ensureTierSchema, writeTierMeta } from "../lib/tiers-db.mjs";
 import { cautious } from "../lib/tiers.mjs";
 
 const BASE = process.env.E2E_BASE_URL;
 const DB_URL = process.env.E2E_DB_URL;
-const SITE = feed[205].url;
+const SITE = listedSites("tiers-flag-off")[0].url;
 
 const get = async (path) => {
   const res = await fetch(BASE + path, { redirect: "manual" });

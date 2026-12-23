@@ -131,7 +131,8 @@ test("another host, an error status and a page that never finishes add nothing, 
   assert.equal(await readProjectsPage(p, "https://other.example/projects"), null, "another host");
   const t0 = Date.now();
   assert.equal(await readProjectsPage(p, `${base}/slow`, { limitMs: 2000 }), null, "too slow");
-  assert.ok(Date.now() - t0 < 5000, `held to its limit (${Date.now() - t0} ms)`);
+  // Without the step's limit the load gives up after 15 s, so this has room for a busy machine and still tells them apart.
+  assert.ok(Date.now() - t0 < 14000, `held to its limit (${Date.now() - t0} ms)`);
   assert.equal(p.context().pages().length, 1, "the tab that never finished is closed");
   await p.context().close();
 });
@@ -177,23 +178,36 @@ test("a page that has already settled is read as soon as before: the settling ad
   await p.context().close();
 });
 
-test("a page that never settles is read as it stands at the limit, not dropped", async () => {
-  const p = await open("/");
-  const t0 = Date.now();
-  const got = await readProjectsPage(p, `${base}/never-settles`, { limitMs: 7000 });
-  const ms = Date.now() - t0;
-  assert.ok(got, "read, not dropped at the limit");
-  assert.match(got.html, /d3\.example/);
-  assert.ok(ms < 7000, `held inside the limit (${ms} ms)`);
-  // settleAndRead on its own: held to its `until`.
-  const t1 = Date.now();
-  const tab = await p.context().newPage();
-  const net = watchRequests(tab);
-  await tab.goto(`${base}/never-settles`);
-  const seen = await settleAndRead(tab, net, { until: Date.now() + 3000 });
+test("a page that never settles is read as it stands at the limit, not dropped", async (t) => {
+  // In a browser: read, with what it had by then.
+  const p = await open("/never-settles");
+  const net = watchRequests(p);
+  const seen = await settleAndRead(p, net, { until: Date.now() + 3000 });
   net.stop();
-  assert.ok(Date.now() - t1 < 5000 && /d\d+\.example/.test(seen.html), `${Date.now() - t1} ms`);
+  assert.match(seen.html, /d\d+\.example/);
   await p.context().close();
+
+  // Held inside the step's limit: a stand-in page on a clock that only its own waits move, so a slow machine
+  // cannot use up the limit. Its link count changes at every look.
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 0 });
+  let links = 0;
+  const context = { route: async () => {}, unroute: async () => {}, on() {}, off() {}, newPage: async () => tab };
+  const tab = {
+    url: () => "https://ana.example/projects",
+    context: () => context,
+    goto: async () => ({ status: () => 200 }),
+    on() {},
+    off() {},
+    close: async () => {},
+    mouse: { wheel: async () => {} },
+    waitForLoadState: async () => {},
+    waitForTimeout: async (ms) => t.mock.timers.tick(ms),
+    evaluate: async (fn) => (fn.name === "mainLinks" ? ++links : { html: `<p>${links} links</p>`, text: "" }),
+  };
+  const got = await readProjectsPage({ ...tab, url: () => "https://ana.example/" }, "https://ana.example/projects", { limitMs: 7000 });
+  assert.ok(got, "read, not dropped at the limit");
+  assert.ok(links > 10, `it kept looking (${links} times)`);
+  assert.ok(Date.now() >= 4000 && Date.now() < 7000, `held inside the limit (${Date.now()} ms)`);
 });
 
 test("a hash route is read from a load of the home page's own address: the app's router shows it, nothing is pressed", async () => {

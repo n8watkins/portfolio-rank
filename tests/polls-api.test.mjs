@@ -9,11 +9,12 @@ import { sessionCookie } from "./helpers/session.mjs";
 import { insertPoll } from "../pipeline/polls.mjs";
 import { ensurePollsSchema } from "../lib/polls/schema.mjs";
 import { nextWeek, pollWeek } from "../lib/polls/week.mjs";
-import feed from "../data/feed.json" with { type: "json" };
+import { listedSites } from "./helpers/sites.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 const DB_URL = process.env.E2E_DB_URL ?? `file:${process.cwd()}/data/portfoliorank.db`;
 const db = createClient({ url: DB_URL, timeout: 10000 });
+const feed = listedSites("polls-api");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const week = pollWeek(new Date());

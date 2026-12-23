@@ -12,9 +12,10 @@ import { judgeOutcome } from "../pipeline/judge-outcome.mjs";
 import { ensureRosterSchema } from "../pipeline/roster.mjs";
 import { BACKUP_MODEL, PRIMARY_MODEL } from "../pipeline/gemini.mjs";
 import { RUBRIC_VERSION, THINKING_LEVEL } from "../pipeline/rubric.mjs";
-import feed from "../data/feed.json" with { type: "json" };
+import { rosterSites } from "./helpers/sites.mjs";
 
 // A v3 answer (pipeline/rubric.mjs RESPONSE_SCHEMA).
+const feed = rosterSites(3);
 const rubric = (over = {}) => ({
   portfolio_reason: "Shows web apps the person built",
   is_portfolio: true,

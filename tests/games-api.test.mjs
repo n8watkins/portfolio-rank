@@ -11,7 +11,7 @@ import { createServer } from "node:http";
 import { createClient } from "@libsql/client";
 import { ADMIN_ID, sessionCookie } from "./helpers/session.mjs";
 import { applyDueRemovals, autoProof } from "../lib/games/claims.mjs";
-import feed from "../data/feed.json" with { type: "json" };
+import { LISTED_COUNT, listedSites } from "./helpers/sites.mjs";
 import { listen } from "./helpers/listen.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
@@ -21,9 +21,10 @@ const db = createClient({ url: DB_URL, timeout: 10000 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Twenty listed sites on all three boards; the report site has a grade.
-const SITES = feed.slice(100, 120).map((p) => p.url);
+const LISTED = listedSites("games-api").map((p) => p.url);
+const SITES = LISTED.slice(0, 20);
 const REPORT = SITES[0];
-const OWNED = feed[150].url;
+const OWNED = LISTED[20];
 
 // A stand-in for the GitHub API (GAMES_TEST_GITHUB_API in scripts/test-e2e.sh).
 const gh = createServer((req, res) => {
@@ -359,7 +360,7 @@ test("claims: sign-in required, review by the site owner, then owner actions; st
 
 test("claims: a repository link proves nothing, and a link alone can't hide the grade or remove a site", async () => {
   // Bob's repository is linked from Jane's page: no claim for Bob.
-  const site = feed[152].url;
+  const site = LISTED[22];
   const page = { html: `<a href="https://github.com/bob/shared-app">Code</a>`, finalUrl: site };
   assert.equal(autoProof({ url: site, page, login: "bob" }), null);
   // A claim verified by a profile link (a collaborator's, say) may ask for a re-grade, but neither hide the grade nor remove the site.
@@ -382,7 +383,7 @@ test("claims: a repository link proves nothing, and a link alone can't hide the 
 });
 
 test("claims: a GitHub account younger than 30 days can't act as an owner, even once verified", async () => {
-  const site = feed[151].url;
+  const site = LISTED[21];
   const admin = jar((await account({ admin: true })).cookie);
   for (const ageDays of [5, null]) {
     // null: a session from before the account date was recorded.
@@ -409,7 +410,7 @@ test("live stats: many numbers in one cached answer, GitHub numbers included", a
   const s = await res.json();
   for (const k of ["portfolios", "graded", "gradedThisWeek", "votesToday", "votes", "quizzesPlayed"]) assert.equal(typeof s[k], "number", k);
   assert.equal("changedThisMonth" in s, false, "no longer measured");
-  assert.equal(s.portfolios, feed.length);
+  assert.equal(s.portfolios, LISTED_COUNT);
   assert.ok(s.graded >= 1);
   assert.ok(s.quizzesPlayed >= 3);
   assert.equal(s.stars, 12);

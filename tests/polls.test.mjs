@@ -26,7 +26,7 @@ import {
 import { ensureRosterSchema } from "../pipeline/roster.mjs";
 import { ensureTierSchema } from "../lib/tiers-db.mjs";
 import { createGemini, PRIMARY_MODEL } from "../pipeline/gemini.mjs";
-import feed from "../data/feed.json" with { type: "json" };
+import { madeUpSites } from "./helpers/sites.mjs";
 
 async function freshDb() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "polls-"));
@@ -154,6 +154,7 @@ test("rate limits: a fixed window per key, in the database", async () => {
 // The end-of-day part
 // ---------------------------------------------------------------------------
 
+const feed = madeUpSites(20);
 const urls = feed.map((p) => p.url);
 const facts = (over = {}) => JSON.stringify({ contact: true, own_domain: true, motion: false, signals: { resume: true, github: true, about: true }, ...over });
 

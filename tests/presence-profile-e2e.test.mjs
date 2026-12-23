@@ -20,12 +20,12 @@ import { spawn } from "node:child_process";
 import { createClient } from "@libsql/client";
 import { encode } from "@auth/core/jwt";
 import { chromium } from "playwright";
-import feed from "../data/feed.json" with { type: "json" };
+import { listedSites } from "./helpers/sites.mjs";
 import { sessionCookie, sessionToken } from "./helpers/session.mjs";
 import { makePdf } from "./helpers/make-pdf.mjs";
 import { LINKEDIN_EXPORT, LINKEDIN_PRIVATE, SECRET_PLACE, holds, makeJpeg, makePng, makeZip } from "./helpers/presence-files.mjs";
 import { SESSION_VERSION } from "../lib/session-version.mjs";
-import { openClaim, pagesAccount, setClaimStatus } from "../lib/games/claims.mjs";
+import { openClaim, setClaimStatus } from "../lib/games/claims.mjs";
 
 const OFF = process.env.E2E_BASE_URL;
 const DB_URL = process.env.E2E_DB_URL;
@@ -396,8 +396,8 @@ test("deleting the account removes the profile, its file records and the stored 
 });
 
 test("a site you have proved is yours shows its PortfolioRank place on your profile", { skip }, async () => {
-  // A listed site no other test claims, and not a <login>.github.io one (tests/claim-panel-e2e.test.mjs picks one of those by what it is).
-  const url = feed.slice(1500).map((p) => p.url).find((u) => !pagesAccount(u));
+  // A listed site no other test claims.
+  const [{ url }] = listedSites("presence-profile-e2e");
   const now = new Date();
   // The site's saved checks, as the capture, the polish check and Lighthouse store them (tests/profile-next-e2e.test.mjs seeds the same): what its code score is made from.
   const facts = { v: 4, final_url: url, own_domain: true, resume: false, github: true, contact: true, footer_year: 2026, builder: null, project_links: { checked: 2, ok: 2, broken: 0, blocked: 0, items: [] }, measured_at: "2026-11-22T08:00:00Z" };

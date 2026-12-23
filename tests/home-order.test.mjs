@@ -9,6 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { register } from "node:module";
+import { rosterSites } from "./helpers/sites.mjs";
 
 register(
   "data:text/javascript," +
@@ -39,16 +40,15 @@ process.env.LOCAL_DB_FILE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "hom
 delete process.env.TURSO_DATABASE_URL;
 delete process.env.RANKING_V2;
 
-let db, eloOrder, loadLeaderboard, feed;
+let db, eloOrder, loadLeaderboard;
 before(async () => {
   ({ db } = await import("../lib/db.ts"));
   ({ eloOrder, loadLeaderboard } = await import("../lib/leaderboard.ts"));
-  feed = JSON.parse(fs.readFileSync(new URL("../data/feed.json", import.meta.url), "utf8"));
   await (await import("../lib/db.ts")).ensureSchema();
 });
 
 test("with RANKING_V2 off, the home order is the ELO board /top renders, place for place", async () => {
-  const sites = feed.slice(0, 15).map((p) => p.url);
+  const sites = rosterSites(15).map((p) => p.url);
   // ELO from people's votes; one site with no votes is not on the board. Gemini's letter (here S on the weakest) plays no part.
   for (const [i, url] of sites.entries()) {
     await db().execute({ sql: "INSERT OR REPLACE INTO ratings (url, elo, votes) VALUES (?, ?, ?)", args: [url, 1500 - i * 10, i === 14 ? 0 : 3] });
@@ -64,7 +64,7 @@ test("with RANKING_V2 off, the home order is the ELO board /top renders, place f
 });
 
 test("tied ELO sites keep one order (by address), so the cached pool and /top agree", async () => {
-  const sites = feed.slice(30, 34).map((p) => p.url);
+  const sites = rosterSites(4).map((p) => p.url);
   await db().execute("DELETE FROM ratings");
   for (const url of [...sites].reverse()) await db().execute({ sql: "INSERT OR REPLACE INTO ratings (url, elo, votes) VALUES (?, 1500, 3)", args: [url] });
   assert.deepEqual((await eloOrder(10)).map((r) => r.url), [...sites].sort());

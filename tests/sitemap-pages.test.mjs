@@ -5,7 +5,7 @@
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
-import feed from "../data/feed.json" with { type: "json" };
+import { listedSites } from "./helpers/sites.mjs";
 import { migrate } from "../lib/schema.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
@@ -27,8 +27,8 @@ before(async () => {
 const get = (path) => fetch(BASE + path, { redirect: "manual" });
 const locs = (xml) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 const JUDGED_AT = "2026-11-01T10:00:00.000Z";
-// Two sites from the middle of the list, which the profile tests don't use.
-const [graded, ungraded] = feed.slice(1000, 1002);
+// Two listed sites the profile tests don't use.
+const [graded, ungraded] = listedSites("sitemap-pages");
 
 test("the sitemap is an index of pages, blog and profile files", async () => {
   const res = await get("/sitemap.xml");
