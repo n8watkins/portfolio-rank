@@ -91,7 +91,8 @@ test("no form on a public page has a squashed field, on a phone or a wide screen
       const fields = page.locator("main input:visible");
       if (p !== "/blog") await fields.first().waitFor();
       for (const f of await fields.all()) {
-        const { height } = await f.boundingBox();
+        // Rounded to a tenth: a 38 px box that starts at a fraction of a pixel measures 37.99999.
+        const height = Math.round((await f.boundingBox()).height * 10) / 10;
         assert.ok(height >= 38, `${p} at ${width}: ${await f.getAttribute("id")} is ${height}px tall`);
       }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, `${p} scrolls sideways at ${width}`);
