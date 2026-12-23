@@ -12,7 +12,7 @@ import path from "node:path";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
 import { accountData, deleteAccount } from "../lib/account.mjs";
-import { PresenceAiError } from "../lib/presence/audit/ai.mjs";
+import { JUDGE_MAX_MS, PresenceAiError } from "../lib/presence/audit/ai.mjs";
 import { CRITERIA, aiKeys } from "../lib/presence/audit/criteria.mjs";
 import { bucketStore, contentTypeOf, folderStore, loadCapture, localName, manifestImages, s3Store, saveCapture } from "../lib/presence/audit/artifacts.mjs";
 import { createEmailGate, emailTransport } from "../lib/email/gate.mjs";
@@ -30,6 +30,7 @@ import {
   LEASE_MS,
   NOT_COUNTED,
   STALLED_MS,
+  STEP_MAX_MS,
   activeAudit,
   addStep,
   auditHistory,
@@ -1434,4 +1435,10 @@ test("a running audit says what it does now and the time so far, and says so whe
   assert.equal(at(to + 1).long, true);
   assert.equal(at(8, { quietMs: 6 * 60_000 }).quietMinutes, 6);
   assert.match(fs.readFileSync("components/presence/AuditPanel.tsx", "utf8"), new RegExp(`quiet for ${STALLED_MS / 60_000} minutes`), "the page names the real limit");
+});
+
+test("a step has room for a whole question and its other work, and ends before the audit is taken for lost", () => {
+  assert.ok(STEP_MAX_MS >= JUDGE_MAX_MS + 5 * 60_000);
+  assert.ok(STALLED_MS >= STEP_MAX_MS + LEASE_MS);
+  assert.match(fs.readFileSync("worker/presence-audit.ts", "utf8"), /const STEP = .*timeout: STEP_MAX_MS/);
 });
