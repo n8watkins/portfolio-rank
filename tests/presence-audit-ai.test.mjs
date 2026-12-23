@@ -8,7 +8,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import sharp from "sharp";
 import { fixture, replay } from "./fixtures/presence-audit/replay.mjs";
-import { API_KEY_NAME, AUDIT_MODEL, PRICES, PresenceAiError, auditAiFromEnv, callCostUsd, contentBlocks, createAuditAi, usageTotals } from "../lib/presence/audit/ai.mjs";
+import Anthropic from "@anthropic-ai/sdk";
+import { API_KEY_NAME, AUDIT_MODEL, JUDGE_MAX_MS, MODEL_MAX_OUTPUT, PRICES, PresenceAiError, RETRY_MAX_TOKENS, auditAiFromEnv, callCostUsd, contentBlocks, createAuditAi, usageTotals } from "../lib/presence/audit/ai.mjs";
+import { AUDIT_MAX_USD, countedUsd } from "../lib/presence/audit/budget.mjs";
 import { CRITERIA, SURFACES, aiKeys } from "../lib/presence/audit/criteria.mjs";
 import { applyCritic } from "../lib/presence/audit/critic.mjs";
 import { PASS_WITH_OPEN_FIX, lowerPassesWithOpenFixes } from "../lib/presence/audit/common.mjs";
@@ -65,7 +67,7 @@ test("the client: one structured request to the audit model, streamed, with fall
   const clock = [0, 4200];
   const ai = createAuditAi({ client: sdk, now: () => clock.shift() ?? 9999 });
   const jpg = await picture(40, 30, { r: 1, g: 2, b: 3 });
-  const answer = await ai.judge({ ...REQ, parts: [{ type: "text", text: "Look." }, { type: "image", image: { id: "shot-1", label: "first screen", mediaType: "image/jpeg", data: jpg, width: 40, height: 30 } }, { type: "image", image: { id: "by-url", label: "avatar", url: "https://example.org/a.png" } }, { type: "pdf", data: new Uint8Array([37, 80, 68, 70]), title: "resume" }] });
+  const answer = await ai.judge({ ...REQ, parts: [{ type: "text", text: "Look." }, { type: "image", image: { id: "shot-1", label: "first screen", mediaType: "image/jpeg", data: jpg, width: 40, height: 30 } }, { type: "image", image: { id: "by-url", label: "avatar", url: "https://example.org/a.png" } }] });
   assert.deepEqual(answer, { ok: true, note: "fine" });
 
   const { params, options } = sdk.sent[0];
@@ -75,13 +77,15 @@ test("the client: one structured request to the audit model, streamed, with fall
   assert.equal(params.fallbacks, "default");
   assert.equal(params.system, "Judge.");
   assert.ok(!("thinking" in params) && !("temperature" in params) && !("tool_choice" in params), "nothing the model rejects is sent");
-  assert.deepEqual(options, { timeout: 600000, maxRetries: 3 }, "the SDK's own timeout and backoff retries");
+  assert.equal(params.max_tokens, 32000);
+  const { signal, ...rest } = options;
+  assert.deepEqual(rest, { timeout: 600000, maxRetries: 3 }, "the SDK's own timeout and backoff retries");
+  assert.ok(signal instanceof AbortSignal, "and a limit on the whole answer, which the SDK's timeout does not cover");
   const content = params.messages[0].content;
-  assert.deepEqual(content.map((b) => b.type), ["text", "text", "image", "text", "image", "text", "document"]);
+  assert.deepEqual(content.map((b) => b.type), ["text", "text", "image", "text", "image"]);
   assert.equal(content[1].text, 'Image id "shot-1" (first screen, 40x30px):', "every picture is announced by its id, so the answer can point at it");
   assert.deepEqual(content[2].source, { type: "base64", media_type: "image/jpeg", data: Buffer.from(jpg).toString("base64") });
   assert.deepEqual(content[4].source, { type: "url", url: "https://example.org/a.png" });
-  assert.deepEqual(content[6].source, { type: "base64", media_type: "application/pdf", data: "JVBERg==" });
 
   // 1000 in at $8 and 500 out at $40 per million = $0.008 + $0.02 = $0.028
   assert.deepEqual(ai.calls, [{ stage: "site", model: "claude-fable-5-2", servedBy: "claude-fable-5-2", attempt: 1, ms: 4200, inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0, images: 2, usd: 0.028, stopReason: "end_turn", ok: true }]);
@@ -109,6 +113,99 @@ test("the client: an answer that is cut off or does not fit is asked for once mo
   ai = createAuditAi({ client: sdk, answerRetries: 0 });
   await assert.rejects(ai.judge(REQ), (e) => e.code === "invalid_answer" && /was not JSON/.test(e.message));
   assert.equal(sdk.sent.length, 1);
+});
+
+test("the client: a cut-off answer is asked for again with more room and less thinking, never the same way", async () => {
+  const cut = (more = {}) => message('{"ok": tr', { stop_reason: "max_tokens", usage: { input_tokens: 30_000, output_tokens: 32_000 }, ...more });
+  let sdk = fakeSdk([cut(), message({ ok: true, note: "whole" })]);
+  let ai = createAuditAi({ client: sdk, retryWaitMs: 0 });
+  assert.deepEqual(await ai.judge(REQ), { ok: true, note: "whole" });
+  assert.deepEqual(sdk.sent.map((s) => [s.params.max_tokens, s.params.output_config.effort]), [[32_000, "high"], [48_000, "medium"]]);
+  assert.deepEqual(sdk.sent[0].params.messages, sdk.sent[1].params.messages, "the question is the same");
+  assert.ok(RETRY_MAX_TOKENS <= MODEL_MAX_OUTPUT, "within what the model can write");
+
+  // An answer that was whole but wrong needs no more room.
+  sdk = fakeSdk([message("nope"), message({ ok: true, note: "" })]);
+  await createAuditAi({ client: sdk, retryWaitMs: 0 }).judge(REQ);
+  assert.deepEqual(sdk.sent.map((s) => [s.params.max_tokens, s.params.output_config.effort]), [[32_000, "high"], [32_000, "high"]]);
+});
+
+test("the client: the bigger retry keeps to the audit's ceiling and to the time a step has", async () => {
+  // Cut off at 32,000 tokens after 30,000 in: $0.24 + $1.28 = $1.52. The retry could cost $0.24 + 48,000 x $40 per million = $2.16.
+  const cut = () => message('{"ok": tr', { stop_reason: "max_tokens", usage: { input_tokens: 30_000, output_tokens: 32_000 } });
+  const asks = async (roomUsd) => {
+    const sdk = fakeSdk([cut(), message({ ok: true, note: "" })]);
+    await createAuditAi({ client: sdk, retryWaitMs: 0 }).judge({ ...REQ, roomUsd }).catch((e) => assert.equal(e.code, "invalid_answer"));
+    return sdk.sent.length;
+  };
+  assert.deepEqual([await asks(3.68), await asks(3.67)], [2, 1], "asked again only when its worst case still fits");
+
+  // In an audit: the stages before have cost $5, so $3 is left of the $8 and a second try at $1.52 + $2.16 does not fit.
+  assert.equal(AUDIT_MAX_USD, 8);
+  const sdk = fakeSdk([cut()]);
+  const state = createState(NOW);
+  state.calls = [{ stage: "github", model: AUDIT_MODEL, servedBy: AUDIT_MODEL, attempt: 1, ms: 1, inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, images: 0, usd: 5, stopReason: "end_turn", ok: true }];
+  await runStage({ subject: {}, resume: { text: "Ada Lovelace, engineer." } }, state, "resume", { ai: createAuditAi({ client: sdk, retryWaitMs: 0 }), fetcher: async () => null, now: () => NOW, log: () => {} });
+  assert.equal(sdk.sent.length, 1);
+
+  // Time: an attempt that used up the step's time is not followed by another, and a stuck one is stopped.
+  let clock = 0;
+  const slow = fakeSdk([() => ((clock += JUDGE_MAX_MS - 60_000), cut())]);
+  await assert.rejects(createAuditAi({ client: slow, retryWaitMs: 0, now: () => clock }).judge(REQ), (e) => e.code === "invalid_answer");
+  assert.equal(slow.sent.length, 1);
+  const stuck = { beta: { messages: { stream: (_params, { signal }) => ({ currentMessage: { model: AUDIT_MODEL, usage: { input_tokens: 30_000, output_tokens: 1 } }, finalMessage: () => new Promise((_, no) => signal.addEventListener("abort", () => no(new Anthropic.APIUserAbortError()))) }) } } };
+  const ai = createAuditAi({ client: stuck, maxMs: 20 });
+  // Keeps the process awake: AbortSignal.timeout does not.
+  const awake = setTimeout(() => {}, 5000);
+  await assert.rejects(ai.judge(REQ), (e) => e.code === "unreachable");
+  clearTimeout(awake);
+  // It may be billed for all it was allowed to write, so that is what it is counted as: $0.24 + $1.28.
+  assert.equal(ai.calls[0].usd, 1.52);
+  assert.equal(countedUsd(ai.calls), 1.52);
+});
+
+test("a stage that still fails says plainly what happened, and the log says why without a word of the person's text", async () => {
+  const input = { subject: { name: "Ada Lovelace" }, resume: { text: "Ada Lovelace. Secret Project Nightingale, engineer." } };
+  const run = async (answers) => {
+    const logged = [];
+    const ai = createAuditAi({ client: fakeSdk(answers), retryWaitMs: 0 });
+    const state = await runStage(input, createState(NOW), "resume", { ai, fetcher: async () => null, now: () => NOW, log: (event, data) => logged.push({ event, ...data }) });
+    assert.ok(!/Nightingale|Lovelace/.test(JSON.stringify(logged)), "nothing the person wrote is logged");
+    return { error: state.surfaces.resume.error, logged };
+  };
+  const cut = await run([message('{"summary": "Nightingale', { stop_reason: "max_tokens" })]);
+  assert.equal(cut.error, "The AI's answer for this part came back unfinished or unusable, so there was nothing we could show you. This part is left out of your score, not marked down. Your next audit will try it again.");
+  assert.deepEqual(cut.logged.map((l) => [l.event, l.stage, l.code, l.stops]), [["presence_audit.stage_failed", "resume", "invalid_answer", "max_tokens,max_tokens"]]);
+  assert.match(cut.logged[0].detail, /cut off/);
+
+  const wrong = await run([message({ summary: "s", verdicts: [{ criterion: "Nightingale", status: "pass", note: "", evidence: [] }], findings: [], caveats: [] })]);
+  assert.match(wrong.logged[0].detail, /\$\.verdicts\[0\]\.criterion: not one of the allowed values/);
+  assert.ok(!/schema|\$\./.test(wrong.error), "no inner workings in what the person reads");
+
+  const api = await run([() => { throw new Anthropic.BadRequestError(400, { type: "error", error: { type: "invalid_request_error", message: "bad text: Nightingale" } }, "bad text: Nightingale", new Headers({ "request-id": "req_1" })); }]);
+  assert.deepEqual([api.logged[0].code, api.logged[0].detail], ["api", "HTTP 400 invalid_request_error req_1"]);
+  assert.match(api.error, /^The AI service did not accept our request\. That is a problem on our side, not with what you gave us\./);
+
+  const auth = await run([() => { throw new Anthropic.AuthenticationError(401, {}, "no", new Headers()); }]);
+  assert.ok(!auth.error.includes("ANTHROPIC_API_KEY"), "a person is not told the name of our key");
+
+  // A fault in our own code: its message can quote what it choked on, so only its kind and place are logged.
+  const logged = [];
+  const ai = { model: "x", calls: [], judge: async () => JSON.parse("Nightingale") };
+  const state = await runStage(input, createState(NOW), "resume", { ai, fetcher: async () => null, now: () => NOW, log: (event, data) => logged.push(data) });
+  assert.match(state.surfaces.resume.error, /^Something went wrong on our side/);
+  assert.match(logged[0].detail, /^SyntaxError at /);
+  assert.ok(!JSON.stringify(logged).includes("Nightingale"));
+});
+
+test("the photo is judged as a picture: nothing asks what the person feels", async () => {
+  assert.equal(CRITERIA.photo.find((c) => c.key === "expression_fit").text, "Your face is easy to see and the look fits your field.");
+  assert.equal(CRITERIA.photo.find((c) => c.key === "expression_fit").weight, 1);
+  const { ai, asked } = scriptedAi();
+  await runStage(await ownerInput(), createState(NOW), "photo", { ai, fetcher: replay().fetcher, now: () => NOW });
+  const said = `${asked[0].system}\n${asked[0].parts.map((p) => p.text ?? "").join("\n")}`.replaceAll("expression_fit", "");
+  assert.ok(!/expression|mood|emotion|approachable|friendly/i.test(said));
+  assert.match(said, /Do not infer or mention how anyone feels/);
 });
 
 test("the client: a refusal is reported, never retried; a fallback's answer is priced by the model that gave it", async () => {
@@ -406,9 +503,11 @@ test("when a stage fails the audit goes on, says so, and scores only what was re
     return judge(req);
   };
   const net = replay();
-  const result = await runPresenceAudit(input, { ai, fetcher: net.fetcher, fetchImpl: net.fetchImpl, now: () => NOW });
+  const logged = [];
+  const result = await runPresenceAudit(input, { ai, fetcher: net.fetcher, fetchImpl: net.fetchImpl, now: () => NOW, log: (_event, data) => logged.push([data.stage, data.detail]) });
   assert.equal(result.surfaces.github.status, "failed");
-  assert.equal(result.surfaces.github.error, "The model declined this request (no category given).");
+  assert.equal(result.surfaces.github.error, "The AI declined to look at this part. This part is left out of your score, not marked down. Your next audit will try it again.");
+  assert.deepEqual(logged, [["github", "The model declined this request (no category given)."], ["critic", "The model API is rate limiting us, also after retries."]]);
   assert.equal(result.surfaces.github.score, null);
   assert.deepEqual([result.overall.surfacesRead, Object.keys(result.overall.weights).sort()], [3, ["photo", "site", "together"]]);
   // (30*76 + 15*57 + 10*score(together)) / 55, with together now comparing site and photo only.
@@ -416,7 +515,7 @@ test("when a stage fails the audit goes on, says so, and scores only what was re
   // The critic did not run: the findings are kept, unreviewed, and the result says so plainly.
   assert.equal(result.critic.ran, false);
   assert.ok([...result.fixes, ...result.alsoWorthDoing].some((f) => f.title === "Add testimonials"));
-  assert.match(result.caveats[0], /^The second-pass review could not run, so these findings have not been through it\. The model API is rate limiting us/);
+  assert.match(result.caveats[0], /^The second-pass review could not run, so these findings have not been through it\. The AI service is taking no more requests from us right now\. That is a problem on our side, not with what you gave us\.$/);
   assert.match(result.headline, /^3 of 6 places read\./);
   assert.equal(result.steps.at(-1).kind, "done");
 });
