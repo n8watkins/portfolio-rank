@@ -1,6 +1,7 @@
 import { Sparkles } from "lucide-react";
 import { SITE } from "@/lib/site";
 import type { PrimaryAction } from "@/lib/nav";
+import type { ProfileDoor } from "@/lib/presence/profile/door";
 import { AccountMenu } from "@/components/shell/AccountMenu";
 import { HeaderNav } from "@/components/shell/HeaderNav";
 import { Wordmark } from "@/components/shell/Wordmark";
@@ -29,7 +30,7 @@ function MakerLink() {
   );
 }
 
-export function SiteHeader({ action }: { action: PrimaryAction | null }) {
+export function SiteHeader({ action, door }: { action: PrimaryAction | null; door: ProfileDoor }) {
   return (
     <header className="sticky top-0 z-20 border-b border-edge bg-bg/85 backdrop-blur">
       <div className="wrap flex h-16 items-center gap-3 sm:gap-6 lg:gap-8">
@@ -48,7 +49,7 @@ export function SiteHeader({ action }: { action: PrimaryAction | null }) {
               {action.label}
             </a>
           )}
-          <AccountMenu action={action} />
+          <AccountMenu action={action} door={door} />
         </div>
       </div>
     </header>
