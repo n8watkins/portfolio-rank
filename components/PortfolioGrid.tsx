@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { Portfolio } from "@/app/page";
-import { SITE } from "@/lib/site";
+import { SUBMIT_LINK } from "@/lib/nav";
 import { LikeButton } from "@/components/LikeButton";
 import { faviconOf } from "@/lib/shot-url";
 
@@ -125,9 +125,8 @@ export function PortfolioGrid({ portfolios }: { portfolios: Portfolio[] }) {
         <div className="flex items-center gap-3">
           <h2 className="text-lg font-semibold">Browse</h2>
           <a
-            href={SITE.submit}
-            target="_blank"
-            rel="noopener noreferrer"
+            href={SUBMIT_LINK.href}
+            {...(SUBMIT_LINK.newTab ? { target: "_blank", rel: "noopener noreferrer" } : {})}
             className="rounded-lg bg-fill px-4 py-2 text-sm font-semibold text-on-fill transition hover:opacity-85"
           >
             + Submit yours

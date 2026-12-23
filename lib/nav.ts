@@ -2,6 +2,7 @@
 // tab bar and More sheet all link through ROUTES, so a page lane ships its
 // page by setting its route here; null hides every link to a page that does
 // not exist yet, so the live site never links to a 404.
+import { SITE } from "@/lib/site";
 
 export const ROUTES: Record<
   | "top"
@@ -96,6 +97,13 @@ export const NAV: NavItem[] = only(
         { key: "blog" as const, href: ROUTES.blog, label: "Blog" },
       ]
 );
+
+/**
+ * Where a page's "submit yours" link goes: the site's own Add page, or the
+ * GitHub form while /add is not live (it answers 404 then). `newTab` is for
+ * the GitHub form, which leaves the site.
+ */
+export const SUBMIT_LINK: { href: string; newTab: boolean } = ROUTES.add ? { href: ROUTES.add, newTab: false } : { href: SITE.submit, newTab: true };
 
 export type PrimaryAction = { href: string; label: string };
 

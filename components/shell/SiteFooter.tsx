@@ -34,7 +34,8 @@ const COLS: { title: string; links: Link[] }[] = [
     title: "Project",
     links: [
       { href: SITE.github, label: "GitHub", ext: true },
-      { href: SITE.submit, label: "Submit a portfolio", ext: true },
+      // The GitHub form, only while the site's own Add page ("Rank", above) is not live.
+      { href: ROUTES.add ? null : SITE.submit, label: "Submit a portfolio", ext: true },
       // Self-serve: prove the site is yours, then hide or remove it (app/claim).
       { href: "/claim", label: "Remove my portfolio" },
     ],

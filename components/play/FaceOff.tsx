@@ -422,7 +422,7 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
                     onClick={() => vote(side, true)}
                     disabled={busy}
                     aria-label={`Super-vote ${e.name}: spend a Superstar for double weight`}
-                    title="Spend a Superstar: double weight and a Most Loved star"
+                    title="Spend a Superstar: this vote counts double"
                     className="absolute top-2 left-2 z-10 inline-flex h-9 items-center gap-1 rounded-full bg-black/55 px-3 text-xs font-bold text-white backdrop-blur transition hover:bg-fill hover:text-on-fill"
                   >
                     <Star className="h-3.5 w-3.5" aria-hidden /> Super

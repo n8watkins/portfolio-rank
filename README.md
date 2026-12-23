@@ -25,7 +25,7 @@ The original list is an incredible community resource - thousands of contributor
 the dataset a real frontend and a ranking system:
 
 - **Browse** - card grid of every portfolio, searchable by name, role, or domain,
-  each linking to a detail page with its screenshot, scores, and AI review
+  each linking to a detail page with its screenshot, scores, and what to fix
 - **Face-off voting** - two portfolios side by side, pick the better one; ELO decides
   the leaderboard
 - **Code checks score** - code measures every site out of 100 (speed, accessibility,
@@ -75,6 +75,6 @@ curated by Emma Bostian and 1,700+ contributors - go star it. The raw list is mi
 Want your portfolio included? Add it there via PR and it'll flow into PortfolioRank on
 the next sync.
 
-All code here is MIT-licensed. Rankings are opinions (the crowd's and an AI's), not
+All code here is MIT-licensed. Rankings are opinions (from code checks and people's votes), not
 judgments of the developers themselves - every site on this list shipped, which is more
 than most.

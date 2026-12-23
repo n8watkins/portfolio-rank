@@ -53,6 +53,6 @@ If it still fails after two rounds, it's dropped: never published.
 
 ## What the posts are not
 
-Rankings and grades are opinions, from people's votes and from an AI judge, measured against [published criteria](/grading).
+Rankings and grades are opinions, from automatic checks and people's votes, measured against [published criteria](/grading).
 They are not judgments of the developers themselves.
 Every site on the list shipped, which is more than most.

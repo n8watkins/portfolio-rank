@@ -133,7 +133,7 @@ export function BlogIndex({ posts, tags, current }: { posts: BlogListItem[]; tag
               </Link>
             }
           >
-            The first posts are on their way. Until then, the leaderboard shows who&apos;s on top.
+            The first post isn&apos;t out yet. Until it is, the leaderboard shows who&apos;s on top.
           </EmptyState>
         ) : (
           <div className="mt-8 grid gap-6">
