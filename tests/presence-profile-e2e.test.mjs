@@ -13,6 +13,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -393,6 +394,38 @@ test("deleting the account removes the profile, its file records and the stored 
   assert.equal((await fileRows("gh:8819")).length, 0);
   assert.equal(Number((await db.execute("SELECT COUNT(*) AS n FROM presence_profiles WHERE rater_id = 'gh:8819'")).rows[0].n), 0);
   assert.ok(!fs.readdirSync(FILES_DIR).includes(mine[0]), "the stored resume is gone");
+});
+
+test("an upload still on its way when its account is deleted keeps nothing and brings no profile back", { skip }, async () => {
+  const cookie = await sessionCookie({ id: 8822, login: "slow-leaver" });
+  const profiles = async () => Number((await db.execute("SELECT COUNT(*) AS n FROM presence_profiles WHERE rater_id = 'gh:8822'")).rows[0].n);
+  const before = storedFiles().map((f) => f.name).sort();
+  const form = new FormData();
+  form.set("slot", "resume");
+  form.set("file", new Blob([makePdf(["Slow Leaver", "PRIVATE-LATE-LINE"])]), "cv.pdf");
+  const encoded = new Response(form);
+  const type = encoded.headers.get("content-type");
+  const body = Buffer.from(await encoded.arrayBuffer());
+  // The first half goes out, and the rest only once the account is gone.
+  const req = http.request(`${ON}/api/presence/files`, { method: "POST", headers: { cookie, origin: ON, "content-type": type, "content-length": body.length } });
+  const answered = new Promise((ok, no) => {
+    req.once("error", no);
+    req.once("response", (res) => {
+      res.resume();
+      res.once("end", () => ok(res.statusCode));
+    });
+  });
+  req.write(body.subarray(0, body.length / 2));
+  // The server has let the upload in: the account's profile is there.
+  for (let i = 0; i < 100 && !(await profiles()); i++) await new Promise((r) => setTimeout(r, 100));
+  const gone = await api("DELETE", "/api/account", { confirm: "slow-leaver" }, cookie);
+  assert.equal(gone.status, 200, JSON.stringify(gone.body));
+  req.end(body.subarray(body.length / 2));
+  assert.equal(await answered, 401);
+  assert.equal(await profiles(), 0, "the deleted account has no profile again");
+  assert.equal((await fileRows("gh:8822")).length, 0);
+  assert.equal(Number((await db.execute("SELECT COUNT(*) AS n FROM presence_upload_days WHERE rater_id = 'gh:8822'")).rows[0].n), 0);
+  assert.deepEqual(storedFiles().map((f) => f.name).sort(), before, "no file is left");
 });
 
 test("a site you have proved is yours shows its PortfolioRank place on your profile", { skip }, async () => {

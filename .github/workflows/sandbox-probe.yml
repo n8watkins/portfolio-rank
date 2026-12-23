@@ -1,0 +1,36 @@
+# TEMPORARY, for one run on this branch: does Chromium's sandbox start on the
+# runner presence-capture.yml uses? No secret, no write access.
+name: Sandbox probe
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          cat /etc/os-release | head -3
+          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone || true
+      - name: As the runner is
+        continue-on-error: true
+        run: node scripts/sandbox-probe.mjs
+      - name: With user namespaces allowed
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          node scripts/sandbox-probe.mjs

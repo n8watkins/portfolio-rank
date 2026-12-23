@@ -396,9 +396,9 @@ test("if deleting an account fails after its audit was ended, no email goes out 
 test("one file per slot: a new one replaces the old and hands back its key; a photo upload becomes the photo in use", async () => {
   const db = await freshDb();
   await ensureProfile(db, ADA);
-  assert.equal(await putFile(db, { id: ID(1), raterId: ADA.raterId, slot: "photo", format: "jpeg", objectKey: KEY(1), name: "photo.jpg", bytes: 10 }), null);
+  assert.deepEqual(await putFile(db, { id: ID(1), raterId: ADA.raterId, slot: "photo", format: "jpeg", objectKey: KEY(1), name: "photo.jpg", bytes: 10 }), { stored: true, replaced: null });
   assert.equal((await getProfile(db, ADA.raterId)).photoSource, "upload");
-  assert.equal(await putFile(db, { id: ID(2), raterId: ADA.raterId, slot: "photo", format: "png", objectKey: KEY(2), name: "photo.png", bytes: 12 }), KEY(1), "the replaced file's key, to delete");
+  assert.deepEqual(await putFile(db, { id: ID(2), raterId: ADA.raterId, slot: "photo", format: "png", objectKey: KEY(2), name: "photo.png", bytes: 12 }), { stored: true, replaced: KEY(1) }, "the replaced file's key, to delete");
   assert.equal(await fileById(db, ID(1)), null);
   await putFile(db, { id: ID(3), raterId: ADA.raterId, slot: "linkedin", format: "linkedin-text", objectKey: KEY(3), name: "export.zip", bytes: 40, text: "## Profile.csv\nAda", kept: ["Profile.csv", "Skills.csv"] });
   const files = await filesOf(db, ADA.raterId);
@@ -414,6 +414,40 @@ test("one file per slot: a new one replaces the old and hands back its key; a ph
   assert.equal(await removeFile(db, ADA.raterId, ID(2)), KEY(2));
   assert.equal((await getProfile(db, ADA.raterId)).photoSource, "github", "without the upload the GitHub avatar is back in use");
   assert.equal(await fileById(db, "../../etc/passwd"), null);
+});
+
+test("two uploads to one slot at once: the one that loses its place is handed back to delete, never forgotten", async () => {
+  const db = await freshDb();
+  await ensureProfile(db, ADA);
+  await putFile(db, { id: ID(1), raterId: ADA.raterId, slot: "resume", format: "pdf", objectKey: KEY(1), name: "cv.pdf", bytes: 10, text: "one" });
+  // Both uploads have read whatever they read first before either writes.
+  let reads = 0;
+  let bothRead;
+  const both = new Promise((r) => (bothRead = r));
+  const racing = {
+    execute: async (q) => {
+      const r = await db.execute(q);
+      if (++reads === 2) bothRead();
+      await both;
+      return r;
+    },
+    batch: (...args) => db.batch(...args),
+  };
+  const put = (n) => putFile(racing, { id: ID(n), raterId: ADA.raterId, slot: "resume", format: "pdf", objectKey: KEY(n), name: "cv.pdf", bytes: 10, text: String(n) });
+  const done = await Promise.all([put(2), put(3)]);
+  assert.deepEqual([...done.map((d) => d.replaced), (await filesOf(db, ADA.raterId)).resume.objectKey].sort(), [KEY(1), KEY(2), KEY(3)], "each file is on record or handed back, once");
+});
+
+test("an upload that finishes after its account was deleted leaves no record, and none to come back with a new sign-up", async () => {
+  const db = await freshDb();
+  await ensureProfile(db, ADA);
+  await deleteAccount(db, ADA.raterId);
+  const late = { id: ID(1), raterId: ADA.raterId, slot: "resume", format: "pdf", objectKey: KEY(1), name: "cv.pdf", bytes: 10, text: "PRIVATE RESUME" };
+  const out = await putFile(db, late);
+  await ensureProfile(db, ADA);
+  assert.equal((await filesOf(db, ADA.raterId)).resume, null);
+  assert.equal(await fileText(db, ADA.raterId, "resume"), null);
+  assert.deepEqual(out, { stored: false, replaced: null });
 });
 
 test("who may read a file: its owner always; anyone else only the photo in use on a public profile", async () => {
