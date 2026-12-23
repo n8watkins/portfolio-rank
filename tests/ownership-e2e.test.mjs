@@ -12,6 +12,7 @@ import { listen } from "./helpers/listen.mjs";
 import { sessionCookie } from "./helpers/session.mjs";
 import { seen } from "../lib/discovery/sites.mjs";
 import excludedList from "../data/excluded.json" with { type: "json" };
+import { listedPagesSite, listedSites } from "./helpers/sites.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 const DB_URL = process.env.E2E_DB_URL ?? `file:${process.cwd()}/data/portfoliorank.db`;
@@ -19,11 +20,9 @@ const MOCK_PORT = Number(process.env.E2E_GRADER_MOCK_PORT ?? 7693);
 const db = createClient({ url: DB_URL, timeout: 10000 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Listed portfolios (data/feed.json) used here only.
-const LISTED = "https://yashahire.info";
-const LISTED_2 = "https://aakarsh-devhq.vercel.app";
-const LISTED_3 = "https://aakashgugilla.is-a.dev";
-const PAGES = "https://aahana-surya.github.io";
+// Listed portfolios used here only.
+const [LISTED, LISTED_2, LISTED_3] = listedSites("ownership-e2e").map((p) => p.url);
+const { url: PAGES, login: PAGES_LOGIN } = listedPagesSite("ownership-e2e");
 
 const PAGE = (title) => `<!doctype html><html><head><title>${title}</title></head><body><h1>${title}</h1><p>Developer portfolio with projects and writing.</p></body></html>`;
 
@@ -160,7 +159,7 @@ test("verify: at most 5 tries an hour per account", async () => {
 
 test("verify: your own GitHub Pages site is verified at once, with no fetch", async () => {
   const before = asked.length;
-  const owner = await sessionCookie({ id: 750000006, login: "aahana-surya" });
+  const owner = await sessionCookie({ id: 750000006, login: PAGES_LOGIN });
   const r = await verify(owner, PAGES, "start");
   assert.equal(r.body.claim.verified, true);
   assert.equal(r.body.claim.method, "github_pages");
@@ -250,35 +249,38 @@ test("add: a site its owner removed is refused under any spelling; a held remova
 });
 
 test("add: a site PortfolioRank took off its list (data/excluded.json) is refused under any spelling, with why; a tool check doesn't add it either", async () => {
-  // Real entries of each kind (a test fails loudly if the file loses them).
+  // Real entries: the server knows the exclusions it was built with. There are few duplicates, so there may be none.
   const of = (kind) => excludedList.find((e) => typeof e === "object" && e.kind === kind);
   const dead = of("dead");
   const dupe = of("duplicate");
-  const notPortfolio = of("not_portfolio");
+  assert.ok(dead && of("not_portfolio"), "data/excluded.json has both kinds");
   for (const [entry, message] of [
-    [dead, /stopped working/],
-    [dupe, new RegExp(`already on PortfolioRank: ${dupe.duplicate_of.replace(/[.]/g, "\\.")}`)],
-    [notPortfolio, /isn't a portfolio/],
+    [dead, "stopped working"],
+    ...(dupe ? [[dupe, `already on PortfolioRank: ${dupe.duplicate_of}`]] : []),
+    [of("not_portfolio"), "isn't a portfolio"],
   ]) {
-    const host = new URL(entry.url).hostname.replace(/^www\./, "");
-    for (const url of [entry.url, `https://www.${host}/`, host.toUpperCase()]) {
+    const at = new URL(entry.url);
+    const host = at.hostname.replace(/^www\./, "");
+    // Its path stays: under another path it is another site.
+    const rest = at.pathname.replace(/\/+$/, "") + at.search;
+    for (const url of [entry.url, `https://www.${host}${rest}`, `${host.toUpperCase()}${rest}`]) {
       sites.set(`https://${host}/`, [200, PAGE(host)]);
       const before = asked.length;
       const r = await add(url);
       assert.equal(r.status, 409, `${url}: ${JSON.stringify(r.body)}`);
       assert.equal(r.body.error, "excluded");
       assert.equal(r.body.kind, entry.kind);
-      assert.match(r.body.message, message);
+      assert.ok(r.body.message.includes(message), r.body.message);
       assert.equal(asked.length, before, "nothing was fetched");
     }
     assert.equal(await seen(db, entry.url), null, "not added");
     assert.equal(await seen(db, `https://${host}/`), null, "not added");
   }
   // The free checklist on an excluded site answers, but doesn't add the site.
-  const host = new URL(dead.url).hostname;
-  const r = await call("POST", "/api/tools/checklist", { url: `https://${host}/` });
+  sites.set(dead.url, [200, PAGE("Back again")]);
+  const r = await call("POST", "/api/tools/checklist", { url: dead.url });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(await seen(db, `https://${host}/`), null, "a tool check doesn't add an excluded site");
+  assert.equal(await seen(db, dead.url), null, "a tool check doesn't add an excluded site");
 });
 
 test("add: a site must answer 200 with HTML that isn't parked; nothing is added otherwise", async () => {

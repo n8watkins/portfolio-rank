@@ -6,6 +6,7 @@ import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
 import { sessionCookie } from "./helpers/session.mjs";
+import { listedPagesSite } from "./helpers/sites.mjs";
 import { keyedHash } from "../lib/events/core.mjs";
 import { siteKeyOf } from "../lib/grader/url.mjs";
 
@@ -15,8 +16,7 @@ const skip = !BASE || !DB_URL;
 const db = skip ? null : createClient({ url: DB_URL, timeout: 10000 });
 const CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 // A listed GitHub Pages site no other test claims: its owner's login proves it at once.
-const PAGES = "https://thekaushikgoswami.github.io";
-const LOGIN = "thekaushikgoswami";
+const { url: PAGES, login: LOGIN } = listedPagesSite("events-e2e");
 let seq = 930000000 + Math.floor(Math.random() * 1e6);
 
 async function call(cookie, method, path, body) {

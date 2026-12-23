@@ -17,7 +17,7 @@ import { ensureNightSchema, finishNight, nextStageIndex, parkedItems, planNight,
 import { migrate } from "../lib/schema.mjs";
 import { refreshTiers } from "../lib/tiers-store.mjs";
 import { REGRADE_REQUEST_TABLES } from "../lib/games/schema.mjs";
-import feed from "../data/feed.json" with { type: "json" };
+import { madeUpSites } from "./helpers/sites.mjs";
 
 const answer = (over = {}) => ({
   portfolio_reason: "Shows projects the person built",
@@ -33,7 +33,7 @@ const dailyQuota429 = {
   text: JSON.stringify({ error: { code: 429, status: "RESOURCE_EXHAUSTED", details: [{ violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier" }] }] } }),
 };
 const facts = JSON.stringify({ source: "http", measured_at: "2026-11-01T00:00:00Z", github: true });
-const urls = feed.map((p) => p.url);
+const urls = madeUpSites(200).map((p) => p.url);
 // 20:30 Pacific (standard time) on 2026-11-10.
 const T0 = Date.parse("2026-11-11T04:30:00Z");
 

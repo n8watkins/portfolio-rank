@@ -7,13 +7,14 @@ import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
 import { sessionToken } from "./helpers/session.mjs";
 import { chromium } from "playwright";
-import feed from "../data/feed.json" with { type: "json" };
+import { listedSites } from "./helpers/sites.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 const DB_URL = process.env.E2E_DB_URL ?? `file:${process.cwd()}/data/portfoliorank.db`;
 // The server writes to the same SQLite file: wait for its locks (the server
 // waits for ours the same way, lib/db.ts) instead of failing with SQLITE_BUSY.
 const db = createClient({ url: DB_URL, timeout: 10000 });
+const SITES = listedSites("undo-ui");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let browser;
 let seq = Math.floor(Math.random() * 1e6);
@@ -88,7 +89,7 @@ test("Undo brings a deleted list back in its place, with its items", async () =>
   const { page, context } = await signedInPage();
   await page.goto(BASE + "/profile");
   const [, middle] = await makeLists(page, ["Oldest", "Middle", "Newest"]);
-  await api(page, "POST", `/api/lists/${middle.id}/items`, { url: feed[0].url });
+  await api(page, "POST", `/api/lists/${middle.id}/items`, { url: SITES[0].url });
   await page.reload();
   await until(() => listNames(page), ["Newest", "Middle", "Oldest"]);
 
@@ -112,7 +113,7 @@ test("a deleted list is gone for good once the toast runs out", async () => {
   const { page, context } = await signedInPage();
   await page.goto(BASE + "/profile");
   const [doomed] = await makeLists(page, ["Doomed", "Kept"]);
-  await api(page, "POST", `/api/lists/${doomed.id}/items`, { url: feed[1].url });
+  await api(page, "POST", `/api/lists/${doomed.id}/items`, { url: SITES[1].url });
   await page.reload();
   await page.getByRole("button", { name: "Delete Doomed" }).click();
   await toast(page, "“Doomed” deleted").waitFor();
@@ -149,7 +150,7 @@ test("a portfolio removed from a list comes back in the same spot, at phone widt
   const { page, context } = await signedInPage({ width: 390, height: 844 });
   await page.goto(BASE + "/profile");
   const [list] = await makeLists(page, ["Favorites"]);
-  const picks = feed.slice(2, 5);
+  const picks = SITES.slice(2, 5);
   for (const [i, p] of picks.entries()) {
     await api(page, "POST", `/api/lists/${list.id}/items`, { url: p.url });
     await db.execute({ sql: "UPDATE list_items SET added_at = datetime('now', ?) WHERE list_id = ? AND url = ?", args: [`-${10 - i} minutes`, list.id, p.url] });
@@ -174,7 +175,7 @@ test("a portfolio removed from a list comes back in the same spot, at phone widt
 test("an unliked portfolio on the profile can be liked again in place", async () => {
   const { page, context } = await signedInPage();
   await page.goto(BASE + "/profile");
-  const picks = feed.slice(6, 9);
+  const picks = SITES.slice(5, 8);
   for (const [i, p] of picks.entries()) {
     await api(page, "POST", "/api/likes", { url: p.url, want: true });
     await db.execute({ sql: "UPDATE likes SET created_at = datetime('now', ?) WHERE url = ?", args: [`-${10 - i} minutes`, p.url] });

@@ -14,7 +14,7 @@ import { ensureGeminiLog } from "../pipeline/gemini-log.mjs";
 import { PRIMARY_MODEL, BACKUP_MODEL } from "../pipeline/gemini.mjs";
 import { AI_CRITERIA } from "../pipeline/rubric.mjs";
 import { finishNight, madeProgress, planNight, runBatch, stageTally, startNight } from "../pipeline/night.mjs";
-import feed from "../data/feed.json" with { type: "json" };
+import { madeUpSites } from "./helpers/sites.mjs";
 
 const answer = { portfolio_reason: "Shows projects the person built", is_portfolio: true, tier: "B", ...Object.fromEntries(AI_CRITERIA.map((c) => [c.id, { score: 3, note: "fine" }])) };
 const facts = JSON.stringify({ source: "http", measured_at: "2026-11-01T00:00:00Z", github: true });
@@ -31,7 +31,7 @@ async function setup() {
        created_at TEXT NOT NULL DEFAULT (datetime('now')), delta INTEGER, starred INTEGER NOT NULL DEFAULT 0, model TEXT)`);
   const urls = [];
   for (let i = 0; i < 3; i++) {
-    const url = feed[i].url;
+    const url = madeUpSites(3)[i].url;
     urls.push(url);
     await db.execute({
       sql: `INSERT INTO portfolios (url, name, status, shot_key, captured_at, ai_rubric, page_text, facts, meta) VALUES (?, ?, 'live', ?, ?, NULL, 'Hi', ?, ?)`,

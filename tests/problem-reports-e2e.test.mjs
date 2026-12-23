@@ -22,19 +22,14 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
 import { chromium } from "playwright";
-import feed from "../data/feed.json" with { type: "json" };
+import { listedSites } from "./helpers/sites.mjs";
 import { migrate } from "../lib/schema.mjs";
 import { ADMIN_ID, sessionCookie } from "./helpers/session.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 const DB_URL = process.env.E2E_DB_URL ?? `file:${process.cwd()}/data/portfoliorank.db`;
-// Plain roster sites from the middle of the list, which no other test renders.
-const plain = feed.filter((p) => !new URL(p.url).search && new URL(p.url).pathname.replace(/\/+$/, "") === "");
-const mid = Math.floor(plain.length / 2);
-const SITE = plain[mid].url;
-const REMOVED = plain[mid + 1].url;
-const GONE = plain[mid + 2].url;
-const TICK = plain[mid + 3].url;
+// Listed sites no other test renders.
+const [SITE, REMOVED, GONE, TICK] = listedSites("problem-reports-e2e").map((p) => p.url);
 const CANDIDATE = "https://capture-candidate-e2e.example";
 const NOTE = "Shows a <b>cookie</b> wall, not the site.";
 const db = createClient({ url: DB_URL, timeout: 10000 });

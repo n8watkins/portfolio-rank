@@ -30,7 +30,7 @@ import net from "node:net";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { createClient } from "@libsql/client";
-import feed from "../data/feed.json" with { type: "json" };
+import { listedSites } from "./helpers/sites.mjs";
 import { migrate } from "../lib/schema.mjs";
 import { bucketOf, ensureTierSchema, readTierMeta, writeTierMeta } from "../lib/tiers-db.mjs";
 import { cautious } from "../lib/tiers.mjs";
@@ -47,14 +47,10 @@ const skip = !BASE || !DB_URL;
 const built = fs.existsSync(path.join(process.cwd(), ".next", "BUILD_ID"));
 const SHOTS = process.env.PN_SHOTS_DIR;
 // Listed sites no other test renders; each server renders its own (they share the build's page cache).
-const SITE = feed[1300];
-// A weak site: in the library, placed in the bottom quarter of the ranked list.
-const WEAK_SITE = feed[1301];
-const PROD_SITE = feed[1302];
-// A site like juliacodes.com: everything on the first screen, no resume, no project links, slow on a phone.
-const JULIA = feed[1305];
-// A site whose capture stored the first five seconds' pictures.
-const PICS = feed[1307];
+// WEAK_SITE: in the library, placed in the bottom quarter of the ranked list.
+// JULIA: a site like juliacodes.com, everything on the first screen, no resume, no project links, slow on a phone.
+// PICS: its capture stored the first five seconds' pictures.
+const [SITE, WEAK_SITE, PROD_SITE, JULIA, PICS] = listedSites("profile-next-e2e");
 const ADDED = "https://profile-next-added.example";
 // Another, which only the server with production's switches is asked for (the servers share the build's page cache).
 const ADDED_PROD = "https://profile-next-added-prod.example";
@@ -780,8 +776,7 @@ test("the layout on a phone and a desktop: the table of contents on its own side
       assert.deepEqual(acts.slice(1).map((a) => a.label), [`Bookmark ${SITE.name} in a list`, "Share", "Visit portfolio"]);
       assert.ok(acts.every((a) => a.inside && a.shown), `every action is on screen at ${width}: ${JSON.stringify(acts)}`);
       const second = await p.locator("[data-bar='on'] small").first().evaluate((el) => el.innerText.replace(/\s+/g, " ").trim());
-      // SITE is whichever site the list has at its place, so it may have no tagline: then the line is the address alone.
-      const line = !SITE.tagline ? hostOf(SITE.url) : width < 760 ? SITE.tagline : `${SITE.tagline} · ${hostOf(SITE.url)}`;
+      const line = width < 760 ? SITE.tagline : `${SITE.tagline} · ${hostOf(SITE.url)}`;
       assert.equal(second, line, `the bar's second line at ${width}`);
       assert.equal(await sideways(p), 0, `no sideways scroll at ${width} with the bar out`);
       await shot(p, `rich-${width}-bar.png`, { clip: { x: 0, y: 0, width, height: 240 } });

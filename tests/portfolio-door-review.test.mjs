@@ -29,6 +29,7 @@ import { syncReviewRows } from "../lib/reviews/door.mjs";
 import { BOT_WALL_REASON } from "../pipeline/capture-blocked.mjs";
 // Page text over the capture's word floor, so a stored capture of it shows the site (lib/reviews/stored-capture.mjs).
 import { SITE_TEXT } from "./helpers/door-night.mjs";
+import { rosterSites } from "./helpers/sites.mjs";
 
 const ROOT = path.join(import.meta.dirname, "..");
 const T0 = Date.parse("2026-11-17T04:30:00Z"); // 20:30 Pacific on 2026-11-16
@@ -218,8 +219,7 @@ function runJudge(dir, dbFile, gemini) {
 
 test("2: the fallback grader (judge.mjs rubric) goes through the door: a 'no' is held with a row, never removed silently", async () => {
   const { db, dir, file } = await freshDb();
-  const feed = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "feed.json"), "utf8"));
-  const url = feed[0].url;
+  const [{ url }] = rosterSites(1);
   await site(db, url, { n: 2 });
   const r = runJudge(dir, file, [{ json: answer(false) }]);
   assert.equal(r.code, 0, r.out);
@@ -234,8 +234,7 @@ test("2: the fallback grader (judge.mjs rubric) goes through the door: a 'no' is
 
 test("2: on the fallback grader a 'no' against the both-pass rule's relist is held for the owner, not flipped back", async () => {
   const { db, dir, file } = await freshDb();
-  const feed = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "feed.json"), "utf8"));
-  const url = feed[1].url;
+  const [{ url }] = rosterSites(1);
   await site(db, url, { n: 2 });
   await ensureReviewSchema(db);
   await db.execute({

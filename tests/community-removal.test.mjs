@@ -229,17 +229,18 @@ test("the purge deletes only what we removed: our exclusions and old spellings, 
   await assert.rejects(purgeDelisted(db, { now: NOW, deleteShots: async () => {} }), /excluded/);
 });
 
-test("data: the 25 sites the community list removed before 2026-11-22 are recorded and back on the feed", () => {
+// A recorded site leaves the record when the community list has it again, so nothing here counts or names them.
+test("data: every site the community list dropped is recorded in full, and on the feed unless we excluded it", () => {
   const read = (f) => JSON.parse(fs.readFileSync(path.join(ROOT, "data", f), "utf8"));
   const feed = new Set(read("feed.json").map((p) => p.url));
   const excluded = new Set(read("excluded.json").map((e) => listKey(typeof e === "string" ? e : e.url)));
-  const record = read("additions.json").filter((a) => a.source === LEFT_LIST);
-  assert.ok(record.length >= 25);
+  const additions = read("additions.json");
+  assert.ok(additions.length >= 100, `additions.json has ${additions.length} entries: it looks cut short`);
+  const record = additions.filter((a) => a.source === LEFT_LIST);
   for (const a of record) {
     assert.ok(isWebAddress(a.url), a.url);
     assert.match(a.left_on, /^\d{4}-\d{2}-\d{2}$/, a.url);
     assert.ok(String(a.name ?? "").trim(), a.url);
     assert.ok(feed.has(a.url) || excluded.has(listKey(a.url)), `${a.url} is on the feed`);
   }
-  for (const url of ["https://aprameyak.vercel.app", "https://ccm.securityops.com.br", "https://www.sudevmagar.tech"]) assert.ok(record.some((a) => a.url === url), url);
 });

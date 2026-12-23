@@ -8,7 +8,7 @@
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
-import feed from "../data/feed.json" with { type: "json" };
+import { listedSites } from "./helpers/sites.mjs";
 import { migrate } from "../lib/schema.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
@@ -27,11 +27,10 @@ before(async () => {
   throw new Error(`no server at ${BASE}`);
 });
 
-// Sites from the end of the list that no other test renders first (pages are kept 5 minutes);
+// Listed sites no other test renders (pages are kept 5 minutes);
 // another three with TOOLS_ENABLED off, so a run of each against one build never shares a page.
 const tools = process.env.TOOLS_ENABLED === "true";
-const plain = feed.filter((p) => !new URL(p.url).search && new URL(p.url).pathname.replace(/\/+$/, "") === "");
-const [graded, hidden, ungraded] = tools ? plain.slice(-3) : plain.slice(-6, -3);
+const [graded, hidden, ungraded] = listedSites("profile-pages").slice(tools ? 0 : 3);
 const pathOf = (url) => `/p/${encodeURIComponent(url)}`;
 const rubric = JSON.stringify({
   tier: "A",

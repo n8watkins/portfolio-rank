@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
 import { sessionCookie } from "./helpers/session.mjs";
 import { randomUUID } from "node:crypto";
-import feed from "../data/feed.json" with { type: "json" };
+import { listedSites } from "./helpers/sites.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 const DB_URL = process.env.E2E_DB_URL ?? `file:${process.cwd()}/data/portfoliorank.db`;
@@ -63,8 +63,7 @@ async function elo(url) {
   return r.rows[0] ? { elo: Number(r.rows[0].elo), votes: Number(r.rows[0].votes) } : { elo: 1200, votes: 0 };
 }
 
-const TARGET = feed[0].url;
-const OTHERS = feed.slice(40, 60).map((p) => p.url);
+const [TARGET, ...OTHERS] = listedSites("vote-integrity").map((p) => p.url);
 
 before(async () => {
   // Wait for the server (the runner starts it just before the tests).
