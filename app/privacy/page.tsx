@@ -39,7 +39,8 @@ function ProfileSection() {
             profile instead, the whole PDF is kept. The site never opens LinkedIn itself.
           </>,
           <>
-            <strong>Your audits:</strong> the results, the scores and the screenshots taken of your site.
+            <strong>Your audits:</strong> the results, the scores, the screenshots and a copy of the page taken from your site, with any pictures of a person
+            found on it.
           </>,
           <>
             <strong>Your email address,</strong> only if you ask for an email when your audit is ready. It&apos;s kept with that audit alone, and erased once

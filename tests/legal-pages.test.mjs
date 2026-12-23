@@ -147,6 +147,7 @@ test("with the profile on, the approved wording is on both pages; with it off, n
   // The promises that matter most, spelled out: changing one takes the owner's word.
   for (const line of [
     "Your messages and connections, and the phone numbers and email addresses in the export, are never read or stored.",
+    "Your audits: the results, the scores, the screenshots and a copy of the page taken from your site, with any pictures of a person found on it.",
     "Email addresses and phone numbers in that text are swapped for placeholders before it's sent.",
     "Anthropic may not train its models on what I send. It deletes it within 30 days, unless",
     "Your uploads are never sent to Google Gemini, never used to rank portfolios and never used in a blog post.",

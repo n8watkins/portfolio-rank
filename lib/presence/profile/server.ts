@@ -65,22 +65,34 @@ export const notFound = () => NextResponse.json({ error: "not_found" }, { status
 export const refuse = (status: number, error: string, extra: Record<string, unknown> = {}) => NextResponse.json({ error, ...extra }, { status, headers: PRIVATE });
 
 /**
- * The signed-in GitHub account, or why there is none: "signed_out", or
- * "not_github" for an email account (a presence profile hangs off a GitHub
- * login), or "not_invited" while the profile is by invitation (./invites.mjs)
- * and this account is not on the list. The admin always gets in.
+ * The signed-in GitHub account, invited or not, or why there is none:
+ * "signed_out", or "not_github" for an email account (a presence profile
+ * hangs off a GitHub login). For what a person may always do with what is
+ * already theirs, also once an invitation is taken back: open it, download it
+ * and remove it. Making anything new asks presenceAccount().
  */
-export async function presenceAccount(): Promise<PresenceAccount | NoPresence> {
+export async function ownerAccount(): Promise<PresenceAccount | Exclude<NoPresence, "not_invited">> {
   const session = await auth();
   if (!session?.raterId) return "signed_out";
   const login = String(session.login ?? "");
   if (!isGithubAccount(session.raterId) || !HANDLE.test(handleOf(login))) return "not_github";
-  const account = { raterId: session.raterId, login };
+  return { raterId: session.raterId, login };
+}
+
+/**
+ * The account that may use the profile and its audit, or why this visitor
+ * may not: as ownerAccount(), or "not_invited" while the profile is by
+ * invitation (./invites.mjs) and this account is not on the list. The admin
+ * always gets in.
+ */
+export async function presenceAccount(): Promise<PresenceAccount | NoPresence> {
+  const account = await ownerAccount();
+  if (typeof account === "string") return account;
   if (!("error" in (await requireAdmin()))) return account;
   await ensureSchema();
   if (await isInvited(db(), account)) return account;
   if (!presenceOpen()) return "not_invited";
-  return { ...account, tooNew: accountTooNew({ type: "human", accountCreatedAt: session.accountCreatedAt }) };
+  return { ...account, tooNew: accountTooNew({ type: "human", accountCreatedAt: (await auth())?.accountCreatedAt }) };
 }
 
 /** The API's answer to a visitor presenceAccount() turned away. */

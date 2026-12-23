@@ -166,7 +166,7 @@ async function withPresence(db, who, login) {
   const page = auditKey("test", queued.id, "site.html");
   await setCapture(db, queued.id, {
     status: "ready",
-    manifest: { version: 1, site: { html: page, desktopTop: { id: "site-desktop-top", label: "First screen", key: shot }, phoneTop: null, desktopSections: [], phoneSections: [], portraits: [] }, also: [], keys: [shot, page] },
+    manifest: { version: 1, site: { url: "https://www.ada.example/work", html: page, desktopTop: { id: "site-desktop-top", label: "First screen", key: shot }, phoneTop: null, desktopSections: [], phoneSections: [], portraits: [] }, also: [], keys: [shot, page] },
   });
   await addStep(db, queued.id, { seq: 0, stage: "site", kind: "log", by: "code", log: `Looking at ${login}'s site` });
   await db.execute({ sql: "UPDATE presence_audits SET result = ? WHERE id = ?", args: [JSON.stringify({ headline: `Verdict on ${login}` }), queued.id] });
@@ -174,10 +174,13 @@ async function withPresence(db, who, login) {
 }
 const fileKey = (login, slot) => ({ id: `${login}-${slot}-id`.padEnd(22, "x"), key: `private/presence/test/${`${login}-${slot}`.padEnd(43, "x")}` });
 
-/** Every presence table there is, but the one that names no account (lib/presence/audit/tables.mjs). */
+/** What stays when an account goes: what each audit cost (lib/presence/audit/tables.mjs), and files the bucket has yet to delete (lib/presence/profile/schema.mjs). */
+const NO_ACCOUNT = ["presence_audit_spend", "presence_file_deletes"];
+
+/** Every presence table there is, but the ones that name no account. */
 async function presenceTables(db) {
   const r = await db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'presence_%' ORDER BY name");
-  return r.rows.map((x) => String(x.name)).filter((name) => name !== "presence_audit_spend");
+  return r.rows.map((x) => String(x.name)).filter((name) => !NO_ACCOUNT.includes(name));
 }
 
 test("download: the profile, uploads, their text, audits, steps and invite, whole and nobody else's", async () => {
@@ -205,6 +208,7 @@ test("download: the profile, uploads, their text, audits, steps and invite, whol
     ["LinkedIn", "linkedin-profile.txt", `/api/presence/files/${fileKey("me-login", "linkedin").id}`],
   ]);
   assert.deepEqual(files.audits.map((a) => a.pictures), [[{ label: "First screen", name: "site-desktop-top.jpg", url: `/api/presence/audit/shots/${mine.audit}/site-desktop-top` }]]);
+  assert.deepEqual(files.audits.map((a) => a.pages), [[{ label: "Copy of the page, ada.example", name: "site.html", url: `/api/presence/audit/shots/${mine.audit}/page-copy-1` }]]);
   assert.deepEqual(await accountFiles(db, "gh:303"), { profile: false, files: [], audits: [] });
 });
 
@@ -225,6 +229,9 @@ test("delete: no presence table keeps a row of the account, and every stored fil
   assert.deepEqual((await presenceObjectKeys(db, YOU)).sort(), [...yours.keys].sort());
   // What each audit cost stays, and names no account.
   assert.equal(await count(db, "SELECT COUNT(*) AS n FROM presence_audit_spend"), spend);
-  const columns = (await db.execute("PRAGMA table_info(presence_audit_spend)")).rows.map((r) => String(r.name));
-  assert.deepEqual(columns.filter((c) => /rater|login|email|name/.test(c)), []);
+  for (const table of NO_ACCOUNT) {
+    const columns = (await db.execute(`PRAGMA table_info(${table})`)).rows.map((r) => String(r.name));
+    assert.ok(columns.length > 0, table);
+    assert.deepEqual(columns.filter((c) => /rater|login|email|name/.test(c)), [], table);
+  }
 });

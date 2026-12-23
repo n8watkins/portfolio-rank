@@ -14,6 +14,7 @@ import { migrate } from "../lib/schema.mjs";
 import { accountData, deleteAccount } from "../lib/account.mjs";
 import { LIMITS, cleanLink, cleanLinks, cleanPatch, cleanRoles, cleanText, linkKind, linkLabel } from "../lib/presence/profile/rules.mjs";
 import { LINKEDIN_TABLES, UploadError, checkUpload, cleanFileName, cleanPhoto, linkedinExportKept, profileCsvKept, readUpload, readZip, sniffFormat } from "../lib/presence/profile/files.mjs";
+import { deleteOrRemember, retryDeletes } from "../lib/presence/profile/deletes.mjs";
 import {
   UPLOADS_PER_DAY,
   countUpload,
@@ -400,6 +401,34 @@ test("who may read a file: its owner always; anyone else only the photo in use o
   await updateProfile(db, SAM.raterId, { visibility: "public", photo_source: "upload" });
   assert.equal(mayReadFile({ file: photo, profile: await getProfile(db, SAM.raterId), viewerId: null }), false);
   assert.equal(mayReadFile({ file: null, profile: await getProfile(db, SAM.raterId), viewerId: SAM.raterId }), false);
+});
+
+test("a file the bucket would not delete is remembered, and deleted once the bucket is back", async () => {
+  const db = await freshDb();
+  const inBucket = new Set([KEY(1), KEY(2), KEY(3)]);
+  let down = true;
+  const store = {
+    delete: async (keys) => {
+      if (down) throw new Error("the bucket is down");
+      for (const k of keys) inBucket.delete(k);
+    },
+  };
+  const waiting = async () => (await db.execute("SELECT object_key, tries FROM presence_file_deletes ORDER BY object_key")).rows.map((r) => [r.object_key, Number(r.tries)]);
+
+  assert.match((await deleteOrRemember(db, store, [KEY(1), null, "somewhere/else"])).message, /bucket is down/);
+  assert.match((await deleteOrRemember(db, null, [KEY(2)])).message, /no bucket/, "no bucket to ask is a failure too");
+  await deleteOrRemember(db, store, [KEY(1)]);
+  assert.deepEqual(await waiting(), [[KEY(1), 0], [KEY(2), 0]], "once each, and only presence's own files");
+
+  await assert.rejects(() => retryDeletes(db, store), /2 files.*bucket is down/, "a retry that fails is an error, so the hourly job reports it");
+  assert.deepEqual(await waiting(), [[KEY(1), 1], [KEY(2), 1]]);
+
+  down = false;
+  assert.equal(await retryDeletes(db, store), 2);
+  assert.deepEqual([await waiting(), [...inBucket]], [[], [KEY(3)]]);
+  assert.equal(await retryDeletes(db, null), 0, "nothing is waiting, so no bucket is needed");
+  assert.equal(await deleteOrRemember(db, store, [KEY(3)]), null);
+  assert.deepEqual([await waiting(), [...inBucket]], [[], []]);
 });
 
 test("uploads are counted per day and capped", async () => {

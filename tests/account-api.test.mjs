@@ -10,6 +10,9 @@ import os from "node:os";
 import path from "node:path";
 import { createClient } from "@libsql/client";
 import { chromium } from "playwright";
+import { folderStore } from "../lib/presence/audit/artifacts.mjs";
+import { retryDeletes } from "../lib/presence/profile/deletes.mjs";
+import { addInvite, removeInvite } from "../lib/presence/profile/invites.mjs";
 import { makePdf } from "./helpers/make-pdf.mjs";
 import { LINKEDIN_EXPORT, makeJpeg, makeZip } from "./helpers/presence-files.mjs";
 import { startWithProfileOn } from "./helpers/presence-server.mjs";
@@ -117,7 +120,7 @@ test("account: a profile's files and audit screenshots can be fetched from setti
     await block.waitFor();
     assert.equal(await block.locator("a").first().isVisible(), true);
     await block.locator("summary").click();
-    assert.equal(await block.locator("a:visible").count(), listed.files.length + listed.audits[0].pictures.length);
+    assert.equal(await block.locator("a:visible").count(), listed.files.length + listed.audits[0].pictures.length + listed.audits[0].pages.length);
     const [file] = await Promise.all([page.waitForEvent("download"), block.getByRole("link", { name: /Resume/ }).click()]);
     assert.equal(file.suggestedFilename(), "cv.pdf");
     await page.getByText("your profile and your audits").waitFor();
@@ -129,6 +132,21 @@ test("account: a profile's files and audit screenshots can be fetched from setti
     await context.close();
   }
 
+  // The storage refuses a delete (here a folder that may not be written to): the file is off the profile, remembered, and gone after the hourly retry.
+  const stored = fs.readdirSync(FILES_DIR).length;
+  const [{ object_key: key }] = (await db.execute({ sql: "SELECT object_key FROM presence_files WHERE rater_id = ? AND slot = 'linkedin'", args: [`gh:${id}`] })).rows;
+  const remembered = async () => (await db.execute({ sql: "SELECT 1 FROM presence_file_deletes WHERE object_key = ?", args: [key] })).rows.length;
+  fs.chmodSync(FILES_DIR, 0o555);
+  try {
+    assert.equal((await call(listed.files[2].url, { method: "DELETE" })).status, 200);
+  } finally {
+    fs.chmodSync(FILES_DIR, 0o755);
+  }
+  assert.equal((await call(listed.files[2].url)).status, 404);
+  assert.deepEqual([fs.readdirSync(FILES_DIR).length, await remembered()], [stored, 1], "still stored, and written down");
+  await retryDeletes(db, folderStore(FILES_DIR));
+  assert.deepEqual([fs.readdirSync(FILES_DIR).length, await remembered()], [stored - 1, 0]);
+
   assert.ok(fs.readdirSync(FILES_DIR).length > 3, "uploads and screenshots are stored");
   const res = await call("/api/account", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: login }) });
   assert.equal(res.status, 200);
@@ -138,6 +156,89 @@ test("account: a profile's files and audit screenshots can be fetched from setti
     const rows = JSON.stringify((await db.execute(`SELECT * FROM ${table}`)).rows.map((r) => ({ ...r })));
     assert.ok(!rows.includes(`gh:${id}"`) && !rows.includes(login), `${table} holds nothing of the account`);
   }
+});
+
+test("account: an invitation taken back leaves a person their files to download and remove, and nothing new to make", { timeout: 240000 }, async (t) => {
+  const FILES_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "account-uninvited-"));
+  const { base, stop } = await startWithProfileOn({ PRESENCE_OPEN: "", PRESENCE_TEST_FILES_DIR: FILES_DIR, PRESENCE_AUDIT_FIXTURE: path.resolve("tests/fixtures/presence-audit-run"), PRESENCE_AUDIT_FIXTURE_STEP_MS: "0" });
+  const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
+  t.after(async () => {
+    await browser.close();
+    stop();
+    fs.rmSync(FILES_DIR, { recursive: true, force: true });
+  });
+  const id = 8864;
+  const login = "files-uninvited";
+  const cookie = await sessionCookie({ id, login });
+  const call = (p, init = {}, who = cookie) => fetch(`${base}${p}`, { ...init, headers: { cookie: who, origin: base, ...init.headers } });
+  const upload = (slot, bytes, name) => {
+    const form = new FormData();
+    form.set("slot", slot);
+    form.set("file", new Blob([bytes]), name);
+    return call("/api/presence/files", { method: "POST", body: form });
+  };
+  const audit = () => call("/api/presence/audit", { method: "POST" });
+  const saveSite = () => call("/api/presence/profile", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ links: [{ kind: "site", url: "https://ada.example" }] }) });
+
+  await addInvite(db, login);
+  assert.equal((await saveSite()).status, 200);
+  for (const [slot, bytes, name] of [["photo", makeJpeg(), "me.jpg"], ["resume", makePdf(["Ada Lovelace, resume line"]), "cv.pdf"]]) assert.equal((await upload(slot, bytes, name)).status, 200, slot);
+  assert.equal((await audit()).status, 202);
+  for (let i = 0; !(await (await call("/api/presence/audit")).json()).result; i++) {
+    assert.ok(i < 300, "the audit finished");
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  assert.equal(await removeInvite(db, login), true);
+
+  // Nothing new.
+  for (const res of [await upload("resume", makePdf(["Another resume, a new one"]), "new.pdf"), await audit(), await saveSite()]) {
+    assert.deepEqual([res.status, (await res.json()).error], [403, "not_invited"]);
+  }
+  // Everything that is already theirs, and still nobody else's.
+  const listed = await (await call("/api/account/files")).json();
+  assert.deepEqual(listed.files.map((f) => f.label), ["Photo", "Resume"]);
+  assert.ok(listed.audits[0].pictures.length >= 2, "the audit's screenshots are listed");
+  const stranger = await sessionCookie({ id: 8865, login: "files-stranger-2" });
+  for (const f of [...listed.files, ...listed.audits[0].pictures, ...listed.audits[0].pages]) {
+    assert.equal((await call(f.url)).status, 200, f.url);
+    assert.equal((await call(f.url, {}, stranger)).status, 404, "nobody else's");
+  }
+  assert.equal((await call(listed.files[0].url, { method: "DELETE" }, stranger)).status, 404, "nobody else can remove it");
+  assert.equal((await call(listed.files[0].url, { method: "DELETE" }, "")).status, 401);
+
+  // The copy of the page is a download, never a page of this site.
+  const [copy] = listed.audits[0].pages;
+  const res = await call(copy.url);
+  assert.match(res.headers.get("content-disposition"), /^attachment; filename="site\.html"$/);
+  assert.equal(res.headers.get("content-type"), "application/octet-stream");
+  assert.match(await res.text(), /<html/i);
+
+  // By hand, in settings.
+  for (const [width, label, left] of [[390, "Photo", 1], [1280, "Resume", 0]]) {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+    await context.addCookies([{ name: "authjs.session-token", value: await sessionToken({ id, login }), url: base }]);
+    const page = await context.newPage();
+    await page.goto(`${base}/settings`);
+    const block = page.getByTestId("profile-files");
+    await block.waitFor();
+    if (process.env.PRESENCE_SHOTS_DIR) {
+      fs.mkdirSync(process.env.PRESENCE_SHOTS_DIR, { recursive: true });
+      await block.locator("summary").click();
+      await page.screenshot({ path: path.join(process.env.PRESENCE_SHOTS_DIR, `settings-uninvited-${width}.png`), fullPage: true });
+    }
+    // Asks first, and "Keep it" keeps it.
+    await block.getByRole("button", { name: `Remove ${label}` }).click();
+    if (process.env.PRESENCE_SHOTS_DIR) await block.screenshot({ path: path.join(process.env.PRESENCE_SHOTS_DIR, `settings-remove-${width}.png`) });
+    await block.getByRole("button", { name: "Keep it" }).click();
+    await block.getByRole("button", { name: `Remove ${label}` }).click();
+    await block.getByRole("button", { name: "Delete it" }).click();
+    await block.getByText(`${label} removed.`).waitFor();
+    assert.equal(await block.getByRole("link", { name: new RegExp(`^${label}`) }).count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
+    assert.equal((await db.execute({ sql: "SELECT COUNT(*) AS n FROM presence_files WHERE rater_id = ?", args: [`gh:${id}`] })).rows[0].n, left);
+    await context.close();
+  }
+  assert.deepEqual(fs.readdirSync(FILES_DIR).filter((name) => !name.includes("audits")), [], "the uploads are gone from the bucket too");
 });
 
 test("account: with the profile off, settings has no files to offer", async () => {

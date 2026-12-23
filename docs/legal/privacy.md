@@ -112,7 +112,7 @@ This is what it stores and who sees it.
   Your messages and connections, and the phone numbers and email addresses in the export, are never read or stored.
   If you upload the PDF of your profile instead, the whole PDF is kept.
   The site never opens LinkedIn itself.
-- **Your audits:** the results, the scores and the screenshots taken of your site.
+- **Your audits:** the results, the scores, the screenshots and a copy of the page taken from your site, with any pictures of a person found on it.
 - **Your email address,** only if you ask for an email when your audit is ready.
   It's kept with that audit alone, and erased once the email is sent or the audit ends without one.
 
