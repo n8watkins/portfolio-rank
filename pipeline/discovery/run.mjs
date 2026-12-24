@@ -303,6 +303,9 @@ export async function runDiscovery({ db, io, caps, sources = SOURCES, now = new 
     const r = await db.execute({ sql: "SELECT COUNT(*) AS n FROM discovery_sites WHERE status = ?", args: [q] });
     summary.queues[q] = Number(r.rows[0]?.n ?? 0);
   }
+  // How many of the found ones are checked last: the rest still goes before them.
+  const last = await db.execute({ sql: "SELECT COUNT(*) AS n FROM discovery_sites WHERE status = 'found' AND source = ?", args: [LAST_SOURCE] });
+  summary.foundLast = Number(last.rows[0]?.n ?? 0);
   return summary;
 }
 
@@ -326,7 +329,8 @@ export function markdownSummary(s) {
       : "Route: off."
   );
   if (s.rendered != null) lines.push("", `Opened in a real browser: ${s.rendered} page(s) a plain fetch could not read.`);
-  lines.push("", `Queues after the run: ${Object.entries(s.queues).map(([k, n]) => `${k} ${n}`).join(", ")}.`);
+  const last = s.foundLast ? ` ${s.foundLast} of the found ones are ${LAST_SOURCE} names, checked last.` : "";
+  lines.push("", `Queues after the run: ${Object.entries(s.queues).map(([k, n]) => `${k} ${n}`).join(", ")}.${last}`);
   return lines.join("\n");
 }
 

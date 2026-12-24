@@ -386,12 +386,16 @@ test("is-a.dev: its names are checked last, only in the places of a run no other
     return new Response("", { status: 404 });
   };
   const run = (n) => runDiscovery({ db, io: { fetchPage }, caps: discoveryCaps('{"found": 3}'), sources: [], now: new Date(NOW.getTime() + n * 86400000), log: () => {} });
-  assert.equal((await run(1)).queues.found, 2);
+  const first = await run(1);
+  assert.equal(first.queues.found, 2);
+  assert.match(markdownSummary(first), /Queues after the run: found 2, .*\. 2 of the found ones are is-a-dev names, checked last\./);
   assert.deepEqual(checked.sort(), [names[0], ...others].sort());
   // A site found since goes ahead of the names still waiting.
   await addFound(db, [{ url: "https://late.dev/", source: "hn" }], at(2000));
   assert.deepEqual(await order(3), ["https://late.dev/", ...names.slice(1)]);
-  assert.equal((await run(2)).queues.found, 0);
+  const second = await run(2);
+  assert.equal(second.queues.found, 0);
+  assert.doesNotMatch(markdownSummary(second), /checked last/);
 });
 
 // ---------------------------------------------------------------- watermark
