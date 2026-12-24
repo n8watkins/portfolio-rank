@@ -381,7 +381,7 @@ Nothing at any step writes a row to your review page.
    A check that passes brings the site straight back, exactly as it was, tier included.
    **Day 30 hidden: its pictures (deleting is OFF, in code).**
    Your rule (2026-12-23): a site that stays hidden keeps its pictures for 30 days, then all of them are deleted; its address, name, reason, dates, grade, votes and ratings stay, and the checks go on to day 90.
-   Today the nightly job (`health.yml`, `pipeline/purge-delisted.mjs`, which calls `pipeline/hidden-pictures.mjs`) only prints the sites that are due and how many files each has, in its run summary.
+   From the next release on, the nightly job (`health.yml`, `pipeline/purge-delisted.mjs`, which calls `pipeline/hidden-pictures.mjs`) only prints the sites that are due and how many files each has, in its run summary.
    It deletes nothing until you approve that list and a pull request sets `DELETE_HIDDEN_PICTURES` to `true` in `pipeline/hidden-pictures.mjs`; no setting or variable can turn it on.
    Once it is on:
    - The 30 days count from the day the site was hidden, not from its first failed check. A capture made while it was hidden gets 30 days of its own.
@@ -407,7 +407,7 @@ Nothing at any step writes a row to your review page.
 8. **Delisted rows are purged** (`health.yml`, `pipeline/purge-delisted.mjs`): a row off the list for 30 days is deleted with its screenshots, but only when we removed the site (it is in `data/excluded.json`) or the row is an old spelling of a listed site.
    Any other delisted row is kept and counted in the run summary.
    Votes and ratings stay.
-   The same step then sweeps old picture versions (below).
+   The same step then sweeps old picture versions, and last counts the picture sets that belong to no site (both below).
 
 **Pictures a re-capture replaces** (the nightly capture, the owner's "Re-measure", and the whole-list re-measure all run `captureSite`, so all follow this order):
 Profile pages at `/p/<address>` are cached (Next.js ISR for 5 minutes, the Worker's edge cache for a day plus a week of stale serving), and a cached page names the picture files of the version it was built with.
@@ -421,6 +421,23 @@ So the order is:
 No cache purge is needed: a cached page keeps working because its pictures still exist, and a rebuilt page names the new ones.
 Cost: at most one extra version per site for 14 days (four AVIF files plus up to three first-five pictures).
 A delisted site's pictures still go within 30 days, if they did not go earlier (step 4): the purge deletes everything under its shot key (`deleteAllShots`) and does not wait for the sweep.
+
+**Picture sets that belong to no site** (off until the next release; `pipeline/unmatched-pictures.mjs`, called last by `pipeline/purge-delisted.mjs`):
+All the pictures stored under one key are one set, and an earlier count found 469 sets whose key no database row uses.
+Each night the run summary of `health.yml` says how many there are, how many files they hold, and the first 10 keys with the day of their last upload, newest first.
+**It only reports.**
+It can list the stored files and read the database, and has no way to delete anything: what happens to these sets is your decision.
+How it decides:
+1. It lists both picture buckets first and reads the database after that, so a capture that ends in between counts as in use.
+2. A key is in use when any row names it: a site's own row (also one hidden or off the list), a row on your review page, a picture delete that is not finished, or a blog post.
+   Sets that only one of those last three names get a number of their own in the summary.
+3. A set whose newest file is less than 24 hours old is not judged.
+   A capture stores its pictures first and writes its row minutes later, and no job that captures may run longer than 5.5 hours, so after a day no row is still coming.
+4. The pictures of a site we know, whose row names none (a capture that stopped halfway), are counted apart: the site's next capture stores its pictures under that same key.
+5. Blog images, the image library and private grade reports are stored under other names and are left out.
+When the storage or the database cannot be read, or the listing needs more than 500 requests or 5 minutes, the summary says "Not counted" and why, never 0.
+That puts a warning on the run and does not fail it, because nothing is left half done.
+Cost: one request for every 1,000 stored files, so a few dozen a night, out of R2's free million a month.
 
 No one is emailed at any step.
 You see the pool, the archive and what came back in the last 30 days on `/admin/health-pool`.

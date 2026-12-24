@@ -14,7 +14,8 @@ name: Nightly health check + cleanup
 #      list again the recorded sites whose owner removal was undone, through
 #      one bot pull request that auto-merges, same flow as the daily upstream
 #      sync (data-refresh.yml keeps the two from blocking each other)
-#   4. delete screenshots and rows delisted for 30+ days (votes are kept)
+#   4. delete screenshots and rows delisted for 30+ days (votes are kept),
+#      then count the stored picture sets no row uses (a report, no deletes)
 # See pipeline/health.mjs and AUTOMATION.md.
 # Cloudflare's end-of-day run starts this every night (20:30 Pacific),
 # alongside the nightly checks; it does not wait for it. The export in step 3
