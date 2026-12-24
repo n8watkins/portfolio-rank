@@ -69,7 +69,8 @@ const roleInPart = (part) => {
  * names the person's current role), then from the meta description's "I'm
  * a ... developer" or "<name> is a ... engineer". Words only as the page
  * writes them, never guessed. Stored with the site's signals
- * (portfolios.signals.role); nothing reads it yet.
+ * (portfolios.signals.role); a page with one is never taken for somebody
+ * else's (./gate.mjs takenOver).
  * @param {string} title @param {string} [description]
  */
 export function statedRole(title, description = "") {

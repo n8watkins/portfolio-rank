@@ -268,6 +268,7 @@ Each chain is a list of steps in the order they happen.
    A capture that does not show the site is never stored or graded:
    1. An error, a parked page or a blank page is retried on later nights, after 1, 2, 4, 8 and 16 days, then every 30 days.
       A parked page is judged where the visit ends, after the page's own redirects: a parking service's address, a parking phrase on a short page, or a parking service's own lander code (the same rule as the health check's).
+      An address that now shows somebody else's gambling, adult or pill-shop page is treated the same.
       Only that kind of positive evidence counts: an address such as `/lander`, a short or empty page, or a page that could not be read never makes a site parked.
    2. A bot wall is never graded.
       A site that was never captured gets a row on your review page at the night's plan step.
@@ -337,7 +338,7 @@ Each chain is a list of steps in the order they happen.
 ### A site stops working
 
 Your rule (2026-11-23): "if something is failing a health check, it doesn't go to review by me, it gets checked, it gets put in a pool ... And after 90 days, it gets put into the archived section."
-Every kind of failed check takes these same steps: the site does not answer (paused hosting, a dead domain, an HTTP error), it is parked or for sale, it is blank, it redirects to a social profile, its capture was never anything but blocked, or it duplicates another entry.
+Every kind of failed check takes these same steps: the site does not answer (paused hosting, a dead domain, an HTTP error), it is parked or for sale, it now shows somebody else's gambling, adult or pill-shop page, it is blank, it redirects to a social profile, its capture was never anything but blocked, or it duplicates another entry.
 Never a failed check: a bot wall, a check that could not tell (a timeout, a dropped connection, a browser that did not start), a "not a portfolio" grade, and low portfolio signals (the code could not read the site; it stays listed).
 Nor a listed address that fails while the site answers at its own address with www or https, where it ended on an earlier good read (http://gianlucafiore.it has a stale server among its addresses; https://www.gianlucafiore.it serves the site): the site passes, and `/admin/health-pool` lists it as "listed address unreliable". Another domain is never tried this way.
 Nothing at any step writes a row to your review page.
@@ -450,7 +451,12 @@ A short page that loads Sedo's lander images, or whose whole title is Sedo's ("a
 So is a short page that stands where the site was (`pipeline/gate.mjs` `placeholderPage`), with the reason `not the site: <what>`: a web server's default page (nginx, Apache, IIS, Caddy, Plesk), HostGator's placeholder, an empty "Index of /", GitHub Pages' "there isn't a site here", a host's unpublished-site page, Streamlit's "Error running app", the WordPress maintenance page, or a page whose whole text is a removal notice or "not found".
 Each needs that page's own evidence: a sentence only it says (a server's default `<title>` alone is never enough), or its whole text; and a page that shows 2 or more portfolio signals is never one.
 A server's default page may come from one stale address among a domain's answers, so before failing on one the check tries the address's https and www forms once each, and passes if either shows the site.
-A listed domain that now forwards to another domain whose page carries none of the person's name, on a host without the listed address's handle, and a word only gambling sites use (togel, gacor, maxwin, nổ hũ, taruhan, sportsbook) fails with `redirects to <domain>, a gambling site` (`pipeline/health.mjs` `redirectVerdict`); any other move is only reported.
+A listed domain that now forwards to another domain whose page carries none of the person's name, on a host without the listed address's handle, and a word only gambling sites use (togel, gacor, maxwin, nổ hũ, taruhan, sportsbook) fails with `redirects to <domain>, a gambling site` (`pipeline/health.mjs` `redirectVerdict`); any other move is only reported, unless the page it ends on is taken over by the next rule.
+A listed address that shows somebody else's page, itself or where it forwards to, because the person let the domain go, fails with `taken over: the address now shows a gambling page` (or `an adult page`, or `a pill-shop page`; `pipeline/gate.mjs` `takenOver`).
+Two things must both hold: the page presents itself as spam (at least three different terms of one kind, such as togel, slot88 or "online casino", in its title, description and headings, one of them in the title), and nothing on it names the listed person (no part of the name of four or more letters in its text, title or description; the address itself does not count).
+In doubt it is the person's: a page that shows projects, a résumé or a GitHub profile, or states a role such as "game developer", is never taken over, and neither is one with a title or a heading in another alphabet, which may be the name in it.
+That the address itself says "portfolio" or "cv" shows nothing.
+Its language alone, a casino or poker game among its projects, or spam links hidden in it never count against a portfolio.
 A browser that shows only its own error page (`chrome-error://`) fails with `does not load (the browser's error page)` when the failed navigation's error code says the site is not there; a code that says nothing about the site (a reset or a timeout), or none, is a check that could not tell.
 Each of these is a failed check, counted like any other failure of its kind by the health check's ladder, whichever ladder runs; none is ever a removal by itself.
 The capture judges where its browser ended with the same `parkedPage`: a new site whose first capture is one of these pages is not stored, is retried like any failed capture, and is hidden until a health check passes it (`lib/hidden.mjs`); a re-capture of a listed site that meets one keeps its good capture and changes nothing that is shown.

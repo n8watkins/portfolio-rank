@@ -106,10 +106,10 @@ export async function pageEvidence(db, row, { renderer = null, force = false, fe
     }
     return { pageText: String(row.page_text), facts, measured: true };
   }
-  const gate = await httpGate(url, { fetchImpl }).catch(() => null);
+  const gate = await httpGate(url, { fetchImpl, name: String(row.name ?? "") }).catch(() => null);
   if (gate?.status !== "live") {
     if (relinkOnly) {
-      // The page did not answer: the stored links stand, and the check is recorded so the due list moves on.
+      // The page did not answer, or is not the person's: the stored links stand, and the check is recorded so the due list moves on.
       await db.execute({ sql: "UPDATE portfolios SET facts_at = ? WHERE url = ?", args: [new Date().toISOString(), url] }).catch(() => {});
       return { pageText: String(row.page_text), facts: stored, measured: false };
     }

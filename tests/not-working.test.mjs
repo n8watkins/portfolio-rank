@@ -38,8 +38,13 @@ const goodPage = (url) => ({ status: 200, finalUrl: `${url}/`, title: "Ann Lee |
  * A world of sites whose answers the test sets: "ok", "paused" (HTTP 402, a
  * paused Vercel project), "gone" (the name does not resolve), "unsure" (the
  * connection drops and the browser times out: the check cannot tell), "down"
- * (nothing answers anywhere: a broken runner).
+ * (nothing answers anywhere: a broken runner), or a page of `OTHER_PAGES`.
  */
+const OTHER_PAGES = {
+  parked: "<title>for-sale.example</title><p>This domain is for sale.</p>",
+  // Somebody else's gambling page, on a domain the person let go.
+  taken: `<title>EXAMPLEWIN99 | Situs Resmi SLOT88 &amp; Toto Online</title><h1>EXAMPLEWIN99</h1><p>${"Selamat datang di halaman resmi kami. ".repeat(5)}</p>`,
+};
 function world() {
   const mode = new Map();
   const of = (u) => {
@@ -51,7 +56,7 @@ function world() {
     if (m === "paused") return response(402, "This deployment is temporarily paused", u);
     if (m === "gone") throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } });
     if (m === "unsure" || m === "down") throw Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
-    return response(200, PORTFOLIO_HTML, u);
+    return response(200, OTHER_PAGES[m] ?? PORTFOLIO_HTML, u);
   };
   const render = async (u) => {
     const m = of(u);
@@ -192,6 +197,39 @@ test("a site that never answers again leaves the list at 90 days, through the we
   assert.ok(!plan.feed.some((p) => p.url === url));
   // Nothing was deleted on the way: the row and its grade are still there (the 30-day purge comes after delisting).
   assert.ok(await col(db, url, "ai_rubric"));
+});
+
+test("an address that now shows somebody else's gambling page takes a parked one's steps: hidden the next day, back when the person's own site returns", async () => {
+  const url = "https://let-go.example";
+  const both = [url, "https://for-sale.example"];
+  const { db, w, nightly, hourly } = await setup(both);
+  const stand = async (expected, when) => {
+    for (const u of both) assert.deepEqual(await standing(db, u), expected, `${u}, ${when}`);
+  };
+  await nightly(T0);
+  w.mode.set(both[0], "taken");
+  w.mode.set(both[1], "parked");
+  const F = T0 + D;
+  const first = await nightly(F);
+  assert.deepEqual(first.newlyFailing.map((x) => x.url).sort(), [...both].sort());
+  assert.equal(await col(db, url, "health_reason"), "taken over: the address now shows a gambling page");
+  // Out of the AI's work and still shown. It answers, so the free capture may still try it, and refuses the page.
+  const SUSPECT = { ...FAILING, capture: true };
+  await stand(SUSPECT, "after the first failure");
+  await hourly(F + H);
+  await stand(SUSPECT, "after the first re-check");
+  await hourly(F + D);
+  await stand(NOT_WORKING, "after the next day's re-check");
+
+  // The page loads and has plenty to say: the nightly look at the pool must not take it for the person's site.
+  await db.execute({ sql: "UPDATE health_marks SET pool_next_at = ? WHERE pool_stage = ?", args: [at(F + 30 * D).toISOString(), pool.NOT_WORKING] });
+  assert.deepEqual((await nightly(F + 10 * D)).poolNudged, []);
+  await stand(NOT_WORKING, "after the nightly look");
+  // The person has the domain again: seen that night, back within the hour.
+  for (const u of both) w.mode.set(u, "ok");
+  assert.deepEqual((await nightly(F + 11 * D)).poolNudged.sort(), [...both].sort());
+  assert.equal((await hourly(F + 11 * D + H)).returned.length, 2);
+  await stand(LIVE, "once the site is back");
 });
 
 test("a site whose re-check an hour later passes is never hidden", async () => {
