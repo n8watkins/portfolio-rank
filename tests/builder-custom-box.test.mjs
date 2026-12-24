@@ -198,6 +198,12 @@ test("the browser checks find words cut in two and words drawn over", async () =
   assert.doesNotMatch(fine, /cut in two|drawn over/);
 });
 
+test("the browser checks read words a style writes, and what a field asks for", async () => {
+  const found = await see(doc(`${WORDS}<p class="a">Wards</p><p data-not-a-fact class="b">Sample</p><label>Your password <input style="height:30px;font-size:16px"></label>`, `<style>.a::after{content:" 7000 of them"}.b::before{content:"8000 "}</style>`));
+  assert.match(found, /not in the facts: 7000 /);
+  assert.match(found, /asks for personal details: Your password/);
+});
+
 test("the browser checks press buttons, and find what was behind them", async () => {
   const found = await see(doc(`${WORDS}<button style="width:80px;height:44px" onclick="document.querySelector('p').textContent='Used by 7000 wards';oops()">More</button><p></p>`));
   assert.match(found, /oops is not defined/);

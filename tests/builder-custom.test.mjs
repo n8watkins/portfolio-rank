@@ -66,6 +66,9 @@ test("a page may feel like an app but not pass for one", () => {
   assert.match(whats(checkWords({ text: `${ok} Steam`, h1 }, b)), /real products that are not in the facts: Steam/);
   assert.match(whats(checkWords({ text: ok, marked: "Steam", h1 }, b)), /Steam/);
   assert.equal(whats(checkWords({ text: `${ok} full steam ahead`, h1 }, b)), "");
+  assert.match(whats(checkWords({ text: `${ok} STEAM discord`, h1 }, b)), /not in the facts: Discord, Steam/);
+  for (const f of ["Your password", "Email address, you@example.org", "username"]) assert.match(whats(checkWords({ text: ok, h1, fields: [f] }, b)), /asks for personal details/, f);
+  assert.equal(whats(checkWords({ text: ok, h1, fields: ["A sentence to translate"] }, b)), "");
   p.content.projects[0].summary = "A Steam plugin.";
   assert.equal(whats(checkWords({ text: `${ok} Steam`, h1 }, briefFor(p))), "");
   for (const c of ["Sign in", "Log in to continue", "Checkout", "Install"]) assert.match(whats(checkWords({ text: ok, h1, controls: [c] }, b)), /looks like signing in/, c);
@@ -76,11 +79,34 @@ test("no prompt holds a contact value or a hidden field", () => {
   const p = person("wren");
   p.content.projects.push({ id: "secret", title: "Hidden Project", summary: "x", visible: false });
   p.content.contact.push({ kind: "phone", value: "+353 21 555 0100", visible: false });
+  // People also type their address into an answer or a summary.
+  p.answers.audience = "Ward managers. Write to wren@example.org.";
+  p.content.profile.summary = "Reach me at wren@example.org";
   const b = briefFor(p);
   const d = { name: "x" };
   const sent = JSON.stringify([ideasPrompt(b), screenPrompt(b, d), pagePrompt(b, d, GOOD), reviewPrompt(b, d, GOOD, [], [])]);
-  assert.ok(sent.includes("{{email}}"));
+  assert.ok(sent.includes("Write to {{email}}.") && sent.includes("Reach me at {{email}}"));
   for (const secret of ["wren@example.org", "github.com/wren-example\\\"", "Hidden Project", "555 0100"]) assert.ok(!sent.includes(secret), secret);
+});
+
+test("the pictures and findings the model gets of its page show stand-ins; the page kept has the real contacts", async () => {
+  const looked = [];
+  const asked = [];
+  const answers = [GOOD, "LOOKS RIGHT"];
+  const made = await makePage({
+    ask: async (q) => (asked.push(q), answers.shift()),
+    // As the browser check does: a finding quotes the page, and a picture shows it.
+    look: async (html) => (looked.push(html), { problems: [{ level: "look", what: `an address cut in two: ${/mailto:([^"]+)/.exec(html)[1]}` }], shots: [{ name: "phone", label: "on a phone", data: Buffer.from(html).toString("base64") }] }),
+    brief,
+    direction: { name: "Tins" },
+    screen: GOOD,
+  });
+  const sent = asked.flatMap((q) => q.content.map((c) => c.text ?? Buffer.from(c.source.data, "base64").toString())).join("\n");
+  assert.match(sent, /cut in two: nnnn@nnnnnnn\.nnn/);
+  // The project links hold the GitHub account's name; its profile on its own is a contact.
+  assert.doesNotMatch(sent, /wren@example\.org|github\.com\/wren-example(?!\/)/);
+  assert.equal(looked.length, 2, "the page kept is checked once more, with the real contacts");
+  assert.ok(looked[1].includes("wren@example.org") && made.html.includes("wren@example.org") && made.ok);
 });
 
 test("a page is taken out of an answer, and contacts are filled in escaped", () => {
@@ -110,6 +136,8 @@ test("the source check passes a clean page and names what is wrong with others",
   assert.match(check(doc(`<form><input type="password"></form>`)), /form[\s\S]*personal details/);
   assert.match(check(doc(`<script>fetch("/x")</script>`)), /connects to another address/);
   assert.match(check(doc(`<script>document.createElement("iframe")</script>`)), /frame made by script/);
+  assert.match(check(doc(`<button onclick="fetch(&quot;/x&quot;)">x</button>`)), /connects to another address/);
+  assert.equal(check(doc("<p>I teach dogs to fetch (sticks). See parent.document in the manual.</p>")), "");
   assert.match(check(doc("", `<style>a{animation:spin 1s infinite}</style>`)), /prefers-reduced-motion/);
   assert.match(check("<!doctype html><html><body></body></html>"), /no lang[\s\S]*no title[\s\S]*no viewport/);
 });
@@ -121,8 +149,10 @@ test("the word check finds missing projects and invented numbers and names", () 
   assert.match(whats(checkWords({ text: "Wren Okafor Handover", h1 }, brief)), /not on the page: Pill Song/);
   assert.match(whats(checkWords({ text: ok, h1: "Hello" }, brief)), /not in an h1/);
   assert.match(whats(checkWords({ text: `${ok} used by 12,000 wards`, h1 }, brief)), /not in the facts: 12000/);
+  assert.equal(whats(checkWords({ text: `${ok} 01 Start 02 Stop at 08:00`, h1 }, brief)), "", "steps and times of day claim nothing");
   assert.match(whats(checkWords({ text: ok, marked: "88", h1 }, brief), "look"), /marked as decoration: 88/);
-  assert.match(whats(checkWords({ text: `${ok}. I worked with Google Health on it`, h1 }, brief), "look"), /Google Health/);
+  assert.match(whats(checkWords({ text: `${ok}. I worked with Mercy Health on it`, h1 }, brief), "look"), /Mercy Health/);
+  assert.match(whats(checkWords({ text: ok, marked: "led a team at Mercy Health", h1 }, brief), "look"), /Mercy Health/);
 });
 
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), "custom-")), "ledger.jsonl");
