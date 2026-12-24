@@ -11,6 +11,8 @@
 //   ... results --run DIR                   who made what, the votes and the cost
 //   ... check FILE --person ines            the checks alone, on any page. Free.
 //
+// directions uses Opus unless --model says otherwise, page the model that made
+// the directions, and compare every model.
 // directions, page and compare spend money: they need ANTHROPIC_API_KEY and
 // stop at --cap dollars (default 5; compare must be given one). Everything is
 // written to builder-runs/, which git ignores, with a ledger of every request.
@@ -23,7 +25,7 @@ import { chromium } from "playwright";
 import { startBox } from "../lib/builder/custom/box.mjs";
 import { briefFor } from "../lib/builder/custom/brief.mjs";
 import { finish, makeIdeas, makePage, makeScreen, openLook } from "../lib/builder/custom/make.mjs";
-import { Budget, createAsk, MODELS } from "../lib/builder/custom/model.mjs";
+import { Budget, createAsk, DEFAULT_MODEL, MODELS } from "../lib/builder/custom/model.mjs";
 import { PROMPT_VERSION } from "../lib/builder/custom/prompts.mjs";
 import { reviewPage, shuffled } from "../lib/builder/custom/review.mjs";
 
@@ -72,7 +74,7 @@ function budget() {
   return new Budget({ cap, totalCap, ledger: path.join(RUNS, "ledger.jsonl") });
 }
 const models = () => {
-  const named = opt.model ?? (command === "compare" ? Object.keys(MODELS) : ["opus"]);
+  const named = opt.model ?? (command === "compare" ? Object.keys(MODELS) : [DEFAULT_MODEL]);
   const wrong = named.filter((m) => !MODELS[m]);
   if (wrong.length) stop(`No model "${wrong[0]}". There are: ${Object.keys(MODELS).join(", ")}`);
   return named;

@@ -29,7 +29,7 @@ Pages, pictures and the spending ledger go to `builder-runs/`, which git ignores
 | `model.mjs` | The only place that talks to a paid model: prices, spending caps, the ledger. |
 | `page.mjs` | Takes the page out of an answer, fills in contacts, embeds up to three Google Fonts families. |
 | `box.mjs` | The safety box a page runs in, and the local server for it. |
-| `check.mjs` | What code can tell about a page: facts, phone, keyboard, reduced motion, safety. |
+| `check.mjs` | What code can tell about a page: facts, phone, keyboard, reduced motion, safety, words that are cut in two or covered. It also photographs the page from top to bottom on a desktop and a phone, for the model to review. |
 | `make.mjs` | The steps in order: ideas, first screens, page, review. |
 | `review.mjs` | The page for voting without knowing which model made what. |
 
@@ -48,8 +48,16 @@ Safari and Firefox are not tested. The third part leans on Trusted Types, so che
 A browser can start a sandboxed frame before it has a size, about 1 load in 25 when measured.
 A page that measures itself then draws into nothing, so our script waits for a size and restarts the page.
 
+## Which model
+
+Opus, unless a command names another (`DEFAULT_MODEL` in `model.mjs`).
+On 2026-12-24 the owner saw a page by Opus and one by Fable for each of the five invented people, and would show off all ten.
+Those pages were made with this tool's prompts and checks on a Claude plan, not with an API key, so the real cost of a page is still to be measured.
+
 ## What it does not do yet
 
+- See every overlap. It reports words with something solid drawn over them, but not words drawn on top of a picture they should be beside, or anything under a canvas or a gradient. The model has to notice those in the pictures.
+- Photograph more than 12 screens of a page in each size. A longer page gets gaps between pictures.
 - Ask the interview: the answers are in the files.
 - Notice an invented claim made of ordinary words, or a number written as a word. A person must read the page.
 - Compare a page with earlier ones for sameness, or time it on a slow phone.
