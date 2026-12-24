@@ -70,6 +70,9 @@ export function siteScope(key) {
   return host;
 }
 
+/** The parts of a site key: more parts, further from the site's home page. */
+export const depth = (key) => key.split("/").length;
+
 /** A set of site keys that answers "is this the same site as one of them". */
 export class Known {
   /** @param {Iterable<string>} keys */

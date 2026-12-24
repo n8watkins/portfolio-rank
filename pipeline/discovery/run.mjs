@@ -35,7 +35,7 @@ import { createClient } from "@libsql/client";
 import { addFound, ensureDiscoveryTables, adoptRedirects, keptUrls, queue, reopenDue, seenKey, seenMany, settle } from "../../lib/discovery/sites.mjs";
 import { siteKeyOf } from "../../lib/grader/url.mjs";
 import { DISCOVERY_WEEK, weekOpen } from "../../lib/discovery/trial-week.mjs";
-import { asKnown, siteScope } from "./known.mjs";
+import { asKnown, depth, siteScope } from "./known.mjs";
 import { guardedFetch } from "../net-guard-node.mjs";
 import { checkPage } from "./check.mjs";
 import { filterPage, noteLabels } from "./filter.mjs";
@@ -172,17 +172,14 @@ export async function judgeRow(row, io) {
   return { key: row.key, status: "pending", finalKey: to.ok ? to.key : c.finalKey, finalUrl: c.finalUrl, siteKey: siteKeyOf(row.url), work: { evidence: c.evidence, priority: f.priority, field: f.field, notes: f.notes, trialRules: f.trialRules } };
 }
 
-/** The parts of a site key: more parts, further from the site's home page. */
-const depth = (key) => key.split("/").length;
-
 /**
  * Keeps each site once. `passed`: the rows that passed the checks (judgeRow), oldest first;
  * `known`: the sites on the list or taken off it (known.mjs); `kept`: the site keys discovery is
  * keeping from earlier runs; `hasRow`: whether an address has a row of its own.
  * Returns { keep, duplicates }. A row is a duplicate when its site is
- *   - on the list or taken off it, also since it was found,
+ *   - on the list or taken off it, also since it was found, and wherever its address leads by now,
  *   - kept by an earlier run at an address at least as near its home page (a home page found after
- *     one of its other pages is kept too: the listing takes one of them, list.mjs),
+ *     one of its other pages is kept too: the listing takes the nearer one, list.mjs),
  *   - kept by another row of this run, or
  *   - at an address that has a row of its own, which this row only leads to.
  * Of one site's rows the nearest to its home page is kept, and at the same page the site's own
@@ -199,7 +196,7 @@ export function keepOnce(passed, { known, kept, hasRow }) {
   const duplicates = [];
   for (const r of [...passed].sort((a, b) => place(a) - place(b) || leads(a) - leads(b))) {
     const site = siteScope(r.finalKey);
-    if (known.has(r.finalKey) || (nearest.get(site) ?? Infinity) <= place(r) || (leads(r) && hasRow(r.finalKey))) duplicates.push(r);
+    if (known.has(r.siteKey) || known.has(r.finalKey) || (nearest.get(site) ?? Infinity) <= place(r) || (leads(r) && hasRow(r.finalKey))) duplicates.push(r);
     else {
       keepAt(site, place(r));
       keep.push(r);

@@ -281,6 +281,10 @@ test("pages: a page of a site that was listed or taken off while it waited is a 
     const db = await fresh();
     await foundInOrder(db, waiting);
     assert.deepEqual((await run(db, [], web(), list(listed))).check.outcomes, { duplicate: 1 }, `${waiting} with ${listed}`);
+    // Also when the address leads on to another domain by now: that is where the site on the list went.
+    const moved = await fresh();
+    await foundInOrder(moved, waiting);
+    assert.deepEqual((await run(moved, [], web({ [waiting]: "https://alex-kim.com/" }), list(listed))).check.outcomes, { duplicate: 1 }, `${waiting} moved, with ${listed}`);
   }
   // Another project of the same GitHub account is another site.
   const db = await fresh();

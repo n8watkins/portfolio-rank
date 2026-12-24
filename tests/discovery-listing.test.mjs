@@ -229,12 +229,17 @@ test("listing plan: the owner's confirmations first and uncapped, then the rule'
   assert.deepEqual(back.added.map((a) => a.url), ["https://s7.dev/"]);
 });
 
-test("listing plan: each site is listed once, at whichever of its addresses was cleared first", () => {
+test("listing plan: each site is listed once, at its home page when that was cleared too", () => {
   const r = (url, decidedBy = RULE_ACTOR) => ({ key: url, url, name: null, decidedBy });
   const [home, about, en] = ["https://alexkim.dev/", "https://alexkim.dev/about", "https://alexkim.dev/en"];
-  // Two addresses of one site cleared: the first is listed, and the owner's confirmation goes before the rule's.
-  assert.deepEqual(planned([r(home), r(about)]), { list: [home], added: [home], duplicates: [about] });
+  // Several addresses of one site cleared: the nearest to its home page is listed, whichever was found first,
+  for (const rows of [[r(home), r(about)], [r(about), r(home)]]) assert.deepEqual(planned(rows), { list: [home], added: [home], duplicates: [about] });
+  for (const rows of [[home, about], [about, home]]) assert.deepEqual(planned(rows.map((u) => r(u, OWNER))), { list: [home], added: [home], duplicates: [about] });
+  assert.deepEqual(planned([r(about), r(en)]), { list: [about], added: [about], duplicates: [en] });
+  // the owner's confirmation before the rule's, and at the place of the one found first, when the day has room for one.
   assert.deepEqual(planned([r(home), r(about, OWNER)]), { list: [about], added: [about], duplicates: [home] });
+  assert.deepEqual(planned([r(about), r("https://sam.dev/"), r(home)], { perDay: 1 }), { list: [home], added: [home], duplicates: [about] });
+  assert.deepEqual(planned([r(about), r(home)], { perDay: 0 }), {});
   // Listed at another address while it waited, on either file, whoever cleared it. At the same address it is that listing.
   for (const files of [{ feed: [{ url: home }] }, { additions: [{ url: home }] }]) {
     assert.deepEqual(planned([r(about), r(en, OWNER)], files), { duplicates: [en, about] });
@@ -255,11 +260,15 @@ test("listing plan: each site is listed once, at whichever of its addresses was 
 test("listing plan: a site taken off stays off, unless the owner confirmed another address of it", () => {
   const r = (url, decidedBy = RULE_ACTOR) => ({ key: url, url, name: null, decidedBy });
   const [home, about] = ["https://alexkim.dev/", "https://alexkim.dev/about"];
-  // Taken off at another address while it waited: what the rule cleared stays off, either way round.
+  // Taken off at another address while it waited: what the rule cleared stays off, either way round,
   assert.deepEqual(planned([r(about)], { excluded: [{ url: home }] }), { excluded: [about] });
   assert.deepEqual(planned([r(home)], { excluded: [{ url: about }] }), { excluded: [home] });
+  // also when a third address of it is on the list: the reason kept is that it was taken off.
+  assert.deepEqual(planned([r(about)], { feed: [{ url: home }], excluded: [{ url: "https://alexkim.dev/en" }] }), { excluded: [about] });
   // The owner's word for one address counts for that address, as when a person's main page takes the place of one of its pages,
   assert.deepEqual(planned([r(home, OWNER)], { excluded: [{ url: about, kind: "not_portfolio" }] }), { list: [home], added: [home] });
+  // also while the entry of the page taken off is still in additions.json: that entry is not on the list,
+  assert.deepEqual(planned([r(home, OWNER)], { additions: [{ url: about }], excluded: [{ url: about, kind: "dead" }] }), { list: [home], added: [home] });
   // but not at the address that was taken off, however it is spelled, nor when its person asked for the site to be taken off.
   assert.deepEqual(planned([r(home, OWNER)], { excluded: [{ url: "https://www.alexkim.dev/index.html" }] }), { excluded: [home] });
   assert.deepEqual(planned([r(home, OWNER)], { excluded: [{ url: about, kind: "owner_request" }] }), { excluded: [home] });

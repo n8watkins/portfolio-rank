@@ -16,9 +16,12 @@
 //
 // The list has each site once: a cleared address is compared with the list
 // and the exclusions by site (known.mjs), as another address of its site may
-// have been listed, or taken off, while it waited. An address the owner
-// confirmed is kept out only when that address itself was taken off, or when
-// the person whose site it is asked for that.
+// have been listed, or taken off, while it waited. A site on the list is not
+// listed again, whoever cleared its other address. A site taken off stays off
+// at every address, except one the owner confirmed: that one is kept out only
+// when it was itself taken off, or when the person whose site it is asked for
+// that. Of one site's cleared addresses the nearest to its home page is
+// listed, the owner's before the rule's.
 //
 // Run by the daily upstream sync before it rebuilds the feed
 // (.github/workflows/sync-upstream.yml), so the additions go out with its
@@ -34,7 +37,7 @@ import { listKey } from "../list-key.mjs";
 import { excludedUrl, readJson } from "../exclusions.mjs";
 import { quotaDay } from "../quota-day.mjs";
 import { AUTO_LISTING, AUTO_LIST_PER_DAY } from "./confidence.mjs";
-import { siteScope } from "./known.mjs";
+import { depth, siteScope } from "./known.mjs";
 import { normalizeCandidate } from "./normalize.mjs";
 import { RULE_ACTOR, syncReviewDecisions } from "./route.mjs";
 
@@ -47,11 +50,14 @@ const placeOf = (url) => {
   return n.ok ? { page: n.key, site: siteScope(n.key) } : { page: listKey(url), site: listKey(url) };
 };
 
-/** The pages and the sites of a list's addresses. */
-const placesOf = (urls) => {
-  const places = urls.map(placeOf);
+/** The pages and the sites of a list's addresses; `out`: the pages to leave out. */
+const placesOf = (urls, out = new Set()) => {
+  const places = urls.map(placeOf).filter((p) => !out.has(p.page));
   return { pages: new Set(places.map((p) => p.page)), sites: new Set(places.map((p) => p.site)) };
 };
+
+/** One site's rows side by side, at the place of its oldest: the nearest to its home page first. */
+const homeFirst = (rows) => [...Map.groupBy(rows, (r) => placeOf(r.url).site).values()].flatMap((site) => site.sort((a, b) => depth(placeOf(a.url).page) - depth(placeOf(b.url).page)));
 
 /**
  * Pure: which rows to list now and what the files become.
@@ -62,8 +68,9 @@ const placesOf = (urls) => {
  * is on the list at another address, additions, feed }.
  */
 export function planDiscoveryAdditions({ approved, listed = [], listedToday = 0, perDay = AUTO_LIST_PER_DAY, additions, excluded, feed }) {
-  const on = placesOf([...feed, ...additions].map((e) => e.url));
   const off = placesOf(excluded.map((e) => excludedUrl(e) ?? ""));
+  // An entry taken off may still be in additions.json: it is not on the list.
+  const on = placesOf([...feed, ...additions].map((e) => e.url), off.pages);
   const askedOff = placesOf(excluded.filter((e) => e?.kind === "owner_request").map((e) => excludedUrl(e) ?? ""));
   // `settled`: this very address was confirmed by the owner or listed before, so another page of its site taken off does not count against it.
   const keptOut = (at, settled) => off.pages.has(at.page) || (settled ? askedOff : off).sites.has(at.site);
@@ -83,14 +90,14 @@ export function planDiscoveryAdditions({ approved, listed = [], listedToday = 0,
     restored.push(r);
   }
   // The owner's confirmations first, then the rule's, oldest first, inside the day's pace.
-  const owner = approved.filter((r) => r.decidedBy !== RULE_ACTOR);
-  const rule = approved.filter((r) => r.decidedBy === RULE_ACTOR);
+  const owner = homeFirst(approved.filter((r) => r.decidedBy !== RULE_ACTOR));
+  const rule = homeFirst(approved.filter((r) => r.decidedBy === RULE_ACTOR));
   let room = Math.max(0, perDay - listedToday);
   for (const r of [...owner, ...rule]) {
     const at = placeOf(r.url);
     const byRule = r.decidedBy === RULE_ACTOR;
     // Already on the list (the community list has it now): listed, and it takes no place in the pace.
-    if (on.pages.has(at.page) && !off.pages.has(at.page)) list.push(r);
+    if (on.pages.has(at.page)) list.push(r);
     else if (keptOut(at, !byRule)) excludedRows.push(r);
     else if (on.sites.has(at.site)) duplicates.push(r);
     else if (!byRule || room > 0) {
