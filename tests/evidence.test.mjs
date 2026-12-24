@@ -209,6 +209,22 @@ test("an unreachable page leaves stored evidence untouched on a link re-check", 
   assert.deepEqual(JSON.parse(String(after.facts)), RENDERED_FACTS);
 });
 
+test("an address that now shows somebody else's page gives a grade nothing to read, and a link re-check keeps what is stored", async () => {
+  const url = "https://ada.dev/";
+  const spam = "<title>EXAMPLEWIN99 | Situs Resmi SLOT88 &amp; Toto Online</title><h1>EXAMPLEWIN99</h1><p>Selamat datang di halaman resmi kami, buka setiap hari.</p>";
+  const fetchImpl = async () => new Response(spam, { status: 200, headers: { "content-type": "text/html" } });
+  for (const force of [false, true]) {
+    const db = await setup();
+    await insert(db, { url, ...(force ? { pageText: RENDERED_TEXT, facts: RENDERED_FACTS } : {}) });
+    const row = (await db.execute({ sql: "SELECT url, name, meta, page_text, facts FROM portfolios WHERE url = ?", args: [url] })).rows[0];
+    const out = await pageEvidence(db, row, { force, fetchImpl });
+    assert.equal(out.measured, false, `force=${force}`);
+    const after = (await db.execute({ sql: "SELECT page_text, facts FROM portfolios WHERE url = ?", args: [url] })).rows[0];
+    assert.equal(after.page_text, force ? RENDERED_TEXT : null);
+    assert.deepEqual(after.facts && JSON.parse(String(after.facts)), force ? RENDERED_FACTS : null);
+  }
+});
+
 test("a site with no page text is still measured, also by a link re-check", async () => {
   for (const force of [false, true]) {
     const db = await setup();

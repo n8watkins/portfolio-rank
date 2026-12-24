@@ -480,20 +480,21 @@ export { captureViewAsSeen };
  * judged. Returns { verdict, shown }: `shown` is what was judged
  * (./capture-blocked.mjs readBlockedInputs), `verdict` null or { status,
  * reason, needsReview }. In order: the main
- * document's HTTP status (httpVerdict), a parking page where the browser
- * ended up (./gate.mjs parkedPage on the page's address, its rendered HTML
- * `seenHtml`, text and title, as the plain pre-check reads the served one), then
+ * document's HTTP status (httpVerdict), a parking page or somebody else's
+ * page where the browser ended up (./gate.mjs parkedPage on the page's address,
+ * its rendered HTML `seenHtml`, its text and title, and the listed `name`, as
+ * the plain pre-check reads the served one), then
  * capturedBlocked. A page with no words, or only a canvas, video or image
  * (MEDIA_ONLY), is never stored as live: a flat frame is blocked as blank,
  * anything else goes to the owner's review (MEDIA_REVIEW_REASON).
  * @param {import("playwright").Page} page
  */
-async function judgeDesktop(page, doc, passes, seenText, seenHtml = "") {
+async function judgeDesktop(page, doc, passes, name, seenText, seenHtml = "") {
   const shown = await readBlockedInputs(page, seenText, seenText);
   const verdict = httpVerdict({ status: doc.status, cfMitigated: doc.cfMitigated, text: shown.text, title: shown.title, shown: { ...shown, ...passes } });
   if (verdict) return { verdict, shown };
-  // A parking page where the browser ended up, after the page's own redirects (./gate.mjs parkedPage).
-  const parked = parkedPage({ finalUrl: page.url(), html: seenHtml, text: shown.text, title: shown.title });
+  // A parking page or somebody else's page where the browser ended up, after the page's own redirects (./gate.mjs parkedPage).
+  const parked = parkedPage({ finalUrl: page.url(), html: seenHtml, text: shown.text, title: shown.title, name });
   if (parked) return { verdict: { status: "parked", reason: parked, needsReview: false }, shown };
   const blocked = capturedBlocked({ ...shown, ...passes });
   if (blocked === MEDIA_ONLY || (blocked === null && wordCount(shown.text) === 0)) {
@@ -719,7 +720,7 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
   run.storedGood = stored.good;
   const kept = (result) => (refresh || stored.good ? `${result}; the existing capture is kept` : result);
 
-  const gate = await httpGate(url);
+  const gate = await httpGate(url, { name });
   // A 401/403/429/503 or a TLS failure on the plain request is often a bot filter or a
   // certificate a browser accepts: the browser decides (./capture-steps.mjs), and the
   // status its main document ends on decides again below (httpVerdict).
@@ -953,12 +954,12 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
     // page text, and measured for the facts, so the three never disagree.
     const seen = await page.evaluate(readRenderedPage).catch(() => settled);
 
-    // Not the site (judgeDesktop): an error status, a parked domain, or a
-    // screen that after the passes, the waits and the scroll-through is
-    // still blocked (./capture-blocked.mjs). Nothing of it is stored,
-    // uploaded or graded (reject). A bot wall is not called broken: it is
-    // marked for the owner's review.
-    const desktop = await judgeDesktop(page, doc, { splash, modal, mode }, seen.text, seen.html);
+    // Not the site (judgeDesktop): an error status, a parked domain, a page
+    // that is somebody else's now, or a screen that after the passes, the
+    // waits and the scroll-through is still blocked (./capture-blocked.mjs).
+    // Nothing of it is stored, uploaded or graded (reject). A bot wall is not
+    // called broken: it is marked for the owner's review.
+    const desktop = await judgeDesktop(page, doc, { splash, modal, mode }, name, seen.text, seen.html);
     if (desktop.verdict) return reject(desktop.verdict);
     // The design reading (./design.mjs): the text contrast, the theme switch and the animation, on the
     // desktop page after the scroll-through and before the narrow view resizes it; the main colours from
