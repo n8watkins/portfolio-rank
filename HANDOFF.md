@@ -35,14 +35,13 @@ On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it i
    - Look at a sample and show the owner; delete nothing without their word.
 3. **Tidy the waiting list.** 44 sites already marked wrong are still in it.
 4. **Refresh `OWNER-TODO.md`**, which is out of date.
+5. **is-a.dev as a source, and ideas for a subdomain of our own.**
+   - The prompt is `docs/NEXT-SUBDOMAINS.md`: three parts that can run at the same time, beside the work above.
+   - The source is approved; our own subdomain is ideas only.
 
 ### Waits for the owner's yes
 
 - Listing the first 50 of the 597 approved sites, each one checked, then more in batches.
-- Adding is-a.dev as a discovery source.
-  Its public registry (`is-a-dev/register`, MIT) has about 14,000 plain subdomains.
-  In an even sample of 150, our checks cleared 64, left 24 unclear and dropped 62.
-  Read only the subdomain names: the registry files also hold contact details, which we do not want.
 - A project-quality test: AI rates the projects on about 50 portfolios, and the owner marks which are good. Give the cost first.
 - Turning discovery or automatic listing on, any delete, and any production switch.
 - Submissions #2, #4 and #7.
