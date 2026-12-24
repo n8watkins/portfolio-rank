@@ -54,7 +54,8 @@ On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it i
 8. **Two smaller faults in discovery, found in a review on 2026-12-24.**
    - `pipeline/discovery/check.mjs` keeps the address a page's script moved to, even when the server has no page there.
      The health check then gets an error 404.
-   - `scripts/discovery-trial-cleanup.mjs --restore` clears every held site without saying who cleared it, so the listing takes them all as confirmed by the owner. Fix this before anyone runs it.
+   - `scripts/discovery-trial-cleanup.mjs --restore` clears every held site without saying who cleared it, so the listing takes them all as confirmed by the owner.
+     Fix this before anyone runs it.
 
 ### Waits for the owner's yes
 

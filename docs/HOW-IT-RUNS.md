@@ -195,7 +195,7 @@ Each chain is a list of steps in the order they happen.
    Their review is the first gate.
 2. **The owner's confirmed relists go in first** (`sync-upstream.yml`, `pipeline/review-additions.mjs`).
    Sites you confirmed as portfolios on the review page that had left the list are added to `data/additions.json`.
-   Then the sites discovery cleared are added (`pipeline/discovery/list.mjs`): the ones you confirmed on the review page, and up to 150 a day that its code rule found clearly portfolios, oldest first (paused since 2026-12-21; see "Discovery" below).
+   Then the sites discovery cleared are added (`pipeline/discovery/list.mjs`): the ones you confirmed on the review page, and up to 150 a day that its code rule found clearly portfolios, oldest first (that part is off now; see "Discovery" below).
    Outside a discovery week it finds no new ones.
 3. **Our list is rebuilt** (`sync-upstream.yml`, `pipeline/generate_feed.py`).
    It is the community list, minus our exclusions, plus our additions, plus every site already on our list that the community list dropped (see "The community list drops a site" below).
@@ -669,7 +669,8 @@ Off until the next release: the is-a.dev names and their place in the queue (ste
 3. **Free check and filter** (`pipeline/discovery/check.mjs`, `filter.mjs`, `scope.mjs`): code drops known sites, obvious junk, blogs with no work in them and work that is not technical.
    Any technical work counts, not only software: design, product and project management, video editing, motion and 3D, data, QA, digital marketing, and AI agent work as software (the owner's rules of 2026-12-13, `docs/DISCOVERY.md` "What counts").
    A page the plain fetch sees as empty or thin (built by JavaScript) is opened once more in a real browser, at most 150 a run, and judged on what it draws, unless the little the plain fetch saw, often only a title, already gets it dropped.
-   A site found at several addresses is kept once, at the one nearest its home page; when that one is found in a later run, both wait and the listing takes it.
+   A site found at several addresses is kept once, at the one nearest its home page.
+   When that one is found in a later run, both wait and the listing takes it, unless the other is on the list already.
    "Projects", "Contact" and "Résumé" are read in the common languages; a page in Spanish, Portuguese and the other languages the word lists cover is judged like an English one, so local businesses drop, and a page in any other language with a person's name in its title goes to the owner.
    A company page with no person's name and a template's demo are dropped; a page behind a bot checkpoint goes to the owner.
    A page not in English, or built from a template, is kept with a note (its language and whether it links an English version; the template), not dropped.
@@ -687,7 +688,7 @@ Off until the next release: the is-a.dev names and their place in the queue (ste
    A site its owner removed from PortfolioRank is dropped for good.
 5. **Listing** (`sync-upstream.yml`, `pipeline/discovery/list.mjs`, in the daily sync; see "A new site" step 2).
    Cleared sites go into `data/additions.json`: the owner's at once, the rule's at most 150 a day, oldest first.
-   The rule's are paused since 2026-12-21 (`AUTO_LISTING` in `confidence.mjs`): they wait, and only the owner's are listed.
+   The rule's part is off since 2026-12-21 (`AUTO_LISTING` in `confidence.mjs`): the sites it clears wait, and only the owner's are listed.
    A site on the list is not listed again at another address: what the rule cleared is dropped, and an address the owner confirmed waits until the other one has left the list.
    A site that was taken off stays off at every address, except one the owner confirmed: that one is kept out only when it was itself taken off, or when the person whose site it is asked for that.
    From there a found site is like any listed site: captured and measured that night, ranked from its code score, then moved by people's votes.
