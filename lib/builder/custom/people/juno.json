@@ -1,0 +1,115 @@
+{
+  "note": "An invented person, for testing.",
+  "content": {
+    "schemaVersion": 1,
+    "profile": {
+      "name": "Juno Abara",
+      "headline": "Picture book maker and paper stage designer",
+      "summary": "I cut the paper first and find the story in the scraps. I make picture books and small stages for children who ask too many questions.",
+      "location": "Leeds, United Kingdom"
+    },
+    "projects": [
+      {
+        "id": "whale",
+        "title": "The Whale Who Kept the Post",
+        "summary": "A whale swallows a mail boat by mistake and decides to finish the round.",
+        "role": "Author and illustrator",
+        "url": "https://whale.example.org",
+        "tags": [
+          "Picture book"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "weather",
+        "title": "Grandmother's Weather",
+        "summary": "She keeps the clouds in a wardrobe and hangs them out on Mondays. Later played on a real stage with real string.",
+        "role": "Illustrator",
+        "tags": [
+          "Picture book",
+          "Theatre"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "moths",
+        "title": "The Moth Parade",
+        "summary": "A parade nobody sees, because it happens at the porch light at two in the morning. Cut from old night-blue envelopes.",
+        "role": "Author and illustrator",
+        "tags": [
+          "Picture book"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "foxes",
+        "title": "Forty Foxes",
+        "summary": "A toy shop window with forty paper foxes on one motor.",
+        "role": "Designer and maker",
+        "tags": [
+          "Window display"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "experience": [
+      {
+        "id": "self",
+        "title": "Illustrator and set maker",
+        "org": "Self-employed",
+        "start": "2016",
+        "end": "Present",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "education": [],
+    "skills": [
+      "Paper cutting",
+      "Illustration",
+      "Set design",
+      "Storytelling"
+    ],
+    "contact": [
+      {
+        "kind": "email",
+        "value": "juno@example.org",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ]
+  },
+  "answers": {
+    "knownFor": "I make picture books and paper stages. I want to be known for stories children act out afterwards.",
+    "proudest": "The Whale Who Kept the Post. A mother told me her son delivers letters in the bath.",
+    "outsideWork": "Swimming in cold lakes, and my grandmother's box of saved wrapping paper.",
+    "audience": "Children's publishers and theatres. They should see how I tell a story, then write.",
+    "taste": [
+      "loud",
+      "playful",
+      "bright",
+      "moving",
+      "handmade",
+      "dense"
+    ],
+    "wild": "crazy",
+    "loves": "Toy theatres, and the credits of old puppet films.",
+    "never": "Anything that looks like a tech company. No grey."
+  }
+}

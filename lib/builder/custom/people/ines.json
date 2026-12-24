@@ -1,0 +1,163 @@
+{
+  "note": "An invented person, for testing.",
+  "content": {
+    "schemaVersion": 1,
+    "profile": {
+      "name": "Ines Caldeira",
+      "headline": "Map engineer for people in motion",
+      "summary": "I build maps for people who are already on their way: on a deck, on a bike, in the rain, with one hand free.",
+      "location": "Setúbal, Portugal"
+    },
+    "projects": [
+      {
+        "id": "night-ferry",
+        "title": "Night Ferry",
+        "summary": "A live departure map for three ferry lines that keeps working after the signal drops.",
+        "role": "Lead engineer",
+        "url": "https://nightferry.example.org",
+        "tags": [
+          "TypeScript",
+          "MapLibre"
+        ],
+        "highlights": [
+          "Loads the whole timetable once, then needs no signal",
+          "Readable at arm's length, in the dark"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "kelp-watch",
+        "title": "Kelp Watch",
+        "summary": "Divers draw the edge of a kelp bed on a waterproof tablet, and the drawings line up over the years.",
+        "role": "Made with volunteer divers",
+        "url": "https://kelpwatch.example.org",
+        "tags": [
+          "WebGL",
+          "Postgres"
+        ],
+        "highlights": [
+          "Drawing works with gloves on",
+          "Every sighting stays credited to its diver"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "low-bridge",
+        "title": "Low Bridge",
+        "summary": "A route planner that knows how tall you are, and uses the tide to say which bridges you can pass under and when.",
+        "tags": [
+          "Python",
+          "Tide data"
+        ],
+        "highlights": [
+          "Says wait 40 minutes when waiting is quicker"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "fogbank",
+        "title": "Fogbank",
+        "summary": "A small open source map renderer for old phones that draws only what you can see.",
+        "repoUrl": "https://github.com/ines-example/fogbank",
+        "tags": [
+          "Rust",
+          "WebGL"
+        ],
+        "highlights": [
+          "Runs Night Ferry, Kelp Watch and Low Bridge"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "experience": [
+      {
+        "id": "porto",
+        "title": "Senior Map Engineer",
+        "org": "Marevia",
+        "start": "2021-03",
+        "end": "Present",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "gis",
+        "title": "GIS Developer",
+        "org": "Carta Aberta",
+        "start": "2017",
+        "end": "2021",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "education": [
+      {
+        "id": "u",
+        "school": "University of Lisbon",
+        "credential": "MSc Geographic Information Systems",
+        "end": "2017",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "skills": [
+      "TypeScript",
+      "Rust",
+      "WebGL",
+      "MapLibre",
+      "Postgres"
+    ],
+    "contact": [
+      {
+        "kind": "email",
+        "value": "ines@example.org",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "kind": "github",
+        "value": "https://github.com/ines-example",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ]
+  },
+  "answers": {
+    "knownFor": "I make maps for people who are moving. I want to be known for maps that work in bad weather with one hand free.",
+    "proudest": "Night Ferry, because people open it on a dark pier and it answers one question: is the last boat still coming?",
+    "outsideWork": "I sail a wooden boat older than I am, and I collect old paper sea charts.",
+    "audience": "Ferry companies and ocean groups. They should write to me.",
+    "taste": [
+      "quiet",
+      "playful",
+      "bright",
+      "moving",
+      "handmade",
+      "roomy"
+    ],
+    "wild": "crazy",
+    "loves": "Old nautical charts, with their pale blue shallows and tiny depth numbers.",
+    "never": "Dark mode dashboards, stock photos, and a skills bar chart."
+  }
+}
