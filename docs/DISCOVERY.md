@@ -16,8 +16,10 @@ To put them through this pipeline's code checks and filter by hand, set them bac
    Every address is normalized (`normalize.mjs`), checked against the list (`data/feed.json`, `additions.json`, `excluded.json`) and the seen-set (one primary-key read each), and new ones are written as `found`.
    Only then does the watermark move, so a crash never skips anything.
 2. **Recheck.** Dropped rows whose recheck date has come go back to `found`.
-3. **Check.** Up to `found` rows a run are fetched once (robots.txt first, private addresses refused), run through the code checks (`check.mjs`) and the topic filter (`filter.mjs`), under the rules in "What counts" below.
+3. **Check.** Up to `found` rows a run, oldest first with is-a.dev names last (see "is-a.dev" below), are fetched once (robots.txt first, private addresses refused), run through the code checks (`check.mjs`) and the topic filter (`filter.mjs`), under the rules in "What counts" below.
    Each becomes `dropped` with a reason, or `pending` with its evidence (title, description, headings, 1,200 characters of text, link counts, the person's name, a way to contact), its field of work, its notes and its trial rules.
+   An address that leads to a site we already have is dropped as `duplicate`, and one that leads to a new address moves there.
+   When a site and an address that leads to it are checked in the same run, the site is the one kept.
 4. **Route** (`route.mjs`, off unless `DISCOVERY_HANDOFF=on`).
    Each `pending` row goes where "Joining the list" below says: clearly a portfolio becomes `approved`, anything unsure becomes `review` with a row on `/admin/review`.
    A site its verified owner removed is dropped for good (`owner_removed`); one whose removal is only held stays `pending`, since the owner may still cancel.
@@ -139,13 +141,13 @@ Reddit, Lobsters and design showcases are left out on purpose: their terms or ro
   That is 28,018 writes (14,008 rows, as many index entries, and 2 for the cursor), 0.3% of Turso Free's 10 million a month, and 2.5 MB.
   So it is not split.
 
-**Order in the queue (proposed, not built; the owner decides).**
-Every source shares one queue, oldest first, at `found` (600) pages a run.
-The 15,800 or so already waiting take about 27 runs and stay ahead of is-a.dev, but anything another source finds after the first read would wait behind its 14,008 names too, about 23 more runs.
+**Order in the queue: last** (owner, 2026-12-24).
+A run checks every other source's sites first, oldest first, and is-a.dev names fill only the places left of its `found` (600) pages (`foundRows` in `run.mjs`).
+Without this, anything another source finds after the first read would wait behind 14,008 names, about 23 runs.
 About 43% of is-a.dev names pass, against 71% for GitHub topics and 46% for Hacker News comments in the pilot (measured under older rules, so only a rough comparison).
-The proposal: is-a.dev goes last, taking only the places in a run that no other source needs, and the others keep their order.
-Its cost: is-a.dev waits for as long as the others fill every run; if that lasts, keep it 100 places a run.
-Decide this before discovery runs again, since the first run reads the whole folder.
+The 15,800 or so already waiting take about 27 runs, so the first is-a.dev names are checked after that.
+The cost: is-a.dev waits for as long as the others fill every run; if that lasts, keep it 100 places a run.
+Only the check has this order: names that passed wait for the owner's review, and for the day's listings, by the date they were found, like any other site.
 
 ## The seen-set
 
@@ -233,7 +235,8 @@ Run it twice on the same file: the second run reads the same addresses and the s
 
 ## Tests
 
-`tests/discovery.test.mjs`: normalize, the seen-check, settle and rechecks, the filter on fixtures for each field (developer, video editor, motion designer, project manager, designer, data analyst, QA, a Spanish page, a blog, a photographer), the code checks (templates as notes, a video editor with only a Vimeo, the English-version signals), the notes kept through the route and the retired reasons refused, the notes column added to an older table, the sources' planning, is-a.dev with a stand-in GitHub (first read, names added since, 300 files or more, a tree cut short, skipped names), the watermark, old screen rows staying inert, the pilot import's verdicts, and one whole run with stand-ins for every source and page.
+`tests/discovery.test.mjs`: normalize, the seen-check, settle and rechecks, the filter on fixtures for each field (developer, video editor, motion designer, project manager, designer, data analyst, QA, a Spanish page, a blog, a photographer), the code checks (templates as notes, a video editor with only a Vimeo, the English-version signals), the notes kept through the route and the retired reasons refused, the notes column added to an older table, the sources' planning, is-a.dev with a stand-in GitHub (first read, names added since, 300 files or more, a tree cut short, skipped names) and its names checked last, the watermark, old screen rows staying inert, the pilot import's verdicts, and one whole run with stand-ins for every source and page.
 
 `tests/discovery-listing.test.mjs`: the joining rule (each signal on its own), the trial tag (which sites get it, and that it survives the route and the listing and stays out of the public files), the route (clear, unsure with reasons, the review queue's size, the owner's decisions, `/add` rows left alone), the listing (the owner's first, the day's pace, oldest first, exclusions, a lost entry written again), the review page's words for a discovery row, the trial report, and the cleanup (dry run, removal through the review queue with Undo, held rows, restore).
+`tests/discovery-known.test.mjs`: when an address is a site we already have, however it is spelled, and redirects: one site found under several addresses is kept once, whichever is checked first.
 `tests/owner-same-site.test.mjs` checks that the route drops a site its owner removed and waits on a held one.

@@ -10,9 +10,10 @@
 //                (one primary-key read each), and new ones are written as
 //                `found`; then, last, the watermark moves
 //   2. recheck   dropped rows whose recheck date has come go back to `found`
-//   3. check     up to caps.found `found` rows: one fetch each, the code
-//                checks and the language and topic filter; each becomes
-//                `dropped` (with a reason) or `pending` (with its evidence)
+//   3. check     up to caps.found `found` rows, is-a.dev names last: one
+//                fetch each, the code checks and the language and topic
+//                filter; each becomes `dropped` (with a reason) or `pending`
+//                (with its evidence)
 //   4. route     `pending` rows: clearly a portfolio -> `approved` (listed by
 //                pipeline/discovery/list.mjs in the daily sync, a capped
 //                number a day); anything with a question -> `review`, a row
@@ -169,6 +170,16 @@ export async function judgeRow(row, io) {
   return { key: row.key, status: "pending", finalKey: c.finalKey, finalUrl: c.finalUrl, siteKey: siteKeyOf(row.url), work: { evidence: c.evidence, priority: f.priority, field: f.field, notes: f.notes, trialRules: f.trialRules } };
 }
 
+/** The source whose rows are checked last (owner, 2026-12-24): is-a.dev's thousands of names arrive at once. */
+const LAST_SOURCE = "is-a-dev";
+
+/** Stage 3's rows, at most `limit`: every other source's, oldest first, then LAST_SOURCE's in the places left. */
+export async function foundRows(db, limit) {
+  const rows = await queue(db, "found", limit, { notSource: LAST_SOURCE });
+  if (rows.length < limit) rows.push(...(await queue(db, "found", limit - rows.length, { source: LAST_SOURCE })));
+  return rows;
+}
+
 const bump = (o, k, n = 1) => (o[k] = (o[k] ?? 0) + n);
 
 /**
@@ -206,24 +217,25 @@ export async function runDiscovery({ db, io, caps, sources = SOURCES, now = new 
   summary.recheck = await reopenDue(db, { now, limit: caps.recheck });
 
   // 3. Fetch once, code checks, language and topic filter.
-  const rows = await queue(db, "found", caps.found);
+  const rows = await foundRows(db, caps.found);
   const results = await mapLimit(rows, 8, (row) =>
     judgeRow(row, io).catch((e) => ({ key: row.key, status: "dropped", reason: "dead", detail: `check_crash:${String(e?.message ?? e).slice(0, 40)}` }))
   );
   // A page that redirects to a site already listed or rejected (by site, known.mjs), seen, or kept
-  // earlier in this run is a duplicate. One that ends on a new address moves there: see adoptRedirects.
+  // in this run is a duplicate. One that ends on a new address moves there: see adoptRedirects.
+  // Rows at their own address go first: a row that only leads to one of them is its duplicate, and
+  // judged before it would block it too, so the site would be lost.
   const known = asKnown(listed);
-  const finals = results.filter((r) => r.status === "pending" && r.finalKey !== r.siteKey);
-  const finalSeen = await seenMany(db, finals.map((r) => `https://${r.finalKey}`));
+  const redirected = (r) => r.finalKey !== r.siteKey;
+  const passed = results.filter((r) => r.status === "pending").sort((a, b) => redirected(a) - redirected(b));
+  const finalSeen = await seenMany(db, passed.filter(redirected).map((r) => `https://${r.finalKey}`));
   const keptFinal = new Set();
   const moves = [];
-  for (const r of results) {
-    if (r.status !== "pending") continue;
-    const redirected = r.finalKey !== r.siteKey;
-    const dup = keptFinal.has(siteScope(r.finalKey)) || (redirected && (known.has(r.finalKey) || finalSeen.has(seenKey(`https://${r.finalKey}`))));
+  for (const r of passed) {
+    const dup = keptFinal.has(siteScope(r.finalKey)) || (redirected(r) && (known.has(r.finalKey) || finalSeen.has(seenKey(`https://${r.finalKey}`))));
     keptFinal.add(siteScope(r.finalKey));
     if (dup) Object.assign(r, { status: "dropped", reason: "duplicate", detail: "duplicate_final_url", work: null });
-    else if (redirected) moves.push(r);
+    else if (redirected(r)) moves.push(r);
   }
   const adopted = await adoptRedirects(
     db,

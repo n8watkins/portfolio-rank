@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
-import { DISCOVERY_TABLES, addFound, seen } from "../lib/discovery/sites.mjs";
+import { DISCOVERY_TABLES, addFound, queue, seen } from "../lib/discovery/sites.mjs";
 import { GRADER_TABLES } from "../lib/grader/schema.mjs";
 import { normalizeCandidate } from "../pipeline/discovery/normalize.mjs";
 import { discoveryCaps, newItems, runDiscovery } from "../pipeline/discovery/run.mjs";
@@ -123,4 +123,64 @@ test("redirect: the row at the final address is the one that moves on, with the 
   await run(db, [], web({ "https://old-alex.dev/": "https://alexkim.dev/About" }));
   const r = await db.execute("SELECT status, source, url FROM discovery_sites WHERE status = 'pending'");
   assert.deepEqual(r.rows.map((x) => [x.status, x.source, x.url]), [["pending", "hn", "https://alexkim.dev/About"]]);
+});
+
+/** Every row by address, as { address: [status, reason] }: what is left of each site after a run. */
+const left = async (db, ...urls) => Object.fromEntries(await Promise.all(urls.map(async (u) => [new URL(u).host, await row(db, u).then((r) => r && [r.status, r.reason])])));
+/** Found at the given times, so the queue hands them to the run in this order. */
+const foundInOrder = async (db, ...urls) => {
+  for (const [i, url] of urls.entries()) await addFound(db, src(url), { now: new Date(NOW.getTime() - (urls.length - i) * 60_000) });
+  assert.deepEqual((await queue(db, "found", 50)).map((r) => r.url), urls);
+};
+
+test("redirect: a site found under both its addresses in one run is kept once, whichever comes first", async () => {
+  const [old, own] = ["https://old-alex.dev/", "https://alexkim.dev/"];
+  for (const order of [[old, own], [own, old]]) {
+    const db = await fresh();
+    await foundInOrder(db, ...order);
+    const s = await run(db, [], web({ [old]: own }));
+    assert.deepEqual(s.check.outcomes, { pending: 1, duplicate: 1 }, order.join(" then "));
+    assert.deepEqual(await left(db, old, own), { "old-alex.dev": ["dropped", "duplicate"], "alexkim.dev": ["pending", null] }, order.join(" then "));
+  }
+});
+
+test("redirect: several addresses of one site in one run leave one row, at the site's own address when it was found", async () => {
+  const [one, two, own] = ["https://one.dev/", "https://two.dev/", "https://alexkim.dev/"];
+  const to = { [one]: own, [two]: own };
+  for (const order of [[one, two, own], [one, own, two], [own, one, two]]) {
+    const db = await fresh();
+    await foundInOrder(db, ...order);
+    const s = await run(db, [], web(to));
+    assert.deepEqual(s.check.outcomes, { pending: 1, duplicate: 2 }, order.join(" then "));
+    assert.deepEqual((await left(db, own))["alexkim.dev"], ["pending", null], order.join(" then "));
+  }
+  // The address itself was never found: the first one found moves there, the second is its duplicate.
+  const db = await fresh();
+  await foundInOrder(db, one, two);
+  assert.deepEqual((await run(db, [], web(to))).check.outcomes, { pending: 1, duplicate: 1 });
+  assert.deepEqual(await left(db, one, two, own), { "one.dev": ["dropped", "duplicate"], "two.dev": ["dropped", "duplicate"], "alexkim.dev": ["pending", null] });
+});
+
+test("redirect: an address that leads to another path of a site found in the same run is that site", async () => {
+  const [old, own] = ["https://old-alex.dev/", "https://alexkim.dev/"];
+  for (const order of [[old, own], [own, old]]) {
+    const db = await fresh();
+    await foundInOrder(db, ...order);
+    assert.deepEqual((await run(db, [], web({ [old]: "https://alexkim.dev/en" }))).check.outcomes, { pending: 1, duplicate: 1 }, order.join(" then "));
+    assert.deepEqual(await left(db, old, own), { "old-alex.dev": ["dropped", "duplicate"], "alexkim.dev": ["pending", null] }, order.join(" then "));
+  }
+});
+
+test("redirect: when the site itself fails its check, the address that leads to it is still a duplicate and the site is looked at again", async () => {
+  const [old, own] = ["https://old-alex.dev/", "https://alexkim.dev/"];
+  const db = await fresh();
+  await foundInOrder(db, old, own);
+  const good = web({ [old]: own });
+  const s = await run(db, [], async (url) => {
+    if (url.startsWith(own)) throw Object.assign(new Error("fetch failed"), { cause: { code: "ECONNRESET" } });
+    return good(url);
+  });
+  assert.deepEqual(s.check.outcomes, { duplicate: 1, dead: 1 });
+  const again = await db.execute("SELECT url, reason FROM discovery_sites WHERE recheck_at IS NOT NULL");
+  assert.deepEqual(again.rows.map((r) => [r.url, r.reason]), [[own, "dead"]]);
 });

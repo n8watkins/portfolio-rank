@@ -1,7 +1,7 @@
 # Next: is-a.dev as a source, and a subdomain of our own
 
 A prompt for the next agent, written 2026-12-23.
-Part A is built and merged (#457); parts B and C are left, and they do not depend on each other.
+All three parts are done; only one count is left, and it needs the production database (see Part B).
 A cloud session reads `docs/NEXT-CLOUD.md` first.
 
 ## What the owner asked for
@@ -30,9 +30,12 @@ A cloud session reads `docs/NEXT-CLOUD.md` first.
 ### What our checks found
 
 - 22,088 records: 14,050 plain names, 1,908 nested names (`blog.someone`) and 6,130 service records that start with `_`.
-- In an even sample of 150 plain names, our discovery checks cleared 64, left 24 unclear and dropped 62.
-- That suggests about 6,000 usable portfolios, roughly 4,900 to 7,100.
-- None of the 150 was already on our list. Overlap with our own waiting list was not checked.
+- In an even sample of 500 plain names (2026-12-24), our discovery checks cleared 213, left 100 unclear and dropped 184; 3 were already on our list or taken off it. An earlier sample of 150 gave much the same shares.
+- That suggests about 6,000 of the 14,050 pass on their own, roughly 5,400 to 6,600.
+- Claude then looked at the pictures and text one by one. 206 of the 213 cleared sites are portfolios, and so are about 70 of the 100 unclear ones. About 15 of the 184 dropped were dropped wrongly.
+- 20 more of the dropped ones were never really seen: scripts draw the page, and the checks read only its title (`needsBrowser` in `pipeline/discovery/check.mjs` does not send them to the browser).
+- About 1 in 10 of the cleared sites had its owner's name read wrongly: a job title taken as a name, or a name cut short. Fix that before any of them is listed.
+- 42 of the 14,050 names are on our list or were taken off it. Overlap with our own waiting list was not checked.
 
 ## Part A: add the source (done in #457)
 
@@ -54,7 +57,12 @@ Goal: discovery reads is-a.dev names into its waiting list, and nothing is liste
 Done when: tests pass, a local dry run shows the names arriving once and not twice, and the pull request is merged.
 Discovery itself stays off; turning it on is the owner's decision.
 
-## Part B: a page to look through them (small)
+## Part B: a page to look through them (done 2026-12-24, except one count)
+
+The owner has the private page of 500 names; the counts are under "What our checks found".
+Left: how many of the names are already in our waiting list.
+A session on the owner's PC can count it without writing anything, by looking the names up with `seenMany` (`lib/discovery/sites.mjs`).
+The first real run shows it too: the names it reads, less the new ones and the 42 on our list.
 
 Goal: the owner can browse the sites that pass, on a phone, before any of them is listed.
 
@@ -65,7 +73,9 @@ Goal: the owner can browse the sites that pass, on a phone, before any of them i
 
 Done when: the owner has a link and a clear count of new, already known and failed sites.
 
-## Part C: should we offer our own subdomain? (ideas only)
+## Part C: should we offer our own subdomain? (done 2026-12-24, ideas only)
+
+The owner has the recommendation, and it is not kept in this public repository.
 
 Goal: a short recommendation the owner can say yes or no to.
 

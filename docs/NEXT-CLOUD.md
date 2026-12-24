@@ -42,6 +42,7 @@ Nobody has run this whole setup from start to finish yet, so correct this sectio
 **Internet**
 
 - By default only approved sites open: GitHub, package registries and a few others. Portfolio sites do not, so never treat a refused page as a dead site.
+- Even with the network opened, the machine cannot look up site names itself (pages load through a proxy). Discovery's own address check then calls every site `dns_not_found`, so do not believe that result either.
 
 ## Rules a cloud session does not get by itself
 
@@ -108,28 +109,21 @@ What was asked:
 
 Done when tests show a known set, an unknown set and a set still being uploaded each counted correctly.
 
-## Lane 2: should we offer our own subdomain? (research only)
+## Lane 2: should we offer our own subdomain? (done 2026-12-24)
 
-Do Part C of `docs/NEXT-SUBDOMAINS.md`, with these changes for a cloud session:
-
-- It needs sites outside the default list (Cloudflare's documentation, `publicsuffix.org`, domain registries). If they are refused, tell the owner which ones at the start, not at the end.
-- Answer its questions from official documentation, with a link for each fact and the date you read it.
-- Leave out the three name choices: the candidate names are private, and the PC session adds them.
-- Give the recommendation in your final message, not as a file or pull request here: it is a business plan and this repository is public.
-- Do not buy, register or build anything.
-
-Done when the owner can say yes or no from one page: what to offer, what it costs, the main risks and what must happen first.
+The owner has the one-page recommendation (Part C of `docs/NEXT-SUBDOMAINS.md`).
+It is a business plan and this repository is public, so it is not kept here.
+Do not buy, register or build anything before the owner's yes.
 
 ## Not for a cloud session
 
 These need keys, the production database, a browser on many sites, or the private folder, so they stay on the owner's PC:
 
-- Part B of `docs/NEXT-SUBDOMAINS.md`: the page of about 500 is-a.dev names, and the overlap with our waiting list.
+- How many is-a.dev names are already in our waiting list (what is left of Part B in `docs/NEXT-SUBDOMAINS.md`).
 - The list of dead sites whose pictures are due, for the owner to approve.
 - Looking through the 469 picture sets.
 - The 44 wrong sites still in the waiting list, and refreshing `OWNER-TODO.md`.
 
 ## Waits for the owner
 
-- Whether is-a.dev names go last in the discovery queue (`docs/DISCOVERY.md`, "is-a.dev"). Do not build it before they answer.
 - Everything under "Waits for the owner's yes" in `HANDOFF.md`.

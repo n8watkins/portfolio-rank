@@ -162,6 +162,10 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
 - **At most 150 found sites join the list a day, oldest first** (owner, 2026-12-13; the agent first proposed 50). Status: building (#387).
   The owner's own confirmations are not capped.
   Why: the nightly capture takes new sites before its 150 re-captures and the speed check warms 400 a day, and the whole list was re-measured in one go on 2026-12-09, so 150 a day stays inside what they do, and the pilot's clear sites (about 2,300) come in over about two and a half weeks instead of in one night.
+- **is-a.dev names are checked last** (owner, 2026-12-24: "Yes, put them last"). Status: built.
+  A discovery run checks every other source's sites first, and is-a.dev names take only the places left of its 600 pages.
+  Why: about 14,000 names arrive in one read, and fewer of them pass than from the other sources, so in one shared line they would hold up everything found after them for about 23 runs.
+  The review queue and the day's 150 listings keep their order, by the date a site was found.
 
 ## Grading
 
