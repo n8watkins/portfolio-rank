@@ -59,7 +59,10 @@ Nobody has run this whole setup from start to finish yet, so correct this sectio
 - In the pull request, say what you tested, what failed, and what you could not check.
 - Finish with a short summary for the owner in plain words; they read it on a phone.
 
-## Lane 1: delete a dead site's pictures after 30 days
+## Lane 1: delete a dead site's pictures after 30 days (done, with deleting still off)
+
+Both tasks are done, so there is nothing left in this lane for a cloud session.
+Their parts of the nightly summary start with the next release.
 
 **The rule (approved by the owner on 2026-12-23).**
 A site that stays down is hidden and keeps its pictures for 30 days.
@@ -77,7 +80,10 @@ Votes and ratings always stay.
 - `pipeline/shot-store.mjs` (`deleteAllShots`): deletes everything stored for one site.
 - `docs/HOW-IT-RUNS.md`, "A site stops working".
 
-**Task 1a: the cleanup**
+**Task 1a: the cleanup** (done, #461)
+
+Deleting is still off in code until the owner has seen the list.
+What was asked:
 
 - Count the 30 days from the day the site was hidden, not from its first failed check.
 - Check again just before deleting that the site is still hidden, so one that has just come back is left alone.
@@ -91,7 +97,10 @@ Votes and ratings always stay.
 
 Done when tests with a local database and a stand-in for storage cover: day 29 and day 30, a site that returns before and after the delete, a failed delete, the cap, and the default that deletes nothing.
 
-**Task 1b: report picture sets that belong to no site** (a second pull request, after 1a)
+**Task 1b: report picture sets that belong to no site** (done, `pipeline/unmatched-pictures.mjs`)
+
+How it decides is in `docs/HOW-IT-RUNS.md`, "Picture sets that belong to no site".
+What was asked:
 
 - 469 stored picture sets match no database row, and the nightly cleanup does not mention them.
 - Make the nightly summary count the sets whose key no row uses, and list the first few keys.

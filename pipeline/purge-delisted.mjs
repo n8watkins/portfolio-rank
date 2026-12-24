@@ -9,6 +9,9 @@
 // Also the pictures of sites hidden for 30+ days (pipeline/hidden-pictures.mjs).
 // DELETING THOSE IS OFF, in code: the run only lists the sites and counts.
 //
+// Last, a count of the stored picture sets that no row uses
+// (pipeline/unmatched-pictures.mjs). It only reports and cannot delete.
+//
 // Usage: node pipeline/purge-delisted.mjs [--dry-run]
 import fs from "fs";
 import path from "path";
@@ -18,6 +21,7 @@ import { deleteAllShots, imagesBucket, listShots } from "./shot-store.mjs";
 import { cleanHiddenPictures, hiddenPicturesReport } from "./hidden-pictures.mjs";
 import { readList } from "./list-util.mjs";
 import { RETAIN_DAYS, sweepOldImages, sweepRows } from "./old-images.mjs";
+import { unmatchedPictures, unmatchedPicturesReport } from "./unmatched-pictures.mjs";
 
 const ROOT = path.join(import.meta.dirname, "..");
 const DRY = process.argv.includes("--dry-run");
@@ -81,6 +85,17 @@ if (images && !DRY) {
     md += `\nOld image versions: sweep failed (${String(e?.message ?? e).slice(0, 120)}); the next night tries again.\n`;
   }
 }
-console.log(md);
-if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md}\n`);
+const summary = (text) => {
+  console.log(text);
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
+};
+summary(md);
+
+// Once what was deleted is written down: the picture sets no row uses (pipeline/unmatched-pictures.mjs), which gets
+// a listing and nothing else of the storage. A count that fails is said in the summary and as a warning, and leaves
+// the job green: nothing is half done, and a red job makes the fallback run the whole health check again.
+const listPage = (bucket, token, signal) => s3.send(new commands.ListObjectsV2Command({ Bucket: bucket, ContinuationToken: token }), { abortSignal: signal });
+const unmatched = await unmatchedPictures(db, { buckets, listPage });
+if (unmatched.error) console.log(`::warning::The picture sets that belong to no site were not counted: ${unmatched.error}`);
+summary(unmatchedPicturesReport(unmatched));
 process.exit(result.failed || hiddenFailed || sweepFailed ? 1 : 0);
