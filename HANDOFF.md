@@ -38,7 +38,8 @@ On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it i
 4. **Refresh `OWNER-TODO.md`**, which is out of date.
 5. **is-a.dev as a source, and ideas for a subdomain of our own.**
    - The source is built and merged (#457). It has not yet run against GitHub's live API, and discovery is still off.
-   - Left in `docs/NEXT-SUBDOMAINS.md`: Part B, a private page to look through the names, and Part C, a recommendation on our own subdomain (ideas only).
+   - Left in `docs/NEXT-SUBDOMAINS.md`: Part B, a private page to look through the names.
+   - Our own subdomain is answered in `docs/SUBDOMAINS.md`, with a recommended build order that waits for the owner's yes.
 
 ### Waits for the owner's yes
 

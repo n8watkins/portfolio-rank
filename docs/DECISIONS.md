@@ -849,6 +849,9 @@ The owner's overall rule (2026-11-10): keep it simple, don't overbuild.
 
 ## Infrastructure
 
+- **Hosted portfolio pages get a separate domain, never `portfoliorank.dev`** (owner, 2026-12-24). Status: planned; the domain, its DNS and the build each wait for the owner's yes.
+  Names are for pages we draw and host with the builder, and each belongs to the account, not to the GitHub username; names people point anywhere are ruled out ([SUBDOMAINS.md](SUBDOMAINS.md)).
+  Why: one bad page can get a whole domain blocked by browsers, and that must not reach the main site.
 - **Stay on Turso for now; D1 is the reference alternative** (owner, 2026-11-10). Status: decided.
   Revisit when Turso's free limits get close; by then paying for a database may be the answer anyway.
   The limits, our projected use and the fixes that keep us under them are in [COSTS.md](COSTS.md); the D1 comparison and a backup restore test are in [ASSUMPTIONS.md](ASSUMPTIONS.md).
