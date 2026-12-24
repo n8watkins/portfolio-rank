@@ -4,7 +4,8 @@ The owner looked at the four fixed designs on 2026-12-24 and found them decent, 
 The new direction: we ask people who they are and what they love, and a top AI model designs a page made for them.
 The owner approved this direction and this level after seeing three sample pages, each made from the interview answers of an invented person.
 
-**Nothing here is built.**
+**Nothing here is on the site.**
+Phase 1 has a local trial tool, in pull request 463.
 The direction is approved; the details below are proposals, and each phase waits for the owner's yes.
 [BUILDER.md](BUILDER.md) describes what exists today.
 
@@ -98,6 +99,17 @@ Give the same five briefs to each candidate, hide which made what, and have the 
 Candidates: Claude Fable 5.2, Claude Opus 5.6, and the best current OpenAI and Google models.
 Keep the model behind one setting, so it can change when a better one appears.
 
+**Result on 2026-12-24: start with Opus 5.6.**
+Opus and Fable each made a page for the same five invented people, and the owner would show off all ten.
+With no difference in the votes, the cheaper model wins; Fable could be a paid extra later.
+This was one judge and five invented people, and the owner voted on all ten at once, so ask a few others before relying on it.
+OpenAI and Google models were not tried.
+
+What else the ten pages showed:
+
+- All ten passed the automatic checks, yet four had a small visible fault: a covered title, a word or an email address cut in two, two controls overlapping. The model had only been shown the first screen. The tool now shows it the whole page and checks for cut and covered words.
+- For two of the five people, both models had nearly the same idea. The "not a repeat" check matters.
+
 **Privacy:** résumés and answers are private, so Gemini's free tier is out ([DECISIONS.md](DECISIONS.md), "Free tier everywhere").
 Claude Fable 5.2 and Opus 5.6 both require 30 days of data retention at Anthropic, so the privacy page must say that before anyone uses this.
 Check the same for any other provider.
@@ -117,6 +129,11 @@ The three samples were 14 to 19 KB each; the token counts below are assumptions 
 | Ten changes | 150,000 | 50,000 | $1.60 | $3.20 |
 | **With ten changes** | | | **$3.72** | **$7.44** |
 
+**From the ten test pages, on 2026-12-24:** about $1.60 a page with Opus and $4.00 with Fable at these prices.
+They were made on a Claude plan, not with an API key, so this is still an estimate: token counts from the logs, minus what the plan's own app added.
+Each run drew one first screen instead of three, had prompt caching, and showed the model fewer pictures than the tool does now.
+One run with a key will give the real cost.
+
 Reusing the unchanged part of each request (prompt caching) should lower this.
 Every account needs a hard limit on builds and changes, and the whole feature needs a daily spending cap that stops new builds.
 Both must exist before the first outside person uses it.
@@ -125,7 +142,7 @@ Both must exist before the first outside person uses it.
 
 | Phase | What | Done when |
 | --- | --- | --- |
-| 1. Prove it | A local tool: a brief goes in, three directions and a checked page come out. Run the model comparison with invented people | The owner would show off at least four of five pages, and the real cost per page is known |
+| 1. Prove it | A local tool: a brief goes in, three directions and a checked page come out. Run the model comparison with invented people | The owner would show off at least four of five pages, and the real cost per page is known. The first half is met (2026-12-24); the cost still needs a run with a key |
 | 2. Prove the box | The shell on a test address, tried on a real iPhone, an Android phone and Firefox | Nothing gets out, and the pages still feel right |
 | 3. Real people | Five to ten volunteers do the interview, with us running the tool by hand | Most of them want to publish the result |
 | 4. The product | Sign-in, saved drafts, the interview, change by talking, undo, limits | Someone finishes a page alone, on a phone |
