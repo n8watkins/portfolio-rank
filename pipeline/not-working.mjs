@@ -9,9 +9,11 @@
 // answers with the wrong thing (a parked or for-sale page, a blank page, a
 // redirect to a social profile, a blocked capture of a site that never had a
 // good one) and a duplicate of another entry. It leaves the AI's work at once,
-// and the site itself a day later if it still fails. Nothing is deleted on
-// the way: the row, the grade, the votes, the ratings and the screenshots
-// stay, so a site that passes again comes back exactly as it was. Nobody is
+// and the site itself a day later if it still fails. Nothing is deleted when
+// it is hidden: the row, the grade, the votes, the ratings and the screenshots
+// stay, so a site that passes again comes back exactly as it was. After 30
+// days hidden its pictures are due to go (./hidden-pictures.mjs; deleting is
+// off, in code), and a site back after that is captured again. Nobody is
 // emailed about it and nothing goes to the owner's review queue.
 //
 //   live --first failed check--> failing (health 'suspect', stage 1):

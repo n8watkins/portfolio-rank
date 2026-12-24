@@ -363,7 +363,7 @@ Nothing at any step writes a row to your review page.
 3. **Re-check the next day: the temporary pool.**
    Still failing: the site goes into the temporary pool.
    It is hidden from browse, search, the leaderboard, the tiers, the games and the sitemap, and its profile page answers "not found" (`lib/hidden.mjs`).
-   Nothing is deleted: its rank, votes, grade and captures stay.
+   Nothing is deleted when it is hidden: its rank, votes, grade and captures stay.
    Two failures on one day never hide a site: the hiding check comes at least a day after the first failure, and a week after it for a blank page, a blocked capture, a redirect to a social profile, a duplicate, a placeholder page or the browser's error page (weak evidence the checker itself can cause).
    No more than 20 sites are hidden in any 24 hours, oldest first failure first, and no more than 5 of those weak verdicts; the rest wait their turn, still shown, and are hidden as places free (36 dead sites: 20 one day, 16 the next).
    This is the ordinary pace and sends you nothing; `/admin/health-pool` shows who is waiting.
@@ -379,6 +379,19 @@ Nothing at any step writes a row to your review page.
 4. **Keep re-checking** (hourly, when due): daily for the first 7 days, weekly to day 30, then monthly.
    Every night one plain request also goes to each hidden site; if it answers with words, its full re-check comes within the hour.
    A check that passes brings the site straight back, exactly as it was, tier included.
+   **Day 30 hidden: its pictures (deleting is OFF, in code).**
+   Your rule (2026-12-23): a site that stays hidden keeps its pictures for 30 days, then all of them are deleted; its address, name, reason, dates, grade, votes and ratings stay, and the checks go on to day 90.
+   Today the nightly job (`health.yml`, `pipeline/purge-delisted.mjs`, which calls `pipeline/hidden-pictures.mjs`) only prints the sites that are due and how many files each has, in its run summary.
+   It deletes nothing until you approve that list and a pull request sets `DELETE_HIDDEN_PICTURES` to `true` in `pipeline/hidden-pictures.mjs`; no setting or variable can turn it on.
+   Once it is on:
+   - The 30 days count from the day the site was hidden, not from its first failed check. A capture made while it was hidden gets 30 days of its own.
+   - Each site is checked again in the same database write that takes the pictures off its row, so one that has just come back is left alone. The files go after that write, so no page, share image or list names a deleted picture.
+   - At most 20 sites a run, the longest hidden first. When more than 5% of the listed sites are due, the run refuses, deletes nothing and fails the job.
+   - The first run may find that many, because sites hidden over the past 90 days are all due at once. The printed list says so when it would refuse.
+   - A delete that fails partway fails the job, and the next night finishes it first (table `picture_deletes`). It only deletes files older than its own start, so it never touches a newer capture.
+   - A site that comes back after its pictures went is captured again by the next nightly capture. It shows without its own picture until then. If only its measured signals put it in the tiers, it rejoins them after that capture; one with a grade rejoins at once.
+   - A blog post or newsletter email that shows a screenshot of the site leaves it out from then on. The files of such a site wait 14 more days, because cached blog pages may still name them.
+   - Duplicates, and sites with a row waiting on your review page, are not touched: their pictures go only with their row (step 8).
 5. **Day 90.**
    One more check is made on day 90.
    Only a check made on or after day 90 that fails sends the site to the archive.
@@ -389,7 +402,7 @@ Nothing at any step writes a row to your review page.
    It counts as back only when the page carries the listed person's whole name, together and in order, in its title or its opening text (not its address; a name in Chinese or Japanese as written; a one-word name in the title or the first heading), so a lapsed domain someone else bought does not come back under the old name; otherwise it stays archived and `/admin/health-pool` shows what was found.
    It comes back as a new site, whenever that is, because we cannot know it is the same site (your rule, 2026-11-23: "It can't keep its own votes."): captured, measured and ranked from code like a site listed for the first time, with none of the old site's votes, rating, tier, grade, face-offs, likes, claim or review decisions.
    The old site's rows are kept as history under a closed-off key, `archived:<day>:<address>`, which nothing lists (`pipeline/archive-return.mjs`); no other site's rating moves for it.
-   A site back from the temporary pool (step 4) is different: the same site after a bad spell, back exactly as it was.
+   A site back from the temporary pool (step 4) is different: the same site after a bad spell, back exactly as it was (with new pictures, if its old ones had been deleted).
    Not-a-portfolio removals, owner requests and duplicates are never checked this way.
 8. **Delisted rows are purged** (`health.yml`, `pipeline/purge-delisted.mjs`): a row off the list for 30 days is deleted with its screenshots, but only when we removed the site (it is in `data/excluded.json`) or the row is an old spelling of a listed site.
    Any other delisted row is kept and counted in the run summary.
@@ -407,7 +420,7 @@ So the order is:
    The age is the file's own upload time, so a capture still running is never touched; a row whose version cannot be read, or a file with no upload time, is skipped.
 No cache purge is needed: a cached page keeps working because its pictures still exist, and a rebuilt page names the new ones.
 Cost: at most one extra version per site for 14 days (four AVIF files plus up to three first-five pictures).
-A delisted site's pictures still go within 30 days: the purge deletes everything under its shot key (`deleteAllShots`) and does not wait for the sweep.
+A delisted site's pictures still go within 30 days, if they did not go earlier (step 4): the purge deletes everything under its shot key (`deleteAllShots`) and does not wait for the sweep.
 
 No one is emailed at any step.
 You see the pool, the archive and what came back in the last 30 days on `/admin/health-pool`.
