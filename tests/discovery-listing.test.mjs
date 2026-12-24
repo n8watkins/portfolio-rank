@@ -159,16 +159,22 @@ test("route: clear sites are cleared by the rule; unsure ones go to the owner wi
 });
 
 test("route: a clear site is cleared however many unsure ones wait before it", async () => {
-  const db = await freshDb();
-  // Seven unsure names found at one moment, as is-a.dev's first read gives them, then a clear site; three rows to a query.
-  const names = Array.from({ length: 7 }, (_, i) => `https://n${i}.is-a.dev/`);
-  await addFound(db, names.map((url) => ({ url, source: "is-a-dev" })), { now: NOW });
-  await settle(db, names.map((u) => ({ key: seenKey(u), status: "pending", work: { evidence: { ...CLEAR, contact: false }, field: "software" } })), { now: NOW });
-  await pending(db, [{ url: "https://clear.dev/" }], NEXT_DAY);
+  const waiting = async (unsure) => {
+    const db = await freshDb();
+    // Unsure names found at one moment, as is-a.dev's first read gives them, then a clear site.
+    const names = Array.from({ length: unsure }, (_, i) => `https://n${i}.is-a.dev/`);
+    await addFound(db, names.map((url) => ({ url, source: "is-a-dev" })), { now: NOW });
+    await settle(db, names.map((u) => ({ key: seenKey(u), status: "pending", work: { evidence: { ...CLEAR, contact: false }, field: "software" } })), { now: NOW });
+    await pending(db, [{ url: "https://clear.dev/" }], NEXT_DAY);
+    return db;
+  };
+  const many = await waiting(1000);
+  assert.equal((await route(many, { now: NEXT_DAY })).approved, 1);
+  assert.equal((await seen(many, "https://clear.dev/")).status, "approved");
+  // Three rows to a query: none is read twice or left out, and the next run goes through the waiting ones again.
+  const db = await waiting(7);
   const out = await route(db, { now: NEXT_DAY, waitingMax: 2, pageSize: 3 });
   assert.deepEqual([out.approved, out.review, out.waiting], [1, 2, 5]);
-  assert.equal((await seen(db, "https://clear.dev/")).status, "approved");
-  // Nothing was read twice or left out: the rest still wait, and the next run goes through them again.
   assert.deepEqual([(await route(db, { now: NEXT_DAY, waitingMax: 2, pageSize: 5 })).waiting, (await route(db, { now: NEXT_DAY, waitingMax: 9, pageSize: 1 })).review], [5, 5]);
 });
 
