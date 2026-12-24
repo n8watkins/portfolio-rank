@@ -14,6 +14,8 @@
 //                           `user.github.io/a` does not reject
 //                           `user.github.io/b`, nor the root; it does cover
 //                           `user.github.io/a/docs`.
+//   a person's own space    (people.uni.edu/~ann) one site per host and
+//                           `~name`, on any host, for the same reason.
 //   a path-significant host (PATH_SIGNIFICANT below) one site per full
 //                           path: many unrelated people live under the same
 //                           host, so the host alone must never match.
@@ -64,7 +66,7 @@ export function siteScope(key) {
   const host = slash < 0 ? key : key.slice(0, slash);
   const segments = slash < 0 ? [] : key.slice(slash + 1).split("/").filter(Boolean);
   if (hostIn(host, PATH_SIGNIFICANT)) return segments.length ? `${host}/${segments.join("/")}` : host;
-  if (PROJECT_PAGE_HOST.test(host)) return segments.length ? `${host}/${segments[0]}` : host;
+  if (PROJECT_PAGE_HOST.test(host) || segments[0]?.startsWith("~")) return segments.length ? `${host}/${segments[0]}` : host;
   return host;
 }
 

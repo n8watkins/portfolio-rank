@@ -192,6 +192,16 @@ function dataDir({ feed = [{ name: "Old", url: "https://old.dev/" }], additions 
   return dir;
 }
 
+/** Who confirms a site on the review page. */
+const OWNER = "admin:owner";
+
+/** The addresses planDiscoveryAdditions lists, adds, drops as duplicates and keeps out: only the groups that are not empty. */
+function planned(approved, files = {}) {
+  const p = planDiscoveryAdditions({ approved, additions: [], excluded: [], feed: [], ...files });
+  const groups = { list: p.list, added: p.added, duplicates: p.duplicates, excluded: p.excludedRows };
+  return Object.fromEntries(Object.entries(groups).flatMap(([k, rows]) => (rows.length ? [[k, rows.map((x) => x.url)]] : [])));
+}
+
 test("listing plan: the owner's confirmations first and uncapped, then the rule's oldest first within the day's pace", () => {
   const r = (n, decidedBy = RULE_ACTOR) => ({ key: String(n), url: `https://s${n}.dev/`, name: `S ${n}`, decidedBy });
   const p = planDiscoveryAdditions({
@@ -211,6 +221,60 @@ test("listing plan: the owner's confirmations first and uncapped, then the rule'
   // A listed row whose entry is missing comes back, unless an exclusion keeps it out.
   const back = planDiscoveryAdditions({ approved: [], listed: [r(7), r(8)], additions: [], excluded: [{ url: "https://s8.dev/" }], feed: [] });
   assert.deepEqual(back.added.map((a) => a.url), ["https://s7.dev/"]);
+});
+
+test("listing plan: each site is listed once, at whichever of its addresses was cleared first", () => {
+  const r = (url, decidedBy = RULE_ACTOR) => ({ key: url, url, name: null, decidedBy });
+  const [home, about, en] = ["https://alexkim.dev/", "https://alexkim.dev/about", "https://alexkim.dev/en"];
+  // Two addresses of one site cleared: the first is listed, and the owner's confirmation goes before the rule's.
+  assert.deepEqual(planned([r(home), r(about)]), { list: [home], added: [home], duplicates: [about] });
+  assert.deepEqual(planned([r(home), r(about, OWNER)]), { list: [about], added: [about], duplicates: [home] });
+  // Listed at another address while it waited, on either file, whoever cleared it. At the same address it is that listing.
+  for (const files of [{ feed: [{ url: home }] }, { additions: [{ url: home }] }]) {
+    assert.deepEqual(planned([r(about), r(en, OWNER)], files), { duplicates: [en, about] });
+    assert.deepEqual(planned([r(home)], files), { list: [home] });
+  }
+  // Projects of one GitHub account are sites of their own, and /index.html is the home page.
+  const [root, one, two, inside] = ["https://alex.github.io/", "https://alex.github.io/one", "https://alex.github.io/two", "https://alex.github.io/one/docs"];
+  assert.deepEqual(planned([r(two), r(inside)], { feed: [{ url: one }] }), { list: [two], added: [two], duplicates: [inside] });
+  assert.deepEqual(planned([r(root)], { feed: [{ url: `${root}index.html` }] }), { list: [root] });
+  // A link page's address is one person's, never the whole platform's.
+  assert.deepEqual(planned([r("https://linktr.ee/ann", OWNER)], { feed: [{ url: "https://linktr.ee/bob" }], excluded: [{ url: "https://linktr.ee/cy", kind: "owner_request" }] }), { list: ["https://linktr.ee/ann"], added: ["https://linktr.ee/ann"] });
+  // A duplicate uses no place in the day's pace.
+  assert.deepEqual(planned([r(home), r(about), r("https://sam.dev/")], { perDay: 2 }), { list: [home, "https://sam.dev/"], added: [home, "https://sam.dev/"], duplicates: [about] });
+  // A listed row is not put back when the list has the site at another address.
+  assert.deepEqual(planned([], { listed: [r(home)], feed: [{ url: about }] }), {});
+});
+
+test("listing plan: a site taken off stays off, unless the owner confirmed another address of it", () => {
+  const r = (url, decidedBy = RULE_ACTOR) => ({ key: url, url, name: null, decidedBy });
+  const [home, about] = ["https://alexkim.dev/", "https://alexkim.dev/about"];
+  // Taken off at another address while it waited: what the rule cleared stays off, either way round.
+  assert.deepEqual(planned([r(about)], { excluded: [{ url: home }] }), { excluded: [about] });
+  assert.deepEqual(planned([r(home)], { excluded: [{ url: about }] }), { excluded: [home] });
+  // The owner's word for one address counts for that address, as when a person's main page takes the place of one of its pages,
+  assert.deepEqual(planned([r(home, OWNER)], { excluded: [{ url: about, kind: "not_portfolio" }] }), { list: [home], added: [home] });
+  // but not at the address that was taken off, however it is spelled, nor when its person asked for the site to be taken off.
+  assert.deepEqual(planned([r(home, OWNER)], { excluded: [{ url: "https://www.alexkim.dev/index.html" }] }), { excluded: [home] });
+  assert.deepEqual(planned([r(home, OWNER)], { excluded: [{ url: about, kind: "owner_request" }] }), { excluded: [home] });
+  // The address the list has stays that listing when another page was taken off; taken off itself, it is off.
+  assert.deepEqual(planned([r(home)], { feed: [{ url: home }], excluded: [{ url: about }] }), { list: [home] });
+  assert.deepEqual(planned([r(home)], { additions: [{ url: home }], excluded: [{ url: home }] }), { excluded: [home] });
+  // A listed row whose entry went missing follows the same rule as the owner's word.
+  assert.deepEqual(planned([], { listed: [r(home)], excluded: [{ url: about, kind: "not_portfolio" }] }), { added: [home] });
+  for (const e of [{ url: home, kind: "not_portfolio" }, { url: about, kind: "owner_request" }]) assert.deepEqual(planned([], { listed: [r(home)], excluded: [e] }), {});
+});
+
+test("listing: another address of a listed site is dropped as a duplicate and stops waiting", async () => {
+  const db = await freshDb();
+  await pending(db, ["https://alexkim.dev/", "https://alexkim.dev/about", "https://sam.dev/"].map((url) => ({ url })));
+  await route(db, { now: NOW });
+  const dir = dataDir({ additions: [] });
+  const r = await listDiscovered(db, { dataDir: dir, now: NOW, perDay: 1 });
+  assert.deepEqual([r.listed, r.added, r.duplicates, r.excluded, r.waiting], [1, 1, 1, 0, 1]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, "additions.json"), "utf8")).map((a) => a.url), ["https://alexkim.dev/"]);
+  const about = await seen(db, "https://alexkim.dev/about");
+  assert.deepEqual([about.status, about.reason], ["dropped", "duplicate"]);
 });
 
 test("listing: at most the day's pace, oldest first; the next day carries on; files are written before rows are marked", async () => {

@@ -13,7 +13,7 @@
 //   3. check     up to caps.found `found` rows, is-a.dev names last: one
 //                fetch each, the code checks and the language and topic
 //                filter; each becomes `dropped` (with a reason) or `pending`
-//                (with its evidence)
+//                (with its evidence), and each site is kept once (keepOnce)
 //   4. route     `pending` rows: clearly a portfolio -> `approved` (listed by
 //                pipeline/discovery/list.mjs in the daily sync, a capped
 //                number a day); anything with a question -> `review`, a row
@@ -32,7 +32,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createClient } from "@libsql/client";
-import { addFound, ensureDiscoveryTables, adoptRedirects, queue, reopenDue, seenKey, seenMany, settle } from "../../lib/discovery/sites.mjs";
+import { addFound, ensureDiscoveryTables, adoptRedirects, keptUrls, queue, reopenDue, seenKey, seenMany, settle } from "../../lib/discovery/sites.mjs";
 import { siteKeyOf } from "../../lib/grader/url.mjs";
 import { DISCOVERY_WEEK, weekOpen } from "../../lib/discovery/trial-week.mjs";
 import { asKnown, siteScope } from "./known.mjs";
@@ -167,7 +167,45 @@ export async function judgeRow(row, io) {
   if (c.status !== "passed") return { key: row.key, status: "dropped", reason: c.reason ?? "dead", detail: c.detail };
   const f = filterPage(c.evidence);
   if (!f.keep) return { key: row.key, status: "dropped", reason: f.reason, detail: f.detail };
-  return { key: row.key, status: "pending", finalKey: c.finalKey, finalUrl: c.finalUrl, siteKey: siteKeyOf(row.url), work: { evidence: c.evidence, priority: f.priority, field: f.field, notes: f.notes, trialRules: f.trialRules } };
+  // The address it ended on, spelled as the rows are: a home page that answers at /index.html is still at its own address.
+  const to = normalizeCandidate(c.finalUrl);
+  return { key: row.key, status: "pending", finalKey: to.ok ? to.key : c.finalKey, finalUrl: c.finalUrl, siteKey: siteKeyOf(row.url), work: { evidence: c.evidence, priority: f.priority, field: f.field, notes: f.notes, trialRules: f.trialRules } };
+}
+
+/** The parts of a site key: more parts, further from the site's home page. */
+const depth = (key) => key.split("/").length;
+
+/**
+ * Keeps each site once. `passed`: the rows that passed the checks (judgeRow), oldest first;
+ * `known`: the sites on the list or taken off it (known.mjs); `kept`: the site keys discovery is
+ * keeping from earlier runs; `hasRow`: whether an address has a row of its own.
+ * Returns { keep, duplicates }. A row is a duplicate when its site is
+ *   - on the list or taken off it, also since it was found,
+ *   - kept by an earlier run at an address at least as near its home page (a home page found after
+ *     one of its other pages is kept too: the listing takes one of them, list.mjs),
+ *   - kept by another row of this run, or
+ *   - at an address that has a row of its own, which this row only leads to.
+ * Of one site's rows the nearest to its home page is kept, and at the same page the site's own
+ * address before one that only leads to it. A duplicate blocks nothing.
+ */
+export function keepOnce(passed, { known, kept, hasRow }) {
+  const leads = (r) => r.finalKey !== r.siteKey;
+  // A home page that moves on to its own /en is still the home page.
+  const place = (r) => (siteScope(r.siteKey) === siteScope(r.finalKey) ? Math.min(depth(r.siteKey), depth(r.finalKey)) : depth(r.finalKey));
+  const nearest = new Map();
+  const keepAt = (site, d) => nearest.set(site, Math.min(d, nearest.get(site) ?? Infinity));
+  for (const key of kept) keepAt(siteScope(key), depth(key));
+  const keep = [];
+  const duplicates = [];
+  for (const r of [...passed].sort((a, b) => place(a) - place(b) || leads(a) - leads(b))) {
+    const site = siteScope(r.finalKey);
+    if (known.has(r.finalKey) || (nearest.get(site) ?? Infinity) <= place(r) || (leads(r) && hasRow(r.finalKey))) duplicates.push(r);
+    else {
+      keepAt(site, place(r));
+      keep.push(r);
+    }
+  }
+  return { keep, duplicates };
 }
 
 /** The source whose rows are checked last (owner, 2026-12-24): is-a.dev's thousands of names arrive at once. */
@@ -221,22 +259,17 @@ export async function runDiscovery({ db, io, caps, sources = SOURCES, now = new 
   const results = await mapLimit(rows, 8, (row) =>
     judgeRow(row, io).catch((e) => ({ key: row.key, status: "dropped", reason: "dead", detail: `check_crash:${String(e?.message ?? e).slice(0, 40)}` }))
   );
-  // A page that redirects to a site already listed or rejected (by site, known.mjs), seen, or kept
-  // in this run is a duplicate. One that ends on a new address moves there: see adoptRedirects.
-  // Rows at their own address go first: a row that only leads to one of them is its duplicate, and
-  // judged before it would block it too, so the site would be lost.
-  const known = asKnown(listed);
-  const redirected = (r) => r.finalKey !== r.siteKey;
-  const passed = results.filter((r) => r.status === "pending").sort((a, b) => redirected(a) - redirected(b));
-  const finalSeen = await seenMany(db, passed.filter(redirected).map((r) => `https://${r.finalKey}`));
-  const keptFinal = new Set();
-  const moves = [];
-  for (const r of passed) {
-    const dup = keptFinal.has(siteScope(r.finalKey)) || (redirected(r) && (known.has(r.finalKey) || finalSeen.has(seenKey(`https://${r.finalKey}`))));
-    keptFinal.add(siteScope(r.finalKey));
-    if (dup) Object.assign(r, { status: "dropped", reason: "duplicate", detail: "duplicate_final_url", work: null });
-    else if (redirected(r)) moves.push(r);
-  }
+  // Each site is kept once. A row kept at an address that leads on to a new one moves there: see adoptRedirects.
+  const passed = results.filter((r) => r.status === "pending");
+  const finals = passed.filter((r) => r.finalKey !== r.siteKey).map((r) => `https://${r.finalKey}`);
+  const finalSeen = await seenMany(db, finals);
+  const { keep, duplicates } = keepOnce(passed, {
+    known: asKnown(listed),
+    kept: (await keptUrls(db)).map(siteKeyOf),
+    hasRow: (key) => finalSeen.has(seenKey(`https://${key}`)),
+  });
+  for (const r of duplicates) Object.assign(r, { status: "dropped", reason: "duplicate", detail: "duplicate_final_url", work: null });
+  const moves = keep.filter((r) => r.finalKey !== r.siteKey);
   const adopted = await adoptRedirects(
     db,
     moves.flatMap((r) => {
