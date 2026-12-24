@@ -51,7 +51,8 @@ export async function resolvePublic(host, { lookup = dns.lookup, allow = isPubli
  * A forward proxy on 127.0.0.1 for Chromium (launch it with this proxy and
  * `--proxy-bypass-list=<-loopback>`, so even localhost goes through it).
  * Returns { port, url, stats, close() }; stats counts { requests, blocked,
- * bytes } and `blocked` lists the hosts refused (for the job's log).
+ * bytes } and `refusedHosts` lists the hosts refused (for the job's log).
+ * close() ends whatever is still open, and always resolves.
  */
 export async function createFilteringProxy({ lookup = dns.lookup, allow = isPublicIp, ports = ALLOWED_PORTS, maxBytes = 60 * 1024 * 1024, timeoutMs = 30000 } = {}) {
   const stats = { requests: 0, blocked: 0, bytes: 0, refusedHosts: new Set(), overBudget: false };
@@ -92,6 +93,7 @@ export async function createFilteringProxy({ lookup = dns.lookup, allow = isPubl
       (up) => {
         res.writeHead(up.statusCode ?? 502, up.headers);
         up.on("data", (c) => (stats.bytes += c.length));
+        up.on("error", () => res.destroy()); // cut short: without this the browser waits for the rest
         up.pipe(res);
       }
     );
@@ -100,12 +102,32 @@ export async function createFilteringProxy({ lookup = dns.lookup, allow = isPubl
       if (!res.headersSent) res.writeHead(502);
       res.end();
     });
+    res.on("close", () => {
+      if (!res.writableFinished) upstream.destroy();
+    });
     req.pipe(upstream);
   });
 
-  // https:// (and anything else tunnelled) arrives as CONNECT host:port.
+  // https:// (and anything else tunnelled) arrives as CONNECT host:port. From
+  // here on the socket is the proxy's own to look after: the HTTP server no
+  // longer handles its errors, and neither ends it nor stops waiting for it
+  // when it closes. So both sides of a tunnel end together, and close() ends
+  // the ones that are left.
+  const tunnels = new Set();
   server.on("connect", async (req, client, head) => {
     stats.requests++;
+    /** @type {net.Socket | undefined} */
+    let upstream;
+    const end = () => {
+      client.destroy();
+      upstream?.destroy();
+    };
+    tunnels.add(end);
+    client.on("error", end);
+    client.on("close", () => {
+      tunnels.delete(end);
+      upstream?.destroy();
+    });
     const m = String(req.url ?? "").match(/^\[?([^\]]+?)\]?:(\d+)$/);
     const host = m?.[1] ?? "";
     const port = Number(m?.[2] ?? 0);
@@ -115,16 +137,17 @@ export async function createFilteringProxy({ lookup = dns.lookup, allow = isPubl
       client.end("HTTP/1.1 403 Forbidden\r\n\r\n");
       return;
     }
-    const upstream = net.connect({ host: ok.address, port, timeout: timeoutMs }, () => {
+    if (client.destroyed) return; // the browser hung up while the name was looked up
+    const site = net.connect({ host: ok.address, port, timeout: timeoutMs }, () => {
       client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-      if (head?.length) upstream.write(head);
-      upstream.pipe(client);
-      client.pipe(upstream);
+      if (head?.length) site.write(head);
+      site.pipe(client);
+      client.pipe(site);
     });
-    upstream.on("data", (c) => (stats.bytes += c.length));
-    upstream.on("timeout", () => upstream.destroy());
-    upstream.on("error", () => client.destroy());
-    client.on("error", () => upstream.destroy());
+    upstream = site;
+    site.on("data", (c) => (stats.bytes += c.length));
+    site.on("timeout", end);
+    site.on("error", end);
   });
 
   server.on("upgrade", (req, socket) => {
@@ -140,8 +163,9 @@ export async function createFilteringProxy({ lookup = dns.lookup, allow = isPubl
     stats,
     close: () =>
       new Promise((resolve) => {
-        server.closeAllConnections?.();
         server.close(() => resolve(undefined));
+        server.closeAllConnections?.();
+        for (const end of tunnels) end();
       }),
   };
 }

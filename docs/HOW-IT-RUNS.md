@@ -118,7 +118,7 @@ Each task runs on its own, so one that fails is reported to Sentry and the rest 
 5. **Email caps** (`email caps`, `worker/email-alerts.ts`): an alert at 80% of any email cap.
    Right after it, `audit spend` (`worker/audit-spend.ts`) alerts at half and at all of the day's budget for presence audits.
    Then `audit endings` (`worker/audit-endings.ts`) ends presence audits whose runner is gone and finishes what the end of any audit left undone: its working data, a failed one's screenshots, and the one email to an address left for it, which is erased.
-   Then `presence file deletes` (`lib/presence/profile/deletes.mjs`) tries again to delete the uploads and screenshots the bucket would not delete when a person removed them, and is reported to Sentry while the bucket still refuses.
+   Then `presence file deletes` (`lib/presence/profile/deletes.mjs`) deletes the uploads and screenshots that are still in the bucket after a person removed them or deleted their account, because the bucket refused or the request was cut off, and is reported to Sentry while the bucket still refuses.
    Running; the three after it start with the next release, and have nothing to do while the presence profile is off.
 6. **Night watch** (`night watch`, `worker/night-watch.ts`): an alert when last night's run never started, or started and died.
    Right after it, `job watch` (`worker/job-watch.ts`) emails you when a scheduled GitHub job failed or never ran, and what the nightly health check needs you for, and `limit alerts` (`worker/limit-alerts.ts`) warns well before the database reaches a Turso limit.
@@ -736,7 +736,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `audit spend` | alerts at half and all of the day's audit budget | Off until the next release (nothing to count while the profile is off) |
 | `audit endings` | ends stopped presence audits, clears their data, sends the email that was asked for | Off until the next release (nothing to do while the profile is off) |
 | `audit switch` | every five minutes while the presence profile is off: ends any audit still running | Off until the next release |
-| `presence file deletes` | tries again to delete removed uploads and screenshots the bucket would not delete | Off until the next release (nothing to do while the profile is off) |
+| `presence file deletes` | deletes removed uploads and screenshots that are still in the bucket | Off until the next release (nothing to do while the profile is off) |
 | `night watch` | alerts when a night is missing | Running |
 | `job watch` | emails you when a scheduled GitHub job failed or never ran, and what the health check found | Off until the next release |
 | `limit alerts` | emails you well before the database reaches a Turso limit | Off until the next release |
