@@ -45,7 +45,7 @@ The condition is code, in `pipeline/discovery/confidence.mjs`, with its threshol
   A site an exclusion keeps out (`data/excluded.json`) is never listed and is dropped as `excluded`; one already on the list is marked `listed` without a new entry and uses no place in the day's pace.
   A `listed` site whose entry is missing from `additions.json` (a data pull request that never merged) is written again on the next run.
 
-The pace: the nightly capture takes new sites first and re-captures 150 more, and the speed check warms 400 a day, so 150 new sites a day (owner, 2026-12-13) stays inside what they do now; the whole list was re-measured in one go on 2026-12-09.
+The pace: the nightly capture takes new sites first and re-captures 150 more, and the speed check warms 300 a day, so 150 new sites a day (owner, 2026-12-13) stays inside what they do now; the whole list was re-measured in one go on 2026-12-09.
 At 150 a day the pilot's clear sites (about 2,300 of its 4,780, see "The pilot") take about two and a half weeks to list, oldest first.
 
 ## The trial
@@ -68,7 +68,7 @@ It shows on the owner's review page (the reason of a trial site's review row nam
 
 - **Report**: `node scripts/discovery-trial-report.mjs [--json]` compares the listed trial sites, by field, with the regular sites discovery listed: how many, code score (quartiles), tiers, people's votes and win rate, and how many went dead or were taken off; the whole list is the last row, for scale.
 - **Cleanup**: `node scripts/discovery-trial-cleanup.mjs [--field video]` is a dry run that lists what it would do; `--write` does it, and never deletes anything.
-  A listed trial site gets a "remove" row on `/admin/review` (batch `discovery-trial-cleanup`, group "Discovery trial site, cleaned up") applied at once through the same path as the owner's "Take off the list", so each has Undo there, and the weekly health run moves it to `excluded.json`.
+  A listed trial site gets a "remove" row on `/admin/review` (batch `discovery-trial-cleanup`, group "Discovery trial site, cleaned up") applied at once through the same path as the owner's "Take off the list", so each has Undo there, and the health run's weekly export moves it to `excluded.json`.
   A trial site not listed yet (`pending`, `review`, `approved`) becomes `held`, and a waiting review row is closed.
   A site whose listing has not reached the database yet is reported and left alone; run it again after the next sync.
   `--restore --write` undoes the removals and puts held sites back to `approved`.
@@ -194,10 +194,14 @@ The retired hand-off's caps (`handoffPerDay`, `handoffWaiting`, `handoffReserve`
 
 ## Switches and target
 
-- `DISCOVERY_SCHEDULE`: `on` lets the daily schedule (22:00 UTC) run. Off until the owner turns it on: until then nothing runs unless someone starts the workflow by hand.
-- `DISCOVERY_TARGET`: `production` points the job at the production database; without it (the default) the job stops at its first step and writes nothing, since staging was removed on 2026-11-22.
-- `DISCOVERY_HANDOFF`: `on` routes the sites that pass: clear ones are cleared for the list, unsure ones go to the owner's review page. Off until the owner turns it on; while it is off nothing is cleared, so the daily sync's listing step has nothing to list.
+All three are repository variables the owner set on 2026-12-14: the schedule and the hand-off are `on`, and the target is `production`.
+A run still starts every day, but it has written nothing since the week in `lib/discovery/trial-week.mjs` ended on 2026-12-20 (see "The trial week").
 
+- `DISCOVERY_SCHEDULE`: `on` lets the daily schedule (22:00 UTC) run.
+  Without it nothing runs unless someone starts the workflow by hand.
+- `DISCOVERY_TARGET`: `production` points the job at the production database; without it the job stops at its first step and writes nothing, since staging was removed on 2026-11-22.
+- `DISCOVERY_HANDOFF`: `on` routes the sites that pass: clear ones are cleared for the list, unsure ones go to the owner's review page.
+  Without it nothing is cleared, so the daily sync's listing step has nothing to list.
 
 ### The decision log
 
@@ -206,13 +210,14 @@ The owner's own review decisions are not logged there; `lib/discovery/decisions.
 
 ### The trial week
 
-Discovery runs for one week at a time, set in `lib/discovery/trial-week.mjs` (`DISCOVERY_WEEK`, the one place the dates live): the first is 2026-12-14 through 2026-12-20, seven daily runs.
+Discovery runs for one week at a time, set in `lib/discovery/trial-week.mjs` (`DISCOVERY_WEEK`, the one place the dates live): the first was 2026-12-14 through 2026-12-20, seven daily runs.
 After its last day a production run writes nothing (`pipeline/discovery/run.mjs`), whatever the switches say.
 From 00:00 UTC on the second day after it, the hourly Worker task "discovery week end" (`worker/discovery-trial.ts`, `pipeline/discovery/trial-end.mjs`) emails the owner once that discovery is switched off, with every site of the week in four lists (added: listed on its own or approved by him; removed: rejected by him; dropped, by reason; still waiting for his review) and the same as a CSV attachment; `discovery_week_reports` records that it went out.
 To run discovery again, set a new week there and release.
 The owner follows the week day by day at `/admin/discovery` (`lib/discovery/week-days.mjs`): each run's sites, listed, dropped or sent to review, with his answers and whether each listed site is on the site yet.
 `scripts/discovery-decisions.mjs` lists them for a window (`--since`, `--until`, `--json FILE`), the latest decision per site, so the owner can check them after the trial week (owner, 2026-12-14); `confirmed` holds his later verdict.
 The site as it was before discovery first ran in production is the nightly backup of 2026-12-13 (`backups/portfoliorank-2026-12-13.json.gz` in the backup bucket).
+
 ## The pilot
 
 `scripts/discovery-import.mjs <pilot folder>` imports the pilot of 2026-11-12 once: its 10,000 checked sites and the GitHub rows that did not fit its cap (as `found`).
@@ -221,7 +226,7 @@ On the pilot's 10,000 checked sites that gives 4,780 `found` (the recount of 202
 Of those 4,780, the joining rule would list about 2,300 (48%) by itself and send about 2,470 to the owner, by an estimate from the 300 characters of text the pilot kept; the most common question is no way to contact found in that text (1,749), which the full page usually answers, so the real share listed by itself is higher (see the dry run below).
 An import made before 2026-11-22 wrote the pilot's kept sites as `screen`, which stay inert.
 It sets `github:portfolio` and `hn:comments` to where the pilot stopped.
-The import has not been run against production; that waits for the owner.
+The import ran against production on 2026-12-13, and the 3,277 sites it dropped as not a portfolio were reopened there the same day, to be judged again by the current rules (`scripts/discovery-recheck-pilot.mjs`).
 
 ## A dry run on a local database
 
