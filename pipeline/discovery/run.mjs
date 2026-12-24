@@ -133,11 +133,14 @@ export function listedKeys(dataDir) {
 
 /**
  * The new addresses of one source's items: deduped within the run, minus
- * the list and the seen-set. Hacker News hosts that three or more people
- * posted are a library or a product, not someone's own site (the pilot's
- * rule), and are marked so the check drops them without a fetch.
+ * the list and the seen-set. Of one site's addresses the first is taken, and a
+ * later one only when it is nearer the home page, as the first may fail its
+ * check (when both pass, keepOnce keeps one). `taken`: how deep each site was
+ * taken by the run's sources so far. Hacker News hosts that three or more
+ * people posted are a library or a product, not someone's own site (the
+ * pilot's rule), and are marked so the check drops them without a fetch.
  */
-export async function newItems(db, items, { listed, taken = new Set() }) {
+export async function newItems(db, items, { listed, taken = new Map() }) {
   const known = asKnown(listed);
   const authors = new Map();
   for (const it of items) {
@@ -149,9 +152,10 @@ export async function newItems(db, items, { listed, taken = new Set() }) {
   const fresh = [];
   for (const it of items) {
     const key = siteKeyOf(it.url);
+    const site = siteScope(key);
     // Known or already taken this run: by site (known.mjs), not by exact address.
-    if (known.has(key) || taken.has(siteScope(key))) continue;
-    taken.add(siteScope(key));
+    if (known.has(key) || (taken.get(site) ?? Infinity) <= depth(key)) continue;
+    taken.set(site, depth(key));
     const shared = it.source === "hn" && (authors.get(new URL(it.url).hostname)?.size ?? 0) >= 3;
     fresh.push(shared ? { ...it, context: { ...it.context, sharedLink: true } } : it);
   }
@@ -226,7 +230,7 @@ export async function runDiscovery({ db, io, caps, sources = SOURCES, now = new 
   const summary = { at: now.toISOString(), caps, sources: {}, recheck: 0, check: { rows: 0, outcomes: {}, details: {} }, route: { ran: false } };
 
   // 1. Sources: rows first, then the watermark.
-  const taken = new Set();
+  const taken = new Map();
   for (const s of sources) {
     const { cursor, readAt } = await readWatermark(db, s.key);
     if (!isDue(readAt, s.every, now)) {
@@ -262,7 +266,11 @@ export async function runDiscovery({ db, io, caps, sources = SOURCES, now = new 
   const finalSeen = await seenMany(db, finals);
   const { keep, duplicates } = keepOnce(passed, {
     known: asKnown(listed),
-    kept: (await keptUrls(db)).map(siteKeyOf),
+    // Spelled as the rows are: /add keeps an address as it was typed, /index.html too.
+    kept: (await keptUrls(db)).map((url) => {
+      const to = normalizeCandidate(url);
+      return to.ok ? to.key : siteKeyOf(url);
+    }),
     hasRow: (key) => finalSeen.has(seenKey(`https://${key}`)),
   });
   for (const r of duplicates) Object.assign(r, { status: "dropped", reason: "duplicate", detail: "duplicate_final_url", work: null });

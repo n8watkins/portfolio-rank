@@ -64,12 +64,15 @@ test("known: on a host where many people live under paths, only the same path is
 test("known: each ~name on a shared host is a person's own site", async () => {
   const listed = list("https://people.uni.edu/~ann");
   assert.deepEqual(await fresher(listed, "https://people.uni.edu/~ann/cv", "https://people.uni.edu/~bob", "https://people.uni.edu/~cy/about"), ["https://people.uni.edu/~bob", "https://people.uni.edu/~cy/about"]);
+  assert.deepEqual(await fresher(listed, "https://people.uni.edu/%7Eann"), []);
 });
 
 test("known: sites found twice in one run, with and without a path, are one site", async () => {
   const db = await fresh();
   const out = await newItems(db, ["https://jane.dev/", "https://jane.dev/en", "https://www.jane.dev/work"].map((url) => ({ url, source: "hn" })), { listed: new Set() });
   assert.deepEqual(out.map((i) => i.url), ["https://jane.dev/"]);
+  // One nearer the home page than those before it is new too: they may fail their check.
+  assert.deepEqual(await fresher(new Set(), "https://jane.dev/work/orion", "https://jane.dev/work/lyra", "https://jane.dev/work", "https://jane.dev/", "https://jane.dev/en"), ["https://jane.dev/work/orion", "https://jane.dev/work", "https://jane.dev/"]);
 });
 
 // ---------------------------------------------------------------- redirects
@@ -267,6 +270,27 @@ test("pages: of the pages of one site found together, the home page is kept", as
   }
 });
 
+test("pages: a page that fails its check does not keep the site's home page out, read in one run", async () => {
+  const [home, project] = ["https://alexkim.dev/", "https://alexkim.dev/projects/orion"];
+  const pages = web({}, { [project]: page("Nothing here yet.", "<title>Orion</title>") });
+  const statuses = async (db) => [(await row(db, project)).status, (await row(db, home))?.status];
+  const db = await fresh();
+  await run(db, src(project, home), pages);
+  assert.deepEqual(await statuses(db), ["dropped", "pending"]);
+  // Also when that page was dropped by an earlier run and is only read again.
+  const later = await fresh();
+  await run(later, src(project), pages);
+  await run(later, src(project, home), pages, new Set(), TOMORROW);
+  assert.deepEqual(await statuses(later), ["dropped", "pending"]);
+  // Two sources of one run take a site once between them, and the nearer page from the second.
+  const newOf = async (...urls) => {
+    const sources = urls.map((url, i) => ({ key: `s${i}`, every: 1, read: async () => ({ items: src(url), cursor: {} }) }));
+    const s = await runDiscovery({ db: await fresh(), io: { fetchPage: pages }, caps: discoveryCaps("{}"), sources, now: NOW, log: () => {} });
+    return urls.map((_, i) => s.sources[`s${i}`].new);
+  };
+  assert.deepEqual([await newOf(home, project), await newOf(project, home)], [[1, 0], [1, 1]]);
+});
+
 test("pages: an is-a.dev name, checked last, still goes before another page of it", async () => {
   const [home, project] = ["https://alex.is-a.dev/", "https://alex.is-a.dev/projects/orion"];
   const db = await fresh();
@@ -305,6 +329,11 @@ test("pages: a site kept by an earlier run is not kept again at another address,
     assert.deepEqual(await later(home, status, old, { [old]: "https://alexkim.dev/en" }), { duplicate: 1 }, `${status}: an address that leads to another page of it`);
     assert.deepEqual(await later("https://alexkim.dev/en", status, about), { duplicate: 1 }, `${status}: two pages, no home page`);
   }
+  // Also when it was added at /index.html (/add keeps an address as it was typed).
+  const db = await fresh();
+  await addFound(db, [{ url: `${home}index.html`, source: "tools" }], { now: NOW });
+  await settle(db, [{ key: seenKey(`${home}index.html`), status: "pending" }], { now: NOW });
+  assert.deepEqual((await run(db, src(home), web(), new Set(), TOMORROW)).check.outcomes, { duplicate: 1 });
   // A page that was dropped says nothing about the site's other pages.
   assert.deepEqual(await later(home, "dropped", about), { pending: 1 });
   // The home page is kept when only a page further in was: the listing takes one of the two (discovery-listing.test.mjs).

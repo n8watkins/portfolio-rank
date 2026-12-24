@@ -64,7 +64,8 @@ const hostIn = (host, list) => list.some((h) => host === h || host.endsWith(`.${
 export function siteScope(key) {
   const slash = key.indexOf("/");
   const host = slash < 0 ? key : key.slice(0, slash);
-  const segments = slash < 0 ? [] : key.slice(slash + 1).split("/").filter(Boolean);
+  // `~` may be spelled %7E.
+  const segments = slash < 0 ? [] : key.slice(slash + 1).replaceAll("%7e", "~").split("/").filter(Boolean);
   if (hostIn(host, PATH_SIGNIFICANT)) return segments.length ? `${host}/${segments.join("/")}` : host;
   if (PROJECT_PAGE_HOST.test(host) || segments[0]?.startsWith("~")) return segments.length ? `${host}/${segments[0]}` : host;
   return host;

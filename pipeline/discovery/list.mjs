@@ -14,14 +14,15 @@
 // exclusion keeps it out: a site removed later (the trial's cleanup, an
 // owner's removal, the health check) is never listed again by this.
 //
-// The list has each site once: a cleared address is compared with the list
-// and the exclusions by site (known.mjs), as another address of its site may
-// have been listed, or taken off, while it waited. A site on the list is not
-// listed again, whoever cleared its other address. A site taken off stays off
-// at every address, except one the owner confirmed: that one is kept out only
-// when it was itself taken off, or when the person whose site it is asked for
-// that. Of one site's cleared addresses the nearest to its home page is
-// listed, the owner's before the rule's.
+// Each site is listed once: a cleared address is compared with the list and
+// the exclusions by site (known.mjs), as another address of its site may have
+// been listed, or taken off, while it waited. While a site is on the list, no
+// other address of it is listed: what the rule cleared is dropped, and an
+// address the owner confirmed waits, as the owner may be taking the other one
+// off. A site taken off stays off at every address, except one the owner
+// confirmed: that one is kept out only when it was itself taken off, or when
+// the person whose site it is asked for that. Of one site's cleared addresses
+// the nearest to its home page is listed, the owner's before the rule's.
 //
 // Run by the daily upstream sync before it rebuilds the feed
 // (.github/workflows/sync-upstream.yml), so the additions go out with its
@@ -64,8 +65,8 @@ const homeFirst = (rows) => [...Map.groupBy(rows, (r) => placeOf(r.url).site).va
  * `approved`: [{ key, url, name, decidedBy, firstSeen }] oldest first;
  * `listed`: rows already listed ([{ key, url, name }]); `listedToday`: how
  * many the rule's pace has used today.
- * Returns { list: rows to mark listed, restored, excludedRows, duplicates: rows whose site
- * is on the list at another address, additions, feed }.
+ * Returns { list: rows to mark listed, restored, excludedRows, duplicates: the rule's rows whose
+ * site is on the list at another address, behind: the owner's, which wait, additions, feed }.
  */
 export function planDiscoveryAdditions({ approved, listed = [], listedToday = 0, perDay = AUTO_LIST_PER_DAY, additions, excluded, feed }) {
   const off = placesOf(excluded.map((e) => excludedUrl(e) ?? ""));
@@ -78,6 +79,7 @@ export function planDiscoveryAdditions({ approved, listed = [], listedToday = 0,
   const list = [];
   const excludedRows = [];
   const duplicates = [];
+  const behind = [];
   const restored = [];
   const take = (r, at) => {
     added.push({ name: String(r.name ?? "").trim() || r.url, url: r.url, source: DISCOVERY_SOURCE });
@@ -99,7 +101,7 @@ export function planDiscoveryAdditions({ approved, listed = [], listedToday = 0,
     // Already on the list (the community list has it now): listed, and it takes no place in the pace.
     if (on.pages.has(at.page)) list.push(r);
     else if (keptOut(at, !byRule)) excludedRows.push(r);
-    else if (on.sites.has(at.site)) duplicates.push(r);
+    else if (on.sites.has(at.site)) (byRule ? duplicates : behind).push(r);
     else if (!byRule || room > 0) {
       take(r, at);
       list.push(r);
@@ -111,6 +113,7 @@ export function planDiscoveryAdditions({ approved, listed = [], listedToday = 0,
     restored,
     excludedRows,
     duplicates,
+    behind,
     added,
     additions: [...additions, ...added],
     feed: [...feed, ...added.map(({ name, url }) => ({ name, url }))],
@@ -175,14 +178,16 @@ export async function listDiscovered(db, { dataDir, now = new Date(), dryRun = f
     );
   }
   const [excluded, duplicates] = [plan.excludedRows.length, plan.duplicates.length];
-  return { decisions, listed: plan.list.length, added: plan.added.length, restored: plan.restored.length, excluded, duplicates, waiting: approved.length - plan.list.length - excluded - duplicates };
+  const waiting = approved.length - plan.list.length - excluded - duplicates;
+  return { decisions, listed: plan.list.length, added: plan.added.length, restored: plan.restored.length, excluded, duplicates, waiting, behind: plan.behind.length };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { pipelineDb } = await import("../roster.mjs");
   const ROOT = path.join(import.meta.dirname, "..", "..");
   const r = await listDiscovered(pipelineDb(ROOT), { dataDir: path.join(ROOT, "data"), dryRun: process.argv.includes("--dry-run") });
-  const line = `Discovery: ${r.listed} listed (${r.added} new list entries, ${r.restored} put back), ${r.waiting} cleared and waiting for a later day, ${r.excluded} kept out by an exclusion, ${r.duplicates} of a site already listed at another address; owner decisions: ${r.decisions.approved} confirmed, ${r.decisions.rejected} rejected`;
+  const behind = r.behind ? `, ${r.behind} of them confirmed by the owner, until another address of the site leaves the list` : "";
+  const line = `Discovery: ${r.listed} listed (${r.added} new list entries, ${r.restored} put back), ${r.waiting} cleared and waiting for a later day${behind}, ${r.excluded} kept out by an exclusion, ${r.duplicates} of a site already listed at another address; owner decisions: ${r.decisions.approved} confirmed, ${r.decisions.rejected} rejected`;
   console.log(line);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Discovery listings\n\n${line}.\n`);
 }
