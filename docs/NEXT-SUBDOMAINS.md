@@ -1,0 +1,106 @@
+# Next: is-a.dev as a source, and a subdomain of our own
+
+A prompt for the next agent, written 2026-12-23.
+Nothing here is built yet.
+Parts A, B and C do not depend on each other, so three agents can take one each at the same time.
+
+## What the owner asked for
+
+- Save https://github.com/is-a-dev/register as a source of portfolios. **Approved.**
+- See everyone who uses an is-a.dev address.
+- Look at offering something similar ourselves: what kind of subdomain, and which ideas are good. **Ideas only, not approved to build.**
+
+## What is-a.dev is (checked 2026-12-23)
+
+- A free service that gives developers a name such as `yourname.is-a.dev` for their personal site.
+- It gives out the address, not the website: people host the site elsewhere and point the name at it.
+- To register, a person adds a small JSON file under `domains/` with a pull request, and a volunteer reviews it.
+- It is for individuals and non-commercial developer projects. Commercial use and reselling names are not allowed by its terms.
+- The terms also forbid automated scripts that put excessive load on the service.
+- The repository's license is MIT.
+
+### Where to see everyone
+
+| Where | What it gives |
+|---|---|
+| https://github.com/is-a-dev/register/tree/main/domains | One file per name; GitHub's page shows only part of such a long folder |
+| https://raw.is-a.dev/v2.json | Every record in one file, about 3.6 MB |
+| https://data.is-a.dev/ | Their own page of statistics and records |
+
+### What our checks found
+
+- 22,088 records: 14,050 plain names, 1,908 nested names (`blog.someone`) and 6,130 service records that start with `_`.
+- In an even sample of 150 plain names, our discovery checks cleared 64, left 24 unclear and dropped 62.
+- That suggests about 6,000 usable portfolios, roughly 4,900 to 7,100.
+- None of the 150 was already on our list. Overlap with our own waiting list was not checked.
+
+## Part A: add the source (approved)
+
+Goal: discovery reads is-a.dev names into its waiting list, and nothing is listed by this change.
+
+- Add a reader beside `readPersonalSites` in `pipeline/discovery/sources/lists.mjs`, and register it in `SOURCES` in `pipeline/discovery/run.mjs`.
+- Add its source name to `SOURCES` in `lib/discovery/sites.mjs`, or every write is refused.
+- Read the names from the repository's file tree, as `readPersonalSites` does. One request gives them all.
+- Keep plain names only: skip names that start with `_` and names with a dot in them.
+- Do not open or store the JSON files: they can hold people's contact details, and the name is all we need.
+- After the first read, take only files added since the last commit. The compare API stops at 300 files, so fall back to the whole tree.
+- Stop with an error if GitHub says the tree is truncated, so the cursor does not move past names we never saw.
+- The first read adds up to 14,050 rows at once. Measure the database writes against the plan's limit first.
+- The queue is checked at 600 pages a run and already holds about 15,800, so propose an order: this source passes at about 43%.
+- Add tests with a stand-in GitHub, and a row in the Sources table of `docs/DISCOVERY.md`.
+
+Done when: tests pass, a local dry run shows the names arriving once and not twice, and the pull request is merged.
+Discovery itself stays off; turning it on is the owner's decision.
+
+## Part B: a page to look through them (small)
+
+Goal: the owner can browse the sites that pass, on a phone, before any of them is listed.
+
+- Run a larger local sample with `scripts/discovery-dry-run.mjs`, about 500 names. It writes only to a local file.
+- Compare the names with our list and with the waiting list, and report the real overlap.
+- Make a private hosted page: picture, link, field of work, and why it passed or failed.
+- Do not list anything or publish the page.
+
+Done when: the owner has a link and a clear count of new, already known and failed sites.
+
+## Part C: should we offer our own subdomain? (ideas only)
+
+Goal: a short recommendation the owner can say yes or no to.
+
+### Starting ideas
+
+1. **`yourname.<our domain>` that opens your PortfolioRank profile or a page made with our builder.**
+   Best fit: people who have no site get a page and an address in one step, designers and data people included.
+   We control what is shown, so abuse is much harder.
+2. **`yourname.<our domain>` that forwards to the portfolio you already have.**
+   Simple, and it works only for sites that pass our checks.
+3. **A name people point anywhere, like is-a.dev.**
+   Most freedom and most risk: free subdomains are a known target for phishing, and someone must review requests and answer abuse reports.
+
+Recommended start: idea 1, with idea 2 as an option. Leave idea 3 out.
+
+### Naming directions
+
+- A phrase that reads well with a name in front, such as "made by", "work by" or "is building".
+- Not tied to developers, because the owner wants anyone to be able to make a portfolio page.
+- Short, easy to say aloud, and fine on a resume.
+- Do not write candidate domain names in this public repository: someone else could register them. The owner's private handoff folder has the list.
+
+### Questions to answer
+
+- Use a separate domain, not portfoliorank.dev, so that one bad page cannot hurt the main site's reputation. Check what that costs.
+- Should the domain join the Public Suffix List, as is-a.dev has, so browsers keep each person's cookies apart? What does the list require?
+- What do wildcard addresses and certificates cost on our Cloudflare plan, and what are the limits?
+- Which names are reserved (brands, `admin`, `login`, `mail`), and how does someone report a page?
+- What happens to a name when its owner deletes their account or their site dies?
+- Is it free, or part of the paid product? Is-a.dev is free, so ours needs to be worth more than an address.
+- How does it fit the profile and the builder? Both are switched off, and the builder's designs need the owner's approval first.
+
+Done when: the owner has a one-page recommendation with costs, risks and three name choices.
+Buying a domain, changing DNS and building any of it each wait for the owner's yes.
+
+## Rules for all three
+
+- Read `CLAUDE.md`, `docs/DISCOVERY.md` and `docs/DECISIONS.md` first.
+- One branch, worktree and pull request per part. Only Part A changes code in `pipeline/discovery` and `lib/discovery`.
+- Load each site gently: robots.txt first, one visit per site, as discovery already does.
