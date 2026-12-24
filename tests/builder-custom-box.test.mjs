@@ -145,7 +145,7 @@ test("the bridge comes first, and restarts a page that began without a size", as
 const see = async (html) => (await eye.look(fillContacts(html, brief.contacts), brief)).problems.filter((p) => p.level === "fail").map((p) => p.what).join("\n");
 const WORDS = "<h1>Wren Okafor</h1><h2>Handover</h2><h2>Pill Song</h2>";
 
-test("a clean page passes the browser checks and is photographed twice", async () => {
+test("a clean page passes the browser checks and is photographed on both sizes", async () => {
   const { problems, shots } = await eye.look(doc(`${WORDS}<button style="width:80px;height:44px" onclick="this.textContent='Open'">More</button>`), brief);
   assert.deepEqual(problems.filter((p) => p.level === "fail"), []);
   assert.deepEqual(shots.map((s) => s.name), ["desktop", "phone"]);
@@ -158,6 +158,44 @@ test("the browser checks find what a person would trip over", async () => {
 <div style="cursor:pointer;height:40px" onclick="1">mouse only</div><i style="animation:spin 1s infinite">round</i>`, "<style>@keyframes spin{to{rotate:1turn}}</style>"),
   );
   for (const what of [/phone: the page scrolls sideways/, /text under 12px/, /controls under 24px/, /not a keyboard: <div> "mouse only"/, /keep running with reduced motion/]) assert.match(found, what);
+});
+
+test("the browser checks find words cut off by the edge of a page that cannot scroll sideways", async () => {
+  const app = (body) => doc(`<main style="height:100svh;overflow:hidden auto">${WORDS}${body}</main>`, "<style>html,body{margin:0;overflow:hidden}</style>");
+  const wide = `<p style="width:900px;margin:0">These words run on past the right edge of a phone, and nobody can move the page to read them.</p>`;
+  assert.match(await see(app(wide)), /phone: words cut off by the edge of the screen: <p> "These words/);
+  // None of these is a fault: a row a finger can move, a line that ends in dots, a drawer outside the screen.
+  const fine = await see(app(`<div style="overflow-x:auto">${wide}</div>
+<p style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">These words run on past the right edge of a phone, and end in three dots before they get there.</p>
+<nav style="position:fixed;top:0;left:0;width:200px;transform:translateX(-100%)">Projects</nav>`));
+  assert.equal(fine, "");
+});
+
+test("a long page is photographed to its end, also when one element does the scrolling", async () => {
+  const names = ["desktop", "desktop-2", "desktop-3", "phone", "phone-2", "phone-3"];
+  const plainPage = await eye.look(doc(`${WORDS}<div style="height:220svh"></div>`), brief);
+  assert.deepEqual(plainPage.shots.map((s) => s.name), names);
+  assert.match(plainPage.shots[2].label, /screen 3 of 3/);
+  const inner = await eye.look(doc(`<main style="height:100svh;overflow:auto">${WORDS}<div style="height:210svh"></div></main>`, "<style>body{margin:0}</style>"), brief);
+  assert.deepEqual(inner.shots.map((s) => s.name), names);
+  assert.equal(new Set(inner.shots.map((s) => s.data)).size > 2, true, "the pictures are all the same");
+  const endless = await eye.look(doc(`${WORDS}<div style="height:9000svh"></div>`), brief);
+  assert.equal(endless.shots.length, 24);
+});
+
+test("the browser checks find words cut in two and words drawn over", async () => {
+  const all = async (body) => (await eye.look(doc(WORDS + body), brief)).problems.map((p) => `${p.level} ${p.what}`).join("\n");
+  const bad = await all(`<p style="width:60px;overflow-wrap:anywhere">spreadsheet wren@example.org</p>
+<div style="position:relative;width:300px"><h3>The Moth Parade</h3><svg aria-hidden="true" width="80" height="80" style="position:absolute;left:0;top:0;pointer-events:none"><circle cx="40" cy="40" r="40" fill="red"/></svg></div>`);
+  assert.match(bad, /fail desktop: words cut in two .*"spreadsheet"/);
+  assert.match(bad, /look desktop: an address cut in two .*"wren@example.org"/);
+  assert.match(bad, /look phone: words that something may be drawn over: "The Moth Parade" under <circle>/);
+  // None of these is a fault: hyphens, a drop cap, words for screen readers, faint decoration, a picture behind.
+  const fine = await all(`<style>.cap::first-letter{float:left;font-size:60px}</style><p style="width:60px;hyphens:auto">understanding</p><p class="cap">Something</p>
+<span style="position:absolute;width:1px;height:1px;overflow:hidden">Pull the eye along</span>
+<div style="position:relative;width:300px"><h3>Quiet title</h3><svg width="300" height="80" style="position:absolute;left:0;top:0"><rect width="300" height="80" fill="red" fill-opacity=".1"/></svg></div>
+<div style="position:relative;width:300px"><svg width="300" height="80" style="position:absolute;left:0;top:0;z-index:-1"><rect width="300" height="80" fill="gold"/></svg><h3>Front title</h3></div>`);
+  assert.doesNotMatch(fine, /cut in two|drawn over/);
 });
 
 test("the browser checks press buttons, and find what was behind them", async () => {

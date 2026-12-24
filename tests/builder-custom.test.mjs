@@ -37,6 +37,41 @@ test("the three needed answers are needed, and the rest are not", () => {
   assert.deepEqual(briefFor({ ...p, answers: { knownFor, proudest, outsideWork } }).errors, []);
 });
 
+test("the person says what the page feels like; only a surprise asks for ideas of our own", async () => {
+  const p = person("wren");
+  const feeling = (feel, feelWords = "") => briefFor({ ...p, answers: { ...p.answers, feel, feelWords } });
+  assert.equal(feeling(undefined).answers.feel, "clean");
+  assert.match(feeling("app").errors.join(), /which app or what idea/);
+  const asked = async (b) => {
+    let sent = "";
+    const ideas = (n) => ({ directions: Array(n).fill({ name: "x" }), favourite: 3 });
+    const made = await makeIdeas(async (q) => ((sent = q.content[0].text), ideas(b.answers.feel === "surprise" ? 3 : 1)), b);
+    return { sent, made };
+  };
+  const store = await asked(feeling("app", "a game store"));
+  assert.match(store.sent, /work like something people already use: "a game store"/);
+  assert.match(store.sent, /Plan exactly one page/);
+  assert.equal(store.made.favourite, 1);
+  const surprise = await asked(feeling("surprise"));
+  assert.match(surprise.sent, /exactly three directions/);
+  assert.equal(surprise.made.favourite, 3);
+  assert.match(JSON.stringify(pagePrompt(feeling("app", "a game store"), { name: "x" })), /Do not borrow who it is/);
+});
+
+test("a page may feel like an app but not pass for one", () => {
+  const h1 = "Wren Okafor";
+  const ok = "Wren Okafor Handover Pill Song";
+  const p = person("wren");
+  const b = briefFor({ ...p, answers: { ...p.answers, feel: "app", feelWords: "a store like Steam" } });
+  assert.match(whats(checkWords({ text: `${ok} Steam`, h1 }, b)), /real products that are not in the facts: Steam/);
+  assert.match(whats(checkWords({ text: ok, marked: "Steam", h1 }, b)), /Steam/);
+  assert.equal(whats(checkWords({ text: `${ok} full steam ahead`, h1 }, b)), "");
+  p.content.projects[0].summary = "A Steam plugin.";
+  assert.equal(whats(checkWords({ text: `${ok} Steam`, h1 }, briefFor(p))), "");
+  for (const c of ["Sign in", "Log in to continue", "Checkout", "Install"]) assert.match(whats(checkWords({ text: ok, h1, controls: [c] }, b)), /looks like signing in/, c);
+  assert.equal(whats(checkWords({ text: ok, h1, controls: ["Email Wren", "See the design in full"] }, b)), "");
+});
+
 test("no prompt holds a contact value or a hidden field", () => {
   const p = person("wren");
   p.content.projects.push({ id: "secret", title: "Hidden Project", summary: "x", visible: false });
@@ -194,8 +229,8 @@ test("a review that fails keeps the page already paid for", async () => {
   assert.match(made.notes[0], /over budget/);
 });
 
-test("ideas must be three; a page answer must be a page", async () => {
-  await assert.rejects(makeIdeas(async () => ({ directions: [{}] }), brief), /asked for 3 directions, got 1/);
+test("a plan must come back whole; a page answer must be a page", async () => {
+  await assert.rejects(makeIdeas(async () => ({ directions: [] }), brief), /asked for 1 directions, got 0/);
   await assert.rejects(run("Sorry, no."), /no HTML document/);
   assert.equal(failures((await finish(GOOD, brief)).problems), 0);
 });

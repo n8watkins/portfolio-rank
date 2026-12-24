@@ -4,13 +4,16 @@
 // Nothing here is part of the site: no switch, no route, nothing published.
 //
 //   ... people                              who there is to try it with
-//   ... directions --person ines            three ideas, each with a working first screen
+//   ... directions --person ines            a plan for the page they asked for, with a working first screen
+//       --feel app --words "a game store"   what it should feel like: app, own, clean or surprise (three ideas)
 //   ... page --run DIR --pick 2             the whole page from one of them
 //   ... compare --cap 50                    every person with every model, names hidden
 //   ... open --run DIR                      look at a run's pages in the safety box, and vote
 //   ... results --run DIR                   who made what, the votes and the cost
 //   ... check FILE --person ines            the checks alone, on any page. Free.
 //
+// directions uses Opus unless --model says otherwise, page the model that made
+// the directions, and compare every model.
 // directions, page and compare spend money: they need ANTHROPIC_API_KEY and
 // stop at --cap dollars (default 5; compare must be given one). Everything is
 // written to builder-runs/, which git ignores, with a ledger of every request.
@@ -23,7 +26,7 @@ import { chromium } from "playwright";
 import { startBox } from "../lib/builder/custom/box.mjs";
 import { briefFor } from "../lib/builder/custom/brief.mjs";
 import { finish, makeIdeas, makePage, makeScreen, openLook } from "../lib/builder/custom/make.mjs";
-import { Budget, createAsk, MODELS } from "../lib/builder/custom/model.mjs";
+import { Budget, createAsk, DEFAULT_MODEL, MODELS } from "../lib/builder/custom/model.mjs";
 import { PROMPT_VERSION } from "../lib/builder/custom/prompts.mjs";
 import { reviewPage, shuffled } from "../lib/builder/custom/review.mjs";
 
@@ -35,6 +38,8 @@ const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     person: { type: "string", multiple: true },
+    feel: { type: "string" },
+    words: { type: "string" },
     model: { type: "string", multiple: true },
     run: { type: "string" },
     pick: { type: "string" },
@@ -60,7 +65,9 @@ const allPeople = () => fs.readdirSync(PEOPLE).map((f) => f.replace(/\.json$/, "
 function readBrief(name) {
   const f = name.endsWith(".json") ? name : path.join(PEOPLE, `${name}.json`);
   if (!fs.existsSync(f)) stop(`No person "${name}". There are: ${allPeople().join(", ")}`);
-  const brief = briefFor(readJson(f));
+  const person = readJson(f);
+  if (opt.feel) person.answers = { ...person.answers, feel: opt.feel, feelWords: opt.words ?? "" };
+  const brief = briefFor(person);
   if (brief.errors.length) stop(`${name}: ${brief.errors.join("; ")}`);
   return brief;
 }
@@ -72,7 +79,7 @@ function budget() {
   return new Budget({ cap, totalCap, ledger: path.join(RUNS, "ledger.jsonl") });
 }
 const models = () => {
-  const named = opt.model ?? (command === "compare" ? Object.keys(MODELS) : ["opus"]);
+  const named = opt.model ?? (command === "compare" ? Object.keys(MODELS) : [DEFAULT_MODEL]);
   const wrong = named.filter((m) => !MODELS[m]);
   if (wrong.length) stop(`No model "${wrong[0]}". There are: ${Object.keys(MODELS).join(", ")}`);
   return named;
@@ -102,13 +109,13 @@ async function directions() {
   const ask = createAsk({ model, budget: money });
   const dir = path.join(RUNS, `${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}-${path.basename(person, ".json")}`);
   const ideas = await makeIdeas(ask, brief);
-  write(path.join(dir, "ideas.json"), { person, model, prompt: PROMPT_VERSION, ...ideas });
+  write(path.join(dir, "ideas.json"), { person, model, prompt: PROMPT_VERSION, feel: brief.answers.feel, feelWords: brief.answers.feelWords, ...ideas });
   say(`\n${ideas.sentence}\n`);
   ideas.directions.forEach((d, i) => say(`${i + 1}. ${d.name}: ${d.idea}`));
   const browser = await launch();
   const { look, close } = await openLook(browser);
   try {
-    // One lost screen should not lose the other two.
+    // One lost screen should not lose the others.
     const results = await Promise.allSettled(
       ideas.directions.map(async (d, i) => {
         const source = await makeScreen(ask, brief, d);
@@ -132,7 +139,9 @@ async function directions() {
 async function page() {
   const dir = runDir();
   const ideas = readJson(path.join(dir, "ideas.json"));
-  const n = Number(opt.pick);
+  // The page keeps the feel its plan was made for.
+  if (ideas.feel) Object.assign(opt, { feel: ideas.feel, words: ideas.feelWords });
+  const n = Number(opt.pick ?? 1);
   const screen = path.join(dir, `screen-${n}.source.html`);
   if (!ideas.directions[n - 1] || !fs.existsSync(screen)) stop("Say which direction, such as --pick 2");
   const model = opt.model?.[0] ?? ideas.model;
