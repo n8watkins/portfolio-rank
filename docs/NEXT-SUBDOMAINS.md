@@ -1,8 +1,8 @@
 # Next: is-a.dev as a source, and a subdomain of our own
 
 A prompt for the next agent, written 2026-12-23.
-Nothing here is built yet.
-Parts A, B and C do not depend on each other, so three agents can take one each at the same time.
+Part A is built and merged (#457); parts B and C are left, and they do not depend on each other.
+A cloud session reads `docs/NEXT-CLOUD.md` first.
 
 ## What the owner asked for
 
@@ -34,7 +34,9 @@ Parts A, B and C do not depend on each other, so three agents can take one each 
 - That suggests about 6,000 usable portfolios, roughly 4,900 to 7,100.
 - None of the 150 was already on our list. Overlap with our own waiting list was not checked.
 
-## Part A: add the source (approved)
+## Part A: add the source (done in #457)
+
+Kept for reference; `docs/DISCOVERY.md` says how it works now, including two differences from this plan.
 
 Goal: discovery reads is-a.dev names into its waiting list, and nothing is listed by this change.
 
@@ -99,8 +101,8 @@ Recommended start: idea 1, with idea 2 as an option. Leave idea 3 out.
 Done when: the owner has a one-page recommendation with costs, risks and three name choices.
 Buying a domain, changing DNS and building any of it each wait for the owner's yes.
 
-## Rules for all three
+## Rules for the parts left
 
 - Read `CLAUDE.md`, `docs/DISCOVERY.md` and `docs/DECISIONS.md` first.
-- One branch, worktree and pull request per part. Only Part A changes code in `pipeline/discovery` and `lib/discovery`.
+- One branch, worktree and pull request per part. Neither changes code in `pipeline/discovery` or `lib/discovery`.
 - Load each site gently: robots.txt first, one visit per site, as discovery already does.
