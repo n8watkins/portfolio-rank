@@ -1,0 +1,154 @@
+{
+  "note": "An invented person, for testing.",
+  "content": {
+    "schemaVersion": 1,
+    "profile": {
+      "name": "Sana Ibekwe",
+      "headline": "Backend engineer who makes failures easy to see",
+      "summary": "I build the parts of a system that have to keep going when another part stops, and I write them so other people can follow.",
+      "location": "Lagos, Nigeria"
+    },
+    "projects": [
+      {
+        "id": "small-parliament",
+        "title": "Small Parliament",
+        "summary": "The Raft agreement algorithm written from scratch, to be read as much as run.",
+        "repoUrl": "https://github.com/sana-example/small-parliament",
+        "tags": [
+          "Go",
+          "Raft"
+        ],
+        "highlights": [
+          "Elects a new leader when the old one goes quiet",
+          "Keeps working while more than half of the servers are up"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "gentle-limit",
+        "title": "Gentle Limit",
+        "summary": "A rate limiter that slows callers down instead of turning them away.",
+        "role": "Author",
+        "repoUrl": "https://github.com/sana-example/gentle-limit",
+        "tags": [
+          "Go",
+          "Redis"
+        ],
+        "highlights": [
+          "A token bucket that queues short bursts",
+          "Tells the caller how long to wait"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "paper-trail",
+        "title": "Paper Trail",
+        "summary": "Follows one request through every service it touches and draws where the time went.",
+        "url": "https://paper-trail.example.org",
+        "tags": [
+          "TypeScript",
+          "OpenTelemetry"
+        ],
+        "highlights": [
+          "Shows the slowest step first"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "pocket-search",
+        "title": "Pocket Search",
+        "summary": "Search by meaning over your own notes, on your own laptop.",
+        "repoUrl": "https://github.com/sana-example/pocket-search",
+        "tags": [
+          "Python",
+          "Embeddings"
+        ],
+        "highlights": [
+          "Nothing leaves the machine",
+          "Says which sentence made a note match"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "experience": [
+      {
+        "id": "job-1",
+        "title": "Backend engineer",
+        "org": "Ferrypay",
+        "start": "2021",
+        "end": "Present",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "education": [
+      {
+        "id": "school-1",
+        "school": "University of Lagos",
+        "credential": "BSc Computer Science",
+        "end": "2020",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "skills": [
+      "Go",
+      "TypeScript",
+      "Python",
+      "Redis",
+      "Postgres"
+    ],
+    "contact": [
+      {
+        "kind": "email",
+        "value": "sana@example.org",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "kind": "github",
+        "value": "https://github.com/sana-example",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ]
+  },
+  "answers": {
+    "knownFor": "Reliable systems and clear explanations. I want to be known for making hard things followable.",
+    "proudest": "Small Parliament, because I finally understood elections by making one fail.",
+    "tryIt": "Small Parliament. Switch off the leader and watch the others choose a new one, then switch off too many.",
+    "outsideWork": "Chess in the park, and highlife records.",
+    "audience": "Infrastructure teams. They should read some code and write to me.",
+    "taste": [
+      "loud",
+      "playful",
+      "bright",
+      "moving",
+      "precise",
+      "dense"
+    ],
+    "wild": "bold",
+    "loves": "Highlife record sleeves from the seventies and public information posters.",
+    "never": "A dark terminal theme, glowing network globes, and hexagons."
+  }
+}
