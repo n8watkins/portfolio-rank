@@ -9,8 +9,9 @@
 //
 //   every failed check, whatever its kind (the site does not answer: paused
 //   hosting, a deleted deployment, a dead domain, a refused connection, an
-//   HTTP error; or it answers with the wrong thing: parked or for sale, blank,
-//   a redirect to a social profile, a blocked capture of a site never
+//   HTTP error; or it answers with the wrong thing: parked or for sale, taken
+//   over by somebody else's gambling, adult or pill-shop page, blank, a
+//   redirect to a social profile, a blocked capture of a site never
 //   captured; or it duplicates another entry): the one ladder of
 //   ./not-working.mjs (out of the AI's work at the first failure, hidden in
 //   the temporary pool when the next day's re-check fails too, archived after
@@ -56,7 +57,7 @@
 // data/excluded.json (pipeline/exclusions.mjs), so the list drops them; until
 // then the site and the background jobs skip them.
 
-import { httpGate, parkedPage, titleOf, visibleText } from "./gate.mjs";
+import { fold, httpGate, parkedPage, takenOver, titleOf, visibleText } from "./gate.mjs";
 import { BOT_WALL, capturedBlocked, isBlockedReason, isBotWallReason } from "./capture-blocked.mjs";
 import { ensureRosterSchema, NOT_PORTFOLIO } from "./roster.mjs";
 import { portfolioSignals } from "./signals.mjs";
@@ -173,12 +174,6 @@ export function registrableDomain(hostOrUrl) {
 
 // Redirect targets that are never a personal portfolio.
 const NOT_A_PORTFOLIO_HOSTS = ["linkedin.com", "facebook.com", "instagram.com", "x.com", "twitter.com", "tiktok.com"];
-
-const fold = (s) =>
-  String(s ?? "")
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "");
 
 // A listed domain that now forwards to a gambling site (expired and bought for
 // its links): www.abhisheksah.dev (angkasa338win.com, "togel"), indrajeet.me
@@ -406,10 +401,10 @@ export async function checkSite(
   { fetchImpl = globalThis.fetch, render, timeoutMs = 20000, coldStartWaitMs = COLD_START_WAIT_MS } = {}
 ) {
   const { url, name } = entry;
-  let gate = await httpGate(url, { fetchImpl, timeoutMs });
+  let gate = await httpGate(url, { fetchImpl, timeoutMs, name });
   if (gate.status === "error" && !gateWall(gate)) {
     // One retry for transient trouble before asking the browser.
-    gate = await httpGate(url, { fetchImpl, timeoutMs });
+    gate = await httpGate(url, { fetchImpl, timeoutMs, name });
   }
   if (gate.status === "dead" || gate.status === "parked") {
     return { ok: false, reason: gate.reason, finalUrl: gate.finalUrl ?? null };
@@ -469,7 +464,7 @@ export async function checkSite(
     text = String(page.text ?? "").trim();
     if (page.html) html = page.html;
     // Where the browser ended up, after the page's own redirects (./gate.mjs parkedPage, as the capture judges it).
-    const parked = parkedPage({ finalUrl, html: String(page.html ?? ""), text, title: String(page.title ?? "") });
+    const parked = parkedPage({ finalUrl, html: String(page.html ?? ""), text, title: String(page.title ?? ""), name });
     if (parked) return { ok: false, reason: parked, finalUrl };
     if (text.length < BLANK_TEXT && !page.media) {
       // A blank page that is a challenge with no words of its own (a 202 while a script decides, or the
@@ -485,6 +480,10 @@ export async function checkSite(
     // Server HTML of a single-page app shows little; judge the rendered page.
     const page = await render(url).catch(() => null);
     if (page?.html && page.status < 400) {
+      // Somebody else's page that the served HTML did not show yet.
+      const at = page.finalUrl || finalUrl;
+      const taken = takenOver({ finalUrl: at, html: page.html, text: page.text, title: page.title, name });
+      if (taken) return { ok: false, reason: taken, finalUrl: at };
       const again = portfolioSignals(page.html, name);
       if (again.score > signals.score) signals = again;
     }
@@ -1316,15 +1315,15 @@ export async function runHealthCheck({
     const soon = new Date(now.getTime() + 3600000).toISOString();
     const waiting = (
       await db.execute({
-        sql: `SELECT p.url FROM health_marks m JOIN portfolios p ON p.url = m.url
+        sql: `SELECT p.url, p.name FROM health_marks m JOIN portfolios p ON p.url = m.url
               WHERE ${VALID_MARKS()} AND p.delisted_at IS NULL AND m.pool_stage = ${NOT_WORKING} AND m.pool_next_at > ?
                 AND NOT (p.status = 'error' AND substr(COALESCE(p.reason, ''), 1, 17) = 'capture blocked: ')`,
         args: [soon],
       })
-    ).rows.map((r) => String(r.url));
+    ).rows.map((r) => ({ url: String(r.url), name: String(r.name ?? "") }));
     const nudged = [];
-    await mapPool(waiting, concurrency, async (url) => {
-      const gate = await httpGate(url, { fetchImpl }).catch(() => null);
+    await mapPool(waiting, concurrency, async ({ url, name }) => {
+      const gate = await httpGate(url, { fetchImpl, name }).catch(() => null);
       if (gate?.status === "live" && !gateWall(gate) && visibleText(gate.html).length >= BLANK_TEXT) nudged.push(url);
     });
     for (const url of nudged) {
