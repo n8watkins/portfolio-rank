@@ -1,10 +1,55 @@
 # HANDOFF - PortfolioRank
 
-## Current state and open work (2026-10-27): start here
+## Current handoff (2026-12-23): start here
 
-This section is the entry point for a fresh session.
-It supersedes anything older below that conflicts with it.
-The older dated sections further down are history; read them only for detail.
+This section is the entry point for a fresh session, and it replaces everything below it that conflicts.
+This repository is public, so traffic, launch plans, security follow-ups and people waiting for review are not here.
+On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it is the full version.
+
+### Read first
+
+1. `CLAUDE.md` and `RELEASING.md`: how changes land and how releases are made.
+2. `docs/HOW-IT-RUNS.md`: every job and its order of operations.
+3. `docs/DISCOVERY.md`: how new portfolios are found and checked.
+4. `docs/DECISIONS.md`: what is settled and why.
+
+### Where things stand
+
+- The live site is v0.34.0; #453 and #454 are merged and wait for the next release.
+- 3,373 sites are listed and 3,335 of them have pictures.
+- Code checks give each site its starting rank, and people's votes refine it.
+- Discovery's trial week is over: its runs write nothing, and automatic listing is off (`AUTO_LISTING` in `pipeline/discovery/confidence.mjs`).
+- Waiting: about 15,800 addresses found and not checked, about 750 that passed the first checks, and 597 approved by rule but not listed.
+- Rejected sites are kept with the reason, so a site found again is skipped.
+
+### Work, in order
+
+1. **Delete a dead site's pictures after 30 days** (rule approved by the owner on 2026-12-23).
+   - Today a site that stays down is archived at day 90 and its pictures are deleted 30 days later, about 120 days in all.
+   - The new rule: hide it and keep its pictures for 30 days, then delete them all and keep only the address, name, reason and date.
+   - Keep checking until day 90; a site that comes back gets new pictures. Votes and ratings stay.
+   - Start at `purgeDelisted` in `pipeline/roster.mjs`, `pipeline/purge-delisted.mjs` and `pipeline/not-working.mjs`, and update the matching steps in `docs/HOW-IT-RUNS.md`.
+   - Build a dry run first. The owner sees the exact list and says yes before the first delete.
+2. **Explain the 469 stored picture sets that match no database row.**
+   - The nightly cleanup does not see them, and 468 have no known origin.
+   - Look at a sample and show the owner; delete nothing without their word.
+3. **Tidy the waiting list.** 44 sites already marked wrong are still in it.
+4. **Refresh `OWNER-TODO.md`**, which is out of date.
+
+### Waits for the owner's yes
+
+- Listing the first 50 of the 597 approved sites, each one checked, then more in batches.
+- Adding is-a.dev as a discovery source.
+  Its public registry (`is-a-dev/register`, MIT) has about 14,000 plain subdomains.
+  In an even sample of 150, our checks cleared 64, left 24 unclear and dropped 62.
+  Read only the subdomain names: the registry files also hold contact details, which we do not want.
+- A project-quality test: AI rates the projects on about 50 portfolios, and the owner marks which are good. Give the cost first.
+- Turning discovery or automatic listing on, any delete, and any production switch.
+- Submissions #2, #4 and #7.
+
+## History: state and open work on 2026-10-27
+
+Everything from here down is history; read it only for detail.
 
 ### What this is and where it lives
 
