@@ -4,6 +4,9 @@ The builder turns a résumé or a public GitHub account into a portfolio draft t
 It is the foundation of the "no-site journey" in the commercialization PRD (§5).
 Everything here is behind `BUILDER_ENABLED` in `wrangler.jsonc`, `"false"` until the owner turns it on.
 
+The next direction, one-of-a-kind pages made with a top AI model, is planned in [BUILDER-CUSTOM.md](BUILDER-CUSTOM.md).
+This page describes what exists; its rules stay true for the four fixed designs.
+
 ## Principles
 
 - Code builds the page; AI only writes words, and only words the source supports.

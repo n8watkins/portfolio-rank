@@ -853,6 +853,9 @@ The owner's overall rule (2026-11-10): keep it simple, don't overbuild.
   Names are for pages we draw and host with the builder, and each belongs to the account, not to the GitHub username; names people point anywhere are ruled out ([SUBDOMAINS.md](SUBDOMAINS.md)).
   Why: one bad page can get a whole domain blocked by browsers, and that must not reach the main site.
 - **The builder keeps all four designs: Studio, Folio, Casebook and Night** (owner, 2026-12-24, after seeing each on a desktop and a phone). Status: built, switched off (`BUILDER_ENABLED`).
+  They become the instant version, the text version and the fallback for the custom pages below.
+- **The builder's goal is one-of-a-kind pages, designed for each person by a top AI model from a short interview** (owner, 2026-12-24, after seeing three samples). Status: planned; each phase in [BUILDER-CUSTOM.md](BUILDER-CUSTOM.md) waits for the owner's yes.
+  Why: fixed designs feel like templates people can already get.
 - **Stay on Turso for now; D1 is the reference alternative** (owner, 2026-11-10). Status: decided.
   Revisit when Turso's free limits get close; by then paying for a database may be the answer anyway.
   The limits, our projected use and the fixes that keep us under them are in [COSTS.md](COSTS.md); the D1 comparison and a backup restore test are in [ASSUMPTIONS.md](ASSUMPTIONS.md).

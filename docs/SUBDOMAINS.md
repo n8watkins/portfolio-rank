@@ -33,7 +33,7 @@ The live [price table](https://pricing.registrar.cloudflare.com/) refused an aut
 
 - On 2025-09-25 Google flagged [all of statichost.eu for about six hours](https://www.statichost.eu/blog/google-safe-browsing/), after phishing sites appeared on its free subdomains.
   It then moved its customers' sites to a separate domain.
-- Our pages hold no user HTML, CSS or script, which leaves much less room for that, but text and links can still mislead.
+- People never add their own HTML, CSS or script, which leaves much less room for that, but text and links can still mislead.
 - Google's advice for sites that host other people's pages is [a clear abuse policy, a way to report, `noindex` on new pages and monitoring](https://developers.google.com/search/docs/monitor-debug/prevent-abuse).
 
 ### Public Suffix List
@@ -48,32 +48,12 @@ The live [price table](https://pricing.registrar.cloudflare.com/) refused an aut
 - **Reports:** a "Report this page" link on every page, an abuse address, and a switch that takes one page down at once.
 - **Search:** a new page starts as `noindex`.
 - **Deleted account:** the page goes at once, and its name stays locked for 12 months.
-- **No cookies and no script** on the hosted domain, as [BUILDER.md](BUILDER.md) already requires.
+- **No cookies** on the hosted domain, and no script in the four fixed designs, as [BUILDER.md](BUILDER.md) already requires.
 
-## What to build next (recommended, not approved)
+## What to build next
 
-**Finish the builder before adding anything else new.**
-The import, the fact check and four designs are built and tested, but nobody can save, edit or publish a page, so none of that work reaches a person yet.
-The subdomain is the last step of the builder, not a project of its own.
-
-| Step | What | Done when |
-| --- | --- | --- |
-| 1 | The owner looks at the four designs on a phone and a desktop | Done 2026-12-24: all four stay (Studio, Folio, Casebook, Night) |
-| 1b | Studio and Night: a project without a screenshot gets a large, mostly empty card that repeats its name; make it much smaller or drop it (proposed) | A page with no screenshots does not look unfinished |
-| 2 | Settle how a résumé is read (see below) | No résumé can reach Gemini's free tier |
-| 3 | Sign-in and saved drafts | A draft belongs to one account, and goes when the account is deleted |
-| 4 | The editor: fix the text, settle conflicts, add screenshots, pick the colour, see a preview | Someone can go from import to a page they are happy with, on a phone |
-| 5 | Publishing on the new domain, with the rules above | A test account can publish, change, unpublish and be taken down |
-| 6 | A few invited people | They publish without help, and the owner decides whether to open it |
-
-Each step is its own pull request or two, behind `BUILDER_ENABLED`.
-Buy the domain before step 5; earlier only protects the name.
-
-**Step 2 matters most of the hidden ones.**
-[DECISIONS.md](DECISIONS.md) accepts Gemini's free tier because only public portfolio content reaches the model, and Google asks people not to send personal information there.
-A résumé is private.
-Use a paid key with a hard cap for the import, or ship with the reading that uses code alone, which already works without a model.
-
-**Alongside it:** the small jobs in [HANDOFF.md](../HANDOFF.md), and listing the sites already approved once the owner says yes.
+The build order is in [BUILDER-CUSTOM.md](BUILDER-CUSTOM.md): one-of-a-kind pages made with a top AI model, proved before sign-in and publishing are built.
+The domain is needed in its phase 5; buying it earlier only protects the name.
+Those pages carry script, so the "no script" rule above holds for the four fixed designs, and the custom pages run in the box that document describes.
 
 **Leave for later:** finding more portfolios (thousands of addresses already wait to be checked), forwarding, people's own domains, and the Public Suffix List.

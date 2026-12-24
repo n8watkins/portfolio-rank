@@ -39,7 +39,7 @@ On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it i
 5. **is-a.dev as a source, and ideas for a subdomain of our own.**
    - The source is built and merged (#457). It has not yet run against GitHub's live API, and discovery is still off.
    - Left in `docs/NEXT-SUBDOMAINS.md`: Part B, a private page to look through the names.
-   - Our own subdomain is answered in `docs/SUBDOMAINS.md`, with a recommended build order that waits for the owner's yes.
+   - Our own subdomain is answered in `docs/SUBDOMAINS.md`, and the builder's new plan is `docs/BUILDER-CUSTOM.md`; each phase waits for the owner's yes.
 
 ### Waits for the owner's yes
 
