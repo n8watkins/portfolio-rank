@@ -658,6 +658,7 @@ Its tables and old rows stay until you approve a cleanup (docs/TOOLS.md "The old
 Finding portfolios beyond the community list.
 It runs for one week at a time, set in `lib/discovery/trial-week.mjs`; the last was 2026-12-14 through 2026-12-20, so today it finds nothing new.
 A new week is a code change and a release, on the owner's word.
+Off until the next release: the is-a.dev names and their place in the queue (steps 2 and 3), keeping a site once when its addresses are found in different runs (step 3), looking at every waiting site (step 4) and comparing with the list by site (step 5).
 
 1. **The daily run.**
    `discover.yml` has a daily schedule at 14:00 Pacific (22:00 UTC), but the job runs only when the repository variable `DISCOVERY_SCHEDULE` is `on`.
@@ -667,7 +668,8 @@ A new week is a code change and a release, on the owner's word.
    Step 3 checks up to 600 found sites a run, oldest first; is-a.dev names go last, only in the places the other sources leave free (owner, 2026-12-24).
 3. **Free check and filter** (`pipeline/discovery/check.mjs`, `filter.mjs`, `scope.mjs`): code drops known sites, obvious junk, blogs with no work in them and work that is not technical.
    Any technical work counts, not only software: design, product and project management, video editing, motion and 3D, data, QA, digital marketing, and AI agent work as software (the owner's rules of 2026-12-13, `docs/DISCOVERY.md` "What counts").
-   A page the plain fetch sees as empty or thin (built by JavaScript) is opened once more in a real browser, at most 150 a run, and judged on what it draws.
+   A page the plain fetch sees as empty or thin (built by JavaScript) is opened once more in a real browser, at most 150 a run, and judged on what it draws, unless the little the plain fetch saw, often only a title, already gets it dropped.
+   A site found at several addresses is kept once, at the one nearest its home page.
    "Projects", "Contact" and "Résumé" are read in the common languages; a page in Spanish, Portuguese and the other languages the word lists cover is judged like an English one, so local businesses drop, and a page in any other language with a person's name in its title goes to the owner.
    A company page with no person's name and a template's demo are dropped; a page behind a bot checkpoint goes to the owner.
    A page not in English, or built from a template, is kept with a note (its language and whether it links an English version; the template), not dropped.
@@ -679,12 +681,13 @@ A new week is a code change and a release, on the owner's word.
    There is no AI screen, and no AI decides whether a site is listed.
    Sites an earlier run left waiting for the removed screen stay where they are and are never routed (`docs/DISCOVERY.md` says how to check them again by hand).
 4. **Route** (`route.mjs`, `confidence.mjs`).
-   Runs only with `DISCOVERY_HANDOFF` on, which it is.
+   Runs only with `DISCOVERY_HANDOFF` on, which it is, and looks at every waiting site each time.
    A site that clearly is a portfolio (a person's name, a role, work shown and a way to contact, and no product, blog, demo or thin-page signs) is cleared for the list.
    Anything unclear goes to the owner's review page with the reasons, at most 25 waiting at once; "Add to the list" clears it, "Leave it off" drops it for good.
    A site its owner removed from PortfolioRank is dropped for good.
 5. **Listing** (`sync-upstream.yml`, `pipeline/discovery/list.mjs`, in the daily sync; see "A new site" step 2).
    Cleared sites go into `data/additions.json`: the owner's at once, the rule's at most 150 a day, oldest first.
+   A site that is on the list at another address, or was taken off it there, is not listed again; one the owner confirmed is kept out only when that address itself was taken off, or when the person whose site it is asked for that.
    From there a found site is like any listed site: captured and measured that night, ranked from its code score, then moved by people's votes.
 
 ## 6. Keeping watch

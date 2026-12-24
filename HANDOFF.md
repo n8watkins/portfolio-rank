@@ -40,7 +40,15 @@ On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it i
    - The source is built and merged (#457), and its names are checked last (owner, 2026-12-24). It has not yet run against GitHub's live API, and discovery is still off.
    - The owner has the private page of 500 names and the recommendation on our own subdomain (`docs/NEXT-SUBDOMAINS.md`, parts B and C).
    - Left: count how many of the names are already in our waiting list, which needs the production database.
-   - Before any is listed: discovery read the owner's name wrongly on about 1 in 10 of the sites that passed.
+   - Before any is listed: discovery read the person's name wrongly on about 1 in 10 of the sites that passed.
+   - Pages that only scripts draw are dropped on their title alone and never opened: 20 of the 184 dropped in the sample.
+6. **Look for sites the old code lost in the trial week.**
+   - A site found under two addresses in one run could be dropped under both, as `duplicate`.
+   - `scripts/discovery-decisions.mjs` lists what was dropped, with the reason; a person has to look, because true duplicates look the same there.
+7. **Someone who adds a site on /add that discovery found but never checked gets no check.**
+   - `app/api/add/route.ts` answers "already added" for any site in discovery's table that is not dropped, about 15,800 unchecked ones today.
+   - The site is not captured that night either (`pipeline/added.mjs` takes only sites added through /add), although its page says so.
+   - A changed condition is not enough: `addPending` in `lib/discovery/sites.mjs` leaves such a row as it is.
 
 ### Waits for the owner's yes
 

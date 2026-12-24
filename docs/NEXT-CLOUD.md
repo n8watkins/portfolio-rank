@@ -1,7 +1,7 @@
 # Next: work for cloud sessions
 
 Written 2026-12-23 for a session that has only this repository: no keys, no production database, no private handoff folder.
-Lanes 1 and 2 do not touch the same files, so two sessions can run at the same time.
+Lanes 1 and 2 are done, so nothing here waits for a cloud session until a lane is added.
 Take the one lane you were given, and stop when it is done.
 
 ## The cloud machine, and what is different there

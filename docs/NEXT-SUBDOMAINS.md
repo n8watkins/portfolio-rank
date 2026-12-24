@@ -40,6 +40,7 @@ A cloud session reads `docs/NEXT-CLOUD.md` first.
 ## Part A: add the source (done in #457)
 
 Kept for reference; `docs/DISCOVERY.md` says how it works now, including two differences from this plan.
+The order in the queue was decided later: is-a.dev names are checked last (owner, 2026-12-24).
 
 Goal: discovery reads is-a.dev names into its waiting list, and nothing is listed by this change.
 
@@ -61,8 +62,8 @@ Discovery itself stays off; turning it on is the owner's decision.
 
 The owner has the private page of 500 names; the counts are under "What our checks found".
 Left: how many of the names are already in our waiting list.
-A session on the owner's PC can count it without writing anything, by looking the names up with `seenMany` (`lib/discovery/sites.mjs`).
-The first real run shows it too: the names it reads, less the new ones and the 42 on our list.
+A session on the owner's PC can count it without writing anything: look the names up with `seenMany` (`lib/discovery/sites.mjs`) and count the ones that are `found`, `pending`, `approved` or `review`.
+The first real run gives only an upper limit, because dropped sites count too: the names it reads, less the new ones and the 42 on our list.
 
 Goal: the owner can browse the sites that pass, on a phone, before any of them is listed.
 
@@ -111,8 +112,9 @@ Recommended start: idea 1, with idea 2 as an option. Leave idea 3 out.
 Done when: the owner has a one-page recommendation with costs, risks and three name choices.
 Buying a domain, changing DNS and building any of it each wait for the owner's yes.
 
-## Rules for the parts left
+## Rules for what is left
 
 - Read `CLAUDE.md`, `docs/DISCOVERY.md` and `docs/DECISIONS.md` first.
-- One branch, worktree and pull request per part. Neither changes code in `pipeline/discovery` or `lib/discovery`.
+- The count writes nothing.
+- The two fixes in `pipeline/discovery` (names read wrongly, and pages drawn by scripts that are never opened) each get their own branch, worktree and pull request.
 - Load each site gently: robots.txt first, one visit per site, as discovery already does.
