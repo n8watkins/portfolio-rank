@@ -236,7 +236,7 @@ const worker = {
           ["audit spend", () => auditSpendTick(env as NightEnv, at)],
           // Presence audits whose runner is gone, and any the end of which was cut short (./audit-endings.ts).
           ["audit endings", () => auditEndingsTick(env as PresenceAuditEnv, at)],
-          // Files people removed that the bucket would not delete, until it does (../lib/presence/profile/deletes.mjs).
+          // Files people removed that are still in the bucket, because it refused or a deletion was cut off (../lib/presence/profile/deletes.mjs).
           ["presence file deletes", async () => {
             await ensureSchema();
             return retryDeletes(database(), env.PRESENCE_PRIVATE ? bucketStore(env.PRESENCE_PRIVATE) : null);
