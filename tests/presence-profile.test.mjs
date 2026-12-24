@@ -20,6 +20,7 @@ import {
   UPLOADS_PER_DAY,
   closeObjectKeys,
   countUpload,
+  deleteClosedObjects,
   ensureProfile,
   fileById,
   filesOf,
@@ -448,6 +449,21 @@ test("an upload that finishes after its account was deleted leaves no record, an
   assert.equal((await filesOf(db, ADA.raterId)).resume, null);
   assert.equal(await fileText(db, ADA.raterId, "resume"), null);
   assert.deepEqual(out, { stored: false, replaced: null });
+});
+
+test("an upload stored after its account's files were listed, and before the account goes, is written down for deletion", async () => {
+  const db = await freshDb();
+  await ensureProfile(db, ADA);
+  await putFile(db, { id: ID(1), raterId: ADA.raterId, slot: "resume", format: "pdf", objectKey: KEY(1), name: "cv.pdf", bytes: 10, text: "one" });
+  const listed = await closeObjectKeys(db, ADA.raterId);
+  await putFile(db, { id: ID(2), raterId: ADA.raterId, slot: "photo", format: "jpeg", objectKey: KEY(2), name: "photo.jpg", bytes: 10 });
+  await deleteAccount(db, ADA.raterId);
+  const inBucket = new Set([KEY(1), KEY(2)]);
+  const store = { delete: async (keys) => keys.forEach((k) => inBucket.delete(k)) };
+  assert.equal(await deleteClosedObjects(db, store, listed), null);
+  assert.deepEqual([...inBucket], [KEY(2)], "the caller only knows what was listed");
+  assert.equal(await retryDeletes(db, store), 1);
+  assert.deepEqual([...inBucket], []);
 });
 
 test("who may read a file: its owner always; anyone else only the photo in use on a public profile", async () => {

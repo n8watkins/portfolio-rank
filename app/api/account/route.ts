@@ -6,8 +6,8 @@ import { getRater } from "@/lib/rater";
 import { revokeSessions } from "@/lib/session-revocation.mjs";
 // The grader's keyed requester id: grade requests made while signed in are the account's too.
 import { deleteGradeShots, keyed } from "@/lib/grader/server";
-import { closeObjectKeys } from "@/lib/presence/profile/store.mjs";
-import { deleteObjects } from "@/lib/presence/profile/storage";
+import { closeObjectKeys, deleteClosedObjects } from "@/lib/presence/profile/store.mjs";
+import { presenceStore } from "@/lib/presence/profile/storage";
 
 // The signed-in account's own data (lib/account.mjs), self-serve from /settings.
 // GET    /api/account -> a JSON file of everything held about the account
@@ -56,6 +56,10 @@ export async function DELETE(req: Request) {
   // Every session of the deleted account ends, on every device (lib/session-revocation.mjs).
   await revokeSessions(db(), me.id);
   for (const key of shots) await deleteGradeShots(key);
-  await deleteObjects(presenceFiles);
+  if (presenceFiles.length) {
+    // The account is gone whatever happens here: deleteAccount wrote the files down, so the hourly retry deletes those that stay.
+    const refused = await deleteClosedObjects(db(), await presenceStore().catch(() => null), presenceFiles).catch((e: unknown) => e);
+    if (refused) console.error(JSON.stringify({ event: "presence_file_delete_failed", n: presenceFiles.length, error: String((refused as Error)?.message ?? refused).slice(0, 200) }));
+  }
   return NextResponse.json({ deleted }, { headers: PRIVATE });
 }

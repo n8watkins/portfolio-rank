@@ -18,9 +18,12 @@ test("the browser is started with its sandbox, through the proxy, and with nothi
   assert.deepEqual(options.env, { PATH: "/bin", HOME: "/home/x" }, "a name that is not on the list is left out");
   assert.equal(options.chromiumSandbox, true, "Playwright turns the sandbox off unless told otherwise");
   assert.equal(options.proxy.server, PROXY);
-  // The script starts its browser with this and nothing else.
-  const script = fs.readFileSync("scripts/presence-capture.mjs", "utf8");
-  assert.deepEqual(script.match(/chromium\.launch\w*\(.*/g), ["chromium.launch(captureLaunch(proxy.url));"]);
+  assert.ok(options.args.includes("--mute-audio"));
+  // The capture job and the audit from the command line start their browser with this and nothing else.
+  for (const file of ["scripts/presence-capture.mjs", "scripts/presence-audit.mjs"]) {
+    const script = fs.readFileSync(file, "utf8");
+    assert.deepEqual(script.match(/chromium\.launch\w*\(.*/g), ["chromium.launch(captureLaunch(proxy.url));"], file);
+  }
 });
 
 test("a real Chromium started for the capture is handed no key", { skip: process.platform === "win32" && "needs a shell script" }, async () => {
