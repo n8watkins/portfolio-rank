@@ -627,7 +627,7 @@ A new week is a code change and a release, on the owner's word.
    `discover.yml` has a daily schedule at 14:00 Pacific (22:00 UTC), but the job runs only when the repository variable `DISCOVERY_SCHEDULE` is `on`.
    It is `on`, so a run starts every day, and outside the set week it stops before it reads or writes anything.
    Any run works only when the repository variable `DISCOVERY_TARGET` is `production`, which it is; without it the run stops at its first step.
-2. **Read the sources** (`pipeline/discovery/sources`): GitHub topics, Hacker News and two directories.
+2. **Read the sources** (`pipeline/discovery/sources`): GitHub topics, Hacker News, two directories and the names people register at is-a.dev.
 3. **Free check and filter** (`pipeline/discovery/check.mjs`, `filter.mjs`, `scope.mjs`): code drops known sites, obvious junk, blogs with no work in them and work that is not technical.
    Any technical work counts, not only software: design, product and project management, video editing, motion and 3D, data, QA, digital marketing, and AI agent work as software (the owner's rules of 2026-12-13, `docs/DISCOVERY.md` "What counts").
    A page the plain fetch sees as empty or thin (built by JavaScript) is opened once more in a real browser, at most 150 a run, and judged on what it draws.

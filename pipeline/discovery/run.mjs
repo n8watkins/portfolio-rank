@@ -45,7 +45,7 @@ import { REVIEW_WAITING_MAX } from "./confidence.mjs";
 import { normalizeCandidate } from "./normalize.mjs";
 import { TOPICS, readTopic } from "./sources/github.mjs";
 import { readComments, readHired, readShare } from "./sources/hn.mjs";
-import { readPersonalSites, readUses } from "./sources/lists.mjs";
+import { readIsADev, readPersonalSites, readUses } from "./sources/lists.mjs";
 import { isDue, moveWatermark, readWatermark } from "./watermark.mjs";
 
 export const DEFAULT_CAPS = {
@@ -108,6 +108,8 @@ export const SOURCES = [
   { key: "hn:share", every: 30, read: readShare },
   { key: "personalsites", every: 7, read: readPersonalSites },
   { key: "uses", every: 7, read: readUses },
+  // Daily: a week of its changes is past the 300 files GitHub compares, a day's rarely is.
+  { key: "is-a-dev", every: 1, read: readIsADev },
 ];
 
 /** The site keys already on the list (feed.json, additions.json) or taken off it (excluded.json). */

@@ -15,8 +15,8 @@ import { englishVersion, judgePage, readmeTemplate, robotsBlocksRoot } from "../
 import { route } from "../pipeline/discovery/route.mjs";
 import { plan } from "../pipeline/discovery/sources/github.mjs";
 import { postLinks } from "../pipeline/discovery/sources/hn.mjs";
-import { dataJsUrls, yamlUrl } from "../pipeline/discovery/sources/lists.mjs";
-import { discoveryCaps, markdownSummary, newItems, runDiscovery } from "../pipeline/discovery/run.mjs";
+import { dataJsUrls, isADevUrl, readIsADev, yamlUrl } from "../pipeline/discovery/sources/lists.mjs";
+import { SOURCES, discoveryCaps, markdownSummary, newItems, runDiscovery } from "../pipeline/discovery/run.mjs";
 import { checkReason, pilotVerdict, sourceOf } from "../scripts/discovery-import.mjs";
 
 const fresh = async () => {
@@ -271,6 +271,98 @@ test("sources: GitHub reads forward to yesterday, then whole months backwards", 
 test("sources: community list files give their addresses", () => {
   assert.equal(yamlUrl("title: 'Aaron'\nurl: 'https://aaron.com'\ntags: ['x']"), "https://aaron.com");
   assert.deepEqual(dataJsUrls("[{ name: 'A', url: 'https://a.dev/uses' }, {\n url: \"https://b.dev/uses\" }]"), ["https://a.dev/uses", "https://b.dev/uses"]);
+});
+
+// ---------------------------------------------------------------- is-a.dev
+
+const sha = (c) => c.repeat(40);
+/**
+ * A stand-in GitHub for is-a-dev/register. `names` are the files in domains/ at `head`; `compare`
+ * is the compare answer's files (null: a 404). Any other address, a file's contents above all, throws.
+ */
+function register({ head, names = [], compare = [], truncated = null }) {
+  const calls = [];
+  const repo = "https://api.github.com/repos/is-a-dev/register";
+  const answer = (url) => {
+    if (url === `${repo}/commits/main`) return head;
+    if (url === `${repo}/git/trees/${head}`) return { truncated: truncated === "root", tree: [{ path: "README.md", type: "blob", sha: sha("e") }, { path: "domains", type: "tree", sha: sha("d") }] };
+    if (url === `${repo}/git/trees/${sha("d")}`) return { truncated: truncated === "domains", tree: names.map((n) => ({ path: `${n}.json`, type: "blob", sha: sha("f") })) };
+    if (/\/compare\/[0-9a-f]{40}\.\.\.[0-9a-f]{40}\?per_page=1$/.test(url)) return compare && { files: compare };
+    throw new Error(`not expected: ${url}`);
+  };
+  const get = async (url) => (calls.push(url.slice(repo.length)), answer(url));
+  return { calls, http: { json: get, text: get } };
+}
+const file = (status, name) => ({ status, filename: `domains/${name}.json`, patch: '+ "email": "private@person.test"' });
+const urlsOf = (r) => r.items.map((i) => i.url);
+
+test("is-a.dev: a file's name is the address; service records, nested names and other files are skipped", () => {
+  assert.equal(isADevUrl("domains/jane.json"), "https://jane.is-a.dev/");
+  assert.equal(isADevUrl("domains/Jane-Doe2.json"), "https://jane-doe2.is-a.dev/");
+  for (const p of ["domains/_dmarc.json", "domains/_vercel.jane.json", "domains/blog.jane.json", "domains/www.json", "domains/@.json", "domains/-x.json", "domains/README.md", "domains/a/b.json", "util/jane.json"]) assert.equal(isADevUrl(p), null, p);
+});
+
+test("is-a.dev: the first read takes every plain name from the folder, and opens no file", async () => {
+  const gh = register({ head: sha("a"), names: ["jane", "_vercel", "blog.jane", "sam"] });
+  const r = await readIsADev(gh, null);
+  assert.deepEqual(r.items, ["jane", "sam"].map((n) => ({ url: `https://${n}.is-a.dev/`, source: "is-a-dev", author: null, context: null })));
+  assert.deepEqual(r.cursor, { sha: sha("a") });
+  assert.deepEqual(gh.calls, ["/commits/main", `/git/trees/${sha("a")}`, `/git/trees/${sha("d")}`]);
+});
+
+test("is-a.dev: later reads take only names added since the cursor's commit", async () => {
+  const same = register({ head: sha("a") });
+  assert.deepEqual(await readIsADev(same, { sha: sha("a") }), { items: [], cursor: { sha: sha("a") } });
+  assert.equal(same.calls.length, 1);
+  const compare = [file("added", "new"), file("renamed", "moved"), file("modified", "old"), file("removed", "gone"), file("added", "_dmarc.new"), file("added", "blog.new"), { status: "added", filename: "util/tool.json" }];
+  const gh = register({ head: sha("b"), compare });
+  const r = await readIsADev(gh, { sha: sha("a") });
+  assert.deepEqual(urlsOf(r), ["https://new.is-a.dev/", "https://moved.is-a.dev/"]);
+  assert.deepEqual(r.cursor, { sha: sha("b") });
+  assert.equal(gh.calls.some((c) => c.includes("/trees/")), false);
+  // Nothing of a file's changes comes along.
+  assert.doesNotMatch(JSON.stringify(r), /private@person/);
+});
+
+test("is-a.dev: 300 changed files, or a commit that is gone, reads the whole folder instead", async () => {
+  const many = (n) => Array.from({ length: n }, (_, i) => file("added", `n${i}`));
+  const names = ["jane", "sam", "late"];
+  const all = names.map((n) => `https://${n}.is-a.dev/`);
+  assert.equal((await readIsADev(register({ head: sha("b"), names, compare: many(299) }), { sha: sha("a") })).items.length, 299);
+  assert.deepEqual(urlsOf(await readIsADev(register({ head: sha("b"), names, compare: many(300) }), { sha: sha("a") })), all);
+  assert.deepEqual(urlsOf(await readIsADev(register({ head: sha("b"), names, compare: null }), { sha: sha("a") })), all);
+});
+
+test("is-a.dev: through a run, names arrive once, a second read adds none, and a cut-short tree keeps the cursor", async () => {
+  const db = await fresh();
+  const source = SOURCES.filter((s) => s.key === "is-a-dev");
+  assert.equal(source.length, 1);
+  const day = (n) => new Date(NOW.getTime() + n * 86400000);
+  const run = (gh, n) => runDiscovery({ db, io: { http: gh.http }, caps: discoveryCaps('{"found": 0}'), sources: source, now: day(n), listed: new Set(["listed.is-a.dev"]), log: () => {} });
+  const count = async () => Number((await db.execute("SELECT COUNT(*) AS n FROM discovery_sites")).rows[0].n);
+  const names = ["jane", "sam", "listed", "_dmarc", "blog.jane"];
+
+  // Cut short on the very first read: nothing written, no cursor, still due.
+  for (const truncated of ["root", "domains"]) {
+    const s = await run(register({ head: sha("a"), names, truncated }), 0);
+    assert.match(s.sources["is-a-dev"].error, /cut the file tree short/);
+    assert.deepEqual([await count(), await readWatermark(db, "is-a-dev")], [0, { cursor: null, readAt: null }]);
+  }
+  // The first read: two new sites, one already on the list.
+  const one = await run(register({ head: sha("a"), names }), 0);
+  assert.deepEqual([one.sources["is-a-dev"].read, one.sources["is-a-dev"].added], [3, 2]);
+  // The whole folder again, a day later, with one name more: only that one is added.
+  const compare = Array.from({ length: 300 }, () => file("modified", "jane"));
+  const two = await run(register({ head: sha("b"), names: [...names, "late"], compare }), 1);
+  assert.deepEqual([two.sources["is-a-dev"].read, two.sources["is-a-dev"].added], [4, 1]);
+  // Cut short on a later read: the cursor stays at the last commit read in full.
+  const bad = await run(register({ head: sha("c"), names, compare, truncated: "domains" }), 2);
+  assert.match(bad.sources["is-a-dev"].error, /cut the file tree short/);
+  assert.deepEqual((await readWatermark(db, "is-a-dev")).cursor, { sha: sha("b") });
+  // Nothing changed since: no name read, none added.
+  const same = await run(register({ head: sha("b"), names }), 3);
+  assert.deepEqual([same.sources["is-a-dev"].read, same.sources["is-a-dev"].added], [0, 0]);
+  assert.equal(await count(), 3);
 });
 
 // ---------------------------------------------------------------- watermark

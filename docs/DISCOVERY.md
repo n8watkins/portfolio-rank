@@ -122,10 +122,30 @@ They are private: nothing public shows them yet.
 | `hn:share` | "Ask HN: Share your personal site" threads | 30 days | Threads done, `hnShareThreads` a run |
 | `personalsites` | xdesro/personalsit.es, one file per site | 7 days | Commit; only files added since |
 | `uses` | wesbos/awesome-uses (uses.tech) | 7 days | Commit; only entries added since |
+| `is-a-dev` | is-a-dev/register, one file per name; `jane.json` is `jane.is-a.dev` | 1 day | Commit; only names added since |
 
 A Hacker News post gives at most two links, reduced to the site's home page, and a host three or more people posted is a library or a product, so it is dropped without a fetch.
 emmabostian/developer-portfolios is not a discovery source: `sync-upstream.yml` already lists everything it merges.
 Reddit, Lobsters and design showcases are left out on purpose: their terms or robots rules say no.
+
+### is-a.dev
+
+- Only file names are used, never the files: they can hold people's contact details.
+- Names that start with `_` (service records) and names with a dot in them (`blog.jane`) are skipped.
+- It is read daily because GitHub compares at most 300 files: a week of changes there was past that in each week checked, and a day's was under it on 83 of the 90 days to 2026-12-23.
+  At 300 files or more, or when the last commit read is gone, the whole folder is read again and the seen-set skips the old names.
+- If GitHub says the file tree is cut short, the source stops with an error and its cursor stays.
+- **The first read**, measured on 2026-12-24 with that day's folder on a local database: 14,050 names, 42 already on our list or taken off it, 14,008 added.
+  That is 28,018 writes (14,008 rows, as many index entries, and 2 for the cursor), 0.3% of Turso Free's 10 million a month, and 2.5 MB.
+  So it is not split.
+
+**Order in the queue (proposed, not built; the owner decides).**
+Every source shares one queue, oldest first, at `found` (600) pages a run.
+The 15,800 or so already waiting take about 27 runs and stay ahead of is-a.dev, but anything another source finds after the first read would wait behind its 14,008 names too, about 23 more runs.
+About 43% of is-a.dev names pass, against 71% for GitHub topics and 46% for Hacker News comments in the pilot (measured under older rules, so only a rough comparison).
+The proposal: is-a.dev goes last, taking only the places in a run that no other source needs, and the others keep their order.
+Its cost: is-a.dev waits for as long as the others fill every run; if that lasts, keep it 100 places a run.
+Decide this before discovery runs again, since the first run reads the whole folder.
 
 ## The seen-set
 
@@ -213,7 +233,7 @@ Run it twice on the same file: the second run reads the same addresses and the s
 
 ## Tests
 
-`tests/discovery.test.mjs`: normalize, the seen-check, settle and rechecks, the filter on fixtures for each field (developer, video editor, motion designer, project manager, designer, data analyst, QA, a Spanish page, a blog, a photographer), the code checks (templates as notes, a video editor with only a Vimeo, the English-version signals), the notes kept through the route and the retired reasons refused, the notes column added to an older table, the sources' planning, the watermark, old screen rows staying inert, the pilot import's verdicts, and one whole run with stand-ins for every source and page.
+`tests/discovery.test.mjs`: normalize, the seen-check, settle and rechecks, the filter on fixtures for each field (developer, video editor, motion designer, project manager, designer, data analyst, QA, a Spanish page, a blog, a photographer), the code checks (templates as notes, a video editor with only a Vimeo, the English-version signals), the notes kept through the route and the retired reasons refused, the notes column added to an older table, the sources' planning, is-a.dev with a stand-in GitHub (first read, names added since, 300 files or more, a tree cut short, skipped names), the watermark, old screen rows staying inert, the pilot import's verdicts, and one whole run with stand-ins for every source and page.
 
 `tests/discovery-listing.test.mjs`: the joining rule (each signal on its own), the trial tag (which sites get it, and that it survives the route and the listing and stays out of the public files), the route (clear, unsure with reasons, the review queue's size, the owner's decisions, `/add` rows left alone), the listing (the owner's first, the day's pace, oldest first, exclusions, a lost entry written again), the review page's words for a discovery row, the trial report, and the cleanup (dry run, removal through the review queue with Undo, held rows, restore).
 `tests/owner-same-site.test.mjs` checks that the route drops a site its owner removed and waits on a held one.
