@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.35.0 - 2026-12-24
+
+### Fixed
+
+- A portfolio whose address now shows someone else's gambling or spam page leaves the list on its own.
+
 ## 0.34.0 - 2026-12-23
 
 ### New

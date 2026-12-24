@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.35.0",
+      "tag": "v0.35.0",
+      "date": "2026-12-24",
+      "time": "2026-12-24T22:55:35Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.35.0",
+      "previous": "v0.34.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "health",
+          "text": "A portfolio whose address now shows someone else's gambling or spam page leaves the list on its own.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "b6d3fd6b8788cd2f15cbdd3b26891249693f8c16",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/b6d3fd6b8788cd2f15cbdd3b26891249693f8c16"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.34.0",
       "tag": "v0.34.0",
       "date": "2026-12-23",
