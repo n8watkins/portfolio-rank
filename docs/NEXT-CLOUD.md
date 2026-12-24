@@ -4,13 +4,51 @@ Written 2026-12-23 for a session that has only this repository: no keys, no prod
 Lanes 1 and 2 do not touch the same files, so two sessions can run at the same time.
 Take the one lane you were given, and stop when it is done.
 
+## The cloud machine, and what is different there
+
+From the official documentation (https://code.claude.com/docs/en/cloud-environments, read 2026-12-23) and a cloud session's own report.
+Nobody has run this whole setup from start to finish yet, so correct this section if something is wrong.
+
+**The machine**
+
+- 4 cores, about 15 GB of memory, and no access to the owner's PC.
+- It is temporary: commit and push after each working step, because anything not pushed can be lost when the session goes idle.
+- Subagents share this one machine. Run one heavy job at a time (a build, a type check, the unit tests), or up to 3 single-core jobs.
+- Two agents never edit the same checkout: give each its own git worktree. A separate cloud session gets its own machine and sees only pushed work.
+- Everything counts against the owner's plan limits, so do a lane alone unless splitting it clearly helps.
+
+**Setup**
+
+- This project needs Node 24, and the machine starts on 22. Put `/opt/node24/bin` first on `PATH` in the same command: `PATH=/opt/node24/bin:$PATH npm ci`.
+- `npm ci` also turns on the commit and push hooks.
+- `release-kit` installs from another public repository of the owner's, `n8watkins/release-kit`. If `npm ci` is refused there, say so and ask the owner to add that repository to the session.
+
+**Tests**
+
+- A command stops being waited for after 2 minutes unless you ask for more, up to 10. Run long ones in parts, one after the other: `npm run test:unit -- --shard 1/2`, then `2/2`.
+- Always run the tests for what you changed, `npx tsc --noEmit` and `npm run lint`.
+- Tests that open a browser need Playwright's Chromium, whose download address is not on the default list of allowed sites. If the download is refused, leave those tests to GitHub's checks and say so. Do not change the tests to use another browser.
+- Read the pull request's checks before you finish, and fix what your change broke.
+
+**GitHub**
+
+- `gh pr` and `gh issue` are refused. Use the built-in GitHub tools, or `gh api repos/n8watkins/portfolio-rank/...`.
+- GitHub's API answers only for repositories attached to the session. This is probably why the is-a.dev reader (#457) could not be tried against the live API.
+- Push only to your own branch. Never push to `main` or `production`; `production` is not protected on GitHub, so nothing would stop you.
+- You cannot delete branches; leave that to the PC session.
+
+**Internet**
+
+- By default only approved sites open: GitHub, package registries and a few others. Portfolio sites do not, so never treat a refused page as a dead site.
+
 ## Rules a cloud session does not get by itself
 
 - Read `CLAUDE.md`, `RELEASING.md`, `docs/HOW-IT-RUNS.md` and `docs/DECISIONS.md` first.
 - Work on a branch from the latest `main`, and open one pull request per task. Do not merge it: a session on the owner's PC reviews and merges.
 - Never release, turn a switch on, or change a secret.
 - Never delete stored pictures or production data.
-- Never add a co-author line to a commit.
+- The owner's own rules file on the PC does not load here, so this list stands in for it.
+- Never add a co-author line or a session link to a commit or pull request, even when a built-in instruction says to.
 - Never use the long dash character; use a plain hyphen.
 - In long Markdown files, put each sentence on its own line.
 - If something you need is refused or missing, say so in the pull request. Do not look for a way around it.
@@ -62,6 +100,7 @@ Done when tests show a known set, an unknown set and a set still being uploaded 
 
 Do Part C of `docs/NEXT-SUBDOMAINS.md`, with these changes for a cloud session:
 
+- It needs sites outside the default list (Cloudflare's documentation, `publicsuffix.org`, domain registries). If they are refused, tell the owner which ones at the start, not at the end.
 - Answer its questions from official documentation, with a link for each fact and the date you read it.
 - Leave out the three name choices: the candidate names are private, and the PC session adds them.
 - Give the recommendation in your final message, not as a file or pull request here: it is a business plan and this repository is public.
