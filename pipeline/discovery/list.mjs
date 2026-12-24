@@ -58,7 +58,10 @@ const placesOf = (urls, out = new Set()) => {
 };
 
 /** One site's rows side by side, at the place of its oldest: the nearest to its home page first. */
-const homeFirst = (rows) => [...Map.groupBy(rows, (r) => placeOf(r.url).site).values()].flatMap((site) => site.sort((a, b) => depth(placeOf(a.url).page) - depth(placeOf(b.url).page)));
+const homeFirst = (rows) => {
+  const far = (r) => depth(placeOf(r.url).page);
+  return [...Map.groupBy(rows, (r) => placeOf(r.url).site).values()].flatMap((site) => site.sort((a, b) => far(a) - far(b)));
+};
 
 /**
  * Pure: which rows to list now and what the files become.

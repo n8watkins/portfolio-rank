@@ -28,6 +28,8 @@ Nobody has run this whole setup from start to finish yet, so correct this sectio
 - A command stops being waited for after 2 minutes unless you ask for more, up to 10. Run long ones in parts, one after the other: `npm run test:unit -- --shard 1/2`, then `2/2`.
 - Always run the tests for what you changed, `npx tsc --noEmit` and `npm run lint`.
 - Tests that open a browser need Playwright's Chromium, whose download address is not on the default list of allowed sites. The machine has an older Chromium that this project's Playwright does not accept, so on 2026-12-24 these tests failed with "Executable doesn't exist". If the download is refused, leave those tests to GitHub's checks and say so. Do not change the tests to use another browser.
+- Without that browser `tests/filtering-proxy.test.mjs` never ends, and the unit tests wait for it.
+  End that one process, and the rest goes on.
 - Read the pull request's checks before you finish, and fix what your change broke.
 
 **GitHub**

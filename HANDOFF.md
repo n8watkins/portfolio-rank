@@ -16,7 +16,7 @@ On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it i
 
 ### Where things stand
 
-- The live site is v0.34.0; #453, #454 and #457 are merged and wait for the next release.
+- The live site is v0.35.0, with #453, #454 and #457 in it.
 - 3,373 sites are listed and 3,335 of them have pictures.
 - Code checks give each site its starting rank, and people's votes refine it.
 - Discovery's trial week is over: its runs write nothing, and automatic listing is off (`AUTO_LISTING` in `pipeline/discovery/confidence.mjs`).

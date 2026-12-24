@@ -658,7 +658,7 @@ Its tables and old rows stay until you approve a cleanup (docs/TOOLS.md "The old
 Finding portfolios beyond the community list.
 It runs for one week at a time, set in `lib/discovery/trial-week.mjs`; the last was 2026-12-14 through 2026-12-20, so today it finds nothing new.
 A new week is a code change and a release, on the owner's word.
-Off until the next release: the is-a.dev names and their place in the queue (steps 2 and 3), keeping a site once, at the address nearest its home page, also when its addresses are found in different runs (step 3), looking at every waiting site (step 4) and comparing with the list by site (step 5).
+Off until the next release: checking the is-a.dev names last (steps 2 and 3), keeping a site once, at the address nearest its home page, also when its addresses are found in different runs (step 3), looking at every waiting site (step 4) and comparing with the list by site (step 5).
 
 1. **The daily run.**
    `discover.yml` has a daily schedule at 14:00 Pacific (22:00 UTC), but the job runs only when the repository variable `DISCOVERY_SCHEDULE` is `on`.
