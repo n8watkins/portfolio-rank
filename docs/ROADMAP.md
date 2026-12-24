@@ -52,10 +52,10 @@ The 30 AI votes a day in the shared ELO pool stopped on 2026-11-10, and no AI vo
 | Step | Status |
 | --- | --- |
 | Local preview of the new shell, adaptive home, leaderboard tabs and grade report; desktop, then phone, with screenshots | done (approved 2026-11-10, `preview/redesign`) |
-| Shared shell, light theme, icons, phone tab bar and the shared building blocks (Wave B step 1) | done (#84); dark only since 2026-11-26 (#307) |
+| Shared shell, light theme, icons, phone tab bar and the shared building blocks (Wave B step 1) | done (#84); dark only since 2026-11-25 (#307) |
 | `/browse` with the grid moved off home | done (#87) |
-| Face-off that fits on a phone, leaderboard tabs, portfolio page with the shared grade card | done (#89, #203, #366); one ranked board and a votes-only one instead of the tabs (#385) |
-| Privacy page and the other legal pages, from the drafts in [legal/](legal/) | done, live since 2026-11-12 (#155) |
+| Face-off that fits on a phone, leaderboard tabs, portfolio page with the shared grade card | the profile page is done (#366), and so are the boards: one ranked and one of votes only instead of the tabs (#385); on phones the face-off's two cards sit side by side (#89), and the compact face-off, with both sites and both picks on one screen, is to do as its own lane (owner, 2026-11-29; #123 closed unmerged) |
+| Privacy page and the other legal pages, from the drafts in [legal/](legal/) | live since 2026-11-12 (#155); the section on email sign-in is still to be added to `/privacy` ([legal/privacy.md](legal/privacy.md), "Not on the page yet") |
 | Back end for the redesign's games: Guess the percentile (Daily 5, random quizzes, challenge links, server-side scoring, "your eye"), 18 badges with the guest merge at sign-in, claim your portfolio with owner removal, hidden grades and re-grade requests, one live stats endpoint, the report download (AUTOMATION.md "Games, badges, claims, live stats and reports") | built, on (`GAMES_V2` true) |
 | Screens for the games, badges, live stats and report download, then `GAMES_V2=true` | done, on: games, badges tab and live stats (#384), report download (#392), and claims with their own switch, `CLAIMS_ENABLED` (#390, #393) |
 | Early supporter badge: the last day it is given (`EARLY_SUPPORTER_UNTIL`) | needs owner |
@@ -80,7 +80,7 @@ The content engine's design, with the owner decisions it needs, is [CONTENT-ENGI
 | Blog on the site: posts, tags, RSS, share images, the AI label | done (#110, #131) |
 | Pipeline: find, pick, compute facts, write, check, publish; 1-2 posts a week; fail-closed checks and the naming rule | done (#85, #110): it writes drafts, and each post waits for the owner's OK; the nightly writer is paused with the AI stage caps |
 | Images: charts, screenshots, stock, Workers AI illustrations, Gemini review of each slot | done (#94, #117); paused with the writer |
-| Admin page: queue, unpublish, edit, feature, block a topic; weekly "what went out" email | queue, publish, unpublish, rewrites, the topic queue and the weekly email are done (#110, #118); edit, feature and block a topic are to do |
+| Admin page: queue, unpublish, edit, feature, block a topic; weekly "what went out" email | queue, publish, unpublish, rewrites, the topic queue and the weekly email are done (#85, #110, #118, #134); edit, feature and block a topic are to do |
 | Newsletter: sign-up with email confirmation, one-click unsubscribe, weekly digest | done (#196, #345), on: Kit sends one email per new post, in place of the digest; the check from sign-up to a delivered email is open ([OWNER-TODO.md](../OWNER-TODO.md)) |
 | Model watch: weekly check of Google's model list, deprecations and release notes, updates to the owner | built (#74) |
 | Polls: one a week, written from our data in the content budget (at most 2 Gemini requests a week), one vote per person (sign-in or cookie plus Turnstile), a poll card on home and a polls page with past results; results feed blog posts and, with enough votes, the AI vs people comparisons | done: back end (#76; AUTOMATION.md "Polls"), the card on home (#87) and `/polls` (#107), with Turnstile on; code makes each week's poll while Gemini's writing is off (`POLL_GENERATION_ENABLED`) |

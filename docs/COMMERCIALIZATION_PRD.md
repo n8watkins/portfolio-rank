@@ -91,7 +91,7 @@ Switch values are the ones in `wrangler.jsonc` on `main`; a switch added by an o
 | Claims on the profile: file or meta tag proof, own GitHub Pages, owner tools (check again, hide, remove with a 24-hour hold) | Shipped (v0.24.0) | `CLAIMS_ENABLED` (`true`) | [#390](https://github.com/n8watkins/portfolio-rank/pull/390), [#393](https://github.com/n8watkins/portfolio-rank/pull/393) |
 | New GitHub accounts and a 4th verified site wait for review | Shipped (v0.24.0) | `CLAIMS_ENABLED` | [#390](https://github.com/n8watkins/portfolio-rank/pull/390) |
 | `/claim` page and self-serve removal | Shipped | none | [#390](https://github.com/n8watkins/portfolio-rank/pull/390) keeps them open |
-| Email sign-in, linked to a GitHub account by verified email, 200 sign-in emails a day | Shipped (v0.28.0) | `EMAIL_SIGNIN_ENABLED` (`true`) | [#381](https://github.com/n8watkins/portfolio-rank/pull/381), [AUTOMATION.md](../AUTOMATION.md) "Linking" |
+| Email sign-in, linked to a GitHub account by verified email; at most 60 sign-in emails a day and 150 a month, which is this site's share of the shared mailroom (the app's own cap is 200 a day) | Shipped (v0.28.0) | `EMAIL_SIGNIN_ENABLED` (`true`) | [#381](https://github.com/n8watkins/portfolio-rank/pull/381), [AUTOMATION.md](../AUTOMATION.md) "Linking" |
 | Google sign-in | Later | none | none |
 
 ### Builder

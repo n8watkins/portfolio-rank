@@ -59,6 +59,7 @@ New values go into pass-env with `pass-env set <entry>` in your own terminal; ag
 ## Whenever convenient
 
 - [ ] Legal pages: `/privacy`, `/terms` and `/removal` are live since 2026-11-12, with your answers of 2026-11-10; the one question still open is in `docs/legal/README.md`, and a lawyer has not reviewed them.
+  `/privacy` does not mention email sign-in yet, which has been on since v0.28.0; that section is still to be written.
 - [ ] Optional vote guard: `HUMAN_MAX_DRAWS_PER_DAY` (off now). `MIN_GITHUB_ACCOUNT_AGE_DAYS` is 30 (claims and owner actions; votes count from the first day since 2026-12-13).
 - [ ] HSTS preload: whether to submit the domain to browser preload lists.
 - [ ] Later: $25 one-time for a Google Play developer account (a 12-tester, 14-day closed test comes first for new personal accounts).
