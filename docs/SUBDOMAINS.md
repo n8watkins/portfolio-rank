@@ -58,7 +58,8 @@ The subdomain is the last step of the builder, not a project of its own.
 
 | Step | What | Done when |
 | --- | --- | --- |
-| 1 | The owner looks at the four designs on a phone and a desktop | One or two are approved; the rest wait |
+| 1 | The owner looks at the four designs on a phone and a desktop | Done 2026-12-24: all four stay (Studio, Folio, Casebook, Night) |
+| 1b | Studio and Night: a project without a screenshot gets a large, mostly empty card that repeats its name; make it much smaller or drop it (proposed) | A page with no screenshots does not look unfinished |
 | 2 | Settle how a résumé is read (see below) | No résumé can reach Gemini's free tier |
 | 3 | Sign-in and saved drafts | A draft belongs to one account, and goes when the account is deleted |
 | 4 | The editor: fix the text, settle conflicts, add screenshots, pick the colour, see a preview | Someone can go from import to a page they are happy with, on a phone |
