@@ -27,7 +27,7 @@ Nobody has run this whole setup from start to finish yet, so correct this sectio
 
 - A command stops being waited for after 2 minutes unless you ask for more, up to 10. Run long ones in parts, one after the other: `npm run test:unit -- --shard 1/2`, then `2/2`.
 - Always run the tests for what you changed, `npx tsc --noEmit` and `npm run lint`.
-- Tests that open a browser need Playwright's Chromium, whose download address is not on the default list of allowed sites. If the download is refused, leave those tests to GitHub's checks and say so. Do not change the tests to use another browser.
+- Tests that open a browser need Playwright's Chromium, whose download address is not on the default list of allowed sites. The machine has an older Chromium that this project's Playwright does not accept, so on 2026-12-24 these tests failed with "Executable doesn't exist". If the download is refused, leave those tests to GitHub's checks and say so. Do not change the tests to use another browser.
 - Read the pull request's checks before you finish, and fix what your change broke.
 
 **GitHub**
@@ -35,6 +35,8 @@ Nobody has run this whole setup from start to finish yet, so correct this sectio
 - `gh pr` and `gh issue` are refused. Use the built-in GitHub tools, or `gh api repos/n8watkins/portfolio-rank/...`.
 - GitHub's API answers only for repositories attached to the session. This is probably why the is-a.dev reader (#457) could not be tried against the live API.
 - Push only to your own branch. Never push to `main` or `production`; `production` is not protected on GitHub, so nothing would stop you.
+- A clone can work while a push is refused with "not in this session's authorized repository set": the repository was not attached to the session. Attach it with push access (the `add_repo` tool), or ask the owner to.
+- A push that changes a file in `.github/workflows` is refused (no `workflows` permission); leave those changes to the PC session.
 - You cannot delete branches; leave that to the PC session.
 
 **Internet**
@@ -43,7 +45,8 @@ Nobody has run this whole setup from start to finish yet, so correct this sectio
 
 ## Rules a cloud session does not get by itself
 
-- Read `CLAUDE.md`, `RELEASING.md`, `docs/HOW-IT-RUNS.md` and `docs/DECISIONS.md` first.
+- `CLAUDE.md` is not in this repository, so a cloud session cannot read it.
+- Read `RELEASING.md`, `docs/HOW-IT-RUNS.md` and `docs/DECISIONS.md` first.
 - Work on a branch from the latest `main`, and open one pull request per task. Do not merge it: a session on the owner's PC reviews and merges.
 - Never release, turn a switch on, or change a secret.
 - Never delete stored pictures or production data.

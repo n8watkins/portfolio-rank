@@ -43,6 +43,7 @@ export const KEEP = {
   health_marks: { why: "health and dead-site marks per site", columns: ["url", "last_fail_at", "unknown_weeks", "unknown_last_at", "unknown_since", "pool_stage", "pool_started_at", "pool_next_at", "pool_since", "pool_health", "pool_checked_at", "pool_unclear", "purge_pending", "answers_at", "pool_first_at", "pool_held", "pool_held_at"] },
   health_returns: { why: "sites that came back from the archive", columns: ["id", "url", "at", "from_where", "reason", "since", "hidden"] },
   second_looks: { why: "whether a listed site answers from Cloudflare's network", columns: ["url", "asked_at", "looked_at", "answer"] },
+  picture_deletes: { why: "sites whose pictures were deleted after 30 days hidden", columns: ["url", "shot_key", "hidden_since", "claimed_at", "deleted_at", "files", "error"] },
   site_freshness: { why: "public change checks of each site (hash, etag, dates)", columns: ["url", "hash", "raw", "etag", "last_modified", "assets", "checked_at", "attempted_at", "changed_at", "change_reason", "forced_at", "error"] },
   refresh_failures: { why: "failed re-measure attempts per site", columns: ["url", "attempts", "failed_at", "retry_at", "reason"] },
   psi_attempts: { why: "PageSpeed attempts per site and device", columns: ["url", "device", "at", "fails"] },
