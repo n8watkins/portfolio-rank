@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { addedQueue } from "../pipeline/added.mjs";
 import { keyOf } from "../pipeline/capture.mjs";
 import { KEYS_SHOWN, MAX_REQUESTS, MIN_AGE_HOURS, unmatchedPictures, unmatchedPicturesReport } from "../pipeline/unmatched-pictures.mjs";
 import { ensureReviewSchema } from "../lib/reviews/store.mjs";
@@ -188,7 +189,27 @@ test("the pictures of a site we know, whose row names none, are not said to belo
   s.capture(keyOf("https://unfinished.dev"));
   const r = await count();
   assert.deepEqual([r.unmatched, apart(r)], [[], [0, 0, 1]]);
-  assert.match(unmatchedPicturesReport(r), /^Not in that number: 1 set\(s\) of a site we know whose row names no pictures\.$/m);
+  assert.match(unmatchedPicturesReport(r), /^Not in that number: 1 set\(s\) of a site we know that has no pictures on record\.$/m);
+});
+
+test("nor are those of a site added through /add that has no row yet, unlike a site we only once looked at", async () => {
+  const { db, s, count } = await setup({ app: true });
+  const seen = async (id, url, status, source) => {
+    await db.execute({
+      sql: "INSERT INTO discovery_sites (id, status, source, first_seen, checked_at, url) VALUES (?, ?, ?, ?, ?, ?)",
+      args: [id, status, source, "2026-12-22T00:00:00.000Z", "2026-12-22T00:00:00.000Z", url],
+    });
+    if (url) s.capture(keyOf(url));
+  };
+  await seen(1, "https://added.dev", "pending", "tools");
+  await seen(2, "https://turned-down.dev", "dropped", "tools");
+  await seen(3, "https://only-found.dev", "pending", "github");
+  await seen(4, null, "pending", "tools");
+  const queue = await addedQueue(db, { listed: new Set(["https://listed.dev"]), excluded: [], now: new Date(NOW) });
+  assert.deepEqual(queue.map((q) => q.url), ["https://added.dev"], "the one the next capture takes");
+  const r = await count();
+  assert.deepEqual(keysOf(r).sort(), [keyOf("https://turned-down.dev"), keyOf("https://only-found.dev")].sort());
+  assert.deepEqual(apart(r), [0, 0, 1]);
 });
 
 test("files under other prefixes are never picture sets", async () => {
@@ -228,6 +249,21 @@ test("a listing that fails on any page is said, never shown as 0", async () => {
   }
 });
 
+test("a failure that comes without a message is still said", async () => {
+  const { s, count } = await setup();
+  // Node's own error when no address of a host takes the connection: a code and an empty message.
+  const refused = Object.assign(new AggregateError([new Error("connect ECONNREFUSED 127.0.0.1:443")]), { code: "ECONNREFUSED" });
+  assert.equal(refused.message, "");
+  for (const [thrown, said] of [[refused, "ECONNREFUSED"], [new AggregateError([]), "AggregateError"], ["", "no reason given"], [undefined, "no reason given"]]) {
+    s.onPage = async () => {
+      throw thrown;
+    };
+    const r = await count();
+    assert.deepEqual(r, { error: said });
+    assert.ok(unmatchedPicturesReport(r).includes(`Not counted (${said}), so how many there are is unknown.`));
+  }
+});
+
 test("a listing that never ends or never answers is stopped, and gives no count", async () => {
   const { db, s, count } = await setup();
   assert.equal(MAX_REQUESTS, 500);
@@ -247,7 +283,7 @@ test("a database or storage that cannot be right gives no count", async () => {
   const { db, s, count } = await setup({ app: true });
   s.capture(stray("unseen"));
   // Any table that cannot be read, not only the sites'.
-  for (const table of ["portfolios", "status_reviews", "posts", "sqlite_master"]) {
+  for (const table of ["portfolios", "status_reviews", "posts", "discovery_sites", "sqlite_master"]) {
     const failing = { execute: async (sql) => (new RegExp(`FROM "?${table}\\b`).test(sql) ? Promise.reject(new Error(`cannot read ${table}`)) : db.execute(sql)) };
     assert.deepEqual(await unmatchedPictures(failing, { buckets: ["shots", "images"], listPage: s.listPage, now: new Date(NOW) }), { error: `cannot read ${table}` });
   }

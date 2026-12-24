@@ -3,10 +3,11 @@ name: Nightly health check + cleanup
 # PortfolioRank's own cleanup (owner decision 2026-11-10: our list wins, and
 # background jobs only work on sites on the current list). Free: no Gemini.
 #   1. mark database rows that left data/feed.json as delisted
-#   2. check every listed site (loads, not parked, not blank, not a duplicate,
-#      not graded "not a portfolio"): any failed check goes on the one ladder
-#      (hidden in the temporary pool after the next day's re-check fails,
-#      archived on a failed check on or after day 90)
+#   2. check every listed site (loads, not parked, not blank, not a duplicate;
+#      a "not a portfolio" grade is never a failed check): any failed check
+#      goes on the one ladder (hidden in the temporary pool when the re-check a
+#      day later, a week later for weak evidence, fails too; archived on a
+#      failed check on or after day 90)
 #   3. archive those sites in data/excluded.json (and drop them from
 #      data/feed.json), check the archive (days 7, 14, 21, then monthly) and
 #      put the sites back from it on data/feed.json, recorded in
@@ -14,8 +15,11 @@ name: Nightly health check + cleanup
 #      list again the recorded sites whose owner removal was undone, through
 #      one bot pull request that auto-merges, same flow as the daily upstream
 #      sync (data-refresh.yml keeps the two from blocking each other)
-#   4. delete screenshots and rows delisted for 30+ days (votes are kept),
-#      then count the stored picture sets no row uses (a report, no deletes)
+#   4. delete the screenshots and rows of sites we removed 30+ days ago (votes
+#      are kept), list the pictures of sites hidden for 30+ days (deleting them
+#      is off, pipeline/hidden-pictures.mjs), delete replaced picture versions
+#      older than 14 days, then count the stored picture sets no row uses (a
+#      report, no deletes)
 # See pipeline/health.mjs and AUTOMATION.md.
 # Cloudflare's end-of-day run starts this every night (20:30 Pacific),
 # alongside the nightly checks; it does not wait for it. The export in step 3
@@ -212,8 +216,10 @@ jobs:
           fi
           gh pr merge "$pr" --auto --squash --subject "$title (#$pr)" --body ""
 
-      # Runs even when there was nothing to exclude; screenshots of rows
-      # delisted for 30+ days go, votes and ratings stay.
+      # Runs even when there was nothing to exclude; screenshots and rows of
+      # sites we removed 30+ days ago go (a site only the community list dropped
+      # keeps both), votes and ratings stay. Pictures of sites hidden for 30+
+      # days are only listed (pipeline/hidden-pictures.mjs).
       - name: Purge rows delisted for 30+ days
         run: node pipeline/purge-delisted.mjs
 

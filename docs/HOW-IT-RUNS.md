@@ -433,7 +433,7 @@ How it decides:
    Sets that only one of those last three names get a number of their own in the summary.
 3. A set whose newest file is less than 24 hours old is not judged.
    A capture stores its pictures first and writes its row minutes later, and no job that captures may run longer than 5.5 hours, so after a day no row is still coming.
-4. The pictures of a site we know, whose row names none (a capture that stopped halfway), are counted apart: the site's next capture stores its pictures under that same key.
+4. The pictures of a site we know that has none on record (a capture that stopped halfway, also the first one of a site added through `/add`) are counted apart: the site's next capture stores its pictures under that same key.
 5. Blog images, the image library and private grade reports are stored under other names and are left out.
 When the storage or the database cannot be read, or the listing needs more than 500 requests or 5 minutes, the summary says "Not counted" and why, never 0.
 That puts a warning on the run and does not fail it, because nothing is left half done.

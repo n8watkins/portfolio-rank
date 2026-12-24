@@ -15,8 +15,9 @@
 //   - Storage is listed first and the database read after it. A capture stores
 //     its pictures before it writes its row, so one that ends meanwhile counts.
 //   - A set with a file younger than MIN_AGE_HOURS is not judged.
-//   - The key of a site we know, whose row names no pictures, is counted
-//     apart: the site's next capture stores its pictures under that same key.
+//   - The key of a site we know that has no pictures on record (its row names
+//     none, or it was added through /add and has no row yet) is counted apart:
+//     the site's next capture stores its pictures under that same key.
 //   - When anything fails there is no count, and the summary says so.
 import { createHash } from "node:crypto";
 
@@ -68,9 +69,10 @@ async function storedSets({ buckets, listPage, signal, maxRequests }) {
   return { sets, requests };
 }
 
-/** The keys in use: `sites` on a site's own row, `others` anywhere else. `bare` are the keys of sites whose row names no pictures. */
+/** The keys in use: `sites` on a site's own row, `others` anywhere else. `bare` are the keys of the sites we know that have no pictures on record. */
 async function keysInUse(db) {
   const rows = async (sql) => (await db.execute(sql)).rows;
+  const has = async (table) => (await rows(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '${table}'`)).length > 0;
   const [sites, others, bare] = [new Set(), new Set(), new Set()];
   for (const r of await rows("SELECT url, shot_key FROM portfolios")) {
     if (r.shot_key) sites.add(String(r.shot_key));
@@ -86,10 +88,14 @@ async function keysInUse(db) {
     const open = name === "picture_deletes" ? " AND deleted_at IS NULL" : "";
     for (const r of await rows(`SELECT DISTINCT shot_key FROM "${name}" WHERE shot_key IS NOT NULL${open}`)) others.add(String(r.shot_key));
   }
-  if ((await rows("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'posts'")).length) {
+  if (await has("posts")) {
     for (const r of await rows("SELECT images, facts, body FROM posts")) {
       for (const [key] of `${r.images} ${r.facts} ${r.body}`.matchAll(KEY_IN_TEXT)) others.add(key);
     }
+  }
+  // The sites the capture takes for /add (./added.mjs addedQueue): the first capture that ends well writes their row.
+  if (await has("discovery_sites")) {
+    for (const r of await rows("SELECT url FROM discovery_sites WHERE status = 'pending' AND source = 'tools' AND url IS NOT NULL")) bare.add(keyOf(String(r.url)));
   }
   return { sites, others, bare };
 }
@@ -101,8 +107,8 @@ async function keysInUse(db) {
  * Returns { sets, requests, buckets, unmatched: [{ key, files, last }],
  * elsewhere, tooNew, bare }: `unmatched` the sets no row uses, newest first,
  * and the sets that are not among them: named only outside the sites' rows, with
- * a file younger than MIN_AGE_HOURS, and of a known site whose row names no
- * pictures. When it could not count it returns only { error }.
+ * a file younger than MIN_AGE_HOURS, and of a known site that has no pictures
+ * on record. When it could not count it returns only { error }, never empty.
  */
 export async function unmatchedPictures(db, { buckets, listPage, now = new Date(), maxRequests = MAX_REQUESTS, maxMinutes = MAX_MINUTES }) {
   const signal = AbortSignal.timeout(maxMinutes * 60000);
@@ -121,7 +127,8 @@ export async function unmatchedPictures(db, { buckets, listPage, now = new Date(
     out.unmatched.sort((a, b) => b.last - a.last || (a.key < b.key ? -1 : 1));
     return out;
   } catch (e) {
-    const why = signal.aborted ? `the storage listing took more than ${maxMinutes} minutes` : String(e?.message ?? e);
+    // A refused connection can come with a code and an empty message (Node's AggregateError).
+    const why = signal.aborted ? `the storage listing took more than ${maxMinutes} minutes` : String(e?.message || e?.code || e || "no reason given");
     return { error: why.replace(/\s+/g, " ").slice(0, 160) };
   }
 }
@@ -142,7 +149,7 @@ export function unmatchedPicturesReport(r) {
   const apart = [
     [r.elsewhere, "named only by a review, a blog post or an unfinished delete"],
     [r.tooNew, `with a file stored in the last ${MIN_AGE_HOURS} hours`],
-    [r.bare, "of a site we know whose row names no pictures"],
+    [r.bare, "of a site we know that has no pictures on record"],
   ].filter(([count]) => count);
   if (apart.length) lines.push("", `Not in that number: ${apart.map(([count, what]) => `${n(count)} set(s) ${what}`).join("; ")}.`);
   lines.push("", `${n(r.buckets)} bucket(s) listed with ${n(r.requests)} request(s).`);
