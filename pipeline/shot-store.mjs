@@ -113,21 +113,35 @@ export async function deleteFiles({ send, commands, bucket, shotKey, files }) {
   return list.length;
 }
 
+/** Every object under a shot key in one bucket, as { Key, LastModified }: listings only. Never another prefix. */
+export async function listShots({ send, commands, bucket, shotKey }) {
+  if (!SHOT_KEY.test(shotKey)) throw new Error(`not a shot key: ${shotKey}`);
+  const found = [];
+  let token;
+  do {
+    const page = await send(new commands.ListObjectsV2Command({ Bucket: bucket, Prefix: `${shotKey}/`, ContinuationToken: token }));
+    for (const o of page.Contents ?? []) if (o.Key?.startsWith(`${shotKey}/`)) found.push(o);
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  return found;
+}
+
 /**
  * Deletes everything stored under a capture's shot key in one bucket (every
  * version, the old frames, the old full.jpg): one listing, then batched
  * deletes. Used by the purge of delisted sites, once per bucket. Never
- * touches another prefix.
+ * touches another prefix. With `before` (a Date; pipeline/hidden-pictures.mjs)
+ * files uploaded after it are kept: they are a later capture's, under the same
+ * key. A file with no upload time then stops the delete before it starts.
  */
-export async function deleteAllShots({ send, commands, bucket, shotKey }) {
-  if (!SHOT_KEY.test(shotKey)) throw new Error(`not a shot key: ${shotKey}`);
-  const keys = [];
-  let token;
-  do {
-    const page = await send(new commands.ListObjectsV2Command({ Bucket: bucket, Prefix: `${shotKey}/`, ContinuationToken: token }));
-    for (const o of page.Contents ?? []) if (o.Key?.startsWith(`${shotKey}/`)) keys.push(o.Key);
-    token = page.IsTruncated ? page.NextContinuationToken : undefined;
-  } while (token);
+export async function deleteAllShots({ send, commands, bucket, shotKey, before = null }) {
+  let found = await listShots({ send, commands, bucket, shotKey });
+  if (before) {
+    const unknown = found.find((o) => !Number.isFinite(new Date(o.LastModified ?? NaN).getTime()));
+    if (unknown) throw new Error(`no upload time for ${unknown.Key}`);
+    found = found.filter((o) => new Date(o.LastModified).getTime() <= before.getTime());
+  }
+  const keys = found.map((o) => o.Key);
   for (let i = 0; i < keys.length; i += 1000) {
     const out = await send(new commands.DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: keys.slice(i, i + 1000).map((Key) => ({ Key })), Quiet: true } }));
     if (out?.Errors?.length) throw new Error(`R2: ${out.Errors[0].Code} ${out.Errors[0].Message}`);

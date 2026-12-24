@@ -6,12 +6,16 @@
 // so the vote log stays complete and rankings stay recomputable. Run by the
 // nightly health workflow after the health check.
 //
+// Also the pictures of sites hidden for 30+ days (pipeline/hidden-pictures.mjs).
+// DELETING THOSE IS OFF, in code: the run only lists the sites and counts.
+//
 // Usage: node pipeline/purge-delisted.mjs [--dry-run]
 import fs from "fs";
 import path from "path";
 import * as commands from "@aws-sdk/client-s3";
 import { pipelineDb, purgeDelisted } from "./roster.mjs";
-import { deleteAllShots, imagesBucket } from "./shot-store.mjs";
+import { deleteAllShots, imagesBucket, listShots } from "./shot-store.mjs";
+import { cleanHiddenPictures, hiddenPicturesReport } from "./hidden-pictures.mjs";
 import { readList } from "./list-util.mjs";
 import { RETAIN_DAYS, sweepOldImages, sweepRows } from "./old-images.mjs";
 
@@ -34,14 +38,34 @@ const s3 = new commands.S3Client({
 // old full.jpg in SHOTS, every version of the tall images and thumbnails in
 // the images bucket once it exists (pipeline/shot-store.mjs).
 const buckets = [process.env.R2_BUCKET ?? "portfolio-rank", imagesBucket()].filter(Boolean);
-const deleteShots = async (key) => {
-  for (const bucket of buckets) await deleteAllShots({ send: (c) => s3.send(c), commands, bucket, shotKey: key });
+const send = (c) => s3.send(c);
+const deleteShots = async (key, { before } = {}) => {
+  let files = 0;
+  for (const bucket of buckets) files += await deleteAllShots({ send, commands, bucket, shotKey: key, before });
+  return files;
+};
+const countShots = async (key) => {
+  let files = 0;
+  for (const bucket of buckets) files += (await listShots({ send, commands, bucket, shotKey: key })).length;
+  return files;
 };
 
 const excluded = readList(path.join(ROOT, "data", "excluded.json"));
 const db = pipelineDb(ROOT);
 const result = await purgeDelisted(db, { excluded, deleteShots, dryRun: DRY });
 let md = `### Purge\n\n${result.due} row(s) we removed delisted for 30+ days: ${result.purged} purged, ${result.failed} failed${DRY ? " (dry run)" : ""}. ${result.notOurs} delisted row(s) kept: not removed by us.\n`;
+
+// Sites hidden for 30+ days: only listed while deleting is off (pipeline/hidden-pictures.mjs DELETE_HIDDEN_PICTURES).
+// A refusal or a failure turns the job red at the end, and never stops the sweep below.
+let hiddenFailed = false;
+try {
+  const hidden = await cleanHiddenPictures(db, { deleteShots, countShots, dryRun: DRY });
+  hiddenFailed = hidden.enabled && (hidden.refused || hidden.failed.length > 0);
+  md += `\n${hiddenPicturesReport(hidden)}`;
+} catch (e) {
+  hiddenFailed = true;
+  md += `\nPictures of hidden sites: failed (${String(e?.message ?? e).slice(0, 120)}); the next night tries again.\n`;
+}
 
 // After the purge: the old image versions no row names that are older than the
 // longest cache life (pipeline/old-images.mjs). A capture never deletes them,
@@ -59,4 +83,4 @@ if (images && !DRY) {
 }
 console.log(md);
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md}\n`);
-process.exit(result.failed || sweepFailed ? 1 : 0);
+process.exit(result.failed || hiddenFailed || sweepFailed ? 1 : 0);
