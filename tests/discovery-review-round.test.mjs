@@ -5,7 +5,8 @@
 // is a stand-in.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkPage, evidenceOf, judgePage, needsBrowser, personName } from "../pipeline/discovery/check.mjs";
+import { checkPage, evidenceOf, judgePage, needsBrowser } from "../pipeline/discovery/check.mjs";
+import { personName } from "../pipeline/discovery/name.mjs";
 import { filterPage } from "../pipeline/discovery/filter.mjs";
 import { confidence, signalsOf, unsureText } from "../pipeline/discovery/confidence.mjs";
 import { cappedRenderer } from "../pipeline/discovery/run.mjs";
