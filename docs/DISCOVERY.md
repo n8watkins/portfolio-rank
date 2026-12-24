@@ -14,11 +14,13 @@ To put them through this pipeline's code checks and filter by hand, set them bac
 
 1. **Sources.** Each source that is due reads from its watermark.
    Every address is normalized (`normalize.mjs`), checked against the list (`data/feed.json`, `additions.json`, `excluded.json`) and the seen-set (one primary-key read each), and new ones are written as `found`.
+   Of one site's addresses read in the same run the first is written, and a later one only when it is nearer the home page.
    Only then does the watermark move, so a crash never skips anything.
 2. **Recheck.** Dropped rows whose recheck date has come go back to `found`.
 3. **Check.** Up to `found` rows a run, oldest first with is-a.dev names last (see "is-a.dev" below), are fetched once (robots.txt first, private addresses refused), run through the code checks (`check.mjs`) and the topic filter (`filter.mjs`), under the rules in "What counts" below.
    Each becomes `dropped` with a reason, or `pending` with its evidence (title, description, headings, 1,200 characters of text, link counts, the person's name, a way to contact), its field of work, its notes and its trial rules.
    Each site is kept once (`keepOnce` in `run.mjs`; `known.mjs` says what counts as one site).
+   A host that several people share counts as one site until it is in `PATH_SIGNIFICANT` there, so only the first person found on it is kept.
    An address is dropped as `duplicate` when its site is on the list or was taken off it, when discovery already keeps the site at an address as near its home page or nearer, or when it only leads to an address that has a row of its own.
    One that leads to a new address moves there.
    Of one site's addresses checked in the same run, the one nearest its home page is kept.
@@ -49,9 +51,10 @@ The condition is code, in `pipeline/discovery/confidence.mjs`, with its threshol
   The rule's listing is paused since 2026-12-21 (`AUTO_LISTING` in `confidence.mjs`): its sites stay `approved` and wait, and only the owner's confirmations are listed.
   From there it is like any listed site: the roster sync adds it, the nightly capture measures it, and its place starts from its code score; people's votes move it from there.
   A site an exclusion keeps out (`data/excluded.json`) is never listed and is dropped as `excluded`; one already on the list is marked `listed` without a new entry and uses no place in the day's pace.
-  The list has each site once, so both are looked up by site too: another address of it may have been listed, or taken off, while it waited.
-  One whose site is on the list at another address is dropped as `duplicate`, whoever cleared it.
-  Of one site's waiting addresses the nearest to its home page is listed, the owner's confirmation before the rule's, and the others are dropped as `duplicate`.
+  Discovery lists each site once, so both are looked up by site too: another address of it may have been listed, or taken off, while it waited.
+  One whose site is on the list at another address is dropped as `duplicate`; one the owner confirmed waits instead, until the other address has left the list.
+  Of one site's waiting addresses the nearest to its home page is listed, the owner's confirmation before the rule's.
+  The community list can still bring a second address of a site discovery listed, because the feed build (`pipeline/build-feed.mjs`) compares addresses, not sites.
   One whose site was taken off at another address is dropped as `excluded`, unless the owner confirmed this very address and the person whose site it is did not ask for the removal.
   A `listed` site whose entry is missing from `additions.json` (a data pull request that never merged) is written again on the next run, unless it was taken off or is on the list at another address.
 

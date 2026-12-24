@@ -688,7 +688,7 @@ Off until the next release: the is-a.dev names and their place in the queue (ste
 5. **Listing** (`sync-upstream.yml`, `pipeline/discovery/list.mjs`, in the daily sync; see "A new site" step 2).
    Cleared sites go into `data/additions.json`: the owner's at once, the rule's at most 150 a day, oldest first.
    The rule's are paused since 2026-12-21 (`AUTO_LISTING` in `confidence.mjs`): they wait, and only the owner's are listed.
-   A site on the list is not listed again at another address, whoever cleared it.
+   A site on the list is not listed again at another address: what the rule cleared is dropped, and an address the owner confirmed waits until the other one has left the list.
    A site that was taken off stays off at every address, except one the owner confirmed: that one is kept out only when it was itself taken off, or when the person whose site it is asked for that.
    From there a found site is like any listed site: captured and measured that night, ranked from its code score, then moved by people's votes.
 

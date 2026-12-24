@@ -169,6 +169,7 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
 - **Discovery keeps and lists each site once** (agent, 2026-12-24). Status: building (#470).
   Addresses are compared by site (`pipeline/discovery/known.mjs`) with what discovery already keeps, with the list and with what was taken off it, when a site is checked and again when it is listed.
   Of a site's waiting addresses the one nearest its home page is listed, the owner's confirmation before the rule's.
+  While a site is on the list, another address that the rule cleared is dropped, and one the owner confirmed waits until the listed one has left.
   A site that was taken off stays off at every address, except one the owner confirmed: that one is kept out only when it was itself taken off, or when the person whose site it is asked for that.
   Why: a site found under two addresses could be dropped under both, listed twice, or come back after it was taken off.
 
