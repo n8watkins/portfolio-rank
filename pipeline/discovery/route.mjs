@@ -74,16 +74,25 @@ export function reviewRow(row, why, { now = new Date() } = {}) {
   };
 }
 
+/** Every `pending` row but /add's, oldest first, `size` to a query (each carries its page's evidence). */
+async function* pendingRows(db, size) {
+  let page = [];
+  do {
+    page = await queue(db, "pending", size, { notSource: "tools", after: page.at(-1) });
+    yield* page.filter((r) => r.url);
+  } while (page.length === size);
+}
+
 /**
- * Routes the `pending` rows (oldest first, at most `limit`). Returns counts:
+ * Routes every `pending` row, oldest first: thousands of unsure ones waiting for room in the
+ * owner's review never hold up a clear one found after them. Returns counts:
  * { approved, review, waiting, rechecked, ownerRemoved, ownerHeld, decisions }.
  * @param {any} db
- * @param {{ now?: Date, limit?: number, waitingMax?: number, log?: (s: string) => void }} [o]
+ * @param {{ now?: Date, pageSize?: number, waitingMax?: number, log?: (s: string) => void }} [o]
  */
-export async function route(db, { now = new Date(), limit = 1000, waitingMax = REVIEW_WAITING_MAX, log = () => {} } = {}) {
+export async function route(db, { now = new Date(), pageSize = 1000, waitingMax = REVIEW_WAITING_MAX, log = () => {} } = {}) {
   const out = { approved: 0, review: 0, waiting: 0, rechecked: 0, ownerRemoved: 0, ownerHeld: 0, why: {} };
   out.decisions = await syncReviewDecisions(db, { now });
-  const rows = (await queue(db, "pending", limit, { notSource: "tools" })).filter((r) => r.url);
   // A site its verified owner removed (under any spelling; lib/ownership/same-site.mjs) never comes
   // back through discovery: dropped for good. One whose removal is only held waits, pending.
   const marks = await ownerMarks(db, { fresh: true });
@@ -92,7 +101,7 @@ export async function route(db, { now = new Date(), limit = 1000, waitingMax = R
   let waitingNow = Number(
     (await db.execute({ sql: "SELECT COUNT(*) AS n FROM status_reviews WHERE batch = ? AND status = 'pending'", args: [DISCOVERY_BATCH] })).rows[0]?.n ?? 0
   );
-  for (const row of rows) {
+  for await (const row of pendingRows(db, pageSize)) {
     if (marks.isRemoved(row.url)) {
       outcomes.push({ key: row.key, status: "dropped", reason: "owner_removed" });
       out.ownerRemoved++;

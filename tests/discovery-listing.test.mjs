@@ -158,6 +158,20 @@ test("route: clear sites are cleared by the rule; unsure ones go to the owner wi
   assert.deepEqual(await confirmedRelists(db), []);
 });
 
+test("route: a clear site is cleared however many unsure ones wait before it", async () => {
+  const db = await freshDb();
+  // Seven unsure names found at one moment, as is-a.dev's first read gives them, then a clear site; three rows to a query.
+  const names = Array.from({ length: 7 }, (_, i) => `https://n${i}.is-a.dev/`);
+  await addFound(db, names.map((url) => ({ url, source: "is-a-dev" })), { now: NOW });
+  await settle(db, names.map((u) => ({ key: seenKey(u), status: "pending", work: { evidence: { ...CLEAR, contact: false }, field: "software" } })), { now: NOW });
+  await pending(db, [{ url: "https://clear.dev/" }], NEXT_DAY);
+  const out = await route(db, { now: NEXT_DAY, waitingMax: 2, pageSize: 3 });
+  assert.deepEqual([out.approved, out.review, out.waiting], [1, 2, 5]);
+  assert.equal((await seen(db, "https://clear.dev/")).status, "approved");
+  // Nothing was read twice or left out: the rest still wait, and the next run goes through them again.
+  assert.deepEqual([(await route(db, { now: NEXT_DAY, waitingMax: 2, pageSize: 5 })).waiting, (await route(db, { now: NEXT_DAY, waitingMax: 9, pageSize: 1 })).review], [5, 5]);
+});
+
 test("route: a site added through /add is never routed; an old pending row with no evidence goes through the code checks first", async () => {
   const db = await freshDb();
   await addFound(db, [{ url: "https://tool.dev/", source: "tools" }, { url: "https://old.dev/", source: "github" }], { now: NOW });
