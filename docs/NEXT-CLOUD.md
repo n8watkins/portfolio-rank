@@ -42,7 +42,8 @@ Nobody has run this whole setup from start to finish yet, so correct this sectio
 **Internet**
 
 - By default only approved sites open: GitHub, package registries and a few others. Portfolio sites do not, so never treat a refused page as a dead site.
-- Even with the network opened, the machine cannot look up site names itself (pages load through a proxy). Discovery's own address check then calls every site `dns_not_found`, so do not believe that result either.
+- Even with the network opened, the machine cannot look up site names itself (pages load through a proxy).
+  Discovery's own address check then calls every site `dns_not_found`, so do not believe that result either.
 
 ## Rules a cloud session does not get by itself
 
@@ -111,8 +112,8 @@ Done when tests show a known set, an unknown set and a set still being uploaded 
 
 ## Lane 2: should we offer our own subdomain? (done 2026-12-24)
 
-The owner has the one-page recommendation (Part C of `docs/NEXT-SUBDOMAINS.md`).
-It is a business plan and this repository is public, so it is not kept here.
+The owner has the one-page recommendation (Part C of `docs/NEXT-SUBDOMAINS.md`), with the costs and three names to choose from.
+The page is private and this repository is public, so it is not kept here.
 Do not buy, register or build anything before the owner's yes.
 
 ## Not for a cloud session

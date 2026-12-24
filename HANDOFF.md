@@ -4,7 +4,7 @@
 
 This section is the entry point for a fresh session, and it replaces everything below it that conflicts.
 This repository is public, so traffic, launch plans, security follow-ups and people waiting for review are not here.
-A cloud session, which has only this repository, takes one lane from `docs/NEXT-CLOUD.md`.
+A cloud session, which has only this repository, takes one lane from `docs/NEXT-CLOUD.md`, when one is open.
 On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it is the full version.
 
 ### Read first
@@ -37,12 +37,14 @@ On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it i
 3. **Tidy the waiting list.** 44 sites already marked wrong are still in it.
 4. **Refresh `OWNER-TODO.md`**, which is out of date.
 5. **is-a.dev as a source, and ideas for a subdomain of our own.**
-   - The source is built and merged (#457), and its names are checked last (owner, 2026-12-24). It has not yet run against GitHub's live API, and discovery is still off.
-   - The owner has the private page of 500 names and the recommendation on our own subdomain (`docs/NEXT-SUBDOMAINS.md`, parts B and C).
-   - Left: count how many of the names are already in our waiting list, which needs the production database.
-   - Before any is listed: discovery read the person's name wrongly on about 1 in 10 of the sites that passed.
-   - Pages that only scripts draw are dropped on their title alone and never opened: 20 of the 184 dropped in the sample.
-6. **Look for sites the old code lost in the trial week.**
+   - The source is built and merged (#457), and its names are checked last (owner, 2026-12-24).
+     It has not yet run against GitHub's live API, and discovery is still off.
+   - The owner has the private page of 500 names (Part B of `docs/NEXT-SUBDOMAINS.md`).
+     Left: count how many of the names are already in our waiting list, which needs the production database.
+   - The owner has the recommendation on our own subdomain too (Part C), with three names to choose from.
+   - Before any is listed, fix how discovery reads the person's name: it was wrong on about 1 in 10 of the sites the rule cleared.
+   - Open the pages that are dropped on their title alone because scripts draw the rest: 20 of the 184 dropped in the sample.
+6. **Look for sites the old code may have lost in the trial week.**
    - A site found under two addresses in one run could be dropped under both, as `duplicate`.
    - `scripts/discovery-decisions.mjs` lists what was dropped, with the reason; a person has to look, because true duplicates look the same there.
 7. **Someone who adds a site on /add that discovery found but never checked gets no check.**
@@ -54,7 +56,8 @@ On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it i
 
 - Listing the first 50 of the 597 approved sites, each one checked, then more in batches.
 - A project-quality test: AI rates the projects on about 50 portfolios, and the owner marks which are good. Give the cost first.
-- Whether is-a.dev names that passed also go last in the day's 150 listings. Today the oldest found goes first, so they would be listed before sites found later; decide before automatic listing is turned on.
+- Whether is-a.dev names the rule clears also go last in the day's 150 listings.
+  Today the oldest found goes first, so they would be listed before sites found later; decide before automatic listing is turned on.
 - Our own subdomain: buying a domain, changing DNS and building any of it.
 - Turning discovery or automatic listing on, any delete, and any production switch.
 - Submissions #2, #4 and #7.

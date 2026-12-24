@@ -168,8 +168,8 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
   Places in the review queue and in the day's 150 listings still go by the date a site was found.
 - **Discovery keeps and lists each site once** (agent, 2026-12-24). Status: building.
   Addresses are compared by site (`pipeline/discovery/known.mjs`) with what discovery already keeps, with the list and with what was taken off it, when a site is checked and again when it is listed.
-  Of the addresses of one site checked in the same run, the one nearest its home page is kept.
-  An address the owner confirmed is kept out only when that address itself was taken off, or when the person whose site it is asked for that.
+  Of a site's waiting addresses the one nearest its home page is listed, the owner's confirmation before the rule's.
+  A site that was taken off stays off at every address, except one the owner confirmed: that one is kept out only when it was itself taken off, or when the person whose site it is asked for that.
   Why: a site found under two addresses could be dropped under both, listed twice, or come back after it was taken off.
 
 ## Grading

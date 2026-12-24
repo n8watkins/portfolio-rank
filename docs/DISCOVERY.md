@@ -22,7 +22,7 @@ To put them through this pipeline's code checks and filter by hand, set them bac
    An address is dropped as `duplicate` when its site is on the list or was taken off it, when discovery already keeps the site at an address as near its home page or nearer, or when it only leads to an address that has a row of its own.
    One that leads to a new address moves there.
    Of one site's addresses checked in the same run, the one nearest its home page is kept.
-   An address found in a later run that is nearer the home page than the one kept is kept too, and the listing takes one address of a site.
+   An address found in a later run that is nearer the home page than the one kept is kept too, and the listing takes the nearer one.
 4. **Route** (`route.mjs`, off unless `DISCOVERY_HANDOFF=on`).
    Each `pending` row goes where "Joining the list" below says: clearly a portfolio becomes `approved`, anything unsure becomes `review` with a row on `/admin/review`.
    A run goes through every one of them, so unsure sites that wait for room in the review never hold up a clear one found after them.
@@ -50,8 +50,9 @@ The condition is code, in `pipeline/discovery/confidence.mjs`, with its threshol
   From there it is like any listed site: the roster sync adds it, the nightly capture measures it, and its place starts from its code score; people's votes move it from there.
   A site an exclusion keeps out (`data/excluded.json`) is never listed and is dropped as `excluded`; one already on the list is marked `listed` without a new entry and uses no place in the day's pace.
   The list has each site once, so both are looked up by site too: another address of it may have been listed, or taken off, while it waited.
-  One whose site is on the list at another address is dropped as `duplicate`.
-  An address the owner confirmed is kept out only when that address itself was taken off, or when the person whose site it is asked for that.
+  One whose site is on the list at another address is dropped as `duplicate`, whoever cleared it.
+  Of one site's waiting addresses the nearest to its home page is listed, the owner's confirmation before the rule's, and the others are dropped as `duplicate`.
+  One whose site was taken off at another address is dropped as `excluded`, unless the owner confirmed this very address and the person whose site it is did not ask for the removal.
   A `listed` site whose entry is missing from `additions.json` (a data pull request that never merged) is written again on the next run, unless it was taken off or is on the list at another address.
 
 The pace: the nightly capture takes new sites first and re-captures 150 more, and the speed check warms 400 a day, so 150 new sites a day (owner, 2026-12-13) stays inside what they do now; the whole list was re-measured in one go on 2026-12-09.

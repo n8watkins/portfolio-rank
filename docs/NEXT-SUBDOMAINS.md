@@ -1,7 +1,8 @@
 # Next: is-a.dev as a source, and a subdomain of our own
 
 A prompt for the next agent, written 2026-12-23.
-All three parts are done; only one count is left, and it needs the production database (see Part B).
+All three parts are done.
+Left: one count, which needs the production database (see Part B), and two fixes in `pipeline/discovery` (see the end).
 A cloud session reads `docs/NEXT-CLOUD.md` first.
 
 ## What the owner asked for
@@ -30,12 +31,17 @@ A cloud session reads `docs/NEXT-CLOUD.md` first.
 ### What our checks found
 
 - 22,088 records: 14,050 plain names, 1,908 nested names (`blog.someone`) and 6,130 service records that start with `_`.
-- In an even sample of 500 plain names (2026-12-24), our discovery checks cleared 213, left 100 unclear and dropped 184; 3 were already on our list or taken off it. An earlier sample of 150 gave much the same shares.
+- In an even sample of 500 plain names (2026-12-24), our discovery checks cleared 213, left 100 unclear and dropped 184; 3 were already on our list or taken off it.
+  An earlier sample of 150 gave much the same shares.
 - That suggests about 6,000 of the 14,050 pass on their own, roughly 5,400 to 6,600.
-- Claude then looked at the pictures and text one by one. 206 of the 213 cleared sites are portfolios, and so are about 70 of the 100 unclear ones. About 15 of the 184 dropped were dropped wrongly.
+- Claude then looked at the pictures and text one by one.
+  206 of the 213 cleared sites are portfolios, and so are about 70 of the 100 unclear ones.
+  About 15 of the 184 dropped were dropped wrongly.
 - 20 more of the dropped ones were never really seen: scripts draw the page, and the checks read only its title (`needsBrowser` in `pipeline/discovery/check.mjs` does not send them to the browser).
-- About 1 in 10 of the cleared sites had its owner's name read wrongly: a job title taken as a name, or a name cut short. Fix that before any of them is listed.
-- 42 of the 14,050 names are on our list or were taken off it. Overlap with our own waiting list was not checked.
+- About 1 in 10 of the cleared sites had its owner's name read wrongly: a job title taken as a name, or a name cut short.
+  Fix that before any of them is listed.
+- 42 of the 14,050 names are on our list or were taken off it.
+  Overlap with our own waiting list was not checked.
 
 ## Part A: add the source (done in #457)
 
@@ -76,7 +82,8 @@ Done when: the owner has a link and a clear count of new, already known and fail
 
 ## Part C: should we offer our own subdomain? (done 2026-12-24, ideas only)
 
-The owner has the recommendation, and it is not kept in this public repository.
+The owner has the recommendation, with the costs and three names to choose from.
+The page is private, so it is not kept in this public repository.
 
 Goal: a short recommendation the owner can say yes or no to.
 
