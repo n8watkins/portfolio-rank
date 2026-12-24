@@ -37,10 +37,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { extractResumeText } from "../lib/builder/resume.mjs";
 import { isPublicHttpUrl } from "../lib/net-guard.mjs";
-import { captureSite, captureTop } from "../lib/presence/audit/capture.mjs";
+import { captureLaunch, captureSite, captureTop } from "../lib/presence/audit/capture.mjs";
 import { PresenceAiError, auditAiFromEnv, createState, finishAudit, imageInfo, planAudit, runStage } from "../lib/presence/audit/index.mjs";
 import { discoverPhotos } from "../lib/presence/audit/pictures.mjs";
 import { UA } from "../pipeline/gate.mjs";
+import { createFilteringProxy } from "../pipeline/net-guard-node.mjs";
 
 const args = process.argv.slice(2);
 const many = (/** @type {string} */ flag) => args.flatMap((a, i) => (a === flag && args[i + 1] ? [args[i + 1]] : []));
@@ -182,7 +183,9 @@ async function main() {
 
   if (!has("--no-capture") && (input.site || peers.length)) {
     const { chromium } = await import("playwright");
-    const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
+    // Started as the capture job starts it (scripts/presence-capture.mjs), with room for every peer's page as well.
+    const proxy = await createFilteringProxy({ maxBytes: (300 + 60 * peers.length) * 1024 * 1024 });
+    const browser = await chromium.launch(captureLaunch(proxy.url));
     try {
       if (input.site) {
         console.log(`capture  ${input.site.url}`);
@@ -216,7 +219,8 @@ async function main() {
         input.peers.push({ ...p, desktopTop });
       }
     } finally {
-      await browser.close();
+      await browser.close().catch(() => {});
+      await proxy.close().catch(() => {});
     }
     // What the browser measured, without the pictures and the page: for reading next to the result.
     const c = input.site?.capture;

@@ -401,6 +401,7 @@ So a site picture goes to the photo stage marked `found`, the model says what ea
 
 Three tables (`tables.mjs`, spread into `lib/schema.mjs`): `presence_audits` (the job, its state and the address to tell while it runs, the result, and the scores copied out), `presence_audit_steps` (the narration of a running audit, one row per step) and `presence_audit_days` (the count for the cap).
 Deleting an account deletes its audits and their files.
+The write that deletes the rows also notes the files in `presence_file_deletes`, so the hourly Worker task `presence file deletes` deletes any that the request did not get to.
 
 Uploads and captures live in the private bucket `portfoliorank-private` (binding `PRESENCE_PRIVATE`), which has no public address of any kind.
 `lib/presence/keys.mjs` names everything in it, and every reader and writer checks a key against those patterns first.
@@ -420,7 +421,8 @@ Ticking a fix is kept in the browser until the next audit.
 - The R2 bucket `portfoliorank-private` (exists; binding in `wrangler.jsonc`).
 - The Workflow `portfolio-rank-presence-audit` (created by the deploy).
 - `GITHUB_DISPATCH_TOKEN` on the Worker (already there for the nightly jobs), and `GITHUB_API_TOKEN` if GitHub's pinned repositories should come from the API.
-- For the capture job: the Actions secret `R2_PRIVATE_BUCKET` set to `portfoliorank-private`, and R2 keys in Actions that may write to that bucket.
+- For the capture job (`.github/workflows/presence-capture.yml`), six Actions secrets: `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for the database, `R2_ACCOUNT_ID`, `R2_PRIVATE_ACCESS_KEY_ID` and `R2_PRIVATE_SECRET_ACCESS_KEY` for a storage key that opens the private bucket alone, and `R2_PRIVATE_BUCKET` set to `portfoliorank-private`.
+  When one of them is missing, the job stops before it opens a site.
 - `presence-capture.yml` on main and in the deployed release.
 
 ### Stand-ins for tests
@@ -437,7 +439,7 @@ These are read only where test stand-ins are allowed (`lib/test-mode.mjs`), neve
 Speed, sideways scrolling on a phone, text contrast, the first screen's measurements, the first project's depth, load errors and screenshots come from a browser.
 The engine takes them as input (`SiteCapture` in `types.ts`).
 Without a capture those checks are "not checked" and are left out of the score, and the model judges the site from its text alone.
-`scripts/presence-audit.mjs` captures with headless Playwright.
+`scripts/presence-audit.mjs` captures with headless Playwright, and starts the browser as the capture job does (`captureLaunch`): in its sandbox, through the filtering proxy, and without the environment the script runs in.
 An account's audit gets its capture from a GitHub Actions job (see "The browser capture").
 
 ## The script
