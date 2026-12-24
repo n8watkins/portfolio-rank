@@ -4,6 +4,7 @@
 
 This section is the entry point for a fresh session, and it replaces everything below it that conflicts.
 This repository is public, so traffic, launch plans, security follow-ups and people waiting for review are not here.
+A cloud session, which has only this repository, takes one lane from `docs/NEXT-CLOUD.md`.
 On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it is the full version.
 
 ### Read first
@@ -15,7 +16,7 @@ On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it i
 
 ### Where things stand
 
-- The live site is v0.34.0; #453 and #454 are merged and wait for the next release.
+- The live site is v0.34.0; #453, #454 and #457 are merged and wait for the next release.
 - 3,373 sites are listed and 3,335 of them have pictures.
 - Code checks give each site its starting rank, and people's votes refine it.
 - Discovery's trial week is over: its runs write nothing, and automatic listing is off (`AUTO_LISTING` in `pipeline/discovery/confidence.mjs`).
@@ -36,13 +37,14 @@ On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it i
 3. **Tidy the waiting list.** 44 sites already marked wrong are still in it.
 4. **Refresh `OWNER-TODO.md`**, which is out of date.
 5. **is-a.dev as a source, and ideas for a subdomain of our own.**
-   - The prompt is `docs/NEXT-SUBDOMAINS.md`: three parts that can run at the same time, beside the work above.
-   - The source is approved; our own subdomain is ideas only.
+   - The source is built and merged (#457). It has not yet run against GitHub's live API, and discovery is still off.
+   - Left in `docs/NEXT-SUBDOMAINS.md`: Part B, a private page to look through the names, and Part C, a recommendation on our own subdomain (ideas only).
 
 ### Waits for the owner's yes
 
 - Listing the first 50 of the 597 approved sites, each one checked, then more in batches.
 - A project-quality test: AI rates the projects on about 50 portfolios, and the owner marks which are good. Give the cost first.
+- Whether is-a.dev names go last in the discovery queue (proposed in `docs/DISCOVERY.md`); decide before discovery runs again.
 - Turning discovery or automatic listing on, any delete, and any production switch.
 - Submissions #2, #4 and #7.
 
