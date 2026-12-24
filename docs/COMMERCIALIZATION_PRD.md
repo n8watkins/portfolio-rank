@@ -2,7 +2,7 @@
 
 A living reference for what PortfolioRank is for, the rules it keeps and where each part stands.
 It has no dates and no targets: it changes when a decision or a switch changes.
-Status was last checked against the code on 2026-12-13; when this page and the code disagree, the code and the linked docs win.
+Status was last checked against the code on 2026-12-24; when this page and the code disagree, the code and the linked docs win.
 
 Related: [RANKING.md](../RANKING.md) for how ranking works, [HOW-IT-RUNS.md](HOW-IT-RUNS.md) for every job's order of operations, [DECISIONS.md](DECISIONS.md) for the decision log, [ROADMAP.md](ROADMAP.md) for older plans (its AI-judging sections are historical).
 
@@ -66,13 +66,13 @@ Switch values are the ones in `wrangler.jsonc` on `main`; a switch added by an o
 
 | Capability | Status | Switch | Where |
 | --- | --- | --- | --- |
-| Tier data (code checks seed the place, people's votes move it), computed daily | Shipped (data only; the public board still shows the ELO board) | `RANKING_V2` (`false`) | [RANKING.md](../RANKING.md) |
+| Tier data (code checks seed the place, people's votes move it), computed daily | Shipped (the public board at `/top` since v0.24.0) | `RANKING_V2` (`true`) | [RANKING.md](../RANKING.md) |
 | AI judge retired; only people's votes move a place | Shipped | none | [#377](https://github.com/n8watkins/portfolio-rank/pull/377) |
 | Votes from brand-new GitHub accounts count from the first day | Shipped (v0.23.0) | `MIN_GITHUB_ACCOUNT_AGE_DAYS` still applies to claims and removals | [#383](https://github.com/n8watkins/portfolio-rank/pull/383) |
-| Tier board shows pool size, counted votes, last update and a Provisional mark below 5 counted votes | In progress | `RANKING_V2` | [#385](https://github.com/n8watkins/portfolio-rank/pull/385) |
-| Shared places only for equal code score and equal vote rating | In progress (decided, not built) | `RANKING_V2` | none yet |
-| One vote cannot lift a site into the top 10 | In progress (decided, not built) | `RANKING_V2` | none yet |
-| A "Votes only" board kept at its own address once tiers go public | In progress (decided, not built) | `RANKING_V2` | none yet |
+| Tier board shows pool size, counted votes, last update and one line saying a place comes from the code score below 5 counted votes; the profile marks such a place Provisional | Shipped (v0.24.0) | `RANKING_V2` | [#385](https://github.com/n8watkins/portfolio-rank/pull/385) |
+| Shared places only for equal code score and equal vote rating | Shipped (v0.24.0) | `RANKING_V2` | [#385](https://github.com/n8watkins/portfolio-rank/pull/385) |
+| One vote cannot lift a site into the top 10 (votes move a place from the fifth on) | Shipped (v0.24.0) | `RANKING_V2` | [#385](https://github.com/n8watkins/portfolio-rank/pull/385) |
+| A "Votes only" board at its own address, `/top/votes` | Shipped (v0.24.0) | `RANKING_V2` | [#385](https://github.com/n8watkins/portfolio-rank/pull/385) |
 
 ### Reports and adding a site
 
@@ -81,15 +81,15 @@ Switch values are the ones in `wrangler.jsonc` on `main`; a switch added by an o
 | Profiles with phone and desktop captures, code score, fixes and copyable prompts | Shipped | none | [GRADING_CRITERIA.md](../GRADING_CRITERIA.md) |
 | Whole-page preview on the report card | Shipped | `FULLPAGE_PREVIEW_ENABLED` (`true`) | [lib/fullpage-flag.ts](../lib/fullpage-flag.ts) |
 | `/add`: anyone adds a site, it is measured nightly and listed after the owner's OK; the one way to get a report for a new site | Shipped (v0.28.0) | `TOOLS_ENABLED` (`true`) | [#386](https://github.com/n8watkins/portfolio-rank/pull/386), [TOOLS.md](TOOLS.md) |
-| Old visitor grader (and its bring-your-own-key path) | Being retired; stays off | `GRADER_ENABLED` (`false`) | [TOOLS.md](TOOLS.md) "The old visitor grade" |
+| Old visitor grader (and its bring-your-own-key path) | Retired and removed (v0.24.0) | none | [#396](https://github.com/n8watkins/portfolio-rank/pull/396), [TOOLS.md](TOOLS.md) "The old visitor grader (retired)" |
 | Bring-your-own-key for users | Not planned | none | owner decision 2026-12-13 |
 
 ### Ownership and sign-in
 
 | Capability | Status | Switch | Where |
 | --- | --- | --- | --- |
-| Claims on the profile: file or meta tag proof, own GitHub Pages, owner tools (check again, hide, remove with a 24-hour hold) | In progress | `CLAIMS_ENABLED` (`false`, added by the PR) | [#390](https://github.com/n8watkins/portfolio-rank/pull/390) |
-| New GitHub accounts and a 4th verified site wait for review | In progress | `CLAIMS_ENABLED` | [#390](https://github.com/n8watkins/portfolio-rank/pull/390) |
+| Claims on the profile: file or meta tag proof, own GitHub Pages, owner tools (check again, hide, remove with a 24-hour hold) | Shipped (v0.24.0) | `CLAIMS_ENABLED` (`true`) | [#390](https://github.com/n8watkins/portfolio-rank/pull/390), [#393](https://github.com/n8watkins/portfolio-rank/pull/393) |
+| New GitHub accounts and a 4th verified site wait for review | Shipped (v0.24.0) | `CLAIMS_ENABLED` | [#390](https://github.com/n8watkins/portfolio-rank/pull/390) |
 | `/claim` page and self-serve removal | Shipped | none | [#390](https://github.com/n8watkins/portfolio-rank/pull/390) keeps them open |
 | Email sign-in, linked to a GitHub account by verified email, 200 sign-in emails a day | Shipped (v0.28.0) | `EMAIL_SIGNIN_ENABLED` (`true`) | [#381](https://github.com/n8watkins/portfolio-rank/pull/381), [AUTOMATION.md](../AUTOMATION.md) "Linking" |
 | Google sign-in | Later | none | none |
@@ -98,21 +98,21 @@ Switch values are the ones in `wrangler.jsonc` on `main`; a switch added by an o
 
 | Capability | Status | Switch | Where |
 | --- | --- | --- | --- |
-| Content schema, résumé import (PDF or text), GitHub import, fact check, three designs drawn by code | Built, switched off (v0.26.0) | `BUILDER_ENABLED` (`false`) | [#388](https://github.com/n8watkins/portfolio-rank/pull/388) |
-| Designs redesigned to a higher bar (still fixed templates) | In progress | `BUILDER_ENABLED` | [#388](https://github.com/n8watkins/portfolio-rank/pull/388) preview |
+| Content schema, résumé import (PDF or text), GitHub import, fact check, designs drawn by code | Built, switched off (v0.26.0) | `BUILDER_ENABLED` (`false`) | [#388](https://github.com/n8watkins/portfolio-rank/pull/388) |
+| Four fixed designs (Studio, Folio, Casebook, Night) with project pictures and an accent colour, in place of the first three | Built, switched off (v0.32.0) | `BUILDER_ENABLED` | [#409](https://github.com/n8watkins/portfolio-rank/pull/409) |
 | Sign-in, saved drafts and the editor | Later | `BUILDER_ENABLED` | none |
 | Hosted pages on their own domain | Later (suggested) | `BUILDER_ENABLED` | none |
-| "Made with PortfolioRank" link on free hosted pages | Proposed | none | none |
+| "Made with PortfolioRank" link on free hosted pages | Proposed (the four designs can draw it) | `BUILDER_ENABLED` | [#409](https://github.com/n8watkins/portfolio-rank/pull/409) |
 
 ### Discovery
 
 | Capability | Status | Switch | Where |
 | --- | --- | --- | --- |
-| Automatic discovery of new portfolios | Built, switched off | `DISCOVERY_SCHEDULE`, `DISCOVERY_TARGET`, `DISCOVERY_HANDOFF` (repository variables, off) | [DISCOVERY.md](DISCOVERY.md) "Switches and target" |
-| Any technical field (design, product and project management, video, motion and 3D, data, QA, digital marketing), no GitHub needed, non-English and template sites kept with a note | Built, switched off (v0.26.0) | the discovery switches | [#387](https://github.com/n8watkins/portfolio-rank/pull/387) |
-| Sites that clearly are portfolios list automatically at a daily pace; unsure ones go to the owner's review | Built, switched off (v0.26.0) | `DISCOVERY_HANDOFF` | [#387](https://github.com/n8watkins/portfolio-rank/pull/387) |
-| A private trial tag on sites admitted only by the wider rules, for comparison and a one-command reversible cleanup | Built, switched off (v0.26.0) | the discovery switches | [#387](https://github.com/n8watkins/portfolio-rank/pull/387) |
-| Portfolios in other languages, in capitals or Chinese names, behind a docs menu or a bot checkpoint, and pages built by JavaScript (opened in a real browser) are kept; local businesses, company pages and template demos are dropped | Built, switched off (v0.27.0) | the discovery switches | [#402](https://github.com/n8watkins/portfolio-rank/pull/402) |
+| Automatic discovery of new portfolios, one set week at a time | Shipped; not finding new sites now, because the last week ended 2026-12-20 | `DISCOVERY_SCHEDULE`, `DISCOVERY_TARGET`, `DISCOVERY_HANDOFF` (repository variables, all on) and the week in `lib/discovery/trial-week.mjs` | [DISCOVERY.md](DISCOVERY.md) "Switches and target" and "The trial week" |
+| Any technical field (design, product and project management, video, motion and 3D, data, QA, digital marketing), no GitHub needed, non-English and template sites kept with a note | Shipped (v0.26.0) | the discovery switches | [#387](https://github.com/n8watkins/portfolio-rank/pull/387) |
+| Sites that clearly are portfolios list automatically at a daily pace; unsure ones go to the owner's review | Shipped (v0.26.0); automatic listing is paused since v0.33.0, so only sites the owner confirms are listed | `DISCOVERY_HANDOFF`; `AUTO_LISTING` in `pipeline/discovery/confidence.mjs` (`false`) | [#387](https://github.com/n8watkins/portfolio-rank/pull/387), [#423](https://github.com/n8watkins/portfolio-rank/pull/423) |
+| A private trial tag on sites admitted only by the wider rules, for comparison and a one-command reversible cleanup | Shipped (v0.26.0) | the discovery switches | [#387](https://github.com/n8watkins/portfolio-rank/pull/387) |
+| Portfolios in other languages, in capitals or Chinese names, behind a docs menu or a bot checkpoint, and pages built by JavaScript (opened in a real browser) are kept; local businesses, company pages and template demos are dropped | Shipped (v0.27.0) | the discovery switches | [#402](https://github.com/n8watkins/portfolio-rank/pull/402) |
 | The pilot's 3,277 "not a portfolio" drops reopened, to be judged again by the current rules | Done in production 2026-12-13; checked when discovery runs | the discovery switches | `scripts/discovery-recheck-pilot.mjs` |
 
 ### Games
@@ -120,14 +120,14 @@ Switch values are the ones in `wrangler.jsonc` on `main`; a switch added by an o
 | Capability | Status | Switch | Where |
 | --- | --- | --- | --- |
 | Games, badges, live stats, re-grades and report downloads | Built, switched on | `GAMES_V2` (`true`) | [lib/games](../lib/games) |
-| Badges tab on Play; quiz results as Code checks and People rows | Built, in review | `GAMES_V2` | [#384](https://github.com/n8watkins/portfolio-rank/pull/384) |
-| Report download rebuilt from the profile's data | In progress (decided, not built) | `GAMES_V2` | none yet |
+| Badges tab on Play; quiz results as Code checks and People rows | Shipped (v0.25.0) | `GAMES_V2` | [#384](https://github.com/n8watkins/portfolio-rank/pull/384) |
+| Report download rebuilt from the profile's data | Shipped (v0.25.0) | `GAMES_V2` | [#392](https://github.com/n8watkins/portfolio-rank/pull/392) |
 
 ### Content
 
 | Capability | Status | Switch | Where |
 | --- | --- | --- | --- |
-| AI-written blog in review mode: drafts wait for the owner, 2 a week | Shipped | `CONTENT_MODE` (`dry-run`), `CONTENT_DRAFTS_PER_WEEK` (`2`) | [CONTENT-ENGINE.md](CONTENT-ENGINE.md) |
+| AI-written blog in review mode: drafts wait for the owner, 2 a week | Shipped; the nightly writer is paused while its AI budget is 0 | `CONTENT_MODE` (`dry-run`), `CONTENT_DRAFTS_PER_WEEK` (`2`) | [CONTENT-ENGINE.md](CONTENT-ENGINE.md), [HOW-IT-RUNS.md](HOW-IT-RUNS.md) |
 | Newsletter (a new post becomes a broadcast) | Shipped | `NEWSLETTER_ENABLED` (`true`), `KIT_BROADCAST_MODE` (`send`) | [AUTOMATION.md](../AUTOMATION.md) "Newsletter" |
 | Polls written by Gemini | Built, switched off | `POLL_GENERATION_ENABLED` (`false`) | [CONTENT-ENGINE.md](CONTENT-ENGINE.md) |
 
