@@ -2744,5 +2744,14 @@
     "kind": "not_portfolio",
     "removed": "2026-12-22",
     "decided_by": "owner"
+  },
+  {
+    "url": "https://www.adpandey.com",
+    "name": "Aditya Dutt Pandey",
+    "reason": "The portfolio moved to https://www.adpandey.dev; the old address now shows somebody else's site",
+    "kind": "duplicate",
+    "duplicate_of": "https://www.adpandey.dev",
+    "removed": "2026-12-24",
+    "decided_by": "hand check"
   }
 ]
