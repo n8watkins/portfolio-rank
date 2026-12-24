@@ -69,6 +69,7 @@ People never paste their own code.
 - The visitor opens a small **shell** that we wrote. It holds the title, the report link and the text version.
 - The generated page sits inside it in a frame with `sandbox="allow-scripts"` and nothing more.
 - The page's own policy allows no connections, no forms and no outside files.
+- A small script of ours runs before the page's own. It removes WebRTC, which no page policy covers, and allows no nested frame, because a frame brings WebRTC back.
 - The server refuses to serve the page outside the shell.
 - Links leave only through the shell, only after a tap, and only to addresses in the approved facts.
 
@@ -82,9 +83,11 @@ People never paste their own code.
 | Move its own frame to another site | Blocked |
 | Open a window without a tap | Blocked, but only without `allow-popups`; an earlier version with it let the window open |
 | Be opened outside the shell | Refused; before that rule, it could send the visitor elsewhere |
+| Send data by WebRTC, or through a nested frame | Got out at first; blocked once our script removed both |
 | Open an approved link after a tap | Works |
 
-Not tested: Safari, Firefox, a real iPhone, and other ways out such as WebRTC.
+Not tested: Safari, Firefox and a real iPhone.
+The nested frame rule leans on Trusted Types, so check that each browser has it.
 Test those before any page is public.
 The no-script rules and tests for the four designs stay as they are.
 
