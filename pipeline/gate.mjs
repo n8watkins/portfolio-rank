@@ -200,8 +200,27 @@ export const fold = (s) =>
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
-/** The words of a piece of a page, folded, with one space between them (a hyphen is a space). */
-const plainWords = (s) => fold(s).replace(/&[a-z#0-9]+;/g, " ").replace(/[\s_-]+/g, " ");
+// Letters no accent can be taken off (fold leaves them), as people type them without: "Łukasz" is "Lukasz".
+const PLAIN_LETTERS = { ł: "l", ø: "o", đ: "d", ð: "d", ħ: "h", ı: "i", ß: "ss", æ: "ae", œ: "oe", þ: "th" };
+// Their names in HTML; an accented letter's name is the letter and its accent ("&uuml;", "&Scaron;").
+const LETTER_NAMES = new Map(Object.entries({ lstrok: "ł", oslash: "ø", dstrok: "đ", eth: "ð", hstrok: "ħ", imath: "ı", inodot: "ı", szlig: "ß", aelig: "æ", oelig: "œ", thorn: "þ" }));
+const ACCENTED = /&([a-z])(?:acute|grave|circ|uml|tilde|cedil|ring|caron|breve|macr|ogon|dot|dblac);/gi;
+/** HTML with the letters and digits written as character references ("M&uuml;ller", "N&#250;&#241;ez") as letters. Any other reference stays, so markup stays markup. */
+const withLetters = (html) =>
+  String(html ?? "")
+    .replace(/&#(?:x([\da-f]{1,6})|(\d{1,7}));/gi, (ref, hex, dec) => {
+      const code = hex ? parseInt(hex, 16) : Number(dec);
+      const c = code <= 0x10ffff ? String.fromCodePoint(code) : "";
+      return /^[\p{L}\p{M}\p{N}]$/u.test(c) ? c : ref;
+    })
+    .replace(ACCENTED, "$1")
+    .replace(/&([a-z]{3,6});/gi, (ref, name) => LETTER_NAMES.get(name.toLowerCase()) ?? ref);
+/** The words of a piece of a page, folded, in plain letters, with one space between them (a hyphen is a space). */
+const plainWords = (s) =>
+  fold(withLetters(s))
+    .replace(/[łøđðħıßæœþ]/g, (c) => PLAIN_LETTERS[c])
+    .replace(/&[a-z#0-9]+;/g, " ")
+    .replace(/[\s_-]+/g, " ");
 
 /** The words of a page's headings, in one pass: an opening tag that is never closed starts no heading. */
 function headingText(html) {
@@ -222,15 +241,36 @@ function headingText(html) {
  * such part ("Liz Lam") counts by any of its parts as a word of its own. The
  * page's own address names nobody: "adpandey.com", or "Adpandey" where the
  * page uses its address as its name, unless that is a part of the name itself.
+ * A name listed in Latin letters may stand there in another alphabet ("Иван
+ * Петров" for Ivan Petrov), so a title or a heading (`says`) with a word in
+ * one may be the name; in the text it may as well be a menu of languages.
  */
-function namesPerson(name, words, finalUrl) {
+function namesPerson(name, says, text, finalUrl) {
   const apart = /[^\p{L}\p{M}\p{N}]+/u;
   const parts = plainWords(name).split(apart).filter(Boolean);
-  const telling = parts.filter((p) => [...p].length >= 4 || /[^\p{Script=Latin}\p{N}]/u.test(p));
+  const otherScript = /[^\p{Script=Latin}\p{N}]/u;
+  if (!parts.some((p) => otherScript.test(p)) && /(?:(?!\p{Script=Latin})\p{L}){2}/u.test(says)) return true;
+  const words = `${says} ${text}`;
+  const telling = parts.filter((p) => [...p].length >= 4 || otherScript.test(p));
   const names = (word) => (telling.length ? telling.some((p) => word.includes(p)) : parts.includes(word));
   const address = plainWords(netloc(finalUrl));
   const labels = address.split(apart);
   return (address ? words.replaceAll(address, " ") : words).split(apart).some((word) => names(word) && (parts.includes(word) || !labels.includes(word)));
+}
+
+/**
+ * A page's HTML without the page's own address, in its links to itself and in
+ * its words: "janedoe.cv" or "/portfolio/" there says where the page is, not
+ * what it is. So does a hyphenated part of its host ("janedoe-portfolio").
+ */
+function withoutAddress(html, finalUrl) {
+  const host = netloc(finalUrl);
+  if (!host) return html;
+  const literal = (s) => s.replace(/\W/g, "\\$&");
+  const path = new URL(finalUrl).pathname.replace(/\/+$/, "");
+  // The path also as a share link carries it ("?u=https%3A%2F%2Fjane.dev%2Fmy-portfolio").
+  const own = [host, path, encodeURIComponent(path), ...host.split(".").filter((label) => label.includes("-"))].filter(Boolean);
+  return html.replace(new RegExp(`(?:${own.map(literal).join("|")})(?![\\w-])`, "gi"), " ");
 }
 
 /**
@@ -243,11 +283,13 @@ function namesPerson(name, words, finalUrl) {
  *     and one of them in the title (spam headings hidden in a real portfolio
  *     leave its title as it was);
  *   - it is no portfolio (./signals.mjs): no projects, resume or GitHub
- *     profile, and no role in its head ("Casino game developer"). A contact or
- *     an about link says nothing: the spam pages have those too;
+ *     profile, and no role in its head ("Casino game developer"), its own
+ *     address aside (withoutAddress). A contact or an about link says nothing:
+ *     the spam pages have those too;
  *   - nothing on it names the listed person (namesPerson). So never without a
- *     `name`, and never on a page that shows no words yet, as a single-page
- *     app's first HTML: the browser's page decides.
+ *     `name`, and never on a page without words. Served HTML with only a few
+ *     may be a single-page app's before its scripts ran: the browser's page
+ *     (`text`) decides, and there a few are enough (a banner, LOGIN, DAFTAR).
  */
 export function takenOver({ finalUrl = "", html = "", text, title, name = "" } = {}) {
   if (!String(name ?? "").trim()) return undefined;
@@ -256,11 +298,12 @@ export function takenOver({ finalUrl = "", html = "", text, title, name = "" } =
   if (!kinds.length) return undefined;
   const says = plainWords(`${head} | ${metaDescription(html)} | ${headingText(html)}`.slice(0, SAYS_MAX));
   const spam = kinds.find(({ terms }) => terms.filter((t) => t.test(says)).length >= SPAM_MIN_TERMS);
-  const own = String(text ?? bodyText(html)).trim();
-  if (!spam || own.length < SHELL_TEXT) return undefined;
-  const shows = portfolioSignals(html || own, "");
+  if (!spam) return undefined;
+  const own = String(text ?? bodyText(withLetters(html))).trim();
+  if (own.length < (text == null ? SHELL_TEXT : 1)) return undefined;
+  const shows = portfolioSignals(withoutAddress(String(html || own), finalUrl), "");
   if (shows.projects || shows.resume || shows.github || shows.role) return undefined;
-  return namesPerson(name, `${says} ${plainWords(own)}`, finalUrl) ? undefined : `taken over: the address now shows ${spam.what}`;
+  return namesPerson(name, says, plainWords(own), finalUrl) ? undefined : `taken over: the address now shows ${spam.what}`;
 }
 
 // The User-Agent of the plain requests (and of the capture's browser, which

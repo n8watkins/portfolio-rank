@@ -190,8 +190,9 @@ export const gamblingWords = (text) => [...new Set([...fold(String(text ?? "").s
 
 /**
  * The handle in a listed address ("oyi77" in oyi77.github.io, "janedoe" in
- * janedoe.dev): a move to a host that carries it ("oyi77.is-a.dev") is the
- * person's own, whatever its page says.
+ * janedoe.dev): a move to a host that carries it ("oyi77.is-a.dev") counts as
+ * the person's own for redirectVerdict, whatever words its page has. A page
+ * there that presents itself as spam has failed before (./gate.mjs takenOver).
  */
 const handleOf = (url) => registrableDomain(url).split(".")[0].replace(/^www$/, "");
 

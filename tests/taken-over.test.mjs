@@ -68,6 +68,39 @@ test("the address names nobody, written out or used as the page's own name; a pa
   assert.equal(judge(says("Pandey"), "Ann Pandey", "https://pandey.example/"), null);
 });
 
+test("the page's own address says nothing about what the page is, however it is written", () => {
+  const spam = (head, name = "EXAMPLEWIN99") => `<!doctype html><html><head><title>${SPAM_TITLE}</title>${head}</head><body><h1>${name}</h1>${WORDS}</body></html>`;
+  for (const url of [
+    "https://janedoe.cv/",
+    "https://janedoe-cv.example/",
+    "https://www.janedoe-portfolio.example/",
+    "https://portfolio.janedoe.example/",
+    "https://projects-48210516724.us-central1.example/",
+    "https://jane.example/portfolio/",
+    "https://jane.example/3D-portfolio/index.html",
+  ]) {
+    const { host, pathname } = new URL(url);
+    const links = [`<link rel="canonical" href="${url}">`, `<link rel="alternate" href="${url.toUpperCase()}">`, `<a href="${pathname}">Home</a>`, `<a href="//${host}${pathname}?ref=1#top">Menu</a>`, `<a href="https://share.example/?u=${encodeURIComponent(url)}">Share</a>`];
+    for (const link of links) assert.equal(judge(spam(link), "Jane Doe", url), TAKEN, `${url}: ${link}`);
+    assert.equal(judge(spam(`<meta name="description" content="Selamat datang di ${host}">`, host), "Jo Li", url), TAKEN, `${url} in its words`);
+  }
+  // Its hyphenated name, where the page is called after its address.
+  assert.equal(judge(spam("", "janedoe-portfolio"), "Jo Li", "https://janedoe-portfolio.example/"), TAKEN);
+});
+
+test("a real portfolio at such an address still shows that it is one", () => {
+  const says = ["jdoe | online casino and sportsbook front ends", "Real money games, free spins and betting sites, built with care."];
+  for (const [url, body] of [
+    ["https://jdoe.cv/", `<h1>jdoe</h1>${WORDS}<a href="https://jdoe.cv/resume.pdf">Download</a>`],
+    ["https://jdoe-portfolio.example/", `<h1>jdoe</h1><p>This is my portfolio, made in my evenings.</p>`],
+    ["https://portfolio.jdoe.example/", `<h1>jdoe</h1>${WORDS}<a href="https://portfolio.jdoe.example/#projects">See more</a>`],
+    ["https://jdoe.example/p", `<h1>jdoe</h1>${WORDS}<a href="/projects">See more</a>`],
+    ["https://jdoe.example/portfolio", `<h1>jdoe</h1>${WORDS}<a href="/portfolio/projects/1">See more</a>`],
+  ]) {
+    assert.equal(judge(doc(...says, body), "Jane Doe", url), null, url);
+  }
+});
+
 test("the health check fails it on the plain request, without asking the browser", async () => {
   const url = "https://jane.example/";
   const gate = await httpGate(url, { fetchImpl: answers({ [url]: SPAM }), name: "Jane Doe" });
@@ -89,6 +122,21 @@ test("the health check fails it on the browser's page, when the plain request sh
     const r = await checkSite({ url, name: "Jane Doe" }, { fetchImpl: answers({ [url]: plain }), render: spam });
     assert.deepEqual([r.ok, r.reason, r.finalUrl], [false, TAKEN, url], String(plain));
   }
+});
+
+test("a banner with two buttons is all such a page may be: few words in the browser are enough, none are not", async () => {
+  const url = "https://jane.example/";
+  const html = doc(SPAM_TITLE, "Daftar slot88, toto online dan judi bola", `<img src="/banner.webp"><a href="https://masuk.example/">LOGIN</a> <a href="https://masuk.example/">DAFTAR</a>`);
+  const page = { status: 200, finalUrl: url, html, title: SPAM_TITLE.replace("&amp;", "&"), media: true };
+  // The served HTML has the same few words, as a single-page app's first HTML may: only the browser's page says that there are no more.
+  assert.equal(judge(html), null);
+  const seen = (text) => checkSite({ url, name: "Jane Doe" }, { fetchImpl: answers({ [url]: html }), render: async () => ({ ...page, text }) });
+  const r = await seen("LOGIN DAFTAR");
+  assert.deepEqual([r.ok, r.reason], [false, TAKEN]);
+  // Nothing drawn but pictures: nothing to read, so in doubt.
+  assert.equal((await seen("")).ok, true);
+  // The capture asks the same question of the page it is about to photograph.
+  assert.equal(parkedPage({ finalUrl: url, html, text: "LOGIN DAFTAR", title: page.title, name: "Jane Doe" }), TAKEN);
 });
 
 test("a page that shows no words yet is left to the browser, whatever its title says", async () => {
@@ -126,6 +174,36 @@ test("a page that names the person is the person's: any part of four letters, ac
     }
     assert.equal(judge(doc(`${words} | ${SPAM_TITLE}`, "", WORDS), name), named ? null : TAKEN, `${name}, title: ${words}`);
   }
+});
+
+test("a title or a heading in another alphabet may be the person's name in it; a menu of languages is not", () => {
+  const ivan = "\u0418\u0432\u0430\u043d \u041f\u0435\u0442\u0440\u043e\u0432"; // Ivan Petrov in Cyrillic
+  for (const html of [doc(`${ivan} | Online casino`, "Sportsbook, free spins", WORDS), doc("Online casino", "Sportsbook, free spins", `<h1>${ivan}</h1>${WORDS}`)]) {
+    assert.equal(judge(html, "Ivan Petrov", "https://own.example/"), null);
+  }
+  const menu = "<ul><li>\u4e2d\u6587</li><li>\u0e44\u0e17\u0e22</li><li>\ud55c\uad6d\uc5b4</li><li>\u0420\u0443\u0441\u0441\u043a\u0438\u0439</li></ul>";
+  assert.equal(judge(SPAM.replace("</body>", `${menu}</body>`)), TAKEN);
+});
+
+test("a name is the person's however its letters are written: as character references, or without the strokes", () => {
+  const says = [" | Online casino front ends", "Sportsbooks, free spins and betting sites, built with care."];
+  for (const [name, own] of [
+    ["J\u00fcrgen M\u00fcller", "J&uuml;rgen M&uuml;ller"],
+    ["Ana N\u00fa\u00f1ez", "Ana N&#250;&#241;ez"],
+    ["Ana N\u00fa\u00f1ez", "Ana N&#xFA;&#XF1;ez"],
+    ["\u0141ukasz \u017b\u00f3\u0142\u0107", "&Lstrok;ukasz"],
+    ["\u0141ukasz \u017b\u00f3\u0142\u0107", "Lukasz"],
+    ["Lukasz Zolc", "\u0141ukasz"],
+    ["S\u00f8ren \u00d8stergaard", "Soren"],
+    ["Jonas Wei\u00df", "Weiss"],
+    ["Sel\u0131n I\u015f\u0131k", "Selin"],
+  ]) {
+    const html = doc(`${own}${says[0]}`, says[1], `<h1>${own}</h1><p>I make things people play in the evening, from Berlin.</p>`);
+    assert.equal(judge(html, name, "https://own.example/"), null, `${name}, written ${own}`);
+    assert.equal(judge(doc(`jm${says[0]}`, says[1], `<p>${own} makes things people play in the evening.</p>`), name, "https://own.example/"), null, `${name}, in the text as ${own}`);
+  }
+  // A reference to anything but a letter is no letter, and a broken one stops nothing.
+  assert.equal(judge(doc(SPAM_TITLE, "", `<h1>&#60;b&#62;J&#x110000;ane&#xD800; &#9733; &star;</h1>${WORDS}`)), TAKEN);
 });
 
 test("without a listed name there is no answer", () => {
