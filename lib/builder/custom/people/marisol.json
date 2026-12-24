@@ -1,0 +1,135 @@
+{
+  "note": "An invented person, for testing.",
+  "content": {
+    "schemaVersion": 1,
+    "profile": {
+      "name": "Marisol Quade",
+      "headline": "New web developer who likes small, exact tools",
+      "summary": "I came to code from running the till at a bakery. I make small web apps that do one job without making you think.",
+      "location": "Tucson, Arizona"
+    },
+    "projects": [
+      {
+        "id": "fair-split",
+        "title": "Fair Split",
+        "summary": "Splits a restaurant bill by who ate what, tax and tip included, and always adds up to the cent.",
+        "url": "https://fair-split.example.org",
+        "tags": [
+          "React",
+          "TypeScript"
+        ],
+        "highlights": [
+          "Hands the leftover cent to somebody instead of losing it",
+          "Works from one phone passed around the table"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "flashcat",
+        "title": "Flashcat",
+        "summary": "Flashcards that come back just before you would forget them.",
+        "repoUrl": "https://github.com/marisol-example/flashcat",
+        "tags": [
+          "React",
+          "IndexedDB"
+        ],
+        "highlights": [
+          "Cards you miss return sooner; cards you know wait longer",
+          "Keeps working offline"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "umbrella-yes-no",
+        "title": "Umbrella Yes No",
+        "summary": "A weather page with one word on it.",
+        "url": "https://umbrella-yes-no.example.org",
+        "tags": [
+          "JavaScript",
+          "Weather API"
+        ],
+        "highlights": [
+          "Answers for the hours you are actually outside"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "experience": [
+      {
+        "id": "job-1",
+        "title": "Shift lead",
+        "org": "Paloma Bakery",
+        "start": "2019",
+        "end": "2024",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "education": [
+      {
+        "id": "school-1",
+        "school": "Pima Community College",
+        "credential": "Certificate in web development",
+        "end": "2025",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "skills": [
+      "JavaScript",
+      "TypeScript",
+      "React",
+      "CSS",
+      "Git"
+    ],
+    "contact": [
+      {
+        "kind": "email",
+        "value": "marisol@example.org",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "kind": "github",
+        "value": "https://github.com/marisol-example",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ]
+  },
+  "answers": {
+    "knownFor": "I am a new developer. I want to be known for small tools where the details are right.",
+    "proudest": "Fair Split, because at the bakery I saw people argue over one cent, and getting rounding right was harder than I thought.",
+    "tryIt": "Fair Split. Move a dish from one person to another and see that the total never drifts by a cent.",
+    "outsideWork": "Baking, and fixing old kitchen timers.",
+    "audience": "Teams hiring a junior front end developer. They should email me.",
+    "taste": [
+      "quiet",
+      "playful",
+      "bright",
+      "still",
+      "precise",
+      "roomy"
+    ],
+    "wild": "bold",
+    "loves": "Receipts, enamel kitchen signs and mechanical timers.",
+    "never": "Fake terminal windows, skill bars with percentages, and the word passionate."
+  }
+}

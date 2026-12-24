@@ -1,0 +1,164 @@
+{
+  "note": "An invented person, for testing.",
+  "content": {
+    "schemaVersion": 1,
+    "profile": {
+      "name": "Priya Sandoval",
+      "headline": "Film editor who also builds tools for editors",
+      "summary": "I cut short films and documentaries, and I write software for the parts of editing that nobody can see.",
+      "location": "Glasgow, Scotland"
+    },
+    "projects": [
+      {
+        "id": "cut-rhythm",
+        "title": "Cut Rhythm",
+        "summary": "Turns a finished film into a strip of its shot lengths, so you can see where it breathes and where it runs.",
+        "url": "https://cut-rhythm.example.org",
+        "tags": [
+          "Python",
+          "OpenCV"
+        ],
+        "highlights": [
+          "Finds the cuts by itself",
+          "Puts two versions of one scene side by side"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "the-long-corridor",
+        "title": "The Long Corridor",
+        "summary": "A short film in one hospital corridor, told in three cuts.",
+        "role": "Editor",
+        "url": "https://the-long-corridor.example.org",
+        "tags": [
+          "Short film",
+          "DaVinci Resolve"
+        ],
+        "highlights": [
+          "The first version had many more cuts; the final one waits"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "same-cup",
+        "title": "Same Cup",
+        "summary": "A continuity checker that spots a prop that moved between two takes.",
+        "repoUrl": "https://github.com/priya-example/same-cup",
+        "tags": [
+          "Python",
+          "Computer vision"
+        ],
+        "highlights": [
+          "Compares two stills and circles what changed",
+          "Used on the set of The Long Corridor"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "cold-open",
+        "title": "Cold Open",
+        "summary": "A television title sequence for an invented detective series, made to learn type in motion.",
+        "role": "Design and animation",
+        "url": "https://cold-open.example.org",
+        "tags": [
+          "After Effects",
+          "Type"
+        ],
+        "highlights": [
+          "Every letter arrives on a sound"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "experience": [
+      {
+        "id": "job-1",
+        "title": "Assistant editor",
+        "org": "Clydeside Pictures",
+        "start": "2020",
+        "end": "2023",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "job-2",
+        "title": "Freelance editor",
+        "org": "Independent",
+        "start": "2023",
+        "end": "Present",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "education": [
+      {
+        "id": "school-1",
+        "school": "Glasgow School of Art",
+        "credential": "BA Communication Design",
+        "end": "2020",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "skills": [
+      "DaVinci Resolve",
+      "After Effects",
+      "Python",
+      "OpenCV"
+    ],
+    "contact": [
+      {
+        "kind": "email",
+        "value": "priya@example.org",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "kind": "github",
+        "value": "https://github.com/priya-example",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ]
+  },
+  "answers": {
+    "knownFor": "Editing, and showing people what an edit does. I want to be known for knowing when not to cut.",
+    "proudest": "The Long Corridor, because taking cuts out made people more nervous than putting them in.",
+    "tryIt": "The same scene cut fast and cut slow. The shots are the same, and the feeling is not.",
+    "outsideWork": "Late screenings on my own, and restoring slide projectors.",
+    "audience": "Directors with a rough cut that is not working, and teams building video tools. They should email me.",
+    "taste": [
+      "quiet",
+      "serious",
+      "dark",
+      "moving",
+      "precise",
+      "roomy"
+    ],
+    "wild": "bold",
+    "loves": "Edit decision lists, light tables, and the titles of Saul Bass.",
+    "never": "Film strip borders, clapperboard icons, popcorn, and autoplaying showreels."
+  }
+}

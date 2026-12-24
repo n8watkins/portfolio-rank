@@ -160,6 +160,17 @@ test("the browser checks find what a person would trip over", async () => {
   for (const what of [/phone: the page scrolls sideways/, /text under 12px/, /controls under 24px/, /not a keyboard: <div> "mouse only"/, /keep running with reduced motion/]) assert.match(found, what);
 });
 
+test("the browser checks find words cut off by the edge of a page that cannot scroll sideways", async () => {
+  const app = (body) => doc(`<main style="height:100svh;overflow:hidden auto">${WORDS}${body}</main>`, "<style>html,body{margin:0;overflow:hidden}</style>");
+  const wide = `<p style="width:900px;margin:0">These words run on past the right edge of a phone, and nobody can move the page to read them.</p>`;
+  assert.match(await see(app(wide)), /phone: words cut off by the edge of the screen: <p> "These words/);
+  // None of these is a fault: a row a finger can move, a line that ends in dots, a drawer outside the screen.
+  const fine = await see(app(`<div style="overflow-x:auto">${wide}</div>
+<p style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">These words run on past the right edge of a phone, and end in three dots before they get there.</p>
+<nav style="position:fixed;top:0;left:0;width:200px;transform:translateX(-100%)">Projects</nav>`));
+  assert.equal(fine, "");
+});
+
 test("a long page is photographed to its end, also when one element does the scrolling", async () => {
   const names = ["desktop", "desktop-2", "desktop-3", "phone", "phone-2", "phone-3"];
   const plainPage = await eye.look(doc(`${WORDS}<div style="height:220svh"></div>`), brief);
@@ -185,6 +196,12 @@ test("the browser checks find words cut in two and words drawn over", async () =
 <div style="position:relative;width:300px"><h3>Quiet title</h3><svg width="300" height="80" style="position:absolute;left:0;top:0"><rect width="300" height="80" fill="red" fill-opacity=".1"/></svg></div>
 <div style="position:relative;width:300px"><svg width="300" height="80" style="position:absolute;left:0;top:0;z-index:-1"><rect width="300" height="80" fill="gold"/></svg><h3>Front title</h3></div>`);
   assert.doesNotMatch(fine, /cut in two|drawn over/);
+});
+
+test("the browser checks read words a style writes, and what a field asks for", async () => {
+  const found = await see(doc(`${WORDS}<p class="a">Wards</p><p data-not-a-fact class="b">Sample</p><label>Your password <input style="height:30px;font-size:16px"></label>`, `<style>.a::after{content:" 7000 of them"}.b::before{content:"8000 "}</style>`));
+  assert.match(found, /not in the facts: 7000 /);
+  assert.match(found, /asks for personal details: Your password/);
 });
 
 test("the browser checks press buttons, and find what was behind them", async () => {

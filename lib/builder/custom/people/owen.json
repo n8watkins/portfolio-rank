@@ -1,0 +1,137 @@
+{
+  "note": "An invented person, for testing.",
+  "content": {
+    "schemaVersion": 1,
+    "profile": {
+      "name": "Owen Takeda",
+      "headline": "Mechanical engineer who builds machines that correct themselves",
+      "summary": "I design small machines and the control loops that keep them upright, and I like to show why they work.",
+      "location": "Christchurch, New Zealand"
+    },
+    "projects": [
+      {
+        "id": "stand-up",
+        "title": "Stand Up",
+        "summary": "A two-wheeled robot that balances, gets pushed and recovers.",
+        "role": "Mechanical design and control",
+        "repoUrl": "https://github.com/owen-example/stand-up",
+        "tags": [
+          "C++",
+          "PID control",
+          "Fusion 360"
+        ],
+        "highlights": [
+          "Recovers from a shove without rolling away",
+          "Tuned by hand first, then by a script"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "bridge-lab",
+        "title": "Bridge Lab",
+        "summary": "A browser tool for students: draw a truss, hang a weight on it and see which members pull and which push.",
+        "url": "https://bridge-lab.example.org",
+        "tags": [
+          "TypeScript",
+          "Statics"
+        ],
+        "highlights": [
+          "Colours tension and compression as the load moves",
+          "Shows the member that would fail first"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "quiet-gearbox",
+        "title": "Quiet Gearbox",
+        "summary": "A printed gearbox redesigned to make less noise.",
+        "repoUrl": "https://github.com/owen-example/quiet-gearbox",
+        "tags": [
+          "Fusion 360",
+          "3D printing"
+        ],
+        "highlights": [
+          "Helical teeth share the load, so each one lands more softly"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "experience": [
+      {
+        "id": "job-1",
+        "title": "Graduate mechanical engineer",
+        "org": "Southbank Robotics",
+        "start": "2024",
+        "end": "Present",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "education": [
+      {
+        "id": "school-1",
+        "school": "University of Canterbury",
+        "credential": "BE(Hons) Mechanical Engineering",
+        "end": "2023",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "skills": [
+      "C++",
+      "Python",
+      "Fusion 360",
+      "Control systems",
+      "3D printing"
+    ],
+    "contact": [
+      {
+        "kind": "email",
+        "value": "owen@example.org",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "kind": "github",
+        "value": "https://github.com/owen-example",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ]
+  },
+  "answers": {
+    "knownFor": "Control and mechanisms. I want to be known as the engineer who can show you why it works.",
+    "proudest": "Stand Up, because it fell over for a month and the fix was one term in the controller.",
+    "tryIt": "Stand Up. Push the robot, then turn the damping down and push it again.",
+    "outsideWork": "Fixing bicycles for the neighbours, and tramping.",
+    "audience": "Robotics companies. They should email me.",
+    "taste": [
+      "quiet",
+      "serious",
+      "bright",
+      "moving",
+      "precise",
+      "dense"
+    ],
+    "wild": "bold",
+    "loves": "Old engineering textbooks with two-colour diagrams, and Bartosz Ciechanowski articles.",
+    "never": "Blueprint backgrounds, spinning gear icons, and carbon fibre."
+  }
+}

@@ -13,8 +13,19 @@ node scripts/builder-custom.mjs directions --person ines
 ```
 
 ```bash
+node scripts/builder-custom.mjs directions --person marisol --feel app --words "A chat server. My projects are the channels."
+```
+
+```bash
 node scripts/builder-custom.mjs compare --cap 50
 ```
+
+`--feel` answers the first question of the interview: what should the page feel like?
+
+- `app`: something people already use. `--words` says which, and the page borrows its layout and habits, never its name, logo or sign-in screen.
+- `clean`: a normal portfolio in the person's own style. This is what a skipped question means.
+- `own`: the person's own idea, in `--words`.
+- `surprise`: three ideas to choose from. This is the only case where the model comes up with a theme.
 
 The top of `scripts/builder-custom.mjs` lists every command.
 Pages, pictures and the spending ledger go to `builder-runs/`, which git ignores.
@@ -29,7 +40,7 @@ Pages, pictures and the spending ledger go to `builder-runs/`, which git ignores
 | `model.mjs` | The only place that talks to a paid model: prices, spending caps, the ledger. |
 | `page.mjs` | Takes the page out of an answer, fills in contacts, embeds up to three Google Fonts families. |
 | `box.mjs` | The safety box a page runs in, and the local server for it. |
-| `check.mjs` | What code can tell about a page: facts, phone, keyboard, reduced motion, safety, words that are cut in two or covered. It also photographs the page from top to bottom on a desktop and a phone, for the model to review. |
+| `check.mjs` | What code can tell about a page: facts, phone, keyboard, reduced motion, safety, names of real products, buttons that look like signing in or paying, words that are cut in two, cut off by the edge of the screen, or covered. It also photographs the page from top to bottom on a desktop and a phone, and what its buttons open, for the model to review. |
 | `make.mjs` | The steps in order: ideas, first screens, page, review. |
 | `review.mjs` | The page for voting without knowing which model made what. |
 
@@ -52,7 +63,9 @@ A page that measures itself then draws into nothing, so our script waits for a s
 
 Opus, unless a command names another (`DEFAULT_MODEL` in `model.mjs`).
 On 2026-12-24 the owner saw a page by Opus and one by Fable for each of the five invented people, and would show off all ten.
-Those pages were made with this tool's prompts and checks on a Claude plan, not with an API key, so the real cost of a page is still to be measured.
+Those pages were made with this tool's prompts and checks on a Claude plan, not with an API key.
+Counted from the tokens they used, at list prices and with one round of fixes, a later set came to about $0.61 a page with Sonnet 5.6 (ten pages) and $1.68 with Opus 5.6 (two pages).
+Nothing has been made with a paid key yet, so no bill confirms those numbers.
 
 ## What it does not do yet
 

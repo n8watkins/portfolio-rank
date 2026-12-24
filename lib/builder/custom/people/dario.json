@@ -1,0 +1,135 @@
+{
+  "note": "An invented person, for testing.",
+  "content": {
+    "schemaVersion": 1,
+    "profile": {
+      "name": "Dario Venn",
+      "headline": "Solo game maker who cares how a jump feels",
+      "summary": "I make short games about movement, and the tools I need to tune them.",
+      "location": "Turin, Italy"
+    },
+    "projects": [
+      {
+        "id": "tidewalker",
+        "title": "Tidewalker",
+        "summary": "A platform game where the water level is the only thing you control.",
+        "role": "Design, code and art",
+        "url": "https://tidewalker.example.org",
+        "tags": [
+          "Godot",
+          "GDScript"
+        ],
+        "highlights": [
+          "Every room is one screen and one idea about water",
+          "Forgives a jump pressed slightly late"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "grapple-lab",
+        "title": "Grapple Lab",
+        "summary": "A test room for swinging on a rope until it feels right.",
+        "repoUrl": "https://github.com/dario-example/grapple-lab",
+        "tags": [
+          "C#",
+          "Unity"
+        ],
+        "highlights": [
+          "Rope length, gravity and release can be changed while swinging",
+          "The settings became the grapple in Tidewalker"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "fair-dice",
+        "title": "Fair Dice",
+        "summary": "A loot tool that shows designers how unlucky their players can get.",
+        "repoUrl": "https://github.com/dario-example/fair-dice",
+        "tags": [
+          "TypeScript"
+        ],
+        "highlights": [
+          "Compares pure chance with a drop that gets likelier after each miss"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "experience": [
+      {
+        "id": "job-1",
+        "title": "Gameplay programmer",
+        "org": "Lanterna Games",
+        "start": "2022",
+        "end": "Present",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "education": [
+      {
+        "id": "school-1",
+        "school": "Polytechnic of Turin",
+        "credential": "BSc Computer Engineering",
+        "end": "2022",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "skills": [
+      "Godot",
+      "Unity",
+      "C#",
+      "GDScript",
+      "TypeScript"
+    ],
+    "contact": [
+      {
+        "kind": "email",
+        "value": "dario@example.org",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "kind": "github",
+        "value": "https://github.com/dario-example",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ]
+  },
+  "answers": {
+    "knownFor": "Movement in games. I want people to play for ten seconds and feel that somebody cared.",
+    "proudest": "Tidewalker, because raising the water is also how you lose the floor you were standing on.",
+    "tryIt": "Tidewalker. Raise and lower the water to get across one room.",
+    "outsideWork": "Bouldering and canal swimming.",
+    "audience": "Small studios and publishers. Play something, then write to me.",
+    "taste": [
+      "loud",
+      "playful",
+      "dark",
+      "moving",
+      "handmade",
+      "dense"
+    ],
+    "wild": "crazy",
+    "loves": "Hyper Light Drifter, cutaway drawings of ships, and tide tables.",
+    "never": "A fake loading screen, neon cyberpunk, and a trailer that plays by itself."
+  }
+}
