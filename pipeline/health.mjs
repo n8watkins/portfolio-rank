@@ -284,6 +284,23 @@ export function carriesName(name, { title = "", text = "", heading = "" } = {}) 
   return phrase && unspaced.every((p) => String(where).normalize("NFC").includes(p));
 }
 
+/** Query keys under which a parking feed is handed the domain it was parked from. */
+const PARKING_FEED_KEYS = new Set(["d", "dn", "domain", "domainname", "domain_name", "brand"]);
+
+/** Whether the target's query hands a parking feed exactly the listed host (with or without www). */
+function namesListedHost(url, finalUrl) {
+  const bare = (h) => String(h).toLowerCase().replace(/^www\./, "");
+  let host;
+  let query;
+  try {
+    host = bare(new URL(url).hostname);
+    query = new URL(finalUrl).searchParams;
+  } catch {
+    return false;
+  }
+  return [...query].some(([key, value]) => PARKING_FEED_KEYS.has(key.toLowerCase()) && bare(value) === host);
+}
+
 /**
  * Judge a redirect to another registrable domain. Most are a person moving
  * from a free host to their own domain (73 of 2,103 roster sites on
@@ -291,7 +308,10 @@ export function carriesName(name, { title = "", text = "", heading = "" } = {}) 
  * can be updated. Returns null (no cross-domain redirect),
  * { fail: reason } (a social profile: "redirects to <domain>, not a
  * portfolio"; or a hijack whose page has a word only gambling sites use:
- * "redirects to <domain>, a gambling site", a failed check, never a removal) or
+ * "redirects to <domain>, a gambling site", a failed check, never a removal;
+ * or a forward to a parking feed: the target's query holds the listed host
+ * (namesListedHost), its host not the handle and its page's text not the name:
+ * "redirects to <domain>, a parking page") or
  * { moved: true, hijack, to } where hijack means the target carries none of
  * the person's name and its host not the listed address's handle (flagged
  * for a person to look at, never removed on its own).
@@ -302,7 +322,7 @@ export function redirectVerdict(url, finalUrl, name, text) {
   const to = registrableDomain(finalUrl);
   if (!from || !to || from === to) return null;
   if (NOT_A_PORTFOLIO_HOSTS.includes(to)) return { fail: `redirects to ${to}, not a portfolio` };
-  const haystack = fold(`${finalUrl} ${String(text ?? "").slice(0, 20000)}`);
+  const page = String(text ?? "").slice(0, 20000);
   const handle = handleOf(url);
   const toHost = (() => {
     try {
@@ -312,8 +332,12 @@ export function redirectVerdict(url, finalUrl, name, text) {
     }
   })();
   const ownHandle = handle.length >= 3 && fold(toHost).includes(handle);
-  const hijack = !ownHandle && !nameTokens(name).some((t) => haystack.includes(t));
+  const carries = (where) => nameTokens(name).some((t) => fold(where).includes(t));
+  // A parking feed puts the listed host, and so often the name, in the address: there only the page counts.
+  const parking = !ownHandle && namesListedHost(url, finalUrl) && !carries(page);
+  const hijack = parking || (!ownHandle && !carries(`${finalUrl} ${page}`));
   if (hijack && gamblingWords(text).length > 0) return { fail: `redirects to ${to}, a gambling site` };
+  if (parking) return { fail: `redirects to ${to}, a parking page` };
   return { moved: true, hijack, to };
 }
 
