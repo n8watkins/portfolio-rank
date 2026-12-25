@@ -13,6 +13,7 @@ import { filesOf, getProfile, ownerView, updateProfile } from "@/lib/presence/pr
 //       { profile } with the change applied; only the fields sent change.
 //       An account whose invitation was taken back may still send { visibility: "private" }, alone.
 //   404 while PRESENCE_PROFILE_ENABLED is off, 401 signin_required, 403 github_only | bad_origin,
+//   403 taken_down when the change would make public a page the admin took down,
 //   400 with the rule that refused it (lib/presence/profile/rules.mjs cleanPatch)
 export const dynamic = "force-dynamic";
 
@@ -46,6 +47,7 @@ export async function PATCH(req: Request) {
   const current = await loadOwnPresence(who);
   const checked = cleanPatch(body, { login: who.login, hasUpload: Boolean(current.photo.upload) });
   if ("error" in checked) return refuse(400, String(checked.error), "index" in checked ? { index: checked.index } : {});
+  if (current.takenDown && checked.patch.visibility === "public") return refuse(403, "taken_down");
   await ensureSchema();
   const profile = await updateProfile(db(), who.raterId, checked.patch);
   return NextResponse.json({ profile: ownerView(profile, await filesOf(db(), who.raterId)) as PresenceView }, { headers: PRIVATE });
