@@ -136,7 +136,7 @@ export function ProblemReports({ open, handled, origin }: { open: ReportedSite[]
         Visitor reports
         {openShown.length > 0 && (
           <span className="text-base font-semibold text-mute">
-            ({plural(total, "report")} on {plural(openShown.length, "site")})
+            ({plural(total, "report")} on {plural(openShown.length, openShown.some((s) => isProfilePage(s.url, origin)) ? "page" : "site")})
           </span>
         )}
       </h2>

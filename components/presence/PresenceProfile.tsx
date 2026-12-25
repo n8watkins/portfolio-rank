@@ -230,7 +230,7 @@ export function PresenceProfile({ initial, initialAudit, rank, publicBase, addHr
                 <p className={`mt-2.5 flex items-start gap-1.5 ${mono} text-mute`}>
                   <SocialIcon path={GH_PATH} className="mt-px h-3.5 w-3.5 shrink-0 fill-current" />
                   <span className="min-w-0 [overflow-wrap:anywhere]">
-                    {p.login} <span className="whitespace-nowrap">· via GitHub</span>
+                    {p.login}&nbsp;· <span className="whitespace-nowrap">via GitHub</span>
                   </span>
                 </p>
               </div>
@@ -812,7 +812,7 @@ function LinksDialog({ p, busy, problem, onClose, run }: { p: PresenceView; busy
                 inputMode="url"
                 autoCapitalize="none"
                 spellCheck={false}
-                placeholder="x.com/you, youtube.com/@you, a second site"
+                placeholder="x.com/you or a second site"
                 maxLength={LIMITS.url}
                 className={input}
               />
