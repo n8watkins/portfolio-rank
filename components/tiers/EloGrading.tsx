@@ -139,7 +139,8 @@ export async function EloGrading() {
             <strong className="font-semibold text-accent">A is the top 30%.</strong> <span className="text-mute">If your portfolio reaches A, it is ahead of most of the library: share it.</span>
           </p>
           <p className="mt-1.5 text-sm text-mute text-pretty">
-            Tiers SSS to B&minus; are shown in public. C and D letters are not shown.
+            Lists and share cards show tiers SSS to B&minus;. A C or D letter is shown only on the portfolio&apos;s own page and report,
+            beside its code score.
           </p>
         </section>
 

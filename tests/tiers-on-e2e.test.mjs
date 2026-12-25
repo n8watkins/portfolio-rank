@@ -221,6 +221,30 @@ test("/top is the ranked board in the code checks order, with letters, and says 
   assert.match(top.html, /<meta name="description" content="Developer portfolios ranked from code checks of each page, refined by people(&#x27;|')s face-off votes\."/);
 });
 
+test("a ranked site's own page never says it is not ranked, whatever its tier; a hidden grade says who hid it", { skip }, async () => {
+  const pageOf = async (url) => {
+    const { status, html } = await get(`/p/${encodeURIComponent(url)}`);
+    assert.equal(status, 200, url);
+    return { html, text: mainOf(html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
+  };
+  const placed = "Started here from the code measurements; people's votes move it from here. Provisional: placed by its code checks until 5 people's votes have counted.";
+  const unranked = /Not ranked yet|Every site starts at an ELO/;
+  // The last site has a C: its place is told in words, and the letter stands beside its code score.
+  const last = await pageOf(WORST.url);
+  assert.ok(last.text.includes(placed), last.text.slice(0, 1500));
+  assert.doesNotMatch(last.text, unranked);
+  assert.match(last.html, /data-code-tier="C/);
+  // The first has a letter shown everywhere: the same words.
+  const first = await pageOf(BEST.url);
+  assert.ok(first.text.includes(placed));
+  assert.doesNotMatch(first.text, unranked);
+  // The one whose owner hid its grade: nothing of where it stands, the ELO included.
+  const hidden = await pageOf(expected[1].url);
+  assert.ok(hidden.text.includes("Hidden by its owner") && hidden.text.includes("Its owner chose not to show where it stands. It stays listed and in the face-offs."), hidden.text.slice(0, 1500));
+  assert.doesNotMatch(hidden.text, unranked);
+  assert.doesNotMatch(hidden.html, /data-code-tier=|>ELO</);
+});
+
 test("the leaderboard API serves the same ranked board; the old comparison views are gone", { skip }, async () => {
   const res = await fetch(`${base}/api/leaderboard?limit=5`);
   assert.equal(res.status, 200);
@@ -322,7 +346,7 @@ test("How grading works and the home page say a tier starts from code checks and
   }
   for (const text of [
     "A site added through Add your portfolio also waits until a person has looked at it.",
-    "C and D letters are not shown.",
+    "Lists and share cards show tiers SSS to B−. A C or D letter is shown only on the portfolio's own page and report, beside its code score.",
     "Your portfolio's page shows its Code checks score out of 100 and what to fix.",
     "Face-offs show listed portfolios in pairs.",
     "claim your page and press “Check again” (at most once an hour)",
