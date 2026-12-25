@@ -9,6 +9,9 @@ import type { PresenceLink, PresenceView, SiteRank } from "@/lib/presence/profil
 
 export const mono = "font-mono text-xs";
 export const sectionEyebrow = "font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-accent";
+/** A ledger row's first line: name, where it is read from, state. On a phone the middle one takes its own line. */
+export const ledgerHead = "flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 sm:flex-nowrap";
+export const ledgerSrc = "order-last min-w-0 basis-full [overflow-wrap:anywhere] sm:order-none sm:flex-1 sm:basis-0";
 export const sectionTitle = "mt-1.5 text-[26px] font-bold leading-[1.1] tracking-tight text-balance lg:text-[32px]";
 
 /** The photo in its frame, four to five, with the corner marks. */
@@ -54,7 +57,7 @@ export function LinksRow({ login, links, children }: { login: string; links: Pre
           >
             <LinkIcon kind={link.kind} />
             <span className="sr-only">{KIND_NAME[link.kind] ?? "Link"}: </span>
-            <span className="truncate">{linkLabel(link)}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{linkLabel(link)}</span>
           </a>
         </li>
       ))}

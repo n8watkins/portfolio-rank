@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { SUBMIT_LINK } from "@/lib/nav";
+import { EMAIL_SIGNIN_ENABLED } from "@/lib/signin/flag";
 
 const ITEMS: { q: string; a: React.ReactNode }[] = [
   {
@@ -11,7 +12,7 @@ const ITEMS: { q: string; a: React.ReactNode }[] = [
         Each site&apos;s starting rank comes from checks our code measures; then
         head-to-head votes move it, as an ELO rating (like chess).{" "}
         <a href="/how" className="text-accent hover:underline">
-          Full explanation →
+          Full explanation&nbsp;→
         </a>
       </>
     ),
@@ -22,15 +23,15 @@ const ITEMS: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: "Why do I have to sign in to vote?",
-    a: "So one person is one vote. Anonymous visitors get a few practice votes; signing in with GitHub is what makes a crowd ranking trustworthy. Your practice votes convert when you sign in.",
+    a: `So each vote that counts has a person behind it. Without an account you get a few practice votes, and they start counting when you sign in with GitHub${EMAIL_SIGNIN_ENABLED ? " or a link sent to your email" : ""}.`,
   },
   {
     q: "What are Superstars (⭐)?",
-    a: "You earn one ⭐ every 5 votes. Spend it on a site you think is exceptional - that vote counts double.",
+    a: "Signed in, you earn one ⭐ every 5 votes and can keep up to 5. Spend one on a site you think is exceptional - that vote counts double.",
   },
   {
-    q: "Why does it judge screenshots instead of the live site?",
-    a: "So a vote takes ~5 seconds and never makes you leave. We capture a real desktop + mobile screenshot of every site; objective measures (Lighthouse, polish) run live and are cached on each detail page.",
+    q: "Why are face-offs screenshots, not the live site?",
+    a: "So a vote takes a few seconds and never makes you leave. We take a desktop and a phone screenshot of each site. Speed and the other checks are measured separately and saved on each portfolio's page.",
   },
   {
     q: "My portfolio is on here - how do I get it off?",
@@ -40,7 +41,7 @@ const ITEMS: { q: string; a: React.ReactNode }[] = [
         <a href="/claim" className="text-accent hover:underline">
           prove it&apos;s yours and remove it
         </a>{" "}
-        yourself, and it&apos;s dropped from the grid, voting, and leaderboard for good.
+        yourself. 24 hours later it leaves the list, voting and the leaderboard for good; until then you can cancel.
       </>
     ),
   },
@@ -55,7 +56,7 @@ const ITEMS: { q: string; a: React.ReactNode }[] = [
         >
           Add your portfolio
         </a>{" "}
-        - it&apos;s free. Every check runs, and once it&apos;s approved it joins the rankings and the face-offs.
+        - it&apos;s free. Every check runs at once; it gets a rank and joins the face-offs after a person has looked at it.
       </>
     ),
   },

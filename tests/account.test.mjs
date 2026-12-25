@@ -8,6 +8,7 @@ import path from "node:path";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
 import { accountData, accountFiles, deleteAccount, gradeShotKeys } from "../lib/account.mjs";
+import { logClaim, openClaim } from "../lib/games/claims.mjs";
 import { PEOPLE_TABLES, applyTables } from "../lib/pipeline-schema.mjs";
 import { recordEvent } from "../lib/events/core.mjs";
 import { addStep, queueAudit, setCapture } from "../lib/presence/audit/jobs.mjs";
@@ -15,6 +16,7 @@ import { auditKey } from "../lib/presence/keys.mjs";
 import { deleteOrRemember, retryDeletes } from "../lib/presence/profile/deletes.mjs";
 import { addInvite, isInvited } from "../lib/presence/profile/invites.mjs";
 import { closeObjectKeys, countUpload, deleteClosedObjects, ensureProfile, presenceObjectKeys, putFile, updateProfile } from "../lib/presence/profile/store.mjs";
+import { allowAgain, takeDown } from "../lib/presence/profile/takedown.mjs";
 
 const ME = "gh:101";
 const YOU = "gh:202";
@@ -108,6 +110,26 @@ async function withGrades(db) {
   await db.execute({ sql: "INSERT INTO people_requests (kind, url, meta, status, created_at, updated_at) VALUES ('regrade', 'https://me.dev', 'not json', 'queued', ?, ?)", args: [now, now] });
 }
 
+test("delete: the claim log loses the GitHub name too, and keeps the rest of each record", async () => {
+  const db = await seeded();
+  const now = new Date();
+  await openClaim(db, { url: "https://c.dev", owner: ME, login: "my-github-name", token: "tok_mine_aaaaaaaaaaaa", now });
+  await openClaim(db, { url: "https://c.dev", owner: YOU, login: "their-github-name", token: "tok_theirs_aaaaaaaaaa", now });
+  // A detail that is not JSON, or holds no name, is left as it is.
+  await logClaim(db, { url: "https://c.dev", actor: ME, action: "claim_review", detail: { claim: 7, method: "manual" }, now });
+  await db.execute({ sql: "INSERT INTO claim_log (at, url, actor, action, detail) VALUES (?, 'https://d.dev', ?, 'odd', 'not json')", args: [now.toISOString(), ME] });
+
+  await deleteAccount(db, ME);
+
+  const rows = (await db.execute("SELECT url, actor, action, detail FROM claim_log WHERE action != 'verify' ORDER BY id")).rows.map((r) => [r.url, r.actor, r.action, r.detail]);
+  assert.deepEqual(rows, [
+    ["https://c.dev", "deleted-account", "claim_started", JSON.stringify({ login: "deleted-account" })],
+    ["https://c.dev", YOU, "claim_started", JSON.stringify({ login: "their-github-name" })],
+    ["https://c.dev", "deleted-account", "claim_review", JSON.stringify({ claim: 7, method: "manual" })],
+    ["https://d.dev", "deleted-account", "odd", "not json"],
+  ]);
+});
+
 test("download and delete: grade requests made while signed in are the account's too", async () => {
   const db = await seeded();
   await withGrades(db);
@@ -158,6 +180,8 @@ async function withPresence(db, who, login) {
   await ensureProfile(db, { raterId: who, login });
   await updateProfile(db, who, { display_name: `Name of ${login}`, headline: "One line." });
   await countUpload(db, who);
+  await takeDown(db, { raterId: who, reason: `Reason about ${login}`, actor: "admin:owner" });
+  await allowAgain(db, { raterId: who, actor: "admin:owner" });
   for (const [slot, format, text] of [["photo", "jpeg", null], ["resume", "pdf", `Resume text of ${login}`], ["linkedin", "linkedin-text", `LinkedIn text of ${login}`]]) {
     const { id, key } = fileKey(login, slot);
     await putFile(db, { id, raterId: who, slot, format, objectKey: key, name: `${slot}.${format === "linkedin-text" ? "zip" : format}`, bytes: 10, text });

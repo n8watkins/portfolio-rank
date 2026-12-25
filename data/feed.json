@@ -4467,6 +4467,11 @@
     "tagline": "Senior Full Stack Developer"
   },
   {
+    "name": "Juan Ignacio Werkalec",
+    "url": "https://juaniw.com/?utm_source=github&utm_medium=referral&utm_campaign=developer-portfolios",
+    "tagline": "Senior Full-Stack Engineer, UI-first | React, Next.js, TypeScript"
+  },
+  {
     "name": "Juan Pablo Jimenez",
     "url": "https://juanpablojimenez.dev",
     "tagline": "Front-End Developer"
@@ -4668,6 +4673,11 @@
     "tagline": "Data Analyst"
   },
   {
+    "name": "Keerthi N",
+    "url": "https://talk-to-me-nu.vercel.app",
+    "tagline": "AI/ML Engineer | LLM Agents, RAG & ML Systems"
+  },
+  {
     "name": "Keita Yamada",
     "url": "https://p5aholic.me",
     "tagline": "Designer & Web Developer"
@@ -4761,6 +4771,10 @@
     "name": "Kim Carl Macapayad",
     "url": "https://kcmacapayad-portfolio.vercel.app",
     "tagline": "Computer Engineer | SEO-Focused Front-End Developer"
+  },
+  {
+    "name": "Kimkorng Mao",
+    "url": "https://kimkorngmao.com"
   },
   {
     "name": "Kiran Poudel",
@@ -4945,7 +4959,7 @@
   },
   {
     "name": "Lee Robinson",
-    "url": "https://leerob.io"
+    "url": "https://leerob.com"
   },
   {
     "name": "Lee Warrick",
@@ -6210,6 +6224,11 @@
     "tagline": "Full Stack Developer | Designer"
   },
   {
+    "name": "Nidhi Prajapati",
+    "url": "https://www.somehowliving.tech",
+    "tagline": "Software Engineer | AI Agents & Web3"
+  },
+  {
     "name": "Nigam Prasad Sahoo",
     "url": "https://nigam-portfolio-2026.web.app",
     "tagline": "Android & Full Stack Systems Engineer"
@@ -6630,6 +6649,11 @@
     "name": "Pep Alonso",
     "url": "https://pepalonso.com",
     "tagline": "Software Engineer"
+  },
+  {
+    "name": "Perrin Yong",
+    "url": "https://perrinyong.com/en/",
+    "tagline": "Software Engineer & Product Builder | AI Agents & Interactive Knowledge Systems"
   },
   {
     "name": "Peter Kyale",
@@ -9032,6 +9056,11 @@
     "tagline": "Full Stack Developer"
   },
   {
+    "name": "Utkarsh Singhal",
+    "url": "https://utkarsh-singhal.is-a.dev",
+    "tagline": "Software Engineer"
+  },
+  {
     "name": "Utsav Adhikari",
     "url": "https://utsavadhikari07.com.np",
     "tagline": "Full Stack Developer"
@@ -9554,8 +9583,8 @@
   },
   {
     "name": "Yassine Ben Zriouil",
-    "url": "https://ybz.vercel.app",
-    "tagline": "Full Stack-Dev"
+    "url": "https://yassine.benzriouil.com",
+    "tagline": "Software Engineer"
   },
   {
     "name": "Yassine Erradouani",
@@ -9593,6 +9622,11 @@
     "name": "Yevhen Makes",
     "url": "https://yevhenmakes.com",
     "tagline": "Software Developer | mobile & web"
+  },
+  {
+    "name": "Yiğit Arda Kıdıman",
+    "url": "https://www.kidiman.com",
+    "tagline": "Software Developer | Full Stack & Embedded"
   },
   {
     "name": "Yoav",
@@ -14850,5 +14884,14 @@
   {
     "name": "Pablo Ramon",
     "url": "https://pabloramon.com.br"
+  },
+  {
+    "name": "Lee Robinson",
+    "url": "https://leerob.io"
+  },
+  {
+    "name": "Yassine Ben Zriouil",
+    "url": "https://ybz.vercel.app",
+    "tagline": "Full Stack-Dev"
   }
 ]

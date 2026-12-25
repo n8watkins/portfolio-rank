@@ -10,6 +10,7 @@ import { liveCounts, siteStats } from "@/lib/games/stats.mjs";
 import { gamesEnabled } from "@/lib/games/server";
 import { countedVotes, rankedSites } from "@/lib/tiers-board";
 import { eloOrder } from "@/lib/leaderboard";
+import { COUNTED_RATER } from "@/lib/ranking/vote-log.mjs";
 import { familyOf, isPublicTier, tierLabel } from "@/lib/tiers.mjs";
 import { peekTierMeta } from "@/lib/tiers-db.mjs";
 import { publicLetters, siteTiers } from "@/lib/tiers-letters.mjs";
@@ -78,7 +79,7 @@ async function boardOrder(limit: number): Promise<{ sites: PoolSite[]; total: nu
   }
   // The whole ELO board (people's votes only, so a few hundred rows), so `total` is its size.
   const all = await eloOrder(100_000);
-  return { sites: all.slice(0, limit).map((r, i) => ({ url: r.url, name: byUrl.get(r.url)?.name ?? domainOf(r.url), rank: i + 1, tier: null })), total: all.length };
+  return { sites: all.slice(0, limit).map((r) => ({ url: r.url, name: byUrl.get(r.url)?.name ?? domainOf(r.url), rank: r.rank, tied: r.tied, tier: null })), total: all.length };
 }
 
 /**
@@ -182,7 +183,7 @@ async function topTen(): Promise<TopTen> {
   const sites = shown ? (await rankedSites(10)).sites : [];
   const rows: BoardItem[] = shown
     ? sites.map((s) => item(s.url, s.rank, isPublicTier(s.tier) ? s.tier : "", s))
-    : (await eloOrder(10)).map((r, i) => item(r.url, i + 1, String(Math.round(r.elo))));
+    : (await eloOrder(10)).map((r) => item(r.url, r.rank, String(Math.round(r.elo)), r));
   const shots = await shotBases(rows.map((r) => r.url));
   for (const r of rows) r.hero = shots.has(r.url) ? heroOf(shots.get(r.url)!) : null;
   return shown ? { kind: "ranked", rows, votesCount: sites.some((s) => !s.provisional) } : { kind: "elo", rows };
@@ -231,19 +232,21 @@ async function liveStats(listed: number): Promise<LiveStat[]> {
   const [site, counts, week] = await Promise.all([
     cached<SiteStats>("stats", "site", { ttlMs: HOUR }, () => siteStats(db(), { feed: FEED, now })),
     liveCounts(db(), { now }),
-    // Votes in the last 7 days: a count over the log's recent rows, so an hour in the cache.
-    cached<{ n: number }>("home", "votes-week", { ttlMs: HOUR }, async () => {
+    // Votes that counted in the last 7 days (never practice ones, or a week could show more than all time):
+    // a count over the log's recent rows, so an hour in the cache.
+    cached<{ n: number }>("home", "votes-week-counted", { ttlMs: HOUR }, async () => {
       const since = new Date(now.getTime() - 7 * 86_400_000).toISOString().slice(0, 19).replace("T", " ");
-      const r = await db().execute({ sql: "SELECT COUNT(*) AS n FROM votes WHERE created_at >= ?", args: [since] });
+      const r = await db().execute({ sql: "SELECT COUNT(*) AS n FROM votes WHERE rater_type = ? AND created_at >= ?", args: [COUNTED_RATER, since] });
       return { n: Number(r.rows[0]?.n ?? 0) };
     }),
   ]);
   const shown = tiersShown();
-  // With tiers shown, the daily run's facts (the S band, the library size) and the people's votes the ranking counts,
-  // so this card says what /top says (lib/tiers-board.ts); never Gemini's S.
-  const [meta, counted] = shown
-    ? await Promise.all([peekTierMeta(db()) as Promise<{ n?: number; sBand?: { counts?: Record<string, number> } } | null>, countedVotes()])
-    : [null, 0];
+  // With tiers shown, the daily run's facts (the S band, the library size); never Gemini's S. The people's votes
+  // that count in either state, so this card says what /top says (lib/leaderboard.ts countedVotes).
+  const [meta, counted] = await Promise.all([
+    shown ? (peekTierMeta(db()) as Promise<{ n?: number; sBand?: { counts?: Record<string, number> } } | null>) : null,
+    countedVotes(),
+  ]);
   // Portfolios with an S Tier (earned with face-off wins).
   const sTiers = Object.values(meta?.sBand?.counts ?? {}).reduce((a, b) => a + b, 0);
   const n = (v: number) => v.toLocaleString("en-US");
@@ -265,14 +268,8 @@ async function liveStats(listed: number): Promise<LiveStat[]> {
       : sTiers > 0
         ? { key: "sTiers", label: "Portfolios in tier S", value: n(sTiers), tone: 3 }
         : null,
-    // With tiers shown, the people's votes that count, as /top states it; otherwise every vote cast, practice ones too.
-    shown
-      ? counted > 0
-        ? { key: "votes", label: "People's votes counted", value: n(counted), tone: 1 }
-        : null
-      : counts.votes > 0
-        ? { key: "votes", label: "Votes all time", value: n(counts.votes), tone: 1 }
-        : null,
+    // The people's votes that count, as /top states it.
+    counted > 0 ? { key: "votes", label: "People's votes counted", value: n(counted), tone: 1 } : null,
     site.resumePct == null ? null : { key: "resume", label: "Link a resume", value: `${site.resumePct}%`, tone: 2 },
     shown && site.averageTier ? { key: "tier", label: "Average tier", value: tierLabel(site.averageTier.tier), tone: 4 } : null,
     site.gradedThisWeek > 0 ? { key: "week", label: "Graded this week", value: n(site.gradedThisWeek), tone: 2 } : null,
@@ -363,13 +360,20 @@ export async function homeData() {
   await ensureSchema();
   const { pool, total: ranked, hidden } = await visiblePool();
   const total = FEED.filter((p) => !hidden.has(p.url)).length;
-  const [show, top, recent, stats, poll] = await Promise.all([showcase(pool), topTen(), recentlyMeasured(), liveStats(total), polls()]);
+  const [show, top, recent, stats, poll, meta] = await Promise.all([
+    showcase(pool),
+    topTen(),
+    recentlyMeasured(),
+    liveStats(total),
+    polls(),
+    tiersShown() ? (peekTierMeta(db()) as Promise<{ n?: number } | null>) : null,
+  ]);
   const potd = await portfolioOfTheDay(pool, ranked, new Set(show.map((s) => s.url)));
   return {
     /** Listed portfolios anyone can see (the browse grid's count). */
     total,
     /** With tiers shown, the portfolios ranked, as /top counts them (the library); null otherwise. */
-    ranked: tiersShown() ? ranked : null,
+    ranked: tiersShown() ? (meta?.n ?? ranked) : null,
     showcase: show,
     top,
     recent,
