@@ -96,9 +96,9 @@ test("face-off: pick with a key, the crowd's lean is announced, Undo takes it ba
   await page.keyboard.press("ArrowLeft");
   await page.getByRole("status").filter({ hasText: `You picked ${left}.` }).waitFor();
   // The percentage is worked out from the vote ratings, and says so: it is not a count of people.
-  assert.match(await page.getByRole("status").filter({ hasText: "You picked" }).textContent(), /\d+% chance of a pick, going by vote ratings\. (With the crowd|You picked the underdog|A dead heat for the crowd)\./);
+  assert.match(await page.getByRole("status").filter({ hasText: "You picked" }).textContent(), /\d+% chance of being picked, based on past votes\. (With the crowd|You picked the underdog|A dead heat for the crowd)\./);
   // The share shows on the cards; the next step has focus.
-  assert.equal(await page.getByRole("main").getByText("chance of a pick, going by vote ratings", { exact: true }).count(), 2);
+  assert.equal(await page.getByRole("main").getByText("chance of being picked, based on past votes", { exact: true }).count(), 2);
   // Each card says its rating in words, or that no one has voted on it yet.
   assert.equal(await page.getByRole("main").getByText(/(Vote rating \d+|No votes yet)$/).filter({ visible: true }).count() >= 2, true);
   assert.equal(await page.getByRole("main").getByText(/\bELO\b/).count(), 0);

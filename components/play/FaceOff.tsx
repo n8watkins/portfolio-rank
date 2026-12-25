@@ -48,7 +48,7 @@ const domainOf = (url: string) => {
 const shareOf = (mine: number, theirs: number) => Math.round(100 / (1 + Math.pow(10, (theirs - mine) / 400)));
 
 /** What the percentage on a card is, in the words a visitor reads. */
-const CHANCE = "chance of a pick, going by vote ratings";
+const CHANCE = "chance of being picked, based on past votes";
 
 const leanOf = (share: number) => (share > 50 ? "with" : share < 50 ? "under" : "even");
 const LEAN = { with: "With the crowd.", under: "You picked the underdog.", even: "A dead heat for the crowd." } as const;
