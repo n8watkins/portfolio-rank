@@ -134,7 +134,10 @@ export function PollCard({ poll: initial }: { poll: PublicPoll }) {
         <div className="mt-4 grid flex-1 content-start gap-3">
           {poll.options.map((o) =>
             voted ? (
-              <PollBar key={o.index} label={o.label} votes={o.votes} pct={o.percent} lead={o.votes === max && max > 0} mine={mine === o.index} />
+              // As tall as the button it replaces, so nothing moves when a returning voter's results arrive.
+              <div key={o.index} className="flex min-h-11 flex-col justify-center">
+                <PollBar label={o.label} votes={o.votes} pct={o.percent} lead={o.votes === max && max > 0} mine={mine === o.index} />
+              </div>
             ) : (
               <button
                 key={o.index}

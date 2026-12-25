@@ -276,11 +276,15 @@ test("the home page's poll still shows your vote and the count after a reload", 
       await answered;
     };
     await read(() => page.goto(`${base}/`));
+    const height = () => card.evaluate((e) => e.offsetHeight);
+    const unvoted = await height();
     await card.getByRole("button", { name: "Dark" }).click();
     await card.getByText("Thanks. 1 vote so far.").waitFor();
     await read(() => page.reload());
     await card.getByText("Thanks. 1 vote so far.").waitFor({ timeout: 10000 });
     assert.match(await card.innerText(), /100%/);
+    // The cached card comes unvoted: the results must take the buttons' room, or the page jumps.
+    assert.equal(await height(), unvoted);
   } finally {
     await browser.close();
   }
