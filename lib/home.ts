@@ -363,13 +363,20 @@ export async function homeData() {
   await ensureSchema();
   const { pool, total: ranked, hidden } = await visiblePool();
   const total = FEED.filter((p) => !hidden.has(p.url)).length;
-  const [show, top, recent, stats, poll] = await Promise.all([showcase(pool), topTen(), recentlyMeasured(), liveStats(total), polls()]);
+  const [show, top, recent, stats, poll, meta] = await Promise.all([
+    showcase(pool),
+    topTen(),
+    recentlyMeasured(),
+    liveStats(total),
+    polls(),
+    tiersShown() ? (peekTierMeta(db()) as Promise<{ n?: number } | null>) : null,
+  ]);
   const potd = await portfolioOfTheDay(pool, ranked, new Set(show.map((s) => s.url)));
   return {
     /** Listed portfolios anyone can see (the browse grid's count). */
     total,
     /** With tiers shown, the portfolios ranked, as /top counts them (the library); null otherwise. */
-    ranked: tiersShown() ? ranked : null,
+    ranked: tiersShown() ? (meta?.n ?? ranked) : null,
     showcase: show,
     top,
     recent,

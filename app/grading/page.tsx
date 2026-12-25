@@ -46,6 +46,10 @@ const FACT_NAMES: Record<string, string> = {
   original: "Not a template",
 };
 
+// The count on this page ("Ranked against N portfolios today") is the one /top
+// shows, so the page is drawn again as often as /top is, not only at a build.
+export const revalidate = 300;
+
 export default function GradingPage() {
   // Tiers shown (RANKING_V2): the explanation of letters and places from code checks.
   if (tiersShown()) return <EloGrading />;

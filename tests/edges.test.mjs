@@ -55,6 +55,11 @@ test("the permissions header names no feature current browsers warn about", asyn
   assert.equal(policy, "camera=(), microphone=(), geolocation=()");
 });
 
+test("How grading works is drawn again every five minutes, so its count is today's, not the last build's", async () => {
+  const cache = (await fetch(`${BASE}/grading`)).headers.get("cache-control") ?? "";
+  assert.match(cache, /s-maxage=300\b/);
+});
+
 test("/removed shows the newest 50 and keeps every other one behind a button that needs no script", async () => {
   const excluded = JSON.parse(fs.readFileSync(new URL("../data/excluded.json", import.meta.url), "utf8"));
   const listed = excluded.filter((e) => typeof e === "object" && e?.url && e.kind !== "owner_request");

@@ -49,7 +49,7 @@ export default async function Home() {
                 <span className="bg-gradient-to-r from-[#fcd34d] via-[#f59e0b] to-[#ea7a0c] bg-clip-text text-transparent">ranked</span>.
               </h1>
               <p className="rise mx-auto mt-5 max-w-xl text-[15px] text-mute text-pretty sm:text-lg lg:mx-0" style={d(120)}>
-                {total} community-curated portfolios. Code checks set where each one starts; your votes in face-offs move it from there.
+                {total} community-curated portfolios listed. Code checks set where each one starts; your votes in face-offs move it from there.
               </p>
               <div className="rise mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start" style={d(180)}>
                 {ROUTES.faceoff && (
@@ -109,7 +109,7 @@ export default async function Home() {
               <PortfolioOfTheDay p={data.potd} />
             </div>
             <div className="contents" data-entry="about">
-              <AboutCard total={data.total} />
+              <AboutCard />
             </div>
           </div>
         </div>
