@@ -51,7 +51,9 @@ A page that measures itself then draws into nothing, so our script waits for a s
 ## Which model
 
 Opus, unless a command names another (`DEFAULT_MODEL` in `model.mjs`).
-On 2026-12-24 the owner saw a page by Opus and one by Fable for each of the five invented people, and would show off all ten.
+On 2026-12-24 the owner saw a page by Opus and one by Fable for each of the five invented people, and at first said they would show off all ten.
+A day later they took that back: the pages are too arty, too jagged, and poor portfolios, above all for people in tech.
+So the comparison settled nothing about quality, and Opus is the default only because it costs less.
 Those pages were made with this tool's prompts and checks on a Claude plan, not with an API key, so the real cost of a page is still to be measured.
 
 ## What it does not do yet
