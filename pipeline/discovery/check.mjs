@@ -1,9 +1,9 @@
 // The free code checks of the discovery pipeline (docs/DISCOVERY.md), ported
 // from the pilot's check.mjs and enrich.mjs: each candidate's page is
-// fetched once (plus its robots.txt, and the README of a GitHub repo), and
-// everything later steps need is kept from that one fetch: the html lang,
-// title, description, headings, about 1,200 characters of text and link
-// counts (the evidence kept with the row).
+// fetched once (plus its robots.txt, the README of a GitHub repo, and an
+// address its script moved it to), and everything later steps need is kept
+// from that one fetch: the html lang, title, description, headings, about
+// 1,200 characters of text and link counts (the evidence kept with the row).
 //
 // checkPage answers { status: "dropped", reason, detail } or
 // { status: "passed", evidence } (judgeRow in run.mjs settles a pass as
@@ -21,6 +21,7 @@ import { WORK_PLATFORMS, WORK_WORDS, techHits } from "./scope.mjs";
 import { pageLanguage } from "./filter.mjs";
 import { siteKeyOf } from "../../lib/grader/url.mjs";
 import { USER_AGENT } from "./http.mjs";
+import { normalizeCandidate } from "./normalize.mjs";
 
 const TIMEOUT = 10000;
 const MAX_BYTES = 1_500_000;
@@ -505,12 +506,33 @@ export function checkpointEvidence(url, finalUrl) {
 }
 
 /**
+ * The address a page the browser drew is kept at. A script can put one in the browser's bar that the server does
+ * not have (a router that shows /home at /): a visitor, the capture and the health check would get a 404 there. So
+ * on the same host it counts only when the server answers at it, asked once and spelled as the row would store it;
+ * else the plain fetch's address stays. A redirect to another host is taken as it is.
+ */
+async function drawnAddress(plain, drawn, getPage) {
+  const host = (url) => siteKeyOf(url).split("/")[0];
+  if (host(drawn) !== host(plain)) return drawn;
+  const to = normalizeCandidate(drawn);
+  if (!to.ok || to.key === normalizeCandidate(plain).key) return plain;
+  try {
+    const res = await getPage(to.url);
+    await res.body?.cancel().catch(() => {});
+    return res.status >= 200 && res.status < 300 && normalizeCandidate(res.url || to.url).key === to.key ? drawn : plain;
+  } catch {
+    return plain;
+  }
+}
+
+/**
  * Fetches one candidate (robots.txt first) and runs the code checks.
  * @param {{ url: string, context?: any }} row
  * @param {{ fetchPage: typeof fetch, fetchText?: (url: string) => Promise<string | null> }} io fetchPage refuses private addresses (pipeline/net-guard-node.mjs guardedFetch)
  */
 export async function checkPage(row, { fetchPage, fetchText = async () => null, renderPage = null }) {
   const headers = { "user-agent": USER_AGENT, "accept-language": "en;q=0.9,*;q=0.5" };
+  const getPage = (url) => fetchPage(url, { headers: { ...headers, accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5" }, signal: AbortSignal.timeout(TIMEOUT) });
   const origin = new URL(row.url).origin;
   try {
     const r = await fetchPage(`${origin}/robots.txt`, { headers: { ...headers, accept: "text/plain,*/*" }, signal: AbortSignal.timeout(TIMEOUT) });
@@ -522,7 +544,7 @@ export async function checkPage(row, { fetchPage, fetchText = async () => null, 
   let res;
   let html;
   try {
-    res = await fetchPage(row.url, { headers: { ...headers, accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5" }, signal: AbortSignal.timeout(TIMEOUT) });
+    res = await getPage(row.url);
     html = await readCapped(res, MAX_BYTES);
   } catch (e) {
     const msg = String(e?.cause?.code ?? e?.name ?? e?.message ?? e);
@@ -547,10 +569,11 @@ export async function checkPage(row, { fetchPage, fetchText = async () => null, 
     try {
       const r = await renderPage(finalUrl);
       if (r && r.status >= 200 && r.status < 300 && r.html) {
-        const again = judgePage({ status: r.status, type: "text/html", html: r.html, url: row.url, finalUrl: r.finalUrl || finalUrl, context: row.context, readme });
+        const address = await drawnAddress(finalUrl, r.finalUrl || finalUrl, getPage);
+        const again = judgePage({ status: r.status, type: "text/html", html: r.html, url: row.url, finalUrl: address, context: row.context, readme });
         if (!again.checkpoint) {
           j = again;
-          finalUrl = r.finalUrl || finalUrl;
+          finalUrl = address;
           rendered = true;
         }
       }

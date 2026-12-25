@@ -553,6 +553,43 @@ async function runOn(web, draw, { db, url = HOME, now = NOW } = {}) {
   return { said, row: { ...rows[0] }, evidence: (await queue(db, "pending", 1))[0]?.work.evidence, asked, inits, opened, summary, db };
 }
 
+test("addresses: one a script put in the browser's bar counts on the same host only when the server has it", async () => {
+  const SHELL = shell("Alex Kim | Web developer");
+  const PAGES = "https://alexkim.github.io/";
+  // The browser's address, what the server says there, the address kept, and the plain requests: robots.txt, the page and, at most, that address.
+  const cases = {
+    "a router's address the server does not have": [`${HOME}home`, 404, HOME, 3],
+    "an address it refuses": [`${HOME}home`, 403, HOME, 3],
+    "an address it fails on": [`${HOME}home`, 500, HOME, 3],
+    "an address it does not answer": [`${HOME}home`, new Error("fetch failed"), HOME, 3],
+    "an address it sends back to the home page": [`${HOME}home`, { from: HOME, html: SHELL }, HOME, 3],
+    "a page it has": [`${HOME}en`, SHELL, `${HOME}en`, 3],
+    "a page it has, asked for as a row spells it": [`${HOME}en/?from=home#top`, { from: `${HOME}en/`, html: SHELL }, `${HOME}en`, 3],
+    "a page it has, answered as index.html": [`${HOME}en/`, { from: `${HOME}en/index.html`, html: SHELL }, `${HOME}en`, 3],
+    "a project page": [`${PAGES}portfolio/`, { from: `${PAGES}portfolio/`, html: SHELL }, `${PAGES}portfolio`, 3],
+    "the same page with a hash": [`${HOME}#/home`, 404, HOME, 2],
+    "the same page with a query": [`${HOME}?lang=en`, 404, HOME, 2],
+    "the same page as index.html": [`${HOME}index.html`, 404, HOME, 2],
+    "the same page with www": ["https://www.alexkim.dev/", 404, HOME, 2],
+    "another host": ["https://danareyes.dev/home", 404, "https://danareyes.dev/home", 2],
+  };
+  for (const [what, [address, says, kept, requests]] of Object.entries(cases)) {
+    const url = address.startsWith(PAGES) ? PAGES : HOME;
+    const asks = normalizeCandidate(address).url;
+    const r = await runOn({ [asks]: says, [url]: SHELL }, () => ({ finalUrl: address, html: drawn("Alex Kim") }), { url });
+    assert.deepEqual([r.said, r.row.url], ["pending", kept], what);
+    assert.deepEqual(r.asked, [`${url}robots.txt`, url, asks].slice(0, requests), what);
+    // Asked as the page was: the same headers, and a time limit.
+    assert.deepEqual(r.inits[requests - 1].headers, r.inits[1].headers, what);
+    assert.ok(r.inits[requests - 1].signal instanceof AbortSignal, what);
+    // The listing rule reads the address too (confidence.mjs): the evidence names the one kept.
+    assert.equal(normalizeCandidate(r.evidence.finalUrl).url, kept, what);
+  }
+  // Where the server's own redirect came first, the address it led to is the one to fall back on.
+  const moved = await runOn({ [HOME]: { from: `${HOME}en`, html: SHELL } }, () => ({ finalUrl: `${HOME}en/home`, html: drawn("Alex Kim") }));
+  assert.deepEqual([moved.row.url, moved.asked.at(-1)], [`${HOME}en`, `${HOME}en/home`]);
+});
+
 test("the browser: a page that never answers is given up on, and the run goes on", async () => {
   const { cappedRenderer } = await import("../pipeline/discovery/run.mjs");
   const DANA = "https://danareyes.dev/";
