@@ -12,7 +12,7 @@ const ITEMS: { q: string; a: React.ReactNode }[] = [
         Each site&apos;s starting rank comes from checks our code measures; then
         head-to-head votes move it, as an ELO rating (like chess).{" "}
         <a href="/how" className="text-accent hover:underline">
-          Full explanation →
+          Full explanation&nbsp;→
         </a>
       </>
     ),
