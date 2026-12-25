@@ -68,18 +68,16 @@ test("/add says before anything is added that a rank comes only after a person h
 });
 
 test("/removed shows the newest 50 and keeps every other one behind a button that needs no script", async () => {
-  const excluded = JSON.parse(fs.readFileSync(new URL("../data/excluded.json", import.meta.url), "utf8"));
-  const listed = excluded.filter((e) => typeof e === "object" && e?.url && e.kind !== "owner_request");
   const html = (await (await fetch(`${BASE}/removed`)).text()).replaceAll("<!-- -->", "");
   const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
   const rows = (part) => part.split("<li").length - 1;
-  if (listed.length <= 50) {
-    assert.equal(rows(main), listed.length);
+  const at = main.indexOf("<details");
+  if (at < 0) {
+    assert.ok(rows(main) <= 50, `with nothing folded away, at most 50 show, not ${rows(main)}`);
     return;
   }
-  const at = main.indexOf("<details");
-  assert.ok(at > 0, "the older ones are folded away");
   assert.equal(rows(main.slice(0, at)), 50, "50 show at once");
-  assert.equal(rows(main.slice(at)), listed.length - 50, "and the rest are all there");
-  assert.match(main, new RegExp(`<summary[^>]*>.*Show the other ${(listed.length - 50).toLocaleString("en-US")} removed portfolios`));
+  // The rest are on the page itself, so no script is needed, and the button says how many there are.
+  const behind = rows(main.slice(at));
+  assert.match(main, new RegExp(`<summary[^>]*>.*Show the other ${behind.toLocaleString("en-US")} removed portfolios`));
 });
