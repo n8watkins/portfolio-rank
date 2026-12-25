@@ -1,6 +1,6 @@
 // The capture steps that keep a working site from being marked failed
-// (pipeline/capture-steps.mjs): a bot-blocked or TLS-failed pre-check is left
-// to the browser, a slow page gets time to render, and a screenshot that
+// (pipeline/capture-steps.mjs): a bot-blocked, TLS-failed or looping pre-check
+// is left to the browser, a slow page gets time to render, and a screenshot that
 // fails is retried through the DevTools protocol. Pages are served locally to
 // headless Chromium; nothing leaves the machine.
 import { after, before, test } from "node:test";
@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { chromium } from "playwright";
 import { inconclusiveGate, shot, waitForContent } from "../pipeline/capture-steps.mjs";
+import { httpGate } from "../pipeline/gate.mjs";
 
 test("pre-check: 401, 403, 429, 503 and TLS errors go to the browser; DNS, 404, parked and live stay as they are", () => {
   for (const s of [401, 403, 429, 503]) assert.equal(inconclusiveGate({ status: "error", reason: `HTTP ${s}`, httpStatus: s }), true, String(s));
@@ -30,7 +31,11 @@ let server;
 let browser;
 let base;
 before(async () => {
-  server = http.createServer((req, res) => res.writeHead(200, { "content-type": "text/html" }).end(pages[req.url] ?? "<p>x</p>"));
+  server = http.createServer((req, res) => {
+    // Sends a visitor without the cookie back to itself with one.
+    if (req.url === "/needs-cookie" && !req.headers.cookie) return res.writeHead(302, { location: "/needs-cookie", "set-cookie": "seen=1; Path=/" }).end();
+    res.writeHead(200, { "content-type": "text/html" }).end(pages[req.url === "/needs-cookie" ? "/ok" : req.url] ?? "<p>x</p>");
+  });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${server.address().port}`;
   browser = await chromium.launch();
@@ -38,6 +43,17 @@ before(async () => {
 after(async () => {
   await browser?.close();
   server?.close();
+});
+
+test("an address whose redirect loops for a plain request (it wants a cookie back) is left to the browser, which opens it", async () => {
+  const gate = await httpGate(`${base}/needs-cookie`);
+  assert.deepEqual([gate.status, gate.reason], ["error", "redirect count exceeded"]);
+  assert.equal(inconclusiveGate(gate), true);
+  const page = await browser.newPage();
+  const res = await page.goto(`${base}/needs-cookie`);
+  assert.equal(res.status(), 200);
+  assert.match(await page.locator("h1").innerText(), /Jane Park/);
+  await page.close();
 });
 
 test("a slow page gets time to render; a blank one is still blank after the wait", async () => {
