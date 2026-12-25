@@ -5,7 +5,10 @@
 > This is the text while the presence profile is on (`PRESENCE_PROFILE_ENABLED`, `lib/presence/profile/flag.ts`).
 > While it is off, the page leaves out what the last section of this file lists.
 
-Last updated: December 22, 2026.
+> The parts on email sign-in show only while it is on (`EMAIL_SIGNIN_ENABLED`, `lib/signin/flag.ts`; on in production).
+> The mail service's times come from the `mailroom` repository (`src/index.ts`, `cleanup`): change them here when they change there.
+
+Last updated: December 24, 2026.
 
 PortfolioRank is a side project run by n8builds.
 This page says what the site stores about you, why, who else sees it, and how long it's kept.
@@ -37,7 +40,7 @@ The same list is on the site's Settings page, which can also forget your saved p
 
 Cookies:
 
-- **Sign-in session**: keeps you signed in, only after you sign in with GitHub, plus two short-lived helpers used during sign-in.
+- **Sign-in session**: keeps you signed in, only after you sign in with GitHub or an email link, plus two short-lived helpers used during sign-in.
 - **Browser id**: a random, signed id so a vote, poll answer or quiz counts once, set the first time you vote or play.
 - **Print pass**: a one-hour pass to print a portfolio's report.
 - **Face-off intro seen**: so the how-to-play card doesn't show again.
@@ -57,18 +60,59 @@ If you sign in afterwards, those votes can move to your account.
 ## If you sign in with GitHub
 
 GitHub tells PortfolioRank your GitHub id number, username, display name, email, avatar and the date your GitHub account was created.
+The site also asks GitHub for your email addresses, and only uses the ones GitHub has confirmed.
 
 - Your **session** lives in a signed, encrypted cookie in your browser, not in my database.
 - What I **store** is keyed by your GitHub id number: your votes, your likes, your lists, and counters that limit how many pairs you can draw or audits you can run.
   A profile and its audits are keyed the same way (see "If you make a profile or run an audit").
 - Your **lists** can be shared by link; a list marked public can be opened by anyone who has the link.
-- I don't store the email or display name GitHub gives me when you sign in.
+- I don't store the display name GitHub gives me, or your GitHub email addresses as they are.
   A profile stores your GitHub username and the name you type, and an audit keeps what it read on your public GitHub profile.
-- The account creation date is used only to tell whether a vote counts, or whether you can claim or manage a portfolio or run an audit, when a minimum account age is set.
+- **For email sign-in,** I keep a one-way hash of each address GitHub has confirmed for you, with your id number, username, the date your account was created and the time, so a link emailed to that address signs you in to this account.
+  If you sign in that way, the address itself is stored (see "If you sign in with an email link").
+- The date your GitHub account was created is used only to tell whether a claim is approved on its own or waits for me to check it, and whether you can manage a portfolio or run an audit, when a minimum account age is set.
+  It doesn't affect your votes.
 
 **Votes are kept** for as long as the site runs, because the leaderboard is computed from the full vote log.
 That goes for practice votes too: they're tied only to the random id in your cookie.
 If the comparison log is ever published, it will show which kind of voter cast each vote (a person or the AI), never who.
+
+## If you sign in with an email link
+
+You type your address, I email you a link, and the button on the page it opens signs you in.
+
+### What I store
+
+- **When you ask for a link:** your address, the page to take you back to, the time and a one-way hash of the link, never the link itself.
+  The link works once, for 15 minutes.
+  The nightly clean-up deletes this once the link has been used, or a day after it runs out.
+  It is not copied into the backups.
+- **Your account,** made the first time a link signs you in: your address, a one-way hash of it, a random account id, and when the account was made and last signed in.
+  Your votes, likes and lists are stored under that random id.
+- **Your session** lives in a signed, encrypted cookie in your browser, with your address in it.
+  It runs out after 30 days without a visit.
+- **To stop abuse,** I count link requests per network and per address, and the emails sent to an address.
+  These counts use keyed one-way hashes, never the network or the address itself.
+  The nightly clean-up clears request counts once they're a day old, and email counts after 35 days.
+- **Same address as your GitHub account?** If GitHub has confirmed it for that account, the two become one, your GitHub account, and what you did by email moves to it.
+  The address stays stored with it.
+
+### Who sends the email
+
+- My own mail service, mailroom, which runs on Cloudflare and sends with Cloudflare Email Service.
+  It gets your address and the email with your link.
+- It keeps a log of each email, with your address, the kind of email and the time, for 400 days, and records of what happened to it, such as a bounce, for 180 days.
+  Neither holds the message or your link.
+- If an email to you bounces for good or is marked as spam, your address goes on its do-not-send list and stays there until it's taken off.
+  Email me to have it taken off.
+
+### Deleting it
+
+- Use Delete my account on the Settings page and type your email address to confirm, or your GitHub username if the two became one.
+  Your account, your address and any waiting links are deleted together.
+- Copies can stay in the nightly backups for up to 35 days.
+- The mail service's log is not deleted with your account.
+  It runs out on the times above.
 
 ## If your portfolio is listed
 
@@ -220,7 +264,7 @@ PortfolioRank never asks for your own Gemini key.
 | Service | What for |
 | --- | --- |
 | Cloudflare | Hosting, the bot check, screenshot and backup storage (R2), page-view counts and sending email. Also stores your uploads and audit screenshots, privately |
-| Turso | The database (votes, likes, lists, grades). Also stores your profile, the text of your uploads and your audit results |
+| Turso | The database (votes, likes, lists, grades, email sign-in accounts). Also stores your profile, the text of your uploads and your audit results |
 | GitHub | Sign-in, and the scheduled jobs that update the site. Also runs the browser that takes the screenshots of your site |
 | Anthropic | Claude, the AI that writes the audits |
 | Google | Gemini (grades, writing) and PageSpeed Insights (speed scores) |
@@ -237,6 +281,11 @@ None of them get your data to sell, and neither do I.
 | Individual poll votes | 30 days after the poll closes; the totals stay |
 | Likes and lists | Until you delete them, or your account |
 | Quiz answers and badges | Until you delete your account |
+| Your email sign-in account and address | Until you delete your account |
+| A sign-in link and the address it was sent to | Works for 15 minutes; deleted by the nightly clean-up once used, or a day after it runs out |
+| A hash of each address GitHub has confirmed for you | Until you delete your account |
+| The mail service's log of sign-in emails | 400 days, and 180 days for what happened to each email |
+| An address on the mail service's do-not-send list | Until it's taken off |
 | Your profile and uploads | Until you remove them or delete your account |
 | Audit screenshots | For your 2 newest audits |
 | Full audit results | For your 20 newest audits |
@@ -256,18 +305,20 @@ None of them get your data to sell, and neither do I.
 
 The nightly backup is a copy of the database in private storage.
 Anything deleted from the database can stay in a backup until that backup expires, so every deletion on this page is complete within 35 days, apart from what Anthropic keeps (see "What the AI gets").
+The mail service's log of sign-in emails and its do-not-send list are not part of that: they run on the times in the table above.
 (The bucket's lifecycle rule `expire-backups-35d` enforces this; see docs/ASSUMPTIONS.md section G.)
 
 ## Your choices
 
 These are self-serve on the Settings page and take effect at once.
 
-- **Download my data**: signed in, one click gives you a JSON file of everything stored against your account: votes, likes, lists, badges, quiz plays, poll votes, claims, the portfolio actions you took, the grades you asked for while signed in and the usage counts recorded while you were signed in.
+- **Download my data**: signed in, one click gives you a JSON file of everything stored against your account: votes, likes, lists, badges, quiz plays, poll votes, your email sign-in details, claims, the portfolio actions you took, the grades you asked for while signed in and the usage counts recorded while you were signed in.
   With a profile, the file also has your profile, the text read out of your uploads, your audits and your invitation, and the uploads themselves and your audit screenshots download beside it.
-- **Delete my account**: signed in, type your GitHub username to confirm.
-  Your votes, likes, lists, badges, quiz plays, poll votes, claims, profile, uploads, audits, the grades you asked for while signed in and the usage counts recorded while you were signed in are deleted together in one step, and you are signed out.
+- **Delete my account**: signed in, type your GitHub username (or your email address, for an email account) to confirm.
+  Your votes, likes, lists, badges, quiz plays, poll votes, email sign-in details, claims, profile, uploads, audits, the grades you asked for while signed in and the usage counts recorded while you were signed in are deleted together in one step, and you are signed out.
   The leaderboard drops your votes at its next recompute.
   Kept, because they name no one: anonymous counts, what each audit cost to run, and a portfolio's own state, so a removal or a hidden grade you made stays in force with your account struck from the record of who made it.
+  One more line is kept: your account id and the time you deleted it, so devices still signed in get signed out.
 - **Remove my portfolio**: on the claim page, prove the site is yours with a code you put on the page (or a claim I've reviewed), then hide its grade or remove it.
   A removal takes effect a day later and can be cancelled until then.
   For a site that isn't listed yet, including one still waiting to be graded, email me (see [removal.md](removal.md)).
@@ -284,12 +335,6 @@ PortfolioRank is not meant for anyone under 16.
 When this page changes, the date at the top changes too, and big changes get a note on the site.
 Governing law: California, United States.
 
-## Not on the page yet
-
-Add these sections when the features launch in production:
-
-- **Email sign-in**: what the one-time link stores and for how long.
-
 ## While the profile is off
 
 The page then leaves out the section "If you make a profile or run an audit", the Anthropic row, the "Also..." sentences in "Who else handles data", and the six rows from "Your profile and uploads" to "What each audit cost to run".
@@ -299,8 +344,8 @@ These sentences read differently:
 | --- | --- |
 | Cookies and browser storage | Saved only in your browser, never sent to the site: the auto-open setting and whether the face-off shows scores. |
 | If you sign in with GitHub | What I store is keyed by your GitHub id number: your votes, your likes, your lists, and counters that limit how many pairs you can draw. |
-| If you sign in with GitHub | I don't store your GitHub email or display name in the database. |
-| If you sign in with GitHub | The account creation date is used only to tell whether a vote counts, or whether you can claim or manage a portfolio, when a minimum account age is set. |
+| If you sign in with GitHub | I don't store the display name GitHub gives me, or your GitHub email addresses as they are. |
+| If you sign in with GitHub | The date your GitHub account was created is used only to tell whether a claim is approved on its own or waits for me to check it, and whether you can manage a portfolio, when a minimum account age is set. It doesn't affect your votes. |
 | Google Gemini and the free tier | PortfolioRank only works with portfolios their owners published for the public to see. |
 | How long things are kept | ...so every deletion on this page is complete within 35 days. |
 | Your choices, Download my data | Without the sentence that starts "With a profile". |
