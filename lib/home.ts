@@ -10,6 +10,7 @@ import { liveCounts, siteStats } from "@/lib/games/stats.mjs";
 import { gamesEnabled } from "@/lib/games/server";
 import { countedVotes, rankedSites } from "@/lib/tiers-board";
 import { eloOrder } from "@/lib/leaderboard";
+import { COUNTED_RATER } from "@/lib/ranking/vote-log.mjs";
 import { familyOf, isPublicTier, tierLabel } from "@/lib/tiers.mjs";
 import { peekTierMeta } from "@/lib/tiers-db.mjs";
 import { publicLetters, siteTiers } from "@/lib/tiers-letters.mjs";
@@ -231,10 +232,11 @@ async function liveStats(listed: number): Promise<LiveStat[]> {
   const [site, counts, week] = await Promise.all([
     cached<SiteStats>("stats", "site", { ttlMs: HOUR }, () => siteStats(db(), { feed: FEED, now })),
     liveCounts(db(), { now }),
-    // Votes in the last 7 days: a count over the log's recent rows, so an hour in the cache.
-    cached<{ n: number }>("home", "votes-week", { ttlMs: HOUR }, async () => {
+    // Votes that counted in the last 7 days (never practice ones, or a week could show more than all time):
+    // a count over the log's recent rows, so an hour in the cache.
+    cached<{ n: number }>("home", "votes-week-counted", { ttlMs: HOUR }, async () => {
       const since = new Date(now.getTime() - 7 * 86_400_000).toISOString().slice(0, 19).replace("T", " ");
-      const r = await db().execute({ sql: "SELECT COUNT(*) AS n FROM votes WHERE created_at >= ?", args: [since] });
+      const r = await db().execute({ sql: "SELECT COUNT(*) AS n FROM votes WHERE rater_type = ? AND created_at >= ?", args: [COUNTED_RATER, since] });
       return { n: Number(r.rows[0]?.n ?? 0) };
     }),
   ]);

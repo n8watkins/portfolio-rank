@@ -324,6 +324,8 @@ test("How grading works and the home page say a tier starts from code checks and
   // Its numbers roll in on the client (an odometer), so read the value the page hands the card.
   assert.match(home.html, new RegExp(`Ranked by code checks[^}]{0,40}value[^}]{0,8}"${SITES.length}\\\\?"`), "the Live card counts the ranked portfolios");
   assert.ok(!homeText.includes("Graded by AI"));
+  // The only vote in the log is a practice one, so no vote count shows, this week's included.
+  assert.ok(!home.html.includes("Votes this week"), "practice votes are not counted as this week's votes");
   // No Gemini label or promise is left on the home page.
   // (The About card sits beside the portfolio of the day, so it shows only when there is one.)
   assert.ok(!homeText.includes("What Gemini judges"));
