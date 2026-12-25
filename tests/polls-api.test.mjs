@@ -146,7 +146,7 @@ test("polls API: one vote per browser and per account; the visitor sees their ow
   assert.equal(again.body.error, "already_voted");
   assert.equal(again.body.mine, 1);
   const m = await mine(a, week.id);
-  assert.deepEqual(m.body, { mine: 1, open: true, turnstile: false });
+  assert.deepEqual(m.body, { mine: 1, open: true, turnstile: false, poll: first.body.poll });
   assert.match(m.cache, /no-store/);
 
   // Signing in on the same browser doesn't give a second vote.
