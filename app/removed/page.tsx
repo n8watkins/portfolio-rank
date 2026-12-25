@@ -19,6 +19,9 @@ type Removal = {
 
 const KIND_LABEL: Record<string, string> = REMOVED_KINDS;
 
+/** How many show at once; the older ones wait behind one button. */
+const NEWEST = 50;
+
 function domainOf(url: string): string {
   try {
     const u = new URL(url);
@@ -26,6 +29,33 @@ function domainOf(url: string): string {
   } catch {
     return url;
   }
+}
+
+function Removals({ rows }: { rows: Removal[] }) {
+  return (
+    <ul className="divide-y divide-edge rounded-xl border border-edge bg-card">
+      {rows.map((r) => (
+        <li
+          key={r.url}
+          className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"
+        >
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold">{r.name ?? domainOf(r.url)}</p>
+            <p className="truncate text-xs text-mute">{domainOf(r.url)}</p>
+          </div>
+          <div className="shrink-0 text-xs text-mute sm:max-w-[70%] sm:text-right">
+            <p>
+              <span className="font-semibold text-ink">
+                {KIND_LABEL[r.kind ?? "down"] ?? "Removed"}
+              </span>
+              {r.reason ? ` - ${r.reason}` : ""}
+            </p>
+            {r.removed ? <p>{r.removed}</p> : null}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 export default function RemovedPage() {
@@ -38,6 +68,7 @@ export default function RemovedPage() {
   const rows = all
     .filter((e) => e.kind !== "owner_request")
     .sort((a, b) => String(b.removed ?? "").localeCompare(String(a.removed ?? "")));
+  const older = rows.slice(NEWEST);
 
   return (
     <div className="mx-auto max-w-3xl px-4 pb-20 sm:px-6">
@@ -85,28 +116,21 @@ export default function RemovedPage() {
             Nothing has been removed yet.
           </p>
         ) : (
-          <ul className="divide-y divide-edge rounded-xl border border-edge bg-card">
-            {rows.map((r) => (
-              <li
-                key={r.url}
-                className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">{r.name ?? domainOf(r.url)}</p>
-                  <p className="truncate text-xs text-mute">{domainOf(r.url)}</p>
-                </div>
-                <div className="shrink-0 text-xs text-mute sm:text-right">
-                  <p>
-                    <span className="font-semibold text-ink">
-                      {KIND_LABEL[r.kind ?? "down"] ?? "Removed"}
-                    </span>
-                    {r.reason ? ` - ${r.reason}` : ""}
-                  </p>
-                  {r.removed ? <p>{r.removed}</p> : null}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <>
+            <Removals rows={rows.slice(0, NEWEST)} />
+            {older.length > 0 ? (
+              // Opens without scripts, and a browser's find-on-page reaches inside it.
+              <details className="group mt-3">
+                <summary className="cursor-pointer rounded-xl border border-edge bg-card px-4 py-3 text-center text-sm font-semibold text-accent group-open:mb-3">
+                  <span className="group-open:hidden">
+                    Show the other {older.length.toLocaleString("en-US")} removed portfolios
+                  </span>
+                  <span className="hidden group-open:inline">Hide the older ones</span>
+                </summary>
+                <Removals rows={older} />
+              </details>
+            ) : null}
+          </>
         )}
 
         {requests > 0 ? (

@@ -98,4 +98,6 @@ test("the home page reads /top's order in each flag state, never hides a databas
   assert.ok(!/rankedSites\([^)]*\)\.catch|eloOrder\([^)]*\)\.catch/.test(src), "an error is not turned into an empty board");
   assert.ok(!/gradedPool/.test(src), "never the AI grade's order");
   has(/cached<\{ sites: PoolSite\[\]; total: number \}>\("home", `pool:/, "the pool is cached");
+  // The cache is an hour old at most; the count in the hero is read now, from the row /top counts.
+  has(/ranked: tiersShown\(\) \? \(meta\?\.n \?\? ranked\) : null/, "the hero counts what /top and the Live card count");
 });

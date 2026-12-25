@@ -38,6 +38,7 @@ import {
   X_PATH,
 } from "@/components/ui/social-icons";
 import type { NextProfile } from "@/lib/profile-next/load";
+import { noWaysWords } from "@/lib/profile-next/report.mjs";
 import { SITE_HOST, SITE_URL } from "@/lib/site";
 import { BASE_ELO } from "@/lib/elo";
 import { PROVISIONAL_BELOW, isProvisional } from "@/lib/tiers-copy";
@@ -346,9 +347,15 @@ function Tier({ d }: { d: NextProfile }) {
         <p className={s.tierP}>
           {d.added?.review === "declined"
             ? "It was not added to the face-offs."
-            : d.code
-              ? "Once it is checked, it joins the face-offs where its code score puts it; people's votes move it from there."
-              : "Its code score comes with its first measure, and then it joins the face-offs."}
+            : d.added?.review === "approved"
+              ? "A person has looked at it. It joins the face-offs with the next daily list update, where its code score puts it."
+              : d.added
+              ? d.code
+                ? "It gets a rank only after a person has looked at it, starting where its code score puts it."
+                : "Its code score comes with its first measure; a person then looks at it before it gets a rank."
+              : d.code
+                ? "Once it is checked, it joins the face-offs where its code score puts it; people's votes move it from there."
+                : "Its code score comes with its first measure, and then it joins the face-offs."}
         </p>
         <CodeScore code={d.code} />
       </div>
@@ -1042,6 +1049,7 @@ function ReportSections({ d, report }: { d: NextProfile; report: Report }) {
           url={report.url}
           checkedOn={checkedOn}
           method={method}
+          none={noWaysWords(sections)}
         />
         {/* Phones: a button per section. Wide screens have the table of contents instead. */}
         <nav className={r.jump} aria-label="Sections">
