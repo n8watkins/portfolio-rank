@@ -24,6 +24,11 @@ type Rater = { signedIn: boolean; login: string | null; anonVotesUsed: number | 
 type Side = "a" | "b";
 
 const ROUND = 10;
+// From md up the two screenshots are no taller than what the window leaves once
+// everything else is on it: the page above, each card's name row and the row
+// with Skip or Next pair. The practice note takes its own lines while it shows.
+const AROUND = { plain: "430px", intro: "500px" };
+const SHOT_FIT = "md:aspect-[16/10] md:max-h-[max(12rem,calc(100svh_-_var(--around)))]";
 const SCORES_KEY = "pr-show-scores";
 
 const domainOf = (url: string) => {
@@ -304,6 +309,8 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
 
   const shares = pair ? { a: shareOf(pair.a.elo, pair.b.elo), b: shareOf(pair.b.elo, pair.a.elo) } : null;
   const canStar = Boolean(rater?.signedIn && rater.stars > 0);
+  const introShows = intro && !rater?.signedIn && !gated;
+  const around = { "--around": introShows ? AROUND.intro : AROUND.plain } as React.CSSProperties;
 
   return (
     <div>
@@ -332,7 +339,7 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
         </span>
       </div>
 
-      {intro && !rater?.signedIn && !gated && (
+      {introShows && (
         <div className="mb-4 flex items-start gap-3 rounded-xl border border-accent/40 bg-accent-soft p-3.5 text-sm">
           <p className="min-w-0 flex-1">
             <strong>Pick the portfolio you&apos;d rather hire from.</strong> Your first {rater?.anonVoteLimit ?? 10} votes are practice: you see how others lean, and they count once you{" "}
@@ -391,7 +398,7 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
           </button>
         </div>
       ) : pair && shares ? (
-        <div className="grid grid-cols-2 gap-3 sm:gap-5">
+        <div className="grid grid-cols-2 gap-3 sm:gap-5" style={around}>
           {(["a", "b"] as const).map((side) => {
             const e = pair[side];
             const mine = pick === side;
@@ -409,7 +416,7 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
                   aria-label={`Pick ${e.name}`}
                   aria-keyshortcuts={side === "a" ? "ArrowLeft" : "ArrowRight"}
                   aria-pressed={pick === null ? undefined : mine}
-                  className="relative block aspect-[390/560] w-full text-left focus-visible:-outline-offset-4 disabled:cursor-default md:aspect-[16/10]"
+                  className={`relative block aspect-[390/560] w-full text-left focus-visible:-outline-offset-4 disabled:cursor-default ${SHOT_FIT}`}
                 >
                   <Frame e={e} />
                   {pick === null && (
@@ -456,10 +463,10 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
         </div>
       ) : (
         // Skeleton in the cards' own shape, so nothing jumps when the pair arrives.
-        <div className="grid grid-cols-2 gap-3 sm:gap-5" aria-busy="true">
+        <div className="grid grid-cols-2 gap-3 sm:gap-5" style={around} aria-busy="true">
           {[0, 1].map((k) => (
             <div key={k} aria-hidden className="card overflow-hidden">
-              <div className="aspect-[390/560] w-full animate-pulse bg-raised md:aspect-[16/10]" />
+              <div className={`aspect-[390/560] w-full animate-pulse bg-raised ${SHOT_FIT}`} />
               <div className="p-2.5 sm:p-4">
                 <div className="h-6 py-1">
                   <div className="h-full w-2/5 animate-pulse rounded bg-raised" />
@@ -519,7 +526,8 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
                 <button type="button" onClick={undo} disabled={busy} className={`${btnGhost} px-3`}>
                   <Undo2 className="h-4 w-4" aria-hidden /> Undo
                 </button>
-                <button ref={nextRef} type="button" onClick={next} disabled={busy} className={btnPrimary}>
+                {/* The margin keeps it above a phone's "Badge earned" pop-up when focus scrolls to it (BadgeToasts.tsx). */}
+                <button ref={nextRef} type="button" onClick={next} disabled={busy} className={`${btnPrimary} max-sm:scroll-mb-16`}>
                   {done >= ROUND ? "See results" : "Next pair"} <ArrowRight className="nudge h-4 w-4" aria-hidden />
                 </button>
               </div>
