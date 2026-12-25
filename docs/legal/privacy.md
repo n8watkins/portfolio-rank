@@ -25,7 +25,8 @@ Questions: nate@n8builds.dev.
   They carry the error and the page's path, nothing else: no account, no cookies, no request headers, no query string.
 - **Hosting logs.** The site runs on Cloudflare, which sees your IP address and browser details to serve the page, as any host does.
   I don't store your IP address in PortfolioRank's database.
-  Where the site limits how often a network can do something, it stores only a one-way hash of the address, never the address itself, and deletes those counters within a day.
+  Where the site limits how often a network can do something, it stores only a one-way hash of the address, never the address itself.
+  The nightly clean-up deletes those counters once they're a day old.
 - **Usage counts.** To learn whether the site helps people, it counts a few steps: a home page view, which way in you followed, a vote, a site added, a claim, a fix prompt copied, a re-check, a report shared, a first sign-in.
   Each count holds the step, the time, your device type (phone, tablet or computer), how you arrived (search, social, another site, email or direct), how long the step took and whether it worked.
   It never holds an address, an email, your IP address, a page you visited or anything you typed.
@@ -136,7 +137,7 @@ To take it off yourself, see "Your choices"; to stay listed but never be named i
 - Claiming needs a GitHub sign-in.
   I store your GitHub id number and username with the portfolio's address, how the claim was verified, and a note if you write one.
 - To verify, the site fetches your portfolio's public home page (to find a link to your GitHub profile or the verification code) and your public GitHub profile (for your current username).
-- Every claim and owner action (removing the site, hiding its grade, asking for a re-grade) goes into an audit log with your GitHub id number and the time, so a removal can always be traced to whoever asked for it.
+- Every claim and owner action (such as removing the site or hiding its grade) goes into an audit log with your GitHub id number and the time, so a removal can always be traced to whoever asked for it.
 - If you remove your portfolio, it disappears from the site 24 hours later (you can cancel until then, and I'm told about it, so a removal by someone who isn't the owner can be stopped).
   Its address then goes on the public removals list in the site's repository, marked "owner request", without your name; the removed-portfolios page only counts these.
 - If you ask for a report link by email, your address is used to send that one email and is not stored; only a one-way hash of it is kept, for 35 days, to count emails.
@@ -203,7 +204,7 @@ This is what it stores and who sees it.
 - So one person keeps one open report per site and can't flood the list, I store with the report a hash, keyed with a secret only the server holds, of your browser id, or of your account when you're signed in.
   That hash is cleared once I've handled the report.
 - To stop abuse, I also count reports per person (the same keyed hash) and per network (a hash of your network address, keyed the same way).
-  Those counters are kept at most a day.
+  The nightly clean-up deletes those counters once they're a day old.
 - Only I see reports.
   A handled report is deleted 180 days later.
 
@@ -217,17 +218,17 @@ This is what it stores and who sees it.
 
 ## If you check or add a site
 
-Checking and adding a site are opening soon; this is how they work.
-
 **Checking a site adds it to PortfolioRank; you can ask for removal at any time.**
-A site that is already listed gets its results refreshed.
-Any other site waits, privately, to be graded: it's shown on PortfolioRank only once it's graded, and never if it turns out not to be a portfolio.
+The checks run right away, and the site gets its own page here.
+If it's already on PortfolioRank, nothing runs and you're taken to its page.
 
-- I store the address you submit, its screenshots, page text, measured facts and the report.
-- To stop abuse, I count requests per browser and per network.
-  Both are stored only as one-way hashes, in counters kept at most a day.
-- If you ask for a report by email, your address is used only to send it and is not stored.
-  The link in that email works once, within 24 hours.
+Anyone with the link can open a new site's page.
+It's on none of the lists here, and search engines are asked not to show it.
+The site joins the list and the face-offs only after I've looked at it and said yes.
+
+- I store the site's name and address, the day it was added, its screenshots, up to 4,000 characters of its visible text, the facts a script measures, how its link looks when shared, and its speed and accessibility scores.
+- To stop abuse, I count requests per browser or account and per network.
+  Both are stored only as one-way hashes, and the nightly clean-up clears them once they're a day old.
 - Reports made by the earlier grader, which is retired, are kept until they are cleaned up, and are deleted with your account if you asked for them while signed in.
 
 ## If you subscribe to the newsletter
@@ -242,7 +243,7 @@ You join only by typing your address into a sign-up box yourself: voting, signin
 - Every email has an Unsubscribe link that works in one click.
   Kit counts opens and clicks of the emails.
 - To stop abuse, I count sign-ups per network and per address.
-  Both are stored only as keyed hashes, for at most a day.
+  Both are stored only as keyed hashes, and the nightly clean-up deletes them once they're a day old.
 - Unsubscribing stops the emails at once.
   To have your address erased from Kit as well, email nate@n8builds.dev.
 
@@ -294,7 +295,7 @@ None of them get your data to sell, and neither do I.
 | What each audit cost to run (no name or account) | As long as the site runs |
 | Claims and the claims audit log | As long as the site runs; deleting your account removes your name from it |
 | Listed site data | While listed, then deleted 30 days after it leaves the list |
-| Hashed network counters (rate limits) | At most a day |
+| Hashed network counters (rate limits) | Deleted by the nightly clean-up once they're a day old |
 | Usage counts (hashed ids, no addresses) | 365 days, or until you delete your account |
 | Problem reports about a profile | Until handled, then 180 days |
 | Reports from the retired grader and their screenshots | Until they are cleaned up, or until you delete your account |
@@ -321,7 +322,7 @@ These are self-serve on the Settings page and take effect at once.
   One more line is kept: your account id and the time you deleted it, so devices still signed in get signed out.
 - **Remove my portfolio**: on the claim page, prove the site is yours with a code you put on the page (or a claim I've reviewed), then hide its grade or remove it.
   A removal takes effect a day later and can be cancelled until then.
-  For a site that isn't listed yet, including one still waiting to be graded, email me (see [removal.md](removal.md)).
+  For a site that isn't listed yet, including one still waiting for me to look at it, email me (see [removal.md](removal.md)).
 - **Forget my preferences**: clears what's saved in your browser.
 - Block cookies in your browser: you can still browse, but not vote or sign in.
 
