@@ -36,6 +36,7 @@ import {
   removeFile,
   updateProfile,
 } from "../lib/presence/profile/store.mjs";
+import { allowAgain, listPublicPages, takeDown } from "../lib/presence/profile/takedown.mjs";
 import { makePdf } from "./helpers/make-pdf.mjs";
 import {
   LINKEDIN_CONTACTS,
@@ -538,6 +539,7 @@ test("a file the bucket would not delete is remembered, and deleted once the buc
 
 test("uploads are counted per day and capped", async () => {
   const db = await freshDb();
+  for (const who of [ADA, SAM]) await ensureProfile(db, who);
   const day1 = Date.UTC(2026, 11, 16, 10);
   for (let i = 0; i < UPLOADS_PER_DAY; i++) assert.equal(await countUpload(db, ADA.raterId, { now: day1 }), true);
   assert.equal(await countUpload(db, ADA.raterId, { now: day1 }), false, "one past the cap");
@@ -561,4 +563,88 @@ test("deleting an account removes its profile and file records, and its download
     const rows = (await db.execute(`SELECT rater_id FROM ${table}`)).rows.map((r) => r.rater_id);
     assert.deepEqual(rows, [SAM.raterId], `${table}: only the other account's row is left`);
   }
+});
+
+test("an upload running while its account is deleted leaves no record at all, not even the day's count", async () => {
+  const db = await freshDb();
+  await ensureProfile(db, ADA);
+  // The upload has seen the profile; the deletion runs while the file is being read; then the upload goes on.
+  const deleting = deleteAccount(db, ADA.raterId);
+  const upload = (async () => {
+    await deleting;
+    await countUpload(db, ADA.raterId);
+    return putFile(db, { id: ID(1), raterId: ADA.raterId, slot: "resume", format: "pdf", objectKey: KEY(1), name: "cv.pdf", bytes: 10, text: "PRIVATE" });
+  })();
+  const [, out] = await Promise.all([deleting, upload]);
+  assert.deepEqual(out, { stored: false, replaced: null });
+  for (const table of ["presence_profiles", "presence_files", "presence_upload_days"]) {
+    assert.equal(Number((await db.execute(`SELECT COUNT(*) AS n FROM ${table}`)).rows[0].n), 0, table);
+  }
+});
+
+test("an upload stored at the same moment as its account is deleted leaves no record and no file, whichever goes first", async () => {
+  for (const uploadFirst of [true, false]) {
+    const db = await freshDb();
+    await ensureProfile(db, ADA);
+    const bucket = new Set([KEY(1)]);
+    const store = { delete: async (keys) => keys.forEach((k) => bucket.delete(k)) };
+    const listed = await closeObjectKeys(db, ADA.raterId);
+    const upload = () => putFile(db, { id: ID(1), raterId: ADA.raterId, slot: "resume", format: "pdf", objectKey: KEY(1), name: "cv.pdf", bytes: 10, text: "cv" });
+    const gone = () => deleteAccount(db, ADA.raterId);
+    const both = uploadFirst ? [upload(), gone()] : [gone(), upload()];
+    const out = (await Promise.all(both))[uploadFirst ? 0 : 1];
+    // As the two routes do: the upload's deletes what it could not keep, the account's what it listed and what was written down.
+    if (!out.stored) await store.delete([KEY(1)]);
+    await deleteClosedObjects(db, store, listed);
+    await retryDeletes(db, store);
+    assert.deepEqual([...bucket], [], `upload first: ${uploadFirst}`);
+    assert.equal((await filesOf(db, ADA.raterId)).resume, null);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Taking a public page down
+// ---------------------------------------------------------------------------
+
+test("a page taken down is closed to everyone, nothing else of the profile changes, and allowing it again brings it back", async () => {
+  const db = await freshDb();
+  await ensureProfile(db, ADA);
+  await putFile(db, { id: ID(1), raterId: ADA.raterId, slot: "photo", format: "jpeg", objectKey: KEY(1), name: "photo.jpg", bytes: 10 });
+  await updateProfile(db, ADA.raterId, { visibility: "public", photo_source: "upload" });
+  const before = await getProfile(db, ADA.raterId);
+  const photo = await fileById(db, ID(1));
+  assert.equal(before.takenDown, null);
+
+  await assert.rejects(() => takeDown(db, { raterId: ADA.raterId, reason: "", actor: "admin:owner" }));
+  assert.equal(await takeDown(db, { raterId: "gh:999999", reason: "x", actor: "admin:owner" }), false);
+  assert.equal(await allowAgain(db, { raterId: ADA.raterId, actor: "admin:owner" }), false, "not down yet");
+  assert.equal(await takeDown(db, { raterId: ADA.raterId, reason: "Not your photo", actor: "admin:owner", now: Date.UTC(2026, 11, 24) }), true);
+
+  const down = await profileByHandle(db, before.handle);
+  assert.deepEqual({ ...down, takenDown: null }, before, "only the take down is new");
+  assert.equal(down.takenDown, "Not your photo");
+  assert.equal(publicView(down, await filesOf(db, ADA.raterId)), null);
+  assert.equal(mayReadFile({ file: photo, profile: down, viewerId: null }), false);
+  assert.equal(mayReadFile({ file: photo, profile: down, viewerId: ADA.raterId }), true, "still its owner's");
+  assert.deepEqual((await listPublicPages(db)).map((p) => [p.raterId, p.down?.reason, p.down?.actor, p.down?.at]), [[ADA.raterId, "Not your photo", "admin:owner", "2026-12-24T00:00:00.000Z"]]);
+  // It stays listed for the admin, and down, when its owner makes it private.
+  await updateProfile(db, ADA.raterId, { visibility: "private" });
+  assert.equal((await listPublicPages(db)).length, 1);
+  await updateProfile(db, ADA.raterId, { visibility: "public" });
+
+  assert.equal(await allowAgain(db, { raterId: ADA.raterId, actor: "admin:owner" }), true);
+  assert.ok(publicView(await getProfile(db, ADA.raterId), await filesOf(db, ADA.raterId)));
+  assert.equal((await listPublicPages(db))[0].down, null);
+  const record = (await db.execute("SELECT action, reason, actor FROM presence_takedowns ORDER BY id")).rows.map((r) => [r.action, r.reason, r.actor]);
+  assert.deepEqual(record, [["down", "Not your photo", "admin:owner"], ["allow", null, "admin:owner"]]);
+});
+
+test("the take down table is added to a database that already has profiles, and leaves them up", async () => {
+  const db = await freshDb();
+  await ensureProfile(db, ADA);
+  await updateProfile(db, ADA.raterId, { visibility: "public" });
+  await db.execute("DROP TABLE presence_takedowns");
+  await migrate(db);
+  const profile = await getProfile(db, ADA.raterId);
+  assert.deepEqual([profile.visibility, profile.takenDown], ["public", null]);
 });

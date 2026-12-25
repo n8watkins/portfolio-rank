@@ -64,6 +64,7 @@ export const SITES_OF = {
   "tools-api": 2,
   "undo-ui": 8,
   "vote-integrity": 21,
+  "claim-account-e2e": 4,
 };
 /** The test files that use one <login>.github.io site each. */
 export const PAGES_SITE_OF = ["claim-panel-e2e", "events-e2e", "ownership-e2e"];

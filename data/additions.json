@@ -6461,5 +6461,18 @@
     "url": "https://pabloramon.com.br",
     "source": "left_community_list",
     "left_on": "2026-12-20"
+  },
+  {
+    "name": "Lee Robinson",
+    "url": "https://leerob.io",
+    "source": "left_community_list",
+    "left_on": "2026-12-25"
+  },
+  {
+    "name": "Yassine Ben Zriouil",
+    "url": "https://ybz.vercel.app",
+    "tagline": "Full Stack-Dev",
+    "source": "left_community_list",
+    "left_on": "2026-12-25"
   }
 ]

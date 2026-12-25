@@ -52,7 +52,7 @@ async function ranked(limit: number): Promise<{ total: number; votes: number; up
 }
 
 async function elo(limit: number): Promise<{ total: number; rows: Row[] }> {
-  const rows = (await eloOrder(limit, FRESH)).map((r, i) => ({ rank: i + 1, url: r.url, name: nameOf(r.url), tier: null, top: null, elo: Math.round(r.elo), votes: r.votes }));
+  const rows = (await eloOrder(limit, FRESH)).map((r) => ({ rank: r.rank, tied: r.tied, url: r.url, name: nameOf(r.url), tier: null, top: null, elo: Math.round(r.elo), votes: r.votes }));
   return { total: rows.length, rows };
 }
 

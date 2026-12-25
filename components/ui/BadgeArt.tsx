@@ -59,9 +59,10 @@ const ICONS: Record<string, typeof Vote> = {
  * small lock.
  */
 /** A badge id from lib/games/badges.mjs BADGES. */
-export function BadgeArt({ id, hue, locked = false, size = 56 }: { id: string; hue: number; locked?: boolean; size?: number }) {
+export function BadgeArt({ id, hue, locked = false, size = 56, idPrefix = "bg" }: { id: string; hue: number; locked?: boolean; size?: number; idPrefix?: string }) {
   const Icon = ICONS[id] ?? Sparkles;
-  const gid = `bg-${id}-${locked ? "l" : "e"}`;
+  // A drawing inside something hidden on some screens needs its own prefix: a gradient found there first does not paint.
+  const gid = `${idPrefix}-${id}-${locked ? "l" : "e"}`;
   const top = locked ? "hsl(240 4% 62%)" : `hsl(${hue} 70% 62%)`;
   const bottom = locked ? "hsl(240 4% 42%)" : `hsl(${hue} 62% 40%)`;
   return (
