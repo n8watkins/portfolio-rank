@@ -98,8 +98,15 @@ The owner's rules of 2026-12-13, all in code (no AI decides):
   A page with a person's name that shows work (projects, a resume) is never dropped as `docs`.
 - **A page built by JavaScript is read as a browser draws it.**
   When the plain fetch sees almost nothing (under 600 characters, an empty app shell, or a default title over little text), the page is opened once more in a real browser (Chromium, through the nightly capture's renderer in `pipeline/render.mjs`) and judged on what it draws.
-  At most `render` pages a run are opened this way, each for 60 seconds at most; past that, or if the browser cannot start, the plain fetch's verdict stands.
+  A page the word rules would drop (`no_portfolio_words`, `no_person_signal`) is opened too when it has a script and under 200 characters of text, because the plain fetch read little more than its title.
+  What the browser draws decides: a page that is not a portfolio then is dropped for good.
+  At most `render` pages a run are opened, each for 60 seconds at most.
+  When no browser saw a page that scripts draw (the run's pages are used up, no browser, an error, a bot checkpoint), neither the word rules nor the topic filter drops it for good on its title: it is dropped as `empty` (`script_page_unread`) and looked at again.
+  Every other page no browser saw keeps the plain fetch's verdict.
+  A redirect written in the page (a refresh tag or a script) is followed the same way, and the page it ends on is judged: a site is kept at that address, a platform such as LinkedIn is dropped for good, and an address that does not answer is `empty`.
   A script can also show an address the server does not have (`/home` for the page at `/`), so on the same host the browser's address counts only when the server answers at it; else the site keeps the address the plain fetch ended on.
+  Not covered: a redirect page with 200 characters of text or more that the word rules drop is not opened, and one that waits longer than about 15 seconds is judged as it stands.
+  An error page at the end of a redirect is judged by its words, since the renderer gives the first page's status.
   An address on another host is kept without asking for it first.
 - **A freelancer is not a company.**
   A page whose title names a person and says Portfolio or Freelance is not marked a product for "clients" or "let's work together".
@@ -188,7 +195,7 @@ A key that is not a cap (the removed `screenRequests`, for one) is ignored.
 | `backMonths` | 2 | Older GitHub months a topic reads a run |
 | `hnBackThreads`, `hnShareThreads` | 1, 1 | Older Hacker News threads a run |
 | `recheck` | 200 | Rechecks reopened a run |
-| `render` | 150 | Pages opened in a real browser a run because a plain fetch saw almost nothing |
+| `render` | 200 | Pages opened in a real browser a run because a plain fetch saw almost nothing: about 182 in a run of 600 is-a.dev names (by a sample of 2026-12-24), not known for the other sources; 200 take about 6 minutes of the job's 90, 25 at the very most |
 | `reviewWaiting` | 25 (`REVIEW_WAITING_MAX`) | Discovery rows waiting for the owner on `/admin/review` at once |
 
 The day's pace of listing, `AUTO_LIST_PER_DAY` (150), is a constant in `confidence.mjs`, not a cap: the listing runs in the daily sync, not in this job.

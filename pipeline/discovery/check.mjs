@@ -22,6 +22,8 @@ import { pageLanguage } from "./filter.mjs";
 import { siteKeyOf } from "../../lib/grader/url.mjs";
 import { USER_AGENT } from "./http.mjs";
 import { normalizeCandidate } from "./normalize.mjs";
+import { filterPage } from "./filter.mjs";
+import { isBotWallPage } from "../capture-blocked.mjs";
 
 const TIMEOUT = 10000;
 const MAX_BYTES = 1_500_000;
@@ -493,9 +495,20 @@ export function evidenceOf(p, { url, finalUrl, context = null, jsShell = false, 
 /** Text shorter than this, from a plain fetch, may be a page still to be drawn by JavaScript (confidence.mjs MIN_TEXT_CHARS). */
 export const BROWSER_BELOW_CHARS = 600;
 
-/** Whether a plain fetch's verdict should be checked in a real browser: an empty or thin page, or one built by scripts. */
-export function needsBrowser(j) {
+/**
+ * Whether the word rules dropped a page on little more than its title: it has a script, and a plain fetch got
+ * almost nothing to read of it (judgePage's own measure of an app shell).
+ */
+const droppedOnTitle = (j, html) =>
+  j.reason === "not_portfolio" && ["no_portfolio_words", "no_person_signal"].includes(j.detail) && /<script\b/i.test(html) && parsePage(html, "").text.length < 200;
+
+/**
+ * Whether a plain fetch's verdict should be checked in a real browser: an empty or thin page, or one built by
+ * scripts, even when the word rules dropped it on its title (which only the page's `html` can tell).
+ */
+export function needsBrowser(j, html = "") {
   if (j.checkpoint) return false;
+  if (droppedOnTitle(j, html)) return true;
   if (j.reason) return j.reason === "empty" && ["empty_page", "default_title_js_shell", "default_title_little_text"].includes(j.detail);
   return Boolean(j.jsShell) || j.page.text.length < BROWSER_BELOW_CHARS;
 }
@@ -503,6 +516,25 @@ export function needsBrowser(j) {
 /** The evidence of a page a bot checkpoint hid: nothing but its address, for the owner to open. */
 export function checkpointEvidence(url, finalUrl) {
   return { url, finalUrl, unreadable: "bot_checkpoint", person: null, contact: false, textChars: 0, admittedBy: [], lang: null, englishVersion: null, template: null, workLinks: [], title: "", description: "", headings: [], text: "", repoLinks: 0, liveLinks: 0, socials: [], resume: false, linksGithub: false, jsShell: false };
+}
+
+/** A page its scripts draw that no browser saw: dropped like an empty one, so it is looked at again later. */
+const UNREAD = { status: "dropped", reason: "empty", detail: "script_page_unread" };
+
+/**
+ * What a real browser drew of a page, or null when it did not see it: none left for this run, an error, nothing it
+ * could read, or a bot checkpoint in the page's place. The status is the first page's, so a checkpoint a script
+ * led to is known by its words, with the capture's rule (on a platform the address alone decides, judgePage).
+ */
+async function drawnPage(renderPage, url) {
+  try {
+    const r = await renderPage?.(url);
+    if (!(r?.status >= 200 && r.status < 300 && r.html)) return null;
+    const { title, text } = parsePage(r.html, "");
+    return isBotWallPage({ title, text }) && !PLATFORM_HOST.test(new URL(r.finalUrl || url).hostname) ? null : r;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -565,23 +597,19 @@ export async function checkPage(row, { fetchPage, fetchText = async () => null, 
   // A page built by JavaScript shows a plain fetch little but its title: look once more in a real browser
   // (the nightly capture's renderer), the way a visitor sees it, and judge what it draws.
   let rendered = false;
-  if (renderPage && res.status >= 200 && res.status < 300 && needsBrowser(j)) {
-    try {
-      const r = await renderPage(finalUrl);
-      if (r && r.status >= 200 && r.status < 300 && r.html) {
-        const address = await drawnAddress(finalUrl, r.finalUrl || finalUrl, getPage);
-        const again = judgePage({ status: r.status, type: "text/html", html: r.html, url: row.url, finalUrl: address, context: row.context, readme });
-        if (!again.checkpoint) {
-          j = again;
-          finalUrl = address;
-          rendered = true;
-        }
-      }
-    } catch {
-      // No browser, or the page failed in it: the plain fetch's verdict stands.
-    }
+  if (res.status >= 200 && res.status < 300 && needsBrowser(j, html)) {
+    const r = await drawnPage(renderPage, finalUrl);
+    if (r) {
+      finalUrl = await drawnAddress(finalUrl, r.finalUrl || finalUrl, getPage);
+      j = judgePage({ status: r.status, type: "text/html", html: r.html, url: row.url, finalUrl, context: row.context, readme });
+      rendered = true;
+    } else if (j.reason === "not_portfolio") return UNREAD; // dropped on its title, and that must not be for good
+    // Any other page the browser did not see: the plain fetch's verdict stands.
   }
   if (j.reason) return { status: "dropped", reason: j.reason, detail: j.detail };
   if (j.checkpoint) return { status: "passed", finalKey: siteKeyOf(finalUrl), finalUrl, evidence: checkpointEvidence(row.url, finalUrl) };
-  return { status: "passed", finalKey: siteKeyOf(finalUrl), finalUrl, evidence: evidenceOf(j.page, { url: row.url, finalUrl, context: row.context, jsShell: j.jsShell, template: j.template, person: j.person, admittedBy: j.admittedBy, unreadLanguage: j.unreadLanguage, rendered }) };
+  const evidence = evidenceOf(j.page, { url: row.url, finalUrl, context: row.context, jsShell: j.jsShell, template: j.template, person: j.person, admittedBy: j.admittedBy, unreadLanguage: j.unreadLanguage, rendered });
+  // The topic filter comes next (run.mjs judgeRow) and would drop it for good, on its title again.
+  if (j.jsShell && !rendered && !filterPage(evidence).keep) return UNREAD;
+  return { status: "passed", finalKey: siteKeyOf(finalUrl), finalUrl, evidence };
 }
