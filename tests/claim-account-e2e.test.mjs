@@ -132,7 +132,8 @@ test("/profile lists the sites this account claimed, each with where it stands, 
   for (const width of PHONES) {
     const { context, page } = await windowOf(width, cookie);
     await page.goto(`${BASE}${claimPath(YOURS)}`, { waitUntil: "load" });
-    await page.getByText("Request a re-grade").waitFor({ timeout: 20000 });
+    await page.getByRole("button", { name: "Check again" }).waitFor({ timeout: 20000 });
+    assert.equal(await page.getByRole("link", { name: "See its page" }).getAttribute("href"), `/p/${encodeURIComponent(YOURS)}`);
     for (const words of await page.locator("section[aria-labelledby=claim-t] li > span").all()) {
       assert.ok((await words.boundingBox()).width >= 110, `the words are not squeezed at ${width}`);
     }
@@ -144,6 +145,31 @@ test("/profile lists the sites this account claimed, each with where it stands, 
   assert.match(res.headers.get("cache-control") ?? "", /private.*no-store/);
   const other = await (await fetch(`${BASE}/profile`, { headers: { cookie: await sessionCookie({ id: 8822, login: "no-sites" }) } })).text();
   assert.ok(!other.includes(hostOf(YOURS)), "another account sees none of them");
+});
+
+test("/claim, the owner's tools: Check again runs the checks and says how it went; no re-grade is offered", { skip }, async () => {
+  const { context, page } = await windowOf(390, await sessionCookie({ id: 8821, login: "has-sites" }));
+  // The site itself is never asked for: each press gets the next of the answers /api/recheck gives.
+  const answers = [
+    { status: 200, json: { ok: true, message: "Re-checked. Speed numbers and screenshots update within a day." } },
+    { status: 429, json: { error: "too_soon", message: "You can re-check once an hour." } },
+  ];
+  const asked = [];
+  await context.route("**/api/recheck", async (route) => {
+    asked.push(route.request().postDataJSON());
+    await route.fulfill(answers[asked.length - 1]);
+  });
+  await page.goto(`${BASE}${claimPath(YOURS)}`, { waitUntil: "load" });
+  const again = page.getByRole("button", { name: "Check again" });
+  for (const { json } of answers) {
+    await again.click({ timeout: 20000 });
+    await page.getByText(json.message).waitFor();
+    await again.waitFor();
+  }
+  assert.deepEqual(asked, [{ url: YOURS }, { url: YOURS }]);
+  assert.equal(await page.getByText(answers[0].json.message).count(), 0, "the first answer is gone");
+  assert.doesNotMatch(await page.locator("section[aria-labelledby=claim-t]").innerText(), /re-grade/i);
+  await context.close();
 });
 
 test("/profile with no sites: one line that points to /add and /claim", { skip }, async () => {

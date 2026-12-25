@@ -23,7 +23,7 @@ export default function RemovalPage() {
           </p>
           <p>
             <strong className="font-semibold text-ink">Checking a site adds it to PortfolioRank; you can ask for removal at any time</strong>, including while
-            it&apos;s still waiting to be graded.
+            it&apos;s still waiting for me to look at it.
           </p>
         </>
       }
@@ -62,7 +62,7 @@ export default function RemovalPage() {
       </LegalSection>
 
       <LegalSection id="ask" title="Ask me, for any site">
-        <p>Use this for a site that isn&apos;t listed yet (for example one still waiting to be graded), for &ldquo;don&apos;t name me&rdquo;, or if you&apos;d rather not sign in.</p>
+        <p>Use this for a site that isn&apos;t listed yet (for example one still waiting for me to look at it), for &ldquo;don&apos;t name me&rdquo;, or if you&apos;d rather not sign in.</p>
         <Bullets
           items={[
             <>

@@ -36,7 +36,10 @@ export type ShotView = {
 };
 
 export type NextTier = {
-  /** The tier letter as shown (a real minus sign), or null while tiers are not shown (RANKING_V2 off) or the site has none. */
+  /**
+   * The tier letter as shown (a real minus sign), or null: tiers are not shown (RANKING_V2 off), the site has none, or
+   * its letter is below the ones shown in public (lib/tiers.mjs PUBLIC_THROUGH). `ranked` tells the last two apart.
+   */
   letter: string | null;
   /** The tier (SSS, S+ ... C-), which picks the badge. */
   tier: string | null;
@@ -48,6 +51,8 @@ export type NextTier = {
   seeded: boolean;
   /** Tiers by ELO are shown at all (RANKING_V2). */
   tiersShown: boolean;
+  /** With tiers shown, the site has a place in the ranking, whether or not its letter is shown; false when its owner hid the grade. */
+  ranked: boolean;
   /** With tiers shown, its place as a top percentage and the portfolios ranked, as /top counts them; else null. */
   topPct: number | null;
   of: number | null;
@@ -218,6 +223,7 @@ export const loadNextProfile = cache(async (url: string, includeHidden: boolean 
       elo: t ? t.elo : p.standing.elo,
       seeded: Boolean(t?.seeded),
       tiersShown: t != null,
+      ranked: Boolean(t?.hasTier),
       topPct: t?.shown ? t.top : null,
       of: t?.shown ? t.of : null,
       // A site added through "Add your portfolio" is not in the face-offs until the owner OKs it and it is listed.

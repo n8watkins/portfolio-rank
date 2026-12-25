@@ -325,7 +325,11 @@ export function ClaimPanel({ url, domain, can, steps, recheck }: { url: string; 
             {claim.state.hideGrade ? <EyeOff aria-hidden className={c.toolIc} /> : <Eye aria-hidden className={c.toolIc} />}
             <span>
               <b id="pn-claim-hide">Hide the report</b>
-              <small>{claim.state.hideGrade ? "Hidden: others see that you chose to hide it. The site stays listed." : "The site stays listed and in face-offs; the report is hidden from others."}</small>
+              <small>
+                {claim.state.hideGrade
+                  ? "Hidden: this page says you chose to hide it, with no score or tier. The site stays listed."
+                  : "The site stays listed and in face-offs; this page stops showing the report, score and tier."}
+              </small>
             </span>
             <button
               type="button"

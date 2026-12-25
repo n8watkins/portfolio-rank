@@ -2,13 +2,13 @@
 
 > Live at `/removal` (`app/removal/page.tsx`); keep the two in step. Not legal advice. See [README.md](README.md).
 
-Last updated: December 1, 2026.
+Last updated: December 24, 2026.
 
 PortfolioRank lists real people's portfolios, ranks them, and writes about what it finds.
 If you're one of them, you decide how much of that you want.
 No reason needed.
 
-**Checking a site adds it to PortfolioRank; you can ask for removal at any time**, including while it's still waiting to be graded.
+**Checking a site adds it to PortfolioRank; you can ask for removal at any time**, including while it's still waiting for me to look at it.
 
 ## Three things you can ask for
 
@@ -34,7 +34,7 @@ Then:
 
 ## Ask me, for any site
 
-Use this for a site that isn't listed yet (for example one still waiting to be graded), for "don't name me", or if you'd rather not sign in.
+Use this for a site that isn't listed yet (for example one still waiting for me to look at it), for "don't name me", or if you'd rather not sign in.
 
 - **Private:** email nate@n8builds.dev with your site's address and which of the three you want.
 - **Public:** open a "Remove my portfolio" issue on [GitHub](https://github.com/n8watkins/portfolio-rank/issues/new?template=remove-portfolio.yml).

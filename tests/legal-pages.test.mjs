@@ -60,7 +60,7 @@ test("the promises: checking adds a site, removal any time, backups expire in 35
   assert.ok(privacy.includes("Every email has an Unsubscribe link that works in one click."));
   assert.ok(privacy.includes("Kit The newsletter: keeps the list of addresses and sends the emails"));
   const removal = text(await (await fetch(BASE + "/removal")).text());
-  assert.ok(removal.includes("including while it's still waiting to be graded"));
+  assert.ok(removal.includes("including while it's still waiting for me to look at it"));
   assert.ok(removal.includes("nate@n8builds.dev"));
   const terms = text(await (await fetch(BASE + "/terms")).text());
   // Run by n8builds (owner decision 2026-11-13), with an X contact on every policy page.
@@ -84,6 +84,17 @@ test("email sign-in has its own section, and the page no longer says an account'
   const { EMAIL_SENDS_DAYS } = await import("../pipeline/retention.mjs");
   assert.ok(privacy.includes(`The link works once, for ${TOKEN_TTL_MS / 60000} minutes.`));
   assert.ok(privacy.includes(`email counts after ${EMAIL_SENDS_DAYS} days.`));
+});
+
+test("adding a site is described as /add does it today, and no counter is promised gone sooner than the clean-up runs", async () => {
+  const privacy = seen(await (await fetch(BASE + "/privacy")).text());
+  for (const line of source("privacy.md", "If you check or add a site")) assert.ok(privacy.includes(line), line);
+  // The amount of text the page states is the code's.
+  const { PAGE_TEXT_MAX } = await import("../pipeline/rubric.mjs");
+  assert.ok(privacy.includes(`up to ${PAGE_TEXT_MAX.toLocaleString("en-US")} characters of its visible text`));
+  // /add is open and nothing is graded there; the counters go with the nightly clean-up (lib/polls/store.mjs prunePolls), not after a day to the minute.
+  for (const old of [/opening soon/, /waiting to be graded/, /at most a day/i, /within a day/, /re-grade/]) assert.doesNotMatch(privacy, old);
+  assert.ok(privacy.includes("Hashed network counters (rate limits) Deleted by the nightly clean-up once they're a day old"));
 });
 
 test("the footer on every page links the three policies; the pages fit a phone", async () => {
