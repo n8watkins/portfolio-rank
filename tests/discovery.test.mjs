@@ -660,6 +660,21 @@ test("redirect pages: a redirect written in HTML or in a script is followed, and
   }
 });
 
+test("redirect pages: a page that only leads to a site does not take the site's own row down with it", async () => {
+  const DANA = "https://danareyes.dev/";
+  const web = { [HOME]: shell("Alex Kim"), [DANA]: drawn("Dana Reyes") };
+  const fetchPage = async (u) => new Response(web[u] ?? "", { status: web[u] ? 200 : 404, headers: { "content-type": "text/html" } });
+  const renderPage = async () => ({ status: 200, finalUrl: DANA, html: web[DANA] });
+  // Whichever of the two is checked first.
+  for (const found of [[HOME, DANA], [DANA, HOME]]) {
+    const db = await fresh();
+    for (const [i, url] of found.entries()) await addFound(db, [{ url, source: "is-a-dev" }], { now: daysOn(i - 2) });
+    await runDiscovery({ db, io: { fetchPage, renderPage }, caps: discoveryCaps(""), sources: [], now: NOW, log: () => {} });
+    const { rows } = await db.execute("SELECT url, status, reason FROM discovery_sites ORDER BY url");
+    assert.deepEqual(rows.map((r) => ({ ...r })), [{ url: HOME, status: "dropped", reason: "duplicate" }, { url: DANA, status: "pending", reason: null }], `first ${found[0]}`);
+  }
+});
+
 test("addresses: one a script put in the browser's bar counts on the same host only when the server has it", async () => {
   const SHELL = shell("Alex Kim | Web developer");
   const PAGES = "https://alexkim.github.io/";
