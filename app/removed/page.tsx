@@ -43,7 +43,7 @@ function Removals({ rows }: { rows: Removal[] }) {
             <p className="truncate text-sm font-semibold">{r.name ?? domainOf(r.url)}</p>
             <p className="truncate text-xs text-mute">{domainOf(r.url)}</p>
           </div>
-          <div className="shrink-0 text-xs text-mute sm:text-right">
+          <div className="shrink-0 text-xs text-mute sm:max-w-[70%] sm:text-right">
             <p>
               <span className="font-semibold text-ink">
                 {KIND_LABEL[r.kind ?? "down"] ?? "Removed"}

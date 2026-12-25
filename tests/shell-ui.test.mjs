@@ -265,3 +265,13 @@ test("no page in the shell scrolls sideways from 320 to 1440px", async () => {
     await context.close();
   }
 });
+
+test("/removed on a desktop: a long reason wraps instead of squeezing the name and address away", async () => {
+  const { page, context } = await freshPage(1280, 800);
+  await page.goto(BASE + "/removed");
+  const summary = page.locator("main summary");
+  if (await summary.count()) await summary.click();
+  const narrowest = await page.locator("main li > div:first-child").evaluateAll((names) => Math.min(...names.map((n) => n.getBoundingClientRect().width)));
+  assert.ok(narrowest >= 150, `every row keeps room for the name, the narrowest has ${narrowest}px`);
+  await context.close();
+});
