@@ -2,7 +2,8 @@
 // (pipeline/added.mjs): which ones tonight's capture takes, that the rows it
 // writes stay off the list (so the roster sync never counts them as leaving
 // it), the owner's review row, the daily Lighthouse queue taking them, and
-// how far the profile says one is (lib/profile-next/added.mjs).
+// how far the profile says one is (lib/profile-next/added.mjs); and what
+// adding a site does when discovery had it already (lib/discovery/sites.mjs).
 // In-process: a throwaway database.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,12 +12,13 @@ import os from "node:os";
 import path from "node:path";
 import { createClient } from "@libsql/client";
 import { ACTIVE, ensureRosterSchema } from "../pipeline/roster.mjs";
-import { DISCOVERY_TABLES, addPending } from "../lib/discovery/sites.mjs";
+import { DISCOVERY_TABLES, STATUSES, TRIAL, addFound, addPending, reopenDue, seenForAdd, seenId } from "../lib/discovery/sites.mjs";
 import { FRESHNESS_TABLES } from "../lib/freshness.mjs";
 import { PSI_CALL_TABLES } from "../lib/psi-calls.mjs";
 import { REVIEW_TABLES } from "../lib/reviews/schema.mjs";
-import { listReviews, passesRule } from "../lib/reviews/store.mjs";
+import { DISCOVERY_BATCH, ensureReviewSchema, listReviews, passesRule } from "../lib/reviews/store.mjs";
 import { ADDED_BATCH, ADDED_PER_NIGHT, addOn, addedQueue, addedReview, markAdded, queueAddedReviews } from "../pipeline/added.mjs";
+import { cleanupTrial } from "../scripts/discovery-trial-cleanup.mjs";
 import { prewarmQueue } from "../scripts/lib/prewarm.mjs";
 import { addedState } from "../lib/profile-next/added.mjs";
 
@@ -39,6 +41,106 @@ const captured = (db, url) =>
     args: [url, url, `shots/${encodeURIComponent(url)}`],
   });
 const urlsOf = (rows) => rows.map((r) => r.url);
+const tonight = async (db) => urlsOf(await addedQueue(db, { listed: new Set(), excluded: [], now: NOW }));
+
+test("a site discovery had only found, added through /add, is captured that night", async () => {
+  const db = await tempDb();
+  await ensureReviewSchema(db);
+  const url = "https://alexkim.example/";
+  await addFound(db, [{ url, source: "github" }], { now: new Date(NOW.getTime() - 5 * DAY) });
+  assert.deepEqual(await tonight(db), [], "found is not added");
+  // The two calls POST /api/add makes: is it on its way already, and, once its checks are done, add it.
+  assert.equal(await seenForAdd(db, url), "not_added", "its checks run");
+  assert.deepEqual(await add(db, url), { status: "pending", added: true });
+  assert.deepEqual(await tonight(db), [url]);
+  assert.equal(await seenForAdd(db, url), "added", "adding it again runs nothing");
+});
+
+// What discovery can have for a site: every status, who decided, and the owner's answer on its review row. Then what
+// /add makes of it (docs/TOOLS.md "What happens to an added site").
+const KNOWN = [
+  ["found, never opened", { status: "found" }, "not_added"],
+  ["found, and turned down in another review", { status: "found", review: "rejected", batch: "recheck" }, "not_added"],
+  ["kept for the AI screen (retired)", { status: "screen" }, "not_added"],
+  ["handed to the old grader (retired)", { status: "queued" }, "not_added"],
+  ["graded by the old grader (retired)", { status: "graded" }, "not_added"],
+  ["through discovery's checks", { status: "pending" }, "not_added"],
+  ["cleared by discovery's rule", { status: "approved", by: "rule:discovery-clear" }, "not_added"],
+  ["cleared by another rule", { status: "approved", by: "rule:another" }, "not_added"],
+  ["held back by the trial's cleanup", { status: "held", by: "rule:discovery-clear" }, "not_added"],
+  ["held back after the owner approved it", { status: "held", by: "admin:owner", review: "confirmed" }, "not_added"],
+  ["dropped by a rule", { status: "dropped" }, "not_added"],
+  ["waiting for the owner", { status: "review", review: "pending" }, "not_added"],
+  ["its review row closed by a rule", { status: "review", review: "closed" }, "not_added"],
+  ["ruled out by the owner, then undone", { status: "dropped", review: "pending" }, "not_added"],
+  ["added before", { status: "pending", source: "tools" }, "added"],
+  ["listed", { status: "listed", by: "rule:discovery-clear" }, "joining"],
+  ["approved by the owner", { status: "approved", by: "admin:owner" }, "joining"],
+  ["approved, no decider kept", { status: "approved" }, "joining"],
+  ["confirmed by the owner, not read yet", { status: "review", review: "confirmed" }, "joining"],
+  ["applied on the review page, not read yet", { status: "review", review: "auto_applied" }, "joining"],
+  ["ruled out by the owner, not read yet", { status: "review", review: "rejected" }, "left_off"],
+  ["ruled out by the owner", { status: "dropped", review: "rejected" }, "left_off"],
+];
+const DAY_BEFORE = new Date(NOW.getTime() - DAY).toISOString();
+/** A row of KNOWN with everything a stage can leave on it, its working data and its review row. */
+async function put(db, url, { status, source = "github", by = null, review = null, batch = DISCOVERY_BATCH }) {
+  await db.execute({
+    sql: `INSERT INTO discovery_sites (id, status, reason, source, first_seen, checked_at, recheck_at, tries, url, name, decided_by, trial, trial_rules)
+          VALUES (?, ?, 'dead', ?, ?, ?, ?, 2, ?, 'Alex Kim', ?, ?, '["field:video"]')`,
+    args: [seenId(url), status, source, DAY_BEFORE, DAY_BEFORE, DAY_BEFORE, url, by, TRIAL],
+  });
+  await db.execute({ sql: "INSERT INTO discovery_work (id, data) VALUES (?, '{}')", args: [seenId(url)] });
+  if (!review) return;
+  await db.execute({
+    sql: "INSERT INTO status_reviews (batch, url, grp, current, proposed, agreed, verdicts, status, created_at) VALUES (?, ?, 'discovery_unsure', 'unlisted', 'relist', 0, '{}', ?, ?)",
+    args: [batch, url, review, DAY_BEFORE],
+  });
+}
+const row = async (db) => ({ ...(await db.execute("SELECT status, reason, source, first_seen, checked_at, recheck_at, tries, url, name, decided_by, trial, trial_rules FROM discovery_sites")).rows[0] });
+const reviewRow = async (db) => (await db.execute("SELECT status, decided_by FROM status_reviews")).rows.map((r) => ({ ...r }));
+const working = async (db) => (await db.execute("SELECT 1 FROM discovery_work")).rows.length;
+
+test("adding a site discovery had: the checks run and tonight's capture takes it, unless it is on its way or the owner ruled it out", async () => {
+  assert.deepEqual([...new Set(KNOWN.map(([, k]) => k.status))].sort(), [...STATUSES].sort(), "every status is in the table");
+  const url = "https://alexkim.example/";
+  for (const [what, known, stands] of KNOWN) {
+    const db = await tempDb();
+    await ensureReviewSchema(db);
+    await put(db, url, known);
+    const [before, review] = [await row(db), await reviewRow(db)];
+    assert.equal(await seenForAdd(db, url), stands, what);
+    const at = new Date(NOW.getTime() - 60 * 60000).toISOString();
+    const answer = await add(db, url);
+    if (stands === "not_added") {
+      assert.deepEqual(answer, { status: "pending", added: true }, what);
+      const clean = { reason: null, recheck_at: null, tries: 0, decided_by: null, trial: null, trial_rules: null };
+      assert.deepEqual(await row(db), { ...before, ...clean, status: "pending", source: "tools", first_seen: at, checked_at: at }, what);
+      assert.equal(await working(db), 0, `${what}: its working data is gone`);
+      const closed = [{ status: "closed", decided_by: "rule:added-site" }];
+      assert.deepEqual(await reviewRow(db), known.review === "pending" ? closed : review, `${what}: only a waiting review row is closed`);
+      assert.equal(await seenForAdd(db, url), "added", `${what}: added once`);
+    } else {
+      assert.deepEqual(answer, { status: known.status, added: false }, what);
+      assert.deepEqual(await row(db), stands === "added" ? { ...before, checked_at: at } : before, `${what}: left as it is`);
+      assert.deepEqual([await reviewRow(db), await working(db)], [review, 1], `${what}: the owner's answer and its working data stay`);
+    }
+    assert.deepEqual(await tonight(db), stands === "not_added" || stands === "added" ? [url] : [], `${what}: tonight's capture`);
+  }
+});
+
+test("discovery's own jobs leave an added site alone: a due recheck and the trial's cleanup", async () => {
+  const url = "https://alexkim.example/";
+  for (const known of [{ status: "dropped" }, { status: "pending" }, { status: "review", review: "pending" }]) {
+    const db = await tempDb();
+    await ensureReviewSchema(db);
+    await put(db, url, known);
+    await add(db, url);
+    assert.equal(await reopenDue(db, { now: NOW }), 0, `${known.status}: no recheck`);
+    assert.equal((await cleanupTrial(db, { write: true, now: NOW })).counts.hold, 0, `${known.status}: not a trial site any more`);
+    assert.deepEqual(await tonight(db), [url], known.status);
+  }
+});
 
 test("tonight's capture takes added sites, oldest first, never a listed, captured, removed or waiting one", async () => {
   const db = await tempDb();

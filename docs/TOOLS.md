@@ -59,7 +59,8 @@ No tool calls Gemini.
 
 ## Adding a site: is it really there?
 
-`POST /api/add` (owner, 2026-11-13) first dedupes: an address on the list answers `{ already: "listed" }` and one added before `{ already: "added" }`, each with its profile, and nothing runs.
+`POST /api/add` (owner, 2026-11-13) first dedupes: an address on the list answers `{ already: "listed" }`, and one added before or about to join the list `{ already: "added" }`, each with its profile, and nothing runs.
+An address discovery found and nobody added is checked like a new one, and counts like one (the table in "What happens to an added site").
 Then a limit against spam: 25 adds a day per account, or 5 per address when signed out (`add_limit`); adding is otherwise welcome, so there is no tighter cap.
 Then one GET ([lib/tools/exists.mjs](../lib/tools/exists.mjs), 8 seconds, at most 3 redirects on the same site): it must answer 200 with HTML that isn't a parked, for-sale, expired or default server page, else 422 with why (`parked`, `not_ok`, `not_html`, `redirects_away`, ...) and nothing is saved.
 Only then do the checks run: the basics, the link preview, the polish check and Lighthouse on a phone and a laptop ([lib/tools/run.ts](../lib/tools/run.ts)).
@@ -81,6 +82,21 @@ The chain, in [pipeline/added.mjs](../pipeline/added.mjs) (owner, 2026-12-13):
 4. **The owner's OK.** Each captured added site gets one row on `/admin/review` (group "Added through /add, measured", proposed "List and rank it", not pre-ticked, no model verdicts, so no rule applies it).
    Confirm lists it the way every relist is listed (`pipeline/review-additions.mjs`: `data/additions.json`, then the roster sync), and from there its code score seeds its tier and people's votes move it.
    Reject leaves it unlisted, and its profile says so.
+
+Discovery has a row for many sites nobody added.
+What /add does with one depends on where the site stands (`seenForAdd` in [lib/discovery/sites.mjs](../lib/discovery/sites.mjs)):
+
+| The site's row | What /add does | Why |
+| --- | --- | --- |
+| `pending` from `tools` | Answers "already added" and runs nothing | Someone added it before |
+| `listed`, `approved` by the owner, or `review` once he has confirmed it | Answers "already added" and runs nothing | It joins with the next daily list update |
+| Ruled out by the owner on the review page ("Leave it off") | Runs the checks and leaves the row as it is | The person gets their report, and the owner is not asked about the site again |
+| Any other: `found`, `pending` from discovery, `approved` by the rule, `review` still waiting, `held`, `dropped` by a rule, or an old `screen`, `queued` or `graded` | Runs the checks and makes it an added site | Nobody added it, so it gets what a new address gets; a rule's drop stands "unless someone wants us to manually check it" (owner, 2026-12-14) |
+
+A row that becomes an added site starts again like a new one: the address as typed, that day as "Added on", and no recheck date or trial tag, so discovery's own jobs leave it alone.
+Its waiting row on the review page is closed, because the site comes back to the owner in step 4, with its pictures.
+The checks take about a minute, so the row is looked at again as it is written: a site listed, confirmed, ruled out or added in the meantime stays as it is.
+A check with a free tool always runs, and does the same with the row.
 
 ## The old visitor grader (retired)
 

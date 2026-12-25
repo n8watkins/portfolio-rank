@@ -163,7 +163,7 @@ One row per normalized address, keyed by the first 64 bits of its SHA-256 (see `
 | `queued`, `graded` | Only in old rows of the retired grader hand-off | Yes |
 | `dropped` | Left out, with a reason | Only for `dead`, `empty`, `parked`, `blocked`, `unsure` |
 
-This is how discovery remembers what it checked: a site found again by any source, or by the free tools, is one primary-key read and is never fetched again, unless its reason is one that is rechecked.
+This is how discovery remembers what it checked: a site found again by any source is one primary-key read and is never fetched again, unless its reason is one that is rechecked or someone adds the site ([TOOLS.md](TOOLS.md) "What happens to an added site").
 A rechecked reason comes back after 90 days (dead, empty, parked), 30 (blocked) or 180 (unsure), each wait longer than the last, and after its third failure it is not looked at again.
 `not_portfolio`, `owner_removed` and `excluded` are final.
 Every dropped row keeps its address (owner, 2026-12-14: "we should know we dropped it so if we see it again we don't have to waste time regrading it, unless someone wants us to manually check it"): a site seen again is skipped by its hash, and the owner can see what was dropped and reopen one by hand.
