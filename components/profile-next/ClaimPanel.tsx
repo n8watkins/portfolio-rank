@@ -10,6 +10,7 @@ import s from "./profile-next.module.css";
 import r from "./report.module.css";
 import c from "./claim.module.css";
 import { eventHeaders } from "@/lib/events/client";
+import { EMAIL_CLAIM_NOTE } from "@/components/claim/email-note";
 
 // The claim on the profile itself (CLAIMS_ENABLED, lib/claims/flag.mjs), in
 // place of the link to /claim: sign in with GitHub, prove the site is yours
@@ -209,7 +210,7 @@ export function ClaimPanel({ url, domain, can, steps, recheck }: { url: string; 
       <Intro title="Is this your portfolio?" can={can} steps={steps}>
         {emailAccount && (
           <p className={c.callout} role="note">
-            You&apos;re signed in with email. Claims are tied to a GitHub account: continuing signs you in with GitHub instead, and your email account keeps its votes, likes and lists.
+            {EMAIL_CLAIM_NOTE}
           </p>
         )}
         <button type="button" className={`${s.ctaClaim} ${c.cta}`} onClick={signInHere}>

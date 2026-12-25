@@ -8,6 +8,7 @@ import path from "node:path";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
 import { accountData, accountFiles, deleteAccount, gradeShotKeys } from "../lib/account.mjs";
+import { logClaim, openClaim } from "../lib/games/claims.mjs";
 import { PEOPLE_TABLES, applyTables } from "../lib/pipeline-schema.mjs";
 import { recordEvent } from "../lib/events/core.mjs";
 import { addStep, queueAudit, setCapture } from "../lib/presence/audit/jobs.mjs";
@@ -107,6 +108,26 @@ async function withGrades(db) {
   // An owner's re-grade request, not a grade job's: never the account's to delete.
   await db.execute({ sql: "INSERT INTO people_requests (kind, url, meta, status, created_at, updated_at) VALUES ('regrade', 'https://me.dev', 'not json', 'queued', ?, ?)", args: [now, now] });
 }
+
+test("delete: the claim log loses the GitHub name too, and keeps the rest of each record", async () => {
+  const db = await seeded();
+  const now = new Date();
+  await openClaim(db, { url: "https://c.dev", owner: ME, login: "my-github-name", token: "tok_mine_aaaaaaaaaaaa", now });
+  await openClaim(db, { url: "https://c.dev", owner: YOU, login: "their-github-name", token: "tok_theirs_aaaaaaaaaa", now });
+  // A detail that is not JSON, or holds no name, is left as it is.
+  await logClaim(db, { url: "https://c.dev", actor: ME, action: "claim_review", detail: { claim: 7, method: "manual" }, now });
+  await db.execute({ sql: "INSERT INTO claim_log (at, url, actor, action, detail) VALUES (?, 'https://d.dev', ?, 'odd', 'not json')", args: [now.toISOString(), ME] });
+
+  await deleteAccount(db, ME);
+
+  const rows = (await db.execute("SELECT url, actor, action, detail FROM claim_log WHERE action != 'verify' ORDER BY id")).rows.map((r) => [r.url, r.actor, r.action, r.detail]);
+  assert.deepEqual(rows, [
+    ["https://c.dev", "deleted-account", "claim_started", JSON.stringify({ login: "deleted-account" })],
+    ["https://c.dev", YOU, "claim_started", JSON.stringify({ login: "their-github-name" })],
+    ["https://c.dev", "deleted-account", "claim_review", JSON.stringify({ claim: 7, method: "manual" })],
+    ["https://d.dev", "deleted-account", "odd", "not json"],
+  ]);
+});
 
 test("download and delete: grade requests made while signed in are the account's too", async () => {
   const db = await seeded();
