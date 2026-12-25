@@ -98,6 +98,10 @@ Its waiting row on the review page is closed, because the site comes back to the
 The checks take about a minute, so the row is looked at again as it is written: a site listed, confirmed, ruled out or added in the meantime stays as it is.
 A check with a free tool always runs, and does the same with the row.
 
+A site nobody added has an unlisted profile too, so its owner can claim or remove it.
+The profile says that the site has not been added, with a link to /add, or that it joins with the next daily list update, or that it was left off the lists or taken off them.
+It never says what discovery or a rule made of the site.
+
 ## The old visitor grader (retired)
 
 "Grade my portfolio" graded a visitor's site with Gemini, with an option to use the visitor's own Gemini key.

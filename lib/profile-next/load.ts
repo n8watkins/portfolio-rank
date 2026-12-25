@@ -17,6 +17,7 @@ import { profileReport, shareImageUrl } from "./report.mjs";
 import { claimCopy } from "./claim-copy.mjs";
 import { addedState, type AddedState } from "./added.mjs";
 import { addedReview } from "@/lib/reviews/added.mjs";
+import { exclusionFor } from "@/lib/tools/server";
 
 // Everything the profile (app/p/[slug]) shows, read once per
 // render (React cache: the page and its metadata share one load): the profile
@@ -88,7 +89,7 @@ export type NextProfile = {
   /** CLAIMS_ENABLED: the claim runs on the profile (components/profile-next/ClaimPanel.tsx). */
   claimsInline: boolean;
   recheck: boolean;
-  /** A site added through "Add your portfolio" and not listed: how far it is (./added.mjs); null for a listed site. */
+  /** A site that is not listed: how far it is, added by someone or not (./added.mjs); null for a listed site. */
   added: AddedState | null;
   /** The owner hid the grade from everyone else. Read without `includeHidden`, the grade fields above are then empty. */
   hiddenByOwner: boolean;
@@ -199,9 +200,13 @@ export const loadNextProfile = cache(async (url: string, includeHidden: boolean 
 
   const ladder = t?.shown ? TIER_LADDER.find((x) => x.tier === t.shown) : null;
   const checkedAt = Math.max(0, ...[p.saved.quick?.at, inspect.at, psi.at].map((n) => (Number.isFinite(n) ? Number(n) : 0)));
+  const hasCapture = Boolean(row?.shot_key && String(row.status ?? "") === "live");
+  // A site we took off the lists is refused by /add, and no list update brings it: neither is said of it.
+  const forAdd = p.forAdd !== "added" && !p.listed && exclusionFor(url) ? "taken_off" : (p.forAdd ?? undefined);
   const added = addedState({
     listed: Boolean(p.listed),
-    captured: Boolean(row?.shot_key && String(row.status ?? "") === "live"),
+    forAdd,
+    captured: hasCapture,
     failedUntil: row && String(row.status ?? "") !== "live" && row.retry_at != null ? String(row.retry_at) : null,
     review,
     addedAt: p.addedAt,
@@ -223,8 +228,8 @@ export const loadNextProfile = cache(async (url: string, includeHidden: boolean 
       // A site added through "Add your portfolio" is not in the face-offs until the owner OKs it and it is listed.
       inFaceoffs: Boolean(p.listed),
     },
-    // Before an added site's first capture its score counts the unmeasured items at the library's typical value: an estimate.
-    code: code && added && added.stage !== "measured" ? { ...code, estimate: true } : code,
+    // Before an unlisted site's first capture its score counts the unmeasured items at the library's typical value: an estimate.
+    code: code && added && !hasCapture ? { ...code, estimate: true } : code,
     shots: { desktop, phone, thumb: full ? full.desktop.thumb : desktop.src },
     socials: ins ? { github: httpsLink(ins.githubUrl), linkedin: httpsLink(ins.linkedinUrl), x: httpsLink(ins.xUrl) } : { github: null, linkedin: null, x: null },
     // The site's own share card, as a posted link to it shows: its share image (only one that loads, over https) and its title.

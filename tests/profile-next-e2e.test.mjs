@@ -35,7 +35,7 @@ import { migrate } from "../lib/schema.mjs";
 import { bucketOf, ensureTierSchema, readTierMeta, writeTierMeta } from "../lib/tiers-db.mjs";
 import { cautious } from "../lib/tiers.mjs";
 import { makeReading, withReading } from "../pipeline/cookie-check.mjs";
-import { addPending } from "../lib/discovery/sites.mjs";
+import { addFound, addPending, seenId } from "../lib/discovery/sites.mjs";
 import { markAdded, queueAddedReviews } from "../pipeline/added.mjs";
 import { chromium } from "playwright";
 
@@ -58,6 +58,10 @@ const ADDED_PROD = "https://profile-next-added-prod.example";
 const ADDED_EST = "https://profile-next-added-est.example";
 // Added, captured by the nightly run (pipeline/added.mjs) and waiting for the owner's OK.
 const ADDED_MEASURED = "https://profile-next-added-measured.example";
+// Discovery has them and nobody added them: only found; confirmed by the owner; ruled out by him.
+const FOUND = "https://profile-next-found.example";
+const JOINING = "https://profile-next-joining.example";
+const LEFT_OFF = "https://profile-next-left-off.example";
 const profilePath = (url) => `/p/${encodeURIComponent(url)}`;
 const hostOf = (url) => new URL(url).hostname.replace(/^www\./, "");
 // When the checks were saved: the row's `at`, as lib/cache.ts stores it.
@@ -252,22 +256,27 @@ before(async () => {
       },
     },
   });
-  // A site added through "Add your portfolio" (TOOLS_ENABLED, on in this run): known by its grade job, not listed.
+  // Not listed, known by its grade job.
   const now = new Date().toISOString();
-  for (const [id, added] of [["profileNextAdded000001", ADDED], ["profileNextAdded000002", ADDED_PROD]]) {
-    await db.execute({
-      sql: "INSERT OR REPLACE INTO grade_jobs (id, url, site_key, status, created_at, updated_at) VALUES (?, ?, ?, 'queued', ?, ?)",
-      args: [id, added, new URL(added).hostname, now, now],
-    });
-  }
-  // Added through /add as it is now: the seen-set row, the checks it ran while the visitor waited, and for one the
-  // nightly capture and its review row.
-  for (const url of [ADDED_EST, ADDED_MEASURED]) await addPending(db, { url, source: "tools" });
+  await db.execute({
+    sql: "INSERT OR REPLACE INTO grade_jobs (id, url, site_key, status, created_at, updated_at) VALUES ('profileNextAdded000002', ?, ?, 'queued', ?, ?)",
+    args: [ADDED_PROD, new URL(ADDED_PROD).hostname, now, now],
+  });
+  // Added through "Add your portfolio" (TOOLS_ENABLED, on in this run): the seen-set row, the checks it ran while the
+  // visitor waited, and for one the nightly capture and its review row.
+  for (const url of [ADDED, ADDED_EST, ADDED_MEASURED]) await addPending(db, { url, source: "tools" });
   await seed(db, ADDED_EST);
   await db.execute({ sql: "DELETE FROM portfolios WHERE url = ?", args: [ADDED_EST] });
   await seed(db, ADDED_MEASURED, { shotKey: "profile-next-added-measured" });
   await markAdded(db, [ADDED_MEASURED], { listed: new Set() });
   await queueAddedReviews(db);
+  await addFound(db, [FOUND, JOINING, LEFT_OFF].map((url) => ({ url, source: "github" })));
+  await db.execute({ sql: "UPDATE discovery_sites SET status = 'approved', decided_by = 'admin:owner' WHERE id = ?", args: [seenId(JOINING)] });
+  await db.execute({ sql: "UPDATE discovery_sites SET status = 'dropped', decided_by = 'admin:owner' WHERE id = ?", args: [seenId(LEFT_OFF)] });
+  await db.execute({
+    sql: "INSERT OR REPLACE INTO status_reviews (batch, url, grp, current, proposed, agreed, verdicts, status, created_at) VALUES ('discovery', ?, 'discovery_unsure', 'unlisted', 'relist', 0, '{}', 'rejected', ?)",
+    args: [LEFT_OFF, now],
+  });
   // The tier the ranking system stored for SITE (a library member), and its place in the daily meta: 79 sites above,
   // 21 in its bucket, so place 80 of 200 (a bucket shares its first place), in the top half. WEAK_SITE is a member too,
   // a rating point lower: 50 sites between them and 50 in its bucket, so place 151 of 200, in the bottom 25%.
@@ -341,6 +350,22 @@ test("an added site the nightly run captured waits for the owner's OK, its code 
   assert.ok(main.includes(">Measured") && main.includes("Waiting for a check"));
   assert.ok(main.includes("Code score") && !main.includes("data-code-estimate") && !main.includes("Estimated code score"));
   assert.ok(main.includes("Not ranked yet"), "not in the face-offs until it is listed");
+});
+
+test("a site nobody added says so and links to /add; one on its way to the list, or ruled out, says that; none promises a visit", { skip }, async () => {
+  for (const [url, stage, says] of [
+    [FOUND, "not_added", ["Not added yet", "This site has not been added to PortfolioRank or measured.", `href="/add?url=${encodeURIComponent(FOUND)}"`, "It is not in the face-offs."]],
+    [JOINING, "joining", ["Joining the face-offs", "It joins with the next daily list update, and a browser then measures it.", "It joins the face-offs with the next daily list update."]],
+    [LEFT_OFF, "left_off", ["Not in the face-offs", "It was not added to the lists, so it stays unlisted. This page stays here.", "It is not in the face-offs."]],
+  ]) {
+    const { res, html } = await page(BASE, url);
+    assert.equal(res.status, 200, url);
+    const main = mainOf(html);
+    assert.ok(main.includes(`data-added-stage="${stage}"`), stage);
+    for (const text of ["Not ranked yet", "anyone with the link can open it", ...says]) assert.ok(main.includes(text), `${stage} says "${text}"`);
+    for (const text of ["Added on", "Waiting to be measured", "Tonight a browser", ">Checked<", "last checks ran"]) assert.ok(!main.includes(text), `${stage} does not say "${text}"`);
+    assert.equal(main.includes('href="/add?url='), stage === "not_added", `${stage}: the way to add it`);
+  }
 });
 
 test("the profile: ways to improve said once, the five sections from the saved checks, share and claim; what search engines read", { skip }, async () => {

@@ -244,3 +244,14 @@ test("the profile's steps: waiting, a failed capture with its retry date, then m
   assert.equal(addedState({ ...base, captured: true }).review, "waiting");
   assert.equal(addedState({ ...base, captured: true, review: "declined" }).review, "declined");
 });
+
+test("the profile of a site nobody added: no day it was added, no capture to come, checked only when checks are saved", () => {
+  const base = { listed: false, captured: false, addedAt: null, checkedAt: null };
+  for (const forAdd of ["not_added", "joining", "left_off", "taken_off"]) {
+    const none = { stage: forAdd, review: null, addedOn: null, checkedOn: null, retryOn: null, measured: false };
+    assert.deepEqual(addedState({ ...base, forAdd }), none);
+    assert.deepEqual(addedState({ ...base, forAdd, failedUntil: "2026-12-14 03:00:00" }), none, "no retry is promised");
+    assert.deepEqual(addedState({ ...base, forAdd, captured: true, checkedAt: Date.UTC(2026, 11, 12, 9, 1) }), { ...none, checkedOn: "12 Dec 2026", measured: true });
+  }
+  assert.equal(addedState({ ...base, listed: true, forAdd: "joining" }), null, "on the list");
+});

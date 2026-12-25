@@ -321,9 +321,22 @@ function Actions({ d, where }: { d: NextProfile; where: "hero" | "bar" }) {
 
 // ---------------------------------------------------------------- the tier
 
+/** Nothing brings the site to the face-offs as it stands: nobody added it, or it was left off the lists or taken off them (lib/profile-next/added.mjs). */
+const staysOut = (d: NextProfile) => ["not_added", "left_off", "taken_off"].includes(d.added?.stage ?? "");
+
+/** Under "Not ranked yet": how the site comes to the face-offs, if it does. */
+function toFaceoffs(d: NextProfile): string {
+  if (d.added?.review === "declined") return "It was not added to the face-offs.";
+  if (staysOut(d)) return "It is not in the face-offs.";
+  if (d.added?.stage === "joining") return "It joins the face-offs with the next daily list update.";
+  return d.code
+    ? "Once it is checked, it joins the face-offs where its code score puts it; people's votes move it from there."
+    : "Its code score comes with its first measure, and then it joins the face-offs.";
+}
+
 function Tier({ d }: { d: NextProfile }) {
   const t = d.tier;
-  // A site added through "Add your portfolio" and not in the face-offs: "?", as today's profile shows it.
+  // A site that is not in the face-offs, added through "Add your portfolio" or not: "?", as today's profile shows it.
   if (!t.inFaceoffs) {
     return (
       <div className={s.tierx}>
@@ -343,13 +356,7 @@ function Tier({ d }: { d: NextProfile }) {
         >
           <Info aria-hidden />
         </a>
-        <p className={s.tierP}>
-          {d.added?.review === "declined"
-            ? "It was not added to the face-offs."
-            : d.code
-              ? "Once it is checked, it joins the face-offs where its code score puts it; people's votes move it from there."
-              : "Its code score comes with its first measure, and then it joins the face-offs."}
-        </p>
+        <p className={s.tierP}>{toFaceoffs(d)}</p>
         <CodeScore code={d.code} />
       </div>
     );
@@ -1312,14 +1319,16 @@ export function ProfileNext({
                 />
               </div>
             </section>
-            {d.added && <AddedSteps added={d.added} />}
+            {d.added && <AddedSteps added={d.added} url={p.url} />}
             {shown ? (
               <ReportSections d={d} report={shown} />
             ) : (
               <p className={s.hidden}>
                 {p.hideGrade
                   ? "The owner of this portfolio chose to hide its report."
-                  : "No measurements of this site are saved yet. They are taken when the site is captured."}
+                  : staysOut(d)
+                    ? "No measurements of this site are saved."
+                    : "No measurements of this site are saved yet. They are taken when the site is captured."}
               </p>
             )}
             <ShareAndClaim d={d} cardImage={cardImage} />

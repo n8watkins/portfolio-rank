@@ -10,6 +10,7 @@ import { reserveTool, toolCaps } from "./caps.mjs";
 import type { PsiResult } from "./psi";
 import { storeIfBetter as storeIfBetterRow } from "@/lib/psi-store.mjs";
 import { addPending } from "@/lib/discovery/sites.mjs";
+import { purgeProfile } from "@/lib/edge-purge";
 import { addRefusal } from "@/lib/ownership/same-site.mjs";
 
 // Request-side helpers for the free tools (app/api/tools/*, docs/TOOLS.md).
@@ -126,7 +127,10 @@ export async function remember(g: Gate, loaded: boolean): Promise<{ status: stri
   if (g.listed || !loaded) return null;
   if (exclusionFor(g.url)) return null;
   if (await addRefusal(db(), [g.url])) return null;
-  return addPending(db(), { url: g.url, source: "tools" });
+  const row = await addPending(db(), { url: g.url, source: "tools" });
+  // Until now its profile, if it had one, said nobody added it, and the edge keeps a profile for a day.
+  if (row.added) await purgeProfile(g.url);
+  return row;
 }
 
 /** The answer's common part: the address, whether it's listed, and the profile to see the saved results on. */
