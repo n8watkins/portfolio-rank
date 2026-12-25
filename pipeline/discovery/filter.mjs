@@ -107,7 +107,7 @@ export function noteLabels(notes) {
  * { keep: false, reason, detail }. Reasons are the seen-set's codes:
  * not_portfolio (final), or empty for a page whose text is still the
  * placeholder (looked at again later: it may get finished).
- * @param {{ lang?: string | null, title?: string, description?: string, text?: string, linksGithub?: boolean, workLinks?: string[], repoDescription?: string, englishVersion?: string | null, template?: string | null }} e
+ * @param {{ lang?: string | null, title?: string, description?: string, text?: string, person?: string | null, nameUnsure?: boolean, linksGithub?: boolean, workLinks?: string[], repoDescription?: string, englishVersion?: string | null, template?: string | null }} e
  */
 export function filterPage(e) {
   const t = `${e.title ?? ""} ${e.description ?? ""} ${String(e.text ?? "").slice(0, 300)}`;
@@ -118,15 +118,17 @@ export function filterPage(e) {
   const workLink = Boolean(e.linksGithub) || (e.workLinks ?? []).length > 0;
   // A page a bot checkpoint hid: nothing to read, so it goes to the owner as it is (confidence.mjs).
   if (e.unreadable) return { keep: true, priority: "normal", field: "other", notes: { unreadable: e.unreadable }, trialRules: [] };
+  // Someone is named, even if it is not sure who the owner is (check.mjs evidenceOf): the owner of the list decides that.
+  const someone = Boolean(e.person || e.nameUnsure);
   // A person's page that shows work is not a docs or product site because its menu says "Documentation".
-  const personal = Boolean(e.person) && SHOWS_WORK.test(t);
+  const personal = someone && SHOWS_WORK.test(t);
   if (PLACEHOLDER.test(t)) return { keep: false, reason: "empty", detail: "placeholder_text" };
   if (TITLE_PRODUCT.test(title) && !TITLE_PERSON_ROLE.test(title)) return { keep: false, reason: "not_portfolio", detail: "product" };
   // A product's own page (an icon library, a template shop, a tool "used by millions") is dropped,
   // whatever name its title reads as, unless that title names a person's role.
-  if (PRODUCT_PAGE.test(t.slice(0, 1500)) && !(e.person && techHits(String(e.title ?? "")) > 0)) return { keep: false, reason: "not_portfolio", detail: "product_page" };
+  if (PRODUCT_PAGE.test(t.slice(0, 1500)) && !(someone && techHits(String(e.title ?? "")) > 0)) return { keep: false, reason: "not_portfolio", detail: "product_page" };
   // A company, lab or agency page with no person's name is not anyone's portfolio, however technical.
-  if (!e.person && NOT_PORTFOLIO[0][1].test(t)) return { keep: false, reason: "not_portfolio", detail: "company_no_person" };
+  if (!someone && NOT_PORTFOLIO[0][1].test(t)) return { keep: false, reason: "not_portfolio", detail: "company_no_person" };
   for (const [name, rx] of NOT_PORTFOLIO) if (rx.test(t) && hits < 3 && !(name === "docs" && personal)) return { keep: false, reason: "not_portfolio", detail: name };
   if (BLOG_TITLE.test(title) && !SHOWS_WORK.test(t)) return { keep: false, reason: "not_portfolio", detail: "blog_only" };
   // A page in a language the rule cannot read is not dropped for words it cannot see: it goes to the owner.

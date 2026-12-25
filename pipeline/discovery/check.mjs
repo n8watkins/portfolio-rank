@@ -129,7 +129,8 @@ export function parsePage(html, base) {
   const title = clean(head.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "");
   const meta = (name) => {
     const tag = head.match(new RegExp(`<meta[^>]+(?:name|property)=["']${name}["'][^>]*>`, "i"))?.[0];
-    return tag ? clean(tag.match(/content=["']([^"']*)["']/i)?.[1] ?? "") : "";
+    // Up to the quote it started with: "Dana O'Reyes" has an apostrophe.
+    return tag ? clean(tag.match(/content=(["'])([\s\S]*?)\1/i)?.[2] ?? "") : "";
   };
   const description = meta("description") || meta("og:description");
   const ogTitle = meta("og:title");
@@ -308,14 +309,16 @@ export function judgePage({ status, type, html, url, finalUrl, context = null, r
   // A page in a language whose words the rule cannot read, with a person's name in its title, goes to the owner instead (owner, 2026-12-13).
   const unreadLanguage = !oldWords && !WORK_WORDS.test(shown) && !(titlePerson && workLink) && Boolean(titlePerson) && !READ_LANGUAGES.has(pageLanguage({ lang: p.lang, title: p.title, description: p.description, text: p.text }));
   if (!oldWords && !WORK_WORDS.test(shown) && !(titlePerson && workLink) && !unreadLanguage) return { reason: "not_portfolio", detail: "no_portfolio_words" };
+  // The page names someone, whether or not it is sure who its owner is (name.mjs has the two readings).
   const person = pageOwner(p, finalUrl);
-  if (!person && !workLink) return { reason: "not_portfolio", detail: "no_person_signal" };
+  const someone = Boolean(person || titlePerson);
+  if (!someone && !workLink) return { reason: "not_portfolio", detail: "no_person_signal" };
   // Which of the rules of 2026-12-13 let the page through, when the rules before them would not have
   // (the trial, docs/DISCOVERY.md): the wider work words, or a work link that is not GitHub or LinkedIn.
   const admittedBy = [];
   if (unreadLanguage) admittedBy.push("unread-language");
   else if (!oldWords && !(titlePerson && oldLink)) admittedBy.push(WORK_WORDS.test(shown) ? "wider-words" : "work-link");
-  if (!person && !oldLink) admittedBy.push("work-link");
+  if (!someone && !oldLink) admittedBy.push("work-link");
   return {
     reason: null,
     page: p,
@@ -351,6 +354,8 @@ export function evidenceOf(p, { url, finalUrl, context = null, jsShell = false, 
   return {
     ...(rendered ? { rendered: true } : {}),
     ...(unreadLanguage ? { unreadLanguage: true } : {}),
+    // The title or heading names someone, but not surely the owner: the page is read as a person's, and goes to the review without a name.
+    ...(!person && personName(p.title, p.ogTitle, p.h1) ? { nameUnsure: true } : {}),
     url,
     finalUrl,
     person,
