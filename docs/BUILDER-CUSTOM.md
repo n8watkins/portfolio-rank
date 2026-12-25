@@ -13,7 +13,7 @@ The direction is approved; the details below are proposals, and each phase waits
 
 1. **Bring the facts.** A résumé, GitHub, pictures. They check what we read, as the builder already does.
 2. **Answer a short interview.** About three minutes, mostly tapping.
-3. **See three different directions.** Each is a one-line idea and a real first screen, not a colour change.
+3. **See the directions.** One of each kind of page (sleek, immersive, work first, drawn), or three of the kind they picked. Each is a one-line idea and a real first screen, not a colour change.
 4. **Pick one, or mix them.** The model builds the whole page.
 5. **Change it by talking.** "Make it darker", "the intro is too loud". Every change can be undone.
 6. **Publish** at their name on our separate domain ([SUBDOMAINS.md](SUBDOMAINS.md)).
@@ -22,18 +22,22 @@ The direction is approved; the details below are proposals, and each phase waits
 
 | Question | How | Needed |
 | --- | --- | --- |
+| What kind of work do you do? | Tap | Yes |
 | What do you do, and what do you want to be known for? | Words | Yes |
 | Which work are you proudest of, and why? | Words | Yes |
 | What are you into outside work? | Words | Yes |
 | Who should see this, and what should they do next? | Tap | No |
+| What kind of page do you want? Sleek, immersive, work first or drawn | Tap | No |
 | Which of these two do you like more? | Six pairs of pictures | No |
-| How wild should it be? | Safe, bold or crazy | No |
+| How wild should it be? | Safe, bold or crazy, up to what their field allows | No |
 | What look do you love? A site, game, film or place | Words, link or picture | No |
 | What do you never want to see on your page? | Words | No |
 
 - The model may ask one or two follow-ups made for that person.
 - It then says the idea back in one sentence, and the person can correct it before any design is made.
-- In the samples, life outside work and "never" shaped the pages most. Those answers were invented, so test this with real people first.
+- Life outside work is a detail on the page, never its theme. The first ten pages were built around it, and that is much of why they were turned down.
+- The person's field sets how wild the page may be, and what the people who hire there trust.
+- Real pictures of the work matter as much as the answers, so ask for them early.
 
 ## How a page is made
 
@@ -41,10 +45,10 @@ The direction is approved; the details below are proposals, and each phase waits
 | --- | --- | --- |
 | Facts | The existing import and fact check make one approved list of facts | Code and the person |
 | Brief | Answers become a short brief: idea, mood, what to avoid | Model, then the person |
-| Directions | Three first screens that must differ in idea, layout and type | Model, then the person |
+| Directions | One first screen for each kind of page, or three of the kind they picked, that must differ in layout and type | Model, then the person |
 | Build | One self-contained page: markup, style and script | Model |
 | Check | A real browser opens it on a phone and a desktop size, and code runs the checks below | Code |
-| Repair | The model gets the failures and the pictures, at most twice | Model |
+| Repair | The model gets the failures and the pictures, two looks at its own page, and a third if something still fails | Model |
 | Fallback | If it still fails, the person keeps the last good version, or one of the four designs | Code |
 
 A build takes longer than a web request should, so run it as a [Cloudflare Workflow](https://developers.cloudflare.com/workflows/reference/limits/), which has no time limit on waiting for a step.
@@ -108,6 +112,10 @@ What the owner asked for instead:
 - Offer several kinds of page and let the person choose: sleek, immersive, work first, or drawn.
 - The page must work as a portfolio, not only as an idea.
 
+**Second try, 2026-12-25: approved.**
+Opus made one page of each kind for one invented engineer, with project screenshots, and the owner said to build the tool this way.
+That is one field, and one person with good screenshots. Other fields, and people with poor pictures or none, still have to be judged.
+
 The owner saw no difference between the two models, so Opus is the default because it costs less.
 OpenAI and Google models were not tried.
 
@@ -136,6 +144,7 @@ The three samples were 14 to 19 KB each; the token counts below are assumptions 
 | **With ten changes** | | | **$3.72** | **$7.44** |
 
 **From the ten test pages, on 2026-12-24:** about $1.60 a page with Opus and $4.00 with Fable at these prices.
+Those pages used an older process. The new one shows the model the project pictures, draws up to four first screens and always reviews twice, so expect more than this.
 They were made on a Claude plan, not with an API key, so this is still an estimate: token counts from the logs, minus what the plan's own app added.
 Each run drew one first screen instead of three, had prompt caching, and showed the model fewer pictures than the tool does now.
 One run with a key will give the real cost.
@@ -148,7 +157,7 @@ Both must exist before the first outside person uses it.
 
 | Phase | What | Done when |
 | --- | --- | --- |
-| 1. Prove it | A local tool: a brief goes in, three directions and a checked page come out. Run the model comparison with invented people | The owner would show off at least four of five pages, and the real cost per page is known. Neither is met yet: the first ten pages were turned down, and the cost needs a run with a key |
+| 1. Prove it | A local tool: a brief goes in, three directions and a checked page come out. Run the model comparison with invented people | The owner would show off at least four of five pages, and the real cost per page is known. Not met yet: the first ten pages were turned down, four newer ones for one engineer were approved, and other people and the cost still need a run with a key |
 | 2. Prove the box | The shell on a test address, tried on a real iPhone, an Android phone and Firefox | Nothing gets out, and the pages still feel right |
 | 3. Real people | Five to ten volunteers do the interview, with us running the tool by hand | Most of them want to publish the result |
 | 4. The product | Sign-in, saved drafts, the interview, change by talking, undo, limits | Someone finishes a page alone, on a phone |
