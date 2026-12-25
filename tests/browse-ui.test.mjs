@@ -145,6 +145,19 @@ test("Back after a header link returns to the same row; a new visit starts at th
   await context.close();
 });
 
+test("skipping to the content keeps the rows you had loaded", async () => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await readFarDown(page);
+  // A link within the page makes a new history entry, which has no place of its own yet.
+  await page.getByRole("link", { name: /skip to/i }).focus();
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/#main$/);
+  await page.waitForTimeout(500);
+  assert.equal(await cards(page).count(), 72);
+  await context.close();
+});
+
 test("Back returns to the same row after leaving by the address bar", async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
   const page = await context.newPage();

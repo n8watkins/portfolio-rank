@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Portfolio } from "@/app/page";
 import { SUBMIT_LINK } from "@/lib/nav";
 import { LikeButton } from "@/components/LikeButton";
@@ -53,6 +53,8 @@ function usePlace() {
     window.history.replaceState(withPlace({ shown: (readPlace().shown ?? PAGE_SIZE) + PAGE_SIZE }), "");
     window.dispatchEvent(new Event(FILTERS_CHANGED));
   }, []);
+  // The rows loaded when a link was last followed, for a new history entry that doesn't know them yet.
+  const followed = useRef<number | undefined>(undefined);
   useEffect(() => {
     const y = readPlace().y;
     // The address's filters and the extra rows are applied right after the first render, before the next frame.
@@ -60,12 +62,23 @@ function usePlace() {
     // Written on the way out: a link followed (a card, the header, the tab bar), or the page put away.
     const save = () => window.history.replaceState(withPlace({ ...readPlace(), y: window.scrollY }), "");
     const onClick = (e: MouseEvent) => {
-      if ((e.target as Element).closest("a[href]")) save();
+      if (!(e.target as Element).closest("a[href]")) return;
+      followed.current = readPlace().shown;
+      save();
     };
+    // A link within the page ("Skip to content") makes an entry with no state at all: carry the rows over,
+    // so the list doesn't shrink.
+    const carry = (e: PopStateEvent) => {
+      if (e.state !== null || !followed.current) return;
+      window.history.replaceState(withPlace({ shown: followed.current }), "");
+      window.dispatchEvent(new Event(FILTERS_CHANGED));
+    };
+    window.addEventListener("popstate", carry);
     document.addEventListener("click", onClick, true);
     window.addEventListener("pagehide", save);
     return () => {
       cancelAnimationFrame(frame);
+      window.removeEventListener("popstate", carry);
       document.removeEventListener("click", onClick, true);
       window.removeEventListener("pagehide", save);
     };
