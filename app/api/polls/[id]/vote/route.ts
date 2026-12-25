@@ -16,7 +16,8 @@ import {
 // The visitor's own vote. Never cached, never shared: it answers only for
 // the browser (signed cookie) and account asking.
 //
-// GET  /api/polls/<id>/vote -> { mine: option index | null, open, turnstile }
+// GET  /api/polls/<id>/vote -> { mine: option index | null, open, turnstile, poll }
+//   poll carries the totals as they are now (the home page is cached)
 // POST /api/polls/<id>/vote   { option: number, turnstileToken?: string }
 //   200 { mine, poll }   the vote counted; poll carries the fresh totals
 //   409 { error: "already_voted", mine, poll }
@@ -46,9 +47,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   await ensureSchema();
   const voter = await currentVoter({ create: false });
   const mine = voter ? await myVote(db(), { pollId: id, voter: voter.voter, browser: voter.browser }) : null;
-  const poll = (await readPoll(db(), id)) as StoredPoll | null;
+  const poll = await fresh(id);
   if (!poll) return fail("not_found", 404);
-  return NextResponse.json({ mine, open: poll.status === "active", turnstile: turnstileRequired() }, { headers: PRIVATE });
+  return NextResponse.json({ mine, open: poll.status === "active", turnstile: turnstileRequired(), poll }, { headers: PRIVATE });
 }
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
