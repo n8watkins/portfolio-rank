@@ -99,10 +99,16 @@ Give the same five briefs to each candidate, hide which made what, and have the 
 Candidates: Claude Fable 5.2, Claude Opus 5.6, and the best current OpenAI and Google models.
 Keep the model behind one setting, so it can change when a better one appears.
 
-**Result on 2026-12-24: start with Opus 5.6.**
-Opus and Fable each made a page for the same five invented people, and the owner would show off all ten.
-With no difference in the votes, the cheaper model wins; Fable could be a paid extra later.
-This was one judge and five invented people, and the owner voted on all ten at once, so ask a few others before relying on it.
+**Result: the first ten pages were not good enough.**
+Opus and Fable each made a page for the same five invented people.
+On 2026-12-24 the owner said yes to all ten, and on 2026-12-25 took that back after a closer look: too arty, too jagged, and poor portfolios.
+What the owner asked for instead:
+
+- The person's field sets the limits. A page for someone in tech cannot be this wild.
+- Offer several kinds of page and let the person choose: sleek, immersive, work first, or drawn.
+- The page must work as a portfolio, not only as an idea.
+
+The owner saw no difference between the two models, so Opus is the default because it costs less.
 OpenAI and Google models were not tried.
 
 What else the ten pages showed:
@@ -142,7 +148,7 @@ Both must exist before the first outside person uses it.
 
 | Phase | What | Done when |
 | --- | --- | --- |
-| 1. Prove it | A local tool: a brief goes in, three directions and a checked page come out. Run the model comparison with invented people | The owner would show off at least four of five pages, and the real cost per page is known. The first half is met (2026-12-24); the cost still needs a run with a key |
+| 1. Prove it | A local tool: a brief goes in, three directions and a checked page come out. Run the model comparison with invented people | The owner would show off at least four of five pages, and the real cost per page is known. Neither is met yet: the first ten pages were turned down, and the cost needs a run with a key |
 | 2. Prove the box | The shell on a test address, tried on a real iPhone, an Android phone and Firefox | Nothing gets out, and the pages still feel right |
 | 3. Real people | Five to ten volunteers do the interview, with us running the tool by hand | Most of them want to publish the result |
 | 4. The product | Sign-in, saved drafts, the interview, change by talking, undo, limits | Someone finishes a page alone, on a phone |
