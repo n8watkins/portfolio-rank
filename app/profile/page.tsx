@@ -6,6 +6,7 @@ import { db, ensureSchema } from "@/lib/db";
 import { raterStats } from "@/lib/stats";
 import { ProfileLists } from "@/components/ProfileLists";
 import { ProfileLikes, type LikeItem } from "@/components/ProfileLikes";
+import { ProfileSites } from "@/components/ProfileSites";
 
 export const dynamic = "force-dynamic";
 
@@ -113,6 +114,8 @@ export default async function ProfilePage() {
             View full vote history →
           </a>
         </div>
+
+        <ProfileSites raterId={session.raterId} />
 
         <section className="mt-10">
           <div className="mb-3 flex items-baseline justify-between">
