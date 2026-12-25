@@ -43,7 +43,7 @@ export function Leaderboard({ board, votesOnly = false }: { board: Board; votesO
             ? "Ranked by ELO from people's face-off votes alone, with no code checks. The leaderboard starts from code checks and lets votes refine it. "
             : "Ranked by ELO from head-to-head face-off votes. "}
           {board.totalVotes.toLocaleString("en-US")} {board.totalVotes === 1 ? "person's vote counted" : "people's votes counted"}.{" "}
-          <a href={votesOnly ? "/grading#tiers" : (ROUTES.about ?? "/how")} className="font-medium text-accent underline-offset-4 hover:underline">
+          <a href={votesOnly ? "/grading#tiers" : (ROUTES.about ?? "/how")} className="whitespace-nowrap font-medium text-accent underline-offset-4 hover:underline">
             How it&apos;s scored
           </a>
         </p>
