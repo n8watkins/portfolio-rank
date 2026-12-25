@@ -38,6 +38,7 @@ import {
   X_PATH,
 } from "@/components/ui/social-icons";
 import type { NextProfile } from "@/lib/profile-next/load";
+import { noWaysWords } from "@/lib/profile-next/report.mjs";
 import { SITE_HOST, SITE_URL } from "@/lib/site";
 import { BASE_ELO } from "@/lib/elo";
 import { PROVISIONAL_BELOW, isProvisional } from "@/lib/tiers-copy";
@@ -1042,6 +1043,7 @@ function ReportSections({ d, report }: { d: NextProfile; report: Report }) {
           url={report.url}
           checkedOn={checkedOn}
           method={method}
+          none={noWaysWords(sections)}
         />
         {/* Phones: a button per section. Wide screens have the table of contents instead. */}
         <nav className={r.jump} aria-label="Sections">

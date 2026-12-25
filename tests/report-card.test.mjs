@@ -180,3 +180,14 @@ test("every section kind the profile draws has a body here; an unknown kind stil
   const html = draw(profile({ report }));
   assert.ok(html.includes('data-section="writing"') && html.includes("Shorten the paragraphs: Long paragraphs are skipped."));
 });
+
+test("a card with no ways to improve and savings under Speed says both without contradicting itself", () => {
+  const good = { performance: 97, accessibility: 100, seo: 100, "best-practices": 100 };
+  const scan = (fixes) => profileReport({ url: URL_, now: NOW, psi: { ok: true, strategy: "mobile", scores: good, metrics: [], fixes, weight: { bytes: 900_000, requests: 30 } }, psiAt: AT });
+  const plain = draw(profile({ report: scan([]) }));
+  assert.ok(plain.includes('class="none">Nothing to improve</h2>'));
+  const html = draw(profile({ report: scan([{ id: "image-delivery-insight", title: "Images", tip: "Resize them.", category: "performance", savings: "Est savings of 499 KiB" }]) }));
+  assert.ok(html.includes("What slows it down"), "the savings are listed");
+  assert.ok(html.includes('class="none">Nothing you need to fix</h2>') && !html.includes("Nothing to improve"));
+  assert.ok(html.includes("Speed, below, lists extra things you could do if you like."));
+});
