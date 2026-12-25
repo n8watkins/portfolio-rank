@@ -85,7 +85,8 @@ export function planDiscoveryAdditions({ approved, listed = [], listedToday = 0,
   const behind = [];
   const restored = [];
   const take = (r, at) => {
-    added.push({ name: String(r.name ?? "").trim() || r.url, url: r.url, source: DISCOVERY_SOURCE });
+    // Without a person's name the entry has its domain, as the site shows any portfolio without one.
+    added.push({ name: String(r.name ?? "").trim() || at.page.split("/")[0], url: r.url, source: DISCOVERY_SOURCE });
     on.sites.add(at.site);
   };
   for (const r of listed) {

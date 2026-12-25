@@ -229,6 +229,11 @@ test("listing plan: the owner's confirmations first and uncapped, then the rule'
   assert.deepEqual(back.added.map((a) => a.url), ["https://s7.dev/"]);
 });
 
+test("listing plan: a site without a person's name is called by its domain, not its whole address", () => {
+  const p = planDiscoveryAdditions({ approved: [{ key: "1", url: "https://www.s1.dev/me", name: null, decidedBy: OWNER }], additions: [], excluded: [], feed: [] });
+  assert.deepEqual(p.added, [{ name: "s1.dev", url: "https://www.s1.dev/me", source: DISCOVERY_SOURCE }]);
+});
+
 test("listing plan: each site is listed once, at its home page when that was cleared too", () => {
   const r = (url, decidedBy = RULE_ACTOR) => ({ key: url, url, name: null, decidedBy });
   const [home, about, en] = ["https://alexkim.dev/", "https://alexkim.dev/about", "https://alexkim.dev/en"];
