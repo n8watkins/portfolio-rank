@@ -6,6 +6,7 @@ import { db, ensureSchema } from "@/lib/db";
 import { raterStats } from "@/lib/stats";
 import { ProfileLists } from "@/components/ProfileLists";
 import { ProfileLikes, type LikeItem } from "@/components/ProfileLikes";
+import { ProfileSites } from "@/components/ProfileSites";
 
 export const dynamic = "force-dynamic";
 
@@ -86,7 +87,7 @@ export default async function ProfilePage() {
         <div className="py-4">
           <h1 className="text-3xl font-bold tracking-tight">My profile</h1>
           <p className="mt-1 text-sm text-mute">
-            Signed in as <span className="font-semibold">{session.login}</span>.
+            Signed in as <span className="font-semibold [overflow-wrap:anywhere]">{session.login}</span>.
           </p>
         </div>
 
@@ -113,6 +114,8 @@ export default async function ProfilePage() {
             View full vote history →
           </a>
         </div>
+
+        <ProfileSites raterId={session.raterId} />
 
         <section className="mt-10">
           <div className="mb-3 flex items-baseline justify-between">

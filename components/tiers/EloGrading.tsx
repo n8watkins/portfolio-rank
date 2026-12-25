@@ -5,8 +5,8 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { btnPrimary, btnSecondary } from "@/components/ui/styles";
 import { ROUTES } from "@/lib/nav";
 import { CODE_CRITERIA } from "@/pipeline/rubric.mjs";
-import { REGRADE_COOLDOWN_DAYS } from "@/pipeline/budget.mjs";
-import { BELOW_TOP_TIERS, ELO_PER_POINT, FAMILIES, SEED_SPREAD, SETTLED_FACEOFFS, S_MIN_WINS, TIER_LADDER, familyOf, tierCounts } from "@/lib/tiers.mjs";
+import { codeClaimsEnabled } from "@/lib/claims/flag.mjs";
+import { ELO_PER_POINT, FAMILIES, SEED_SPREAD, SETTLED_FACEOFFS, S_MIN_WINS, TIER_LADDER, familyOf, tierCounts } from "@/lib/tiers.mjs";
 import { PEOPLE_VOTES_NOTE, PROVISIONAL_BELOW } from "@/lib/tiers-copy";
 import { readTierMeta } from "@/lib/tiers-db.mjs";
 import { db, ensureSchema } from "@/lib/db";
@@ -84,7 +84,8 @@ export async function EloGrading() {
               switched off: up to 100 points for speed, accessibility, a share card, working
               project links and the basics a hiring manager looks for (below). The points set where it starts, in a straight line: the
               library&apos;s best score starts {(2 * SEED_SPREAD * ELO_PER_POINT).toLocaleString("en-US")} ELO above its lowest, so a
-              site with everything starts well ahead of an average one. Equal points start level. No vote is made up.
+              site with everything starts well ahead of an average one. Equal points start level. No vote is made up. A site added
+              through Add your portfolio also waits until a person has looked at it.
             </li>
             <li>
               People&apos;s face-off votes refine it from there: a signed-in vote moves the two portfolios it compares, the winner up and
@@ -138,7 +139,7 @@ export async function EloGrading() {
             <strong className="font-semibold text-accent">A is the top 30%.</strong> <span className="text-mute">If your portfolio reaches A, it is ahead of most of the library: share it.</span>
           </p>
           <p className="mt-1.5 text-sm text-mute text-pretty">
-            Tiers SSS to B&minus; are shown in public. C and D are not: the page says &ldquo;{BELOW_TOP_TIERS}&rdquo;, and only the owner sees the letter.
+            Tiers SSS to B&minus; are shown in public. C and D letters are not shown.
           </p>
         </section>
 
@@ -147,8 +148,8 @@ export async function EloGrading() {
           <SectionHeader id="points" eyebrow="The score" title="Points from automated checks" className="mb-3" />
           <p className="max-w-2xl text-[15px] text-mute text-pretty">
             Measured by code from data we already saved: Lighthouse, the page&apos;s share card and links, and the capture. Something not
-            measured yet (say, no Lighthouse run) gets the library&apos;s typical value and is marked, never a zero. Your portfolio&apos;s
-            page shows its own breakdown and the quickest points to gain.
+            measured yet (say, no Lighthouse run) gets the library&apos;s typical value, never a zero. Your portfolio&apos;s page shows
+            its Code checks score out of 100 and what to fix.
           </p>
           <ul className="mt-4 grid grid-cols-1 gap-x-8 text-sm sm:grid-cols-2">
             {CHECK_ITEMS.map((i) => (
@@ -170,7 +171,7 @@ export async function EloGrading() {
             <div className="card p-5">
               <dt className="font-bold">A careful ELO</dt>
               <dd className="mt-2 text-sm text-mute text-pretty">
-                The ELO beside a tier is the same place as a number: it starts from the points and counts how sure we are, not just
+                The ELO behind a tier is the same place as a number: it starts from the points and counts how sure we are, not just
                 wins. With few face-offs it stays careful, so three lucky wins don&apos;t jump a portfolio past one that has won steadily.
               </dd>
             </div>
@@ -196,12 +197,20 @@ export async function EloGrading() {
         <section aria-labelledby="improve" className="mt-14">
           <SectionHeader id="improve" eyebrow="Climbing" title="How to improve your tier" className="mb-5" />
           <ol className="grid max-w-2xl list-decimal gap-2 pl-5 text-[15px] text-pretty marker:font-semibold marker:text-accent">
-            <li>Read your portfolio&apos;s page: it lists the code checks you miss, worth the most points first.</li>
-            <li>Get into face-offs: share your page so people vote. Votes are what move a place after its start.</li>
-            <li>Pass every code check: link a resume, your GitHub and a way to reach you; link at least two projects that load; use your own domain and a current footer year.</li>
+            <li>Read your portfolio&apos;s page: it lists what to fix.</li>
+            <li>Face-offs show listed portfolios in pairs. Votes are what move a place after its start.</li>
+            <li>
+              Pass every code check: speed, accessibility and search basics, a share card, at least two project links that load,
+              your resume, your GitHub, a way to reach you, your own domain, a page that fits a phone and a current footer year.
+            </li>
             <li>Show each project with the problem, your part and the outcome, not just a list of tools.</li>
-            <li>Make the first screen say who you are and what you do, in your own design.</li>
-            <li>Re-grade after a real change, {REGRADE_COOLDOWN_DAYS} days after your last grade at the earliest.</li>
+            <li>Make the first screen say who you are and what you do.</li>
+            {codeClaimsEnabled() && (
+              <li>
+                After a real change, claim your page and press &ldquo;Check again&rdquo; (at most once an hour). Your place takes the
+                new points the next time the ranking is rebuilt.
+              </li>
+            )}
           </ol>
         </section>
 
@@ -209,8 +218,7 @@ export async function EloGrading() {
         <section aria-labelledby="place" className="mt-14">
           <SectionHeader id="place" eyebrow="Your place" title="What “Top 10%” means" className="mb-5" />
           <p className="text-[15px] text-mute">
-            On the leaderboard, only 1 in 10 ranked portfolios rank higher. On a grade report, it is where the
-            grade itself stands among graded portfolios.
+            Only 1 in 10 ranked portfolios rank higher. A portfolio&apos;s page and its report card show the same place.
           </p>
           <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {BANDS.map((b) => (
@@ -277,7 +285,6 @@ export async function EloGrading() {
           <ul className="mt-4 grid gap-1.5 text-sm text-mute">
             <li>A practice vote moves nothing; sign in and it counts.</li>
             <li>In a face-off, beating a higher-rated portfolio moves you more.</li>
-            <li>Your report&apos;s Top X% is about the grade only. Re-grade after {REGRADE_COOLDOWN_DAYS} days.</li>
           </ul>
         </section>
 

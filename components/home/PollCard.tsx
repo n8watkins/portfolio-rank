@@ -10,8 +10,8 @@ import type { PublicPoll } from "@/lib/polls/server";
 /**
  * This week's poll (app/api/polls). One vote per visitor, no sign-in: the
  * server keys it on the browser and the account. The card asks for this
- * visitor's vote once it scrolls into view, so the cached page stays the
- * same for everyone.
+ * visitor's vote and the totals as they are now once it scrolls into view, so
+ * the cached page stays the same for everyone.
  */
 export function PollCard({ poll: initial }: { poll: PublicPoll }) {
   const [poll, setPoll] = useState(initial);
@@ -22,6 +22,8 @@ export function PollCard({ poll: initial }: { poll: PublicPoll }) {
   const box = useRef<HTMLElement>(null);
   const token = useRef<string | null>(null);
   const widget = useRef<TurnstileHandle>(null);
+  // Set once a vote is sent: its answer is newer than the first read, which must not overwrite it.
+  const sent = useRef(false);
 
   useEffect(() => {
     const el = box.current;
@@ -34,9 +36,12 @@ export function PollCard({ poll: initial }: { poll: PublicPoll }) {
         io.disconnect();
         fetch(`/api/polls/${poll.id}/vote`)
           .then((r) => (r.ok ? r.json() : null))
-          .then((b: { mine: number | null; turnstile: boolean } | null) => {
+          .then((b: { mine: number | null; turnstile: boolean; poll?: PublicPoll } | null) => {
             if (!b) return;
-            if (typeof b.mine === "number") setMine(b.mine);
+            if (!sent.current) {
+              if (b.poll) setPoll(b.poll);
+              if (typeof b.mine === "number") setMine(b.mine);
+            }
             setNeedsCheck(Boolean(b.turnstile));
           })
           .catch(() => {});
@@ -48,6 +53,7 @@ export function PollCard({ poll: initial }: { poll: PublicPoll }) {
   }, [poll.id]);
 
   const vote = async (option: number) => {
+    sent.current = true;
     setBusy(true);
     setError("");
     try {
@@ -128,7 +134,10 @@ export function PollCard({ poll: initial }: { poll: PublicPoll }) {
         <div className="mt-4 grid flex-1 content-start gap-3">
           {poll.options.map((o) =>
             voted ? (
-              <PollBar key={o.index} label={o.label} votes={o.votes} pct={o.percent} lead={o.votes === max && max > 0} mine={mine === o.index} />
+              // As tall as the button it replaces, so nothing moves when a returning voter's results arrive.
+              <div key={o.index} className="flex min-h-11 flex-col justify-center">
+                <PollBar label={o.label} votes={o.votes} pct={o.percent} lead={o.votes === max && max > 0} mine={mine === o.index} />
+              </div>
             ) : (
               <button
                 key={o.index}

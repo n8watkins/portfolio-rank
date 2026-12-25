@@ -24,6 +24,7 @@ import { MIN_PROJECT_LINKS, projectLinksPass } from "../pipeline/facts.mjs";
 import { STALE_FOOTER_YEARS } from "../pipeline/rubric.mjs";
 import { makeReading, withReading } from "../pipeline/cookie-check.mjs";
 import { methodSentence } from "../lib/psi-runs.mjs";
+import { noWaysWords } from "../lib/profile-next/report.mjs";
 
 const cookieFixtures = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "fixtures", "cookie-check", "readings.json"), "utf8"));
 /** The stored cookie reading of one fixture case (tests/fixtures/cookie-check/readings.json), as facts.privacy. */
@@ -831,4 +832,13 @@ test("the right rail's newsletter card follows the blog's sign-up switch, never 
   // NewsletterSignup itself asks GET /api/newsletter/status in the browser and renders nothing while it is off.
   assert.match(rail, /<NewsletterSignup form="sidebar" layout="stack"/);
   assert.ok(!/\bon\s*[:}]|if \(!on\)/.test(rail), "the card takes no on/off prop of its own");
+});
+
+test("no ways to improve: the heading does not say so while the Speed section still lists savings", () => {
+  const clean = run({ inspect: inspect(), facts: facts(), psi: psi(GOOD) });
+  assert.deepEqual(noWaysWords(clean.sections), { title: "Nothing to improve", note: null });
+  const savings = run({ inspect: inspect(), facts: facts(), psi: psi(GOOD, { fixes: [{ id: "image-delivery-insight", title: "Images", tip: "Resize them.", category: "performance", savings: "Est savings of 499 KiB" }] }) });
+  assert.deepEqual(savings.ways, [], "every check passes");
+  assert.equal(sec(savings, "speed").data.devices[0].slow.length, 1, "and Speed lists the saving");
+  assert.deepEqual(noWaysWords(savings.sections), { title: "Nothing you need to fix", note: "Speed, below, lists extra things you could do if you like." });
 });

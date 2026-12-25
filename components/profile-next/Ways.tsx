@@ -27,7 +27,7 @@ export type WayCard = {
 
 const SCORE_CLASS: Record<string, string> = { yes: r.scYes, warn: r.scWarn, no: r.scNo };
 
-export function Ways({ ways, url, checkedOn, method }: { ways: WayCard[]; url: string; checkedOn: string | null; method: React.ReactNode }) {
+export function Ways({ ways, url, checkedOn, method, none }: { ways: WayCard[]; url: string; checkedOn: string | null; method: React.ReactNode; none: { title: string; note: string | null } }) {
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const ticked = useMemo(() => ways.filter((w) => !off.has(w.id)), [ways, off]);
   const prompt = useMemo(() => fixPrompt({ url, checkedOn, items: ticked.map((w) => w.prompt) }), [url, checkedOn, ticked]);
@@ -37,7 +37,7 @@ export function Ways({ ways, url, checkedOn, method }: { ways: WayCard[]; url: s
       <div className={r.waysHead}>
         <div className={r.waysT}>
           <h2 className={`${r.waysH}${n ? "" : ` ${r.waysNone}`}`} id="pn-ways-h">
-            {n === 0 ? "Nothing to improve" : n === 1 ? "1 way to improve" : `${n} ways to improve`}
+            {n === 0 ? none.title : n === 1 ? "1 way to improve" : `${n} ways to improve`}
           </h2>
           {method}
         </div>
@@ -48,6 +48,7 @@ export function Ways({ ways, url, checkedOn, method }: { ways: WayCard[]; url: s
           </PromptButton>
         )}
       </div>
+      {n === 0 && none.note && <p className={r.sel}>{none.note}</p>}
       {n > 0 && (
         <>
           <p className={r.sel}>Tick the ones to work on, then copy them.</p>

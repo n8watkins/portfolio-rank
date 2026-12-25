@@ -143,7 +143,7 @@ export function ProfileLists() {
           onKeyDown={(e) => e.key === "Enter" && create()}
           placeholder="New list name…"
           maxLength={60}
-          className="flex-1 rounded-lg border border-edge bg-card px-3 py-2 text-sm outline-none transition placeholder:text-mute focus:border-mute"
+          className="min-w-0 flex-1 rounded-lg border border-edge bg-card px-3 py-2 text-sm outline-none transition placeholder:text-mute focus:border-mute"
         />
         <button
           onClick={create}

@@ -5,7 +5,7 @@ import { CircleCheck, Flag, LoaderCircle } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { Turnstile, prefetchTurnstile, type TurnstileHandle } from "@/components/ui/Turnstile";
 import { btnGhost, btnPrimary } from "@/components/ui/styles";
-import { NOTE_MAX, REASONS, TURNSTILE_ACTION } from "@/lib/problem-reports/store.mjs";
+import { NOTE_MAX, PROFILE_REASONS, REASONS, TURNSTILE_ACTION } from "@/lib/problem-reports/store.mjs";
 
 // "Report a problem" under a profile's screenshot (owner, 2026-11-22): the
 // screenshot and the measurements are taken by code, and sometimes the
@@ -14,7 +14,9 @@ import { NOTE_MAX, REASONS, TURNSTILE_ACTION } from "@/lib/problem-reports/store
 // and the page stays where it was. POST /api/problem-reports
 // (lib/problem-reports/intake.mjs); the owner reads them on /admin/review.
 // A report changes nothing about the site by itself. Turnstile loads only
-// once the panel opens.
+// once the panel opens. With `profilePage` it is "Report this page" on a public
+// profile (components/presence/PublicProfile.tsx): the same form, its own
+// reasons and words, and `url` is that page's address.
 
 const ERRORS: Record<string, string> = {
   rate_limited: "That's a lot of reports from here today. Try again tomorrow.",
@@ -29,6 +31,7 @@ export function ReportProblem({
   className = "",
   buttonClassName,
   children,
+  profilePage = false,
 }: {
   url: string;
   domain: string;
@@ -37,7 +40,10 @@ export function ReportProblem({
   buttonClassName?: string;
   /** With buttonClassName: the button's content. */
   children?: React.ReactNode;
+  profilePage?: boolean;
 }) {
+  const reasons = profilePage ? PROFILE_REASONS : REASONS;
+  const name = profilePage ? "Report this page" : "Report a problem";
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -96,7 +102,7 @@ export function ReportProblem({
     if (busy) return;
     if (!reason) {
       setError("Pick what's wrong first.");
-      document.getElementById(`${id}-reason-${REASONS[0].key}`)?.focus();
+      document.getElementById(`${id}-reason-${reasons[0].key}`)?.focus();
       return;
     }
     const mine = ++attempt.current;
@@ -125,7 +131,7 @@ export function ReportProblem({
         return;
       }
       const b = (await res.json().catch(() => ({}))) as { error?: string };
-      setError(ERRORS[b.error ?? ""] ?? "That didn't send. Try again in a moment.");
+      setError(profilePage && b.error === "unknown_site" ? "We couldn't find this page any more. Reload the page." : ERRORS[b.error ?? ""] ?? "That didn't send. Try again in a moment.");
     } catch {
       if (attempt.current === mine) setError("We couldn't reach PortfolioRank. Check your connection and try again.");
     } finally {
@@ -136,14 +142,14 @@ export function ReportProblem({
   const left = NOTE_MAX - [...note].length;
 
   return (
-    <div className={buttonClassName ? className : `flex items-center justify-between gap-3 ${className}`}>
-      {!buttonClassName && <p className="min-w-0 truncate text-xs text-mute">Taken automatically</p>}
+    <div className={buttonClassName ? className : `flex items-center gap-3 ${profilePage ? "justify-end" : "justify-between"} ${className}`}>
+      {!buttonClassName && !profilePage && <p className="min-w-0 truncate text-xs text-mute">Taken automatically</p>}
       <button
         type="button"
         onClick={show}
         onPointerEnter={prefetchTurnstile}
         aria-haspopup="dialog"
-        aria-label={buttonClassName ? "Report a problem" : undefined}
+        aria-label={buttonClassName ? name : undefined}
         className={
           buttonClassName ??
           "-mr-2 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-mute transition hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
@@ -155,7 +161,7 @@ export function ReportProblem({
         ) : (
           <>
             <Flag className="h-3.5 w-3.5" aria-hidden />
-            Report a problem
+            {name}
           </>
         )}
       </button>
@@ -163,15 +169,21 @@ export function ReportProblem({
       <Modal
         open={open}
         onClose={close}
-        title={sent ? "Thanks for telling us" : "Report a problem"}
-        description={sent ? undefined : <>What looks wrong on {domain}&rsquo;s page? We read every report. A report doesn&rsquo;t change the site&rsquo;s rank by itself.</>}
+        title={sent ? "Thanks for telling us" : name}
+        description={
+          sent ? undefined : profilePage ? (
+            <>What is wrong with this page? We read every report. A report doesn&rsquo;t take the page down by itself.</>
+          ) : (
+            <>What looks wrong on {domain}&rsquo;s page? We read every report. A report doesn&rsquo;t change the site&rsquo;s rank by itself.</>
+          )
+        }
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
       >
         {sent ? (
           <div className="mt-3" role="status" data-report-thanks>
             <p className="flex items-start gap-2 text-sm text-pretty">
               <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-up" aria-hidden />
-              <span>Your report is in. We&rsquo;ll look at {domain} and fix what the code got wrong.</span>
+              <span>{profilePage ? "Your report is in. We\u2019ll look at this page." : <>Your report is in. We&rsquo;ll look at {domain} and fix what the code got wrong.</>}</span>
             </p>
             <div className="mt-5 flex justify-end">
               {/* Focused when the thanks appear, so a keyboard or screen-reader user lands on it. */}
@@ -185,7 +197,7 @@ export function ReportProblem({
             <fieldset aria-describedby={error ? `${id}-error` : undefined}>
               <legend className="text-sm font-semibold">What&rsquo;s wrong?</legend>
               <div className="mt-2 grid gap-1.5">
-                {REASONS.map((r) => (
+                {reasons.map((r) => (
                   <label
                     key={r.key}
                     htmlFor={`${id}-reason-${r.key}`}
@@ -223,7 +235,7 @@ export function ReportProblem({
               rows={3}
               maxLength={NOTE_MAX}
               aria-describedby={`${id}-count`}
-              placeholder="What did you expect to see?"
+              placeholder={profilePage ? "Tell us more" : "What did you expect to see?"}
               className="mt-1.5 block w-full resize-y rounded-lg border border-edge-strong bg-card px-3 py-2 text-[15px] shadow-[inset_0_1px_2px_rgba(0,0,0,0.12)] outline-none transition placeholder:text-mute focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               data-report-note
             />
