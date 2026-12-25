@@ -54,3 +54,20 @@ test("the permissions header names no feature current browsers warn about", asyn
   const policy = (await fetch(`${BASE}/zz-no-such-page`)).headers.get("permissions-policy") ?? "";
   assert.equal(policy, "camera=(), microphone=(), geolocation=()");
 });
+
+test("/removed shows the newest 50 and keeps every other one behind a button that needs no script", async () => {
+  const excluded = JSON.parse(fs.readFileSync(new URL("../data/excluded.json", import.meta.url), "utf8"));
+  const listed = excluded.filter((e) => typeof e === "object" && e?.url && e.kind !== "owner_request");
+  const html = (await (await fetch(`${BASE}/removed`)).text()).replaceAll("<!-- -->", "");
+  const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+  const rows = (part) => part.split("<li").length - 1;
+  if (listed.length <= 50) {
+    assert.equal(rows(main), listed.length);
+    return;
+  }
+  const at = main.indexOf("<details");
+  assert.ok(at > 0, "the older ones are folded away");
+  assert.equal(rows(main.slice(0, at)), 50, "50 show at once");
+  assert.equal(rows(main.slice(at)), listed.length - 50, "and the rest are all there");
+  assert.match(main, new RegExp(`<summary[^>]*>.*Show the other ${(listed.length - 50).toLocaleString("en-US")} removed portfolios`));
+});
