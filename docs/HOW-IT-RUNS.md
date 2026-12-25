@@ -668,7 +668,7 @@ Off until the next release: checking the is-a.dev names last (steps 2 and 3), ke
    Step 3 checks up to 600 found sites a run, oldest first; is-a.dev names go last, only in the places the other sources leave free (owner, 2026-12-24).
 3. **Free check and filter** (`pipeline/discovery/check.mjs`, `filter.mjs`, `scope.mjs`): code drops known sites, obvious junk, blogs with no work in them and work that is not technical.
    Any technical work counts, not only software: design, product and project management, video editing, motion and 3D, data, QA, digital marketing, and AI agent work as software (the owner's rules of 2026-12-13, `docs/DISCOVERY.md` "What counts").
-   A page the plain fetch sees as empty or thin (built by JavaScript) is opened once more in a real browser, at most 150 a run, and judged on what it draws, unless the little the plain fetch saw, often only a title, already gets it dropped.
+   A page the plain fetch sees as empty or thin (built by JavaScript) is opened once more in a real browser, at most 150 a run, and judged on what it draws.
    A site found at several addresses is kept once, at the one nearest its home page.
    When that one is found in a later run, both wait and the listing takes it, unless the other is on the list already.
    "Projects", "Contact" and "Résumé" are read in the common languages; a page in Spanish, Portuguese and the other languages the word lists cover is judged like an English one, so local businesses drop, and a page in any other language with a person's name in its title goes to the owner.
