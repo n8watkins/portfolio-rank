@@ -9,6 +9,7 @@ import { btnPrimary, btnSecondary } from "@/components/ui/styles";
 import { useClientSession } from "@/lib/session-client";
 import { afterProof, scheduledAction } from "@/components/claim/flow-rules";
 import { eventHeaders } from "@/lib/events/client";
+import { EMAIL_CLAIM_NOTE } from "@/components/claim/email-note";
 
 type Claim = {
   url: string;
@@ -177,7 +178,7 @@ export function ClaimFlow({ url, name, domain, hero, regrade = true }: { url: st
         </ol>
       </aside>
 
-      <section className="card rise p-6 sm:p-8" style={{ "--d": "80ms" } as React.CSSProperties} aria-labelledby="claim-t" aria-busy={busy || step === "loading" || step === "checking"}>
+      <section className="card rise min-w-0 break-words p-6 sm:p-8" style={{ "--d": "80ms" } as React.CSSProperties} aria-labelledby="claim-t" aria-busy={busy || step === "loading" || step === "checking"}>
         {(step === "loading" || step === "signin") && (
           <>
             <h1 id="claim-t" className="text-2xl font-bold tracking-tight sm:text-3xl">
@@ -189,7 +190,7 @@ export function ClaimFlow({ url, name, domain, hero, regrade = true }: { url: st
             </p>
             {emailAccount && (
               <p role="note" className="mt-3 rounded-lg bg-raised p-3 text-sm">
-                You&apos;re signed in with email ({login}). Claiming needs GitHub: continuing signs you in with GitHub instead, and your email account keeps its votes, likes and lists.
+                {EMAIL_CLAIM_NOTE}
               </p>
             )}
             <button
@@ -262,7 +263,7 @@ export function ClaimFlow({ url, name, domain, hero, regrade = true }: { url: st
                   <p className="mt-1 text-sm text-mute">
                     Add this line inside the &lt;head&gt; of {domain}&apos;s home page, deploy, then check again. The token is unique to you and this site.
                   </p>
-                  <pre className="mt-3 overflow-x-auto rounded-lg bg-raised p-3 font-mono text-[12.5px]">{claim.meta.tag}</pre>
+                  <pre className="mt-3 whitespace-pre-wrap rounded-lg bg-raised p-3 font-mono text-[12.5px] [overflow-wrap:anywhere]">{claim.meta.tag}</pre>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <CopyButton text={claim.meta.tag} label="Copy tag" />
                     <button type="button" disabled={busy} onClick={() => check("meta")} className="group btn-sheen inline-flex h-11 items-center gap-1.5 rounded-lg bg-fill px-4 text-sm font-semibold text-on-fill sm:h-9">
@@ -295,7 +296,7 @@ export function ClaimFlow({ url, name, domain, hero, regrade = true }: { url: st
                 : `The review found no proof that ${domain} is yours. Add the meta tag and check again, or ask through GitHub.`}
             </p>
             {step === "rejected" && claim && (
-              <pre className="mt-4 overflow-x-auto rounded-lg bg-raised p-3 font-mono text-[12.5px]">{claim.meta.tag}</pre>
+              <pre className="mt-4 whitespace-pre-wrap rounded-lg bg-raised p-3 font-mono text-[12.5px] [overflow-wrap:anywhere]">{claim.meta.tag}</pre>
             )}
           </>
         )}
@@ -392,7 +393,7 @@ export function ClaimFlow({ url, name, domain, hero, regrade = true }: { url: st
             <p className="mt-2 text-mute">
               A link to your GitHub profile is enough to ask for a re-grade, but sites link collaborators&apos; and template authors&apos; profiles too. Hiding the grade, removing the site or cancelling a removal asks for proof only its owner can add: put this line inside the &lt;head&gt; of {domain}&apos;s home page, deploy, then check.
             </p>
-            <pre className="mt-4 overflow-x-auto rounded-lg bg-raised p-3 font-mono text-[12.5px]">{claim.meta.tag}</pre>
+            <pre className="mt-4 whitespace-pre-wrap rounded-lg bg-raised p-3 font-mono text-[12.5px] [overflow-wrap:anywhere]">{claim.meta.tag}</pre>
             <div className="mt-4 flex flex-wrap gap-2">
               <CopyButton text={claim.meta.tag} label="Copy tag" />
               <button type="button" disabled={busy} onClick={proveForRemoval} className="group btn-sheen inline-flex h-11 items-center gap-1.5 rounded-lg bg-fill px-4 text-sm font-semibold text-on-fill sm:h-9">
