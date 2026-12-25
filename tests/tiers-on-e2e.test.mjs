@@ -269,6 +269,35 @@ test("How grading works and the home page say a tier starts from code checks and
     assert.ok(main.replace(/\s+/g, " ").includes(text), `/grading says "${text}"`);
   }
   for (const old of OLD_PROMISES) assert.doesNotMatch(main, old);
+  // Sentences that stopped being true: no page says that wording for a C or D, no page breaks the score down
+  // item by item, and nobody can ask for a re-grade by AI any more (the owner checks a page again instead).
+  const said = main.replace(/\s+/g, " ");
+  for (const gone of [/only the owner sees the letter/, /Graded, below the top tiers/, /own breakdown/, /quickest points to gain/, /worth the most points first/, /share your page so people vote/, /in your own design/, /Re-grade/, /On a grade report/]) {
+    assert.doesNotMatch(said, gone);
+  }
+  for (const text of [
+    "A site added through Add your portfolio also waits until a person has looked at it.",
+    "C and D letters are not shown.",
+    "Your portfolio's page shows its Code checks score out of 100 and what to fix.",
+    "Face-offs show listed portfolios in pairs.",
+    "claim your page and press “Check again” (at most once an hour)",
+    "A portfolio's page and its report card show the same place.",
+  ]) {
+    assert.ok(said.replaceAll("&ldquo;", "“").replaceAll("&rdquo;", "”").includes(text), `/grading says "${text}"`);
+  }
+
+  // The FAQ on Browse: sign-in is not only GitHub, stars need an account, the speed test does not run when a page opens.
+  const browse = (await get("/browse")).html.replaceAll("<!-- -->", "");
+  for (const text of [
+    "sign in with GitHub or a link sent to your email",
+    "Signed in, you earn one ⭐ every 5 votes and can keep up to 5.",
+    "Why are face-offs screenshots, not the live site?",
+    "24 hours later it leaves the list, voting and the leaderboard for good; until then you can cancel.",
+    "it gets a rank and joins the face-offs after a person has looked at it.",
+  ]) {
+    assert.ok(mainOf(browse).includes(text), `the FAQ says "${text}"`);
+  }
+  assert.doesNotMatch(mainOf(browse), /run live and are cached|is what makes a crowd ranking trustworthy|judge screenshots/);
 
   const home = await get("/");
   assert.equal(home.status, 200);

@@ -82,7 +82,7 @@ export default function GradingPage() {
           </ul>
           <p className="mt-3 text-sm text-mute">
             Code measures each one from the page, Lighthouse and the share card, with no AI. Something not measured yet counts the library&apos;s
-            median, never zero. Your portfolio&apos;s page shows its own score, item by item.
+            median, never zero. Your portfolio&apos;s page shows its own score and what to fix.
           </p>
         </section>
 
