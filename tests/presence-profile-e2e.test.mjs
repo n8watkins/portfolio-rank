@@ -22,7 +22,7 @@ import { createClient } from "@libsql/client";
 import { encode } from "@auth/core/jwt";
 import { chromium } from "playwright";
 import { listedSites } from "./helpers/sites.mjs";
-import { sessionCookie, sessionToken } from "./helpers/session.mjs";
+import { ADMIN_ID, sessionCookie, sessionToken } from "./helpers/session.mjs";
 import { makePdf } from "./helpers/make-pdf.mjs";
 import { LINKEDIN_EXPORT, LINKEDIN_PRIVATE, SECRET_PLACE, holds, makeJpeg, makePng, makeZip } from "./helpers/presence-files.mjs";
 import { SESSION_VERSION } from "../lib/session-version.mjs";
@@ -695,6 +695,135 @@ test("in a browser: set a profile up by hand - photo, one line, links, LinkedIn 
       await shot(guest.page, `public-${view}-${scheme}`);
       await guest.context.close();
     }
+  } finally {
+    await browser.close();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Reporting a public page, taking it down, and words that must not be cut off
+// ---------------------------------------------------------------------------
+
+const adminCookie = () => sessionCookie({ id: ADMIN_ID, login: "e2e-admin" });
+async function publicAccount(id, login) {
+  const cookie = await sessionCookie({ id, login });
+  assert.equal((await upload("photo", makeJpeg(600, 750), "me.jpg", cookie)).status, 200);
+  assert.equal((await api("PATCH", "/api/presence/profile", { visibility: "public" }, cookie)).status, 200);
+  return cookie;
+}
+const report = (url, reason, base = ON) =>
+  fetch(`${base}/api/problem-reports`, { method: "POST", headers: { origin: base, "content-type": "application/json", "cf-connecting-ip": "203.0.113.77" }, body: JSON.stringify({ url, reason }) });
+
+test("a public page can be reported from its foot, and the report reaches the admin's list", { skip, timeout: 120000 }, async () => {
+  await publicAccount(8861, "report-me");
+  const url = `${ON}/u/report-me`;
+  assert.equal((await report(`${ON}/u/nobody-here`, "other")).status, 404);
+  assert.equal((await report(`${url}?x=1`, "other")).status, 404, "only the page's own address");
+  assert.equal((await report(url, "screenshot")).status, 400, "a site's reason is not a person's");
+  assert.equal((await report(url, "other", OFF)).status, 404, "with the switch off there is no such page");
+
+  const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
+  try {
+    const { context, page } = await open(browser, { id: 8862, login: "a-visitor", view: "phone" });
+    await page.goto(url, { waitUntil: "load" });
+    await page.getByRole("button", { name: "Report this page" }).click();
+    await page.locator('[data-report-reason="impersonation"]').check();
+    await page.locator("[data-report-send]").click();
+    await page.locator("[data-report-thanks]").waitFor();
+    await context.close();
+
+    const own = await open(browser, { id: 8861, login: "report-me", view: "phone" });
+    await own.page.goto(url, { waitUntil: "load" });
+    assert.equal(await own.page.getByRole("button", { name: "Report this page" }).count(), 0, "not on your own page");
+    await own.context.close();
+
+    const admin = await open(browser, { id: ADMIN_ID, login: "e2e-admin", view: "phone" });
+    await admin.page.goto(`${ON}/admin/review`, { waitUntil: "load" });
+    const card = admin.page.locator(`[data-problem-site="${url}"]`);
+    assert.match(await card.innerText(), /\/u\/report-me[\s\S]*It pretends to be someone else/);
+    assert.equal(await card.locator("[data-problem-takedown-link]").getAttribute("href"), "/admin/presence");
+    assert.equal(await card.locator("[data-problem-profile-link]").count(), 0, "there is no /p/ profile for it");
+    await admin.context.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("the admin takes a public page down with a reason and allows it again; only the admin, only from this site", { skip, timeout: 120000 }, async () => {
+  const cookie = await publicAccount(8863, "taken-down");
+  const admin = await adminCookie();
+  const me = await text(ON, "/me", cookie);
+  assert.match(me.html, /It shows your photo, even one you uploaded\. Your LinkedIn and resume files never appear on it\./);
+  const photo = (await api("GET", "/api/presence/profile", undefined, cookie)).body.profile.photo.url;
+  assert.ok((await text(ON, "/u/taken-down")).html.includes(photo), "the public page does show the uploaded photo");
+
+  const post = (body, who, opts) => api("POST", "/api/admin/presence-takedowns", body, who, opts);
+  const down = { action: "take_down", raterId: "gh:8863", reason: "That is not your photo." };
+  assert.equal((await post(down, "")).status, 401);
+  assert.equal((await post(down, cookie)).status, 403);
+  assert.equal((await post(down, admin, { origin: "https://evil.example" })).status, 403);
+  assert.deepEqual((await post({ ...down, reason: "  " }, admin)).body, { error: "no_reason" });
+  assert.equal((await post({ ...down, raterId: "gh:999999" }, admin)).status, 404);
+  assert.equal((await text(ON, "/u/taken-down")).status, 200, "none of those took it down");
+
+  const done = await post(down, admin);
+  assert.equal(done.status, 200);
+  assert.equal(done.body.pages.find((p) => p.raterId === "gh:8863").down.actor, "admin:e2e-admin");
+  for (const who of ["", cookie, admin]) assert.equal((await text(ON, "/u/taken-down", who)).status, 404);
+  assert.equal((await download(photo)).status, 404);
+  assert.equal((await download(photo, cookie)).status, 200);
+  assert.equal((await report(`${ON}/u/taken-down`, "other")).status, 404);
+  const theirs = await text(ON, "/me", cookie);
+  assert.match(theirs.html, /data-testid="taken-down"[^>]*>Your public page was taken down: (<!-- -->)?That is not your photo\./);
+  assert.deepEqual((await api("PATCH", "/api/presence/profile", { visibility: "public" }, cookie)).body, { error: "taken_down" });
+  const kept = await api("PATCH", "/api/presence/profile", { headline: "Still mine." }, cookie);
+  assert.deepEqual([kept.status, kept.body.profile.visibility, kept.body.profile.takenDown], [200, "public", "That is not your photo."]);
+  assert.equal((await api("PATCH", "/api/presence/profile", { visibility: "private" }, cookie)).status, 200);
+  assert.equal((await api("PATCH", "/api/presence/profile", { visibility: "public" }, cookie)).status, 403);
+
+  const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
+  try {
+    const { context, page } = await open(browser, { id: ADMIN_ID, login: "e2e-admin", view: "phone" });
+    await page.goto(`${ON}/admin/presence`, { waitUntil: "load" });
+    const row = page.locator('[data-public-page="taken-down"]');
+    await row.getByRole("button", { name: "Allow taken-down's page again" }).click();
+    // Allowed again while its owner had it private: it leaves the list.
+    await row.waitFor({ state: "detached" });
+    assert.equal((await api("PATCH", "/api/presence/profile", { visibility: "public" }, cookie)).status, 200);
+    assert.equal((await text(ON, "/u/taken-down")).status, 200);
+    await page.reload({ waitUntil: "load" });
+    await row.getByRole("button", { name: "Take down taken-down's page" }).click();
+    await row.getByLabel("Reason (they will see it)").fill("Spam links.");
+    await row.getByRole("button", { name: "Take down", exact: true }).click();
+    await row.locator("[data-down]").waitFor();
+    assert.equal((await text(ON, "/u/taken-down")).status, 404);
+    await context.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("on a phone, long names, links and file names on /me are shown whole", { skip, timeout: 120000 }, async () => {
+  const login = "Alexandra-Montgomery-Developer";
+  const cookie = await publicAccount(8864, login);
+  assert.equal((await api("PATCH", "/api/presence/profile", { links: ["alexandra-montgomery-portfolio.example/work"] }, cookie)).status, 200);
+  assert.equal((await upload("resume", makePdf(["cv"]), "Alexandra Montgomery-Featherstonehaugh Resume 2026 final.pdf", cookie)).status, 200);
+  assert.equal((await upload("linkedin", makeZip(LINKEDIN_EXPORT), "Basic_LinkedInDataExport_12-16-2026.zip", cookie)).status, 200);
+  const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
+  try {
+    const { context, page } = await open(browser, { id: 8864, login, view: "phone" });
+    for (const url of [`${ON}/me`, `${ON}/u/${login}`]) {
+      await page.goto(url, { waitUntil: "load" });
+      await page.locator(".presence-theme h1").first().waitFor();
+      const cut = await page.evaluate(() =>
+        [...document.querySelectorAll(".presence-theme *")]
+          .filter((el) => el.clientWidth > 0 && !el.closest(".sr-only, dialog") && getComputedStyle(el).overflowX !== "visible" && el.scrollWidth > el.clientWidth + 1 && el.textContent.trim())
+          .map((el) => el.textContent.trim())
+      );
+      assert.deepEqual(cut, [], url);
+      assert.equal(await sideways(page), 0, url);
+    }
+    await context.close();
   } finally {
     await browser.close();
   }

@@ -173,7 +173,8 @@ export function PresenceProfile({ initial, initialAudit, rank, publicBase, addHr
   }
 
   const surfaces = surfacesOf(p);
-  const isPublic = p.visibility === "public";
+  const down = p.takenDown;
+  const isPublic = p.visibility === "public" && !down;
   const realPhoto = p.photo.source === "upload";
   const missing = [p.linkedin, p.resume].filter((d) => !d).length;
   const publicUrl = `${publicBase}/u/${p.handle}`;
@@ -193,14 +194,20 @@ export function PresenceProfile({ initial, initialAudit, rank, publicBase, addHr
           </a>
           <a
             href="#privacy"
-            aria-label={`Your profile is ${isPublic ? "public" : "private"}. Go to who can see this.`}
+            aria-label={`Your profile is ${down ? "taken down" : isPublic ? "public" : "private"}. Go to who can see this.`}
             data-testid="visibility-pill"
             className={`ml-auto inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold ${isPublic ? "border-accent bg-accent-soft text-accent" : "border-edge-strong bg-card"}`}
           >
             {isPublic ? <Unlock className="h-3.5 w-3.5" aria-hidden /> : <Lock className="h-3.5 w-3.5" aria-hidden />}
-            {isPublic ? "Public" : "Private"}
+            {down ? "Taken down" : isPublic ? "Public" : "Private"}
           </a>
         </div>
+
+        {down && (
+          <p className="mb-5 break-words rounded-lg border border-edge-strong bg-card px-3 py-2.5 text-sm leading-relaxed lg:mb-8" data-testid="taken-down">
+            Your public page was taken down: {down}
+          </p>
+        )}
 
         <div className="grid grid-cols-1 gap-7 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start lg:gap-16">
           <div className="max-lg:contents lg:sticky lg:top-24 lg:grid lg:grid-cols-1 lg:gap-5">
@@ -220,9 +227,11 @@ export function PresenceProfile({ initial, initialAudit, rank, publicBase, addHr
               <div className="min-w-0 pb-0.5">
                 <p className={sectionEyebrow}>Presence profile</p>
                 <h1 className="mt-2 break-words text-[34px] font-bold leading-[0.98] tracking-tight lg:text-5xl">{p.displayName}</h1>
-                <p className={`mt-2.5 flex items-center gap-1.5 ${mono} text-mute`}>
-                  <SocialIcon path={GH_PATH} className="h-3.5 w-3.5 shrink-0 fill-current" />
-                  <span className="truncate">{p.login} · via GitHub</span>
+                <p className={`mt-2.5 flex items-start gap-1.5 ${mono} text-mute`}>
+                  <SocialIcon path={GH_PATH} className="mt-px h-3.5 w-3.5 shrink-0 fill-current" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    {p.login} <span className="whitespace-nowrap">· via GitHub</span>
+                  </span>
                 </p>
               </div>
             </section>
@@ -339,7 +348,7 @@ export function PresenceProfile({ initial, initialAudit, rank, publicBase, addHr
                           What do you do, in one line?
                         </label>
                         <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                          <input id={lineId} value={line} onChange={(e) => setLine(e.target.value)} maxLength={LIMITS.headline} autoComplete="off" placeholder="e.g. I build AI products end to end." className={input} />
+                          <input id={lineId} value={line} onChange={(e) => setLine(e.target.value)} maxLength={LIMITS.headline} autoComplete="off" placeholder="e.g. I build AI products." className={input} />
                           <button type="submit" disabled={busy === "line" || !line.trim()} className={btnSecondary}>
                             Save
                           </button>
@@ -524,7 +533,7 @@ export function PresenceProfile({ initial, initialAudit, rank, publicBase, addHr
               <section id="privacy" aria-labelledby="privacy-title" className="scroll-mt-24">
                 <p className={sectionEyebrow}>Who can see this</p>
                 <h2 id="privacy-title" className={sectionTitle}>
-                  {isPublic ? "Public. " : "Private. "}
+                  {down ? "Taken down. " : isPublic ? "Public. " : "Private. "}
                   <span className="text-mute">{isPublic ? "Anyone with the link." : "Only you."}</span>
                 </h2>
                 <fieldset className="mt-4 border-t border-ink" disabled={busy === "visibility"}>
@@ -534,7 +543,7 @@ export function PresenceProfile({ initial, initialAudit, rank, publicBase, addHr
                       type="radio"
                       name="visibility"
                       value="private"
-                      checked={!isPublic}
+                      checked={p.visibility !== "public"}
                       onChange={() => void run("visibility", patchProfile({ visibility: "private" }), "Your profile is private.")}
                       className="mt-0.5 h-5 w-5 accent-[var(--pp-line)]"
                     />
@@ -543,17 +552,22 @@ export function PresenceProfile({ initial, initialAudit, rank, publicBase, addHr
                     </b>
                     <span className="col-start-2 text-sm text-ink/85">Nobody else can open this page. It isn&apos;t listed, linked or searchable. Your leaderboard entry stays as it is.</span>
                   </label>
-                  <label className="grid cursor-pointer grid-cols-[26px_minmax(0,1fr)] gap-x-2.5 gap-y-1 border-b border-edge py-4">
+                  <label className={`grid grid-cols-[26px_minmax(0,1fr)] gap-x-2.5 gap-y-1 border-b border-edge py-4 ${down ? "" : "cursor-pointer"}`}>
                     <input
                       type="radio"
                       name="visibility"
                       value="public"
-                      checked={isPublic}
+                      checked={p.visibility === "public"}
+                      disabled={Boolean(down)}
                       onChange={() => void run("visibility", patchProfile({ visibility: "public" }), "Your profile has a public page now.")}
                       className="mt-0.5 h-5 w-5 accent-[var(--pp-line)]"
                     />
                     <b className="text-base font-semibold">Make a public version</b>
-                    <span className="col-start-2 text-sm text-ink/85">A separate, shorter page you can share. Your uploads never appear on it.</span>
+                    <span className="col-start-2 text-sm text-ink/85">
+                      {down
+                        ? "Not possible while your page is taken down."
+                        : "A separate, shorter page you can share. It shows your photo, even one you uploaded. Your LinkedIn and resume files never appear on it."}
+                    </span>
                   </label>
                 </fieldset>
                 <Problem>{problems.visibility}</Problem>
@@ -561,9 +575,9 @@ export function PresenceProfile({ initial, initialAudit, rank, publicBase, addHr
                 {isPublic && (
                   <div className="pt-4" data-testid="public-details">
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <a href={`/u/${p.handle}`} className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-raised px-3 ${mono} text-[12.5px] font-medium`}>
+                      <a href={`/u/${p.handle}`} className={`flex min-h-11 min-w-0 flex-1 basis-56 items-center gap-2 rounded-lg bg-raised px-3 py-2 ${mono} text-[12.5px] font-medium`}>
                         <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                        <span className="truncate" data-testid="public-url">
+                        <span className="min-w-0 [overflow-wrap:anywhere]" data-testid="public-url">
                           {publicUrl.replace(/^https?:\/\//, "")}
                         </span>
                       </a>

@@ -32,6 +32,8 @@ export type PresenceView = {
   publicSurfaces: boolean;
   linkedinGoal: string | null;
   targetRoles: string[];
+  /** The reason the admin took the public page down, or null while it is not down. */
+  takenDown: string | null;
   linkedin: PresenceDocument | null;
   resume: PresenceDocument | null;
 };
@@ -133,7 +135,7 @@ export async function loadOwnPresence(account: PresenceAccount): Promise<Presenc
 
 /**
  * The public profile at /u/<handle> and the account it belongs to, or null
- * (the switch off, no such profile, or a private one). `scores` is what the
+ * (the switch off, no such profile, a private one, or one taken down). `scores` is what the
  * owner chose to show of their latest audit (audit/view.mjs publicScoreView):
  * null unless they ticked "show my presence score" or "show a score per
  * surface", and never more than those numbers.

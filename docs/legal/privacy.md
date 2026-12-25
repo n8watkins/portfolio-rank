@@ -125,6 +125,8 @@ This is what it stores and who sees it.
 - If you make your profile public, people see your name, your one line, your photo and your links.
   Your score shows only if you turn that on.
   Your resume and LinkedIn never appear.
+- Anyone can report a public page to me, and I can take one down.
+  I keep why, when and who did it until you delete your account.
 
 ### What the AI gets
 

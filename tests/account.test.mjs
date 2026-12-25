@@ -15,6 +15,7 @@ import { auditKey } from "../lib/presence/keys.mjs";
 import { deleteOrRemember, retryDeletes } from "../lib/presence/profile/deletes.mjs";
 import { addInvite, isInvited } from "../lib/presence/profile/invites.mjs";
 import { closeObjectKeys, countUpload, deleteClosedObjects, ensureProfile, presenceObjectKeys, putFile, updateProfile } from "../lib/presence/profile/store.mjs";
+import { allowAgain, takeDown } from "../lib/presence/profile/takedown.mjs";
 
 const ME = "gh:101";
 const YOU = "gh:202";
@@ -158,6 +159,8 @@ async function withPresence(db, who, login) {
   await ensureProfile(db, { raterId: who, login });
   await updateProfile(db, who, { display_name: `Name of ${login}`, headline: "One line." });
   await countUpload(db, who);
+  await takeDown(db, { raterId: who, reason: `Reason about ${login}`, actor: "admin:owner" });
+  await allowAgain(db, { raterId: who, actor: "admin:owner" });
   for (const [slot, format, text] of [["photo", "jpeg", null], ["resume", "pdf", `Resume text of ${login}`], ["linkedin", "linkedin-text", `LinkedIn text of ${login}`]]) {
     const { id, key } = fileKey(login, slot);
     await putFile(db, { id, raterId: who, slot, format, objectKey: key, name: `${slot}.${format === "linkedin-text" ? "zip" : format}`, bytes: 10, text });
