@@ -7,15 +7,17 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { briefFor } from "../lib/builder/custom/brief.mjs";
 import { checkSource, checkWords, failures } from "../lib/builder/custom/check.mjs";
+import { readPerson } from "../lib/builder/custom/people.mjs";
 import { finish, makeIdeas, makePage } from "../lib/builder/custom/make.mjs";
 import { Budget, costOf, createAsk, MODELS, mostItCanCost } from "../lib/builder/custom/model.mjs";
 import { embedFonts, fillContacts, latinFaces, readFonts, takeHtml } from "../lib/builder/custom/page.mjs";
 import { ideasPrompt, pagePrompt, reviewPrompt, screenPrompt } from "../lib/builder/custom/prompts.mjs";
 
 const PEOPLE = new URL("../lib/builder/custom/people/", import.meta.url);
-const person = (name) => JSON.parse(fs.readFileSync(new URL(`${name}.json`, PEOPLE), "utf8"));
+const person = (name) => readPerson(fileURLToPath(new URL(`${name}.json`, PEOPLE)));
 const brief = briefFor(person("wren"));
 const whats = (problems, level = "fail") => problems.filter((p) => p.level === level).map((p) => p.what).join("\n");
 
@@ -23,18 +25,18 @@ const doc = (body, head = "") => `<!doctype html><html lang="en"><head><title>Wr
 const GOOD = doc(`<h1>Wren Okafor</h1><h2>Handover</h2><h2>Pill Song</h2><a href="mailto:{{email}}">{{email}}</a>`);
 
 test("every invented person makes a complete brief", () => {
-  for (const f of fs.readdirSync(PEOPLE)) {
+  for (const f of fs.readdirSync(PEOPLE).filter((x) => x.endsWith(".json"))) {
     const b = briefFor(person(f.replace(".json", "")));
     assert.deepEqual(b.errors, [], f);
     assert.ok(b.titles.length >= 2 && b.links.length, f);
   }
 });
 
-test("the three needed answers are needed, and the rest are not", () => {
+test("the four needed answers are needed, and the rest are not", () => {
   const p = person("wren");
-  assert.equal(briefFor({ ...p, answers: {} }).errors.length, 3);
-  const { knownFor, proudest, outsideWork } = p.answers;
-  assert.deepEqual(briefFor({ ...p, answers: { knownFor, proudest, outsideWork } }).errors, []);
+  assert.equal(briefFor({ ...p, answers: {} }).errors.length, 4);
+  const { field, knownFor, proudest, outsideWork } = p.answers;
+  assert.deepEqual(briefFor({ ...p, answers: { field, knownFor, proudest, outsideWork } }).errors, []);
 });
 
 test("no prompt holds a contact value or a hidden field", () => {
@@ -46,6 +48,44 @@ test("no prompt holds a contact value or a hidden field", () => {
   const sent = JSON.stringify([ideasPrompt(b), screenPrompt(b, d), pagePrompt(b, d, GOOD), reviewPrompt(b, d, GOOD, [], [])]);
   assert.ok(sent.includes("{{email}}"));
   for (const secret of ["wren@example.org", "github.com/wren-example\\\"", "Hidden Project", "555 0100"]) assert.ok(!sent.includes(secret), secret);
+});
+
+test("the field limits how wild a page may be", () => {
+  const wild = (field) => briefFor({ ...person("wren"), answers: { ...person("wren").answers, field, wild: "crazy" } }).answers.wild;
+  assert.equal(wild("tech"), "bold");
+  assert.equal(wild("art"), "crazy");
+});
+
+test("pictures: the model sees each beside its token, and only code puts the file in", async () => {
+  const b = briefFor(person("dana"));
+  const d = { name: "x", style: "sleek" };
+  assert.deepEqual(b.pictures.map((p) => [p.token, p.id]), [["{{picture_1}}", "loadline"], ["{{picture_2}}", "fieldnote"], ["{{picture_3}}", "tidydates"]]);
+  for (const content of [ideasPrompt(b), screenPrompt(b, d), pagePrompt(b, d, GOOD)]) {
+    assert.equal(content.filter((c) => c.type === "image").length, 3);
+    assert.ok(!content.some((c) => c.type === "text" && /base64|There is no picture/.test(c.text)));
+  }
+  assert.match(JSON.stringify(ideasPrompt(brief)), /There is no picture of Handover, Pill Song\. Never draw a pretend screenshot/);
+  const page = doc(`<h1>Dana Whitlock</h1><img src="{{picture_1}}"><img src="{{picture_2}}"><img src="{{picture_2}}">`);
+  const { html, source, problems } = await finish(page, b);
+  assert.equal(source, page);
+  assert.ok(html.includes(`<img src="data:image/jpeg;base64,`));
+  assert.match(whats(problems), /picture_2\}\} is written 2 times[\s\S]*picture of Tidy Dates is not on the page/);
+  assert.doesNotMatch(whats(problems), /Loadline|KB/);
+});
+
+test("a picture the builder cannot use is an error, not a silent gap", () => {
+  const p = person("dana");
+  p.content.projects[0].screenshot = "data:image/png;base64,aGVsbG8=";
+  assert.match(briefFor(p).errors.join(), /project picture is not a PNG/);
+});
+
+test("ideas: one of each kind, or three of the kind they picked", async () => {
+  const answer = (...styles) => async () => ({ directions: styles.map((style) => ({ style })), favourite: 9 });
+  assert.equal((await makeIdeas(answer("drawn", "sleek", "immersive", "work"), brief)).favourite, 1);
+  await assert.rejects(makeIdeas(answer("sleek", "sleek", "immersive", "work"), brief), /got sleek, sleek/);
+  const picked = briefFor({ ...person("wren"), answers: { ...person("wren").answers, style: "sleek" } });
+  assert.equal((await makeIdeas(answer("sleek", "sleek", "sleek"), picked)).directions.length, 3);
+  assert.match(JSON.stringify(ideasPrompt(picked)), /exactly three directions/);
 });
 
 test("a page is taken out of an answer, and contacts are filled in escaped", () => {
@@ -171,20 +211,21 @@ const run = async (...answers) => {
 };
 const BROKEN = GOOD.replace("<h1>", "BROKEN<h1>");
 
-test("a good page is still shown to the model once", async () => {
+test("a good page is still shown to the model, which can say it looks right", async () => {
   const { asked, made } = await run(GOOD, "LOOKS RIGHT");
   assert.deepEqual(asked.map((q) => q.stage), ["page", "review 1"]);
   assert.ok(asked[1].content.some((c) => c.type === "image"));
   assert.ok(made.ok && made.html.includes("wren@example.org"));
 });
 
-test("a broken page is repaired, at most twice, and the better version is kept", async () => {
+test("a page gets a second look, a third only while something fails, and the better version is kept", async () => {
   const mended = await run(BROKEN, BROKEN, GOOD);
   assert.ok(mended.made.ok);
-  const stuck = await run(BROKEN, BROKEN, BROKEN, GOOD);
-  assert.equal(stuck.asked.length, 3);
+  assert.equal((await run(GOOD, GOOD, GOOD, GOOD)).asked.length, 3);
+  const stuck = await run(BROKEN, BROKEN, BROKEN, BROKEN, GOOD);
+  assert.equal(stuck.asked.length, 4);
   assert.equal(stuck.made.ok, false);
-  const worse = await run(GOOD, BROKEN);
+  const worse = await run(GOOD, BROKEN, "LOOKS RIGHT");
   assert.ok(worse.made.ok && !worse.made.html.includes("BROKEN"));
 });
 
@@ -194,8 +235,8 @@ test("a review that fails keeps the page already paid for", async () => {
   assert.match(made.notes[0], /over budget/);
 });
 
-test("ideas must be three; a page answer must be a page", async () => {
-  await assert.rejects(makeIdeas(async () => ({ directions: [{}] }), brief), /asked for 3 directions, got 1/);
+test("ideas must be complete; a page answer must be a page", async () => {
+  await assert.rejects(makeIdeas(async () => ({ directions: [{}] }), brief), /asked for directions in sleek, immersive, work, drawn, got none/);
   await assert.rejects(run("Sorry, no."), /no HTML document/);
   assert.equal(failures((await finish(GOOD, brief)).problems), 0);
 });

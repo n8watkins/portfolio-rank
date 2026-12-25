@@ -4,7 +4,8 @@
 // Nothing here is part of the site: no switch, no route, nothing published.
 //
 //   ... people                              who there is to try it with
-//   ... directions --person ines            three ideas, each with a working first screen
+//   ... directions --person ines            an idea for each kind of page, with working first screens
+//   ... directions --person ines --style sleek   three ideas of one kind
 //   ... page --run DIR --pick 2             the whole page from one of them
 //   ... compare --cap 50                    every person with every model, names hidden
 //   ... open --run DIR                      look at a run's pages in the safety box, and vote
@@ -24,8 +25,10 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { startBox } from "../lib/builder/custom/box.mjs";
 import { briefFor } from "../lib/builder/custom/brief.mjs";
+import { STYLES } from "../lib/builder/custom/kinds.mjs";
 import { finish, makeIdeas, makePage, makeScreen, openLook } from "../lib/builder/custom/make.mjs";
 import { Budget, createAsk, DEFAULT_MODEL, MODELS } from "../lib/builder/custom/model.mjs";
+import { readPerson } from "../lib/builder/custom/people.mjs";
 import { PROMPT_VERSION } from "../lib/builder/custom/prompts.mjs";
 import { reviewPage, shuffled } from "../lib/builder/custom/review.mjs";
 
@@ -38,6 +41,7 @@ const { values: opt, positionals } = parseArgs({
   options: {
     person: { type: "string", multiple: true },
     model: { type: "string", multiple: true },
+    style: { type: "string" },
     run: { type: "string" },
     pick: { type: "string" },
     cap: { type: "string" },
@@ -56,13 +60,15 @@ const write = (f, data) => {
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(f, typeof data === "string" || Buffer.isBuffer(data) ? data : `${JSON.stringify(data, null, 2)}\n`);
 };
-const allPeople = () => fs.readdirSync(PEOPLE).map((f) => f.replace(/\.json$/, ""));
+const allPeople = () => fs.readdirSync(PEOPLE).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, ""));
 
 /** A person by name from people/, or a path to a file of the same shape. */
 function readBrief(name) {
   const f = name.endsWith(".json") ? name : path.join(PEOPLE, `${name}.json`);
   if (!fs.existsSync(f)) stop(`No person "${name}". There are: ${allPeople().join(", ")}`);
-  const brief = briefFor(readJson(f));
+  if (opt.style && !Object.hasOwn(STYLES, opt.style)) stop(`No kind of page "${opt.style}". There are: ${Object.keys(STYLES).join(", ")}`);
+  const person = readPerson(f);
+  const brief = briefFor(opt.style ? { ...person, answers: { ...person.answers, style: opt.style } } : person);
   if (brief.errors.length) stop(`${name}: ${brief.errors.join("; ")}`);
   return brief;
 }
@@ -79,7 +85,8 @@ const models = () => {
   if (wrong.length) stop(`No model "${wrong[0]}". There are: ${Object.keys(MODELS).join(", ")}`);
   return named;
 };
-const launch = () => chromium.launch({ headless: true, args: ["--mute-audio"], ...(process.env.BUILDER_CHROMIUM ? { executablePath: process.env.BUILDER_CHROMIUM } : {}) });
+// The last three draw WebGL without a graphics card, so an immersive page can be seen and photographed.
+const launch = () => chromium.launch({ headless: true, args: ["--mute-audio", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"], ...(process.env.BUILDER_CHROMIUM ? { executablePath: process.env.BUILDER_CHROMIUM } : {}) });
 const runDir = () => {
   if (!opt.run || !fs.existsSync(opt.run)) stop("Give the run's folder, such as --run builder-runs/2026-12-24-ines");
   return path.resolve(opt.run);
@@ -106,11 +113,11 @@ async function directions() {
   const ideas = await makeIdeas(ask, brief);
   write(path.join(dir, "ideas.json"), { person, model, prompt: PROMPT_VERSION, ...ideas });
   say(`\n${ideas.sentence}\n`);
-  ideas.directions.forEach((d, i) => say(`${i + 1}. ${d.name}: ${d.idea}`));
+  ideas.directions.forEach((d, i) => say(`${i + 1}. ${STYLES[d.style].label}. ${d.name}: ${d.idea}`));
   const browser = await launch();
   const { look, close } = await openLook(browser);
   try {
-    // One lost screen should not lose the other two.
+    // One lost screen should not lose the others.
     const results = await Promise.allSettled(
       ideas.directions.map(async (d, i) => {
         const source = await makeScreen(ask, brief, d);

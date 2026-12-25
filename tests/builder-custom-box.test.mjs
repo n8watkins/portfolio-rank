@@ -148,8 +148,15 @@ const WORDS = "<h1>Wren Okafor</h1><h2>Handover</h2><h2>Pill Song</h2>";
 test("a clean page passes the browser checks and is photographed on both sizes", async () => {
   const { problems, shots } = await eye.look(doc(`${WORDS}<button style="width:80px;height:44px" onclick="this.textContent='Open'">More</button>`), brief);
   assert.deepEqual(problems.filter((p) => p.level === "fail"), []);
-  assert.deepEqual(shots.map((s) => s.name), ["desktop", "phone"]);
+  assert.deepEqual(shots.map((s) => s.name), ["desktop", "desktop-pressed-1", "phone"]);
+  assert.match(shots[1].label, /just after pressing "More"/);
   assert.ok(shots.every((s) => Buffer.from(s.data, "base64").subarray(0, 2).toString("hex") === "ffd8"));
+});
+
+test("a page that moves by itself is photographed again later", async () => {
+  const { problems, shots } = await eye.look(doc(`${WORDS}<i style="display:block;width:200px;height:200px;background:#c00;animation:go 9s linear">x</i>`, "<style>@keyframes go{to{translate:900px}}@media(prefers-reduced-motion:reduce){i{animation:none!important}}</style>"), brief);
+  assert.deepEqual(problems.filter((p) => p.level === "fail"), []);
+  assert.deepEqual(shots.map((s) => s.name), ["desktop", "desktop-moment-1", "desktop-moment-2", "phone"]);
 });
 
 test("the browser checks find what a person would trip over", async () => {
