@@ -74,7 +74,7 @@ export function PublicProfile({ view, rank, scores, own }: { view: PublicPresenc
           </div>
         </div>
         <div className="mt-6 grid grid-cols-1 gap-4">
-          {view.headline && <p className="text-[19px] leading-snug text-pretty">{view.headline}</p>}
+          {view.headline && <p className="text-[19px] leading-snug text-pretty [overflow-wrap:anywhere]">{view.headline}</p>}
           <LinksRow login={view.login} links={view.links} />
           {scores && <PublicScores scores={scores} />}
           {rank && <RankBlock rank={rank} />}

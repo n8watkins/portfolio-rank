@@ -830,3 +830,20 @@ test("on a phone, long names, links and file names on /me are shown whole", { sk
     await browser.close();
   }
 });
+
+test("a one line written without spaces wraps on a phone, on the public page and on /me", { skip, timeout: 120000 }, async () => {
+  const id = 8872;
+  const cookie = await publicAccount(id, "long-line");
+  assert.equal((await api("PATCH", "/api/presence/profile", { headline: "x".repeat(100) }, cookie)).status, 200);
+  const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
+  try {
+    for (const where of ["/u/long-line", "/me"]) {
+      const { context, page } = await open(browser, { id, login: "long-line", view: "phone" });
+      await page.goto(`${ON}${where}`, { waitUntil: "load" });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), VIEWS.phone.width, `${where} does not scroll sideways`);
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});

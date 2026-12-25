@@ -239,7 +239,7 @@ export function PresenceProfile({ initial, initialAudit, rank, publicBase, addHr
             {/* ---------------- who you are: one line, links, rank ---------------- */}
             <div className="order-3 grid grid-cols-1 gap-4">
               {p.headline ? (
-                <p className="text-[17px] leading-snug">
+                <p className="text-[17px] leading-snug [overflow-wrap:anywhere]">
                   <span data-testid="headline">{p.headline}</span>
                   <button type="button" onClick={() => setOpen("edit")} aria-label="Edit your name and one line" className="ml-1 inline-grid h-8 w-8 place-items-center align-middle text-mute hover:text-ink">
                     <Pencil className="h-4 w-4" aria-hidden />
