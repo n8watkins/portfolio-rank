@@ -101,7 +101,8 @@ export async function POST(req: Request) {
   const base = (process.env.AUTH_URL || SITE_URL).replace(/\/$/, "");
   const mail = signInEmail(`${base}/signin/email?t=${token}`);
   const gate = await emailGate(db(), { via: "mailroom" });
-  const sent = await gate.send({ kind: "signin", to: email, ...mail, key: `signin-${token.slice(0, 16)}` });
+  // The key is an opaque id of this one request.
+  const sent = await gate.send({ kind: "signin", to: email, ...mail, key: `signin-${keyed("signin-mail", token).slice(0, 16)}` });
   if (!sent.sent) {
     console.error(JSON.stringify({ event: "signin_email_not_sent", reason: String(sent.reason ?? "").replace(/[^\s@]+@[^\s@]+/g, "[email]") }));
     return fail(sent.reason === "cap:recipient" ? "rate_limited" : "email_unavailable", sent.reason === "cap:recipient" ? 429 : 503);
