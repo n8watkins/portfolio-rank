@@ -3,6 +3,7 @@
 // error reports through.
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 
@@ -39,4 +40,17 @@ test("the CSP refuses inline event handlers and plugins", async () => {
   const csp = res.headers.get("content-security-policy") ?? "";
   assert.match(csp, /(^|; )script-src-attr 'none'(;|$)/);
   assert.match(csp, /(^|; )object-src 'none'(;|$)/);
+});
+
+test("the not-found and error pages send \"Browse portfolios\" to Browse", async () => {
+  const html = await (await fetch(`${BASE}/zz-no-such-page`)).text();
+  assert.match(html, /<a[^>]*href="\/browse"[^>]*>Browse portfolios<\/a>/);
+  // The error page shows only when a page fails to draw, so its source is read.
+  const source = fs.readFileSync(new URL("../app/error.tsx", import.meta.url), "utf8");
+  assert.match(source, /<Link href=\{ROUTES\.browse \?\? "\/browse"\}[^>]*>\s*Browse portfolios/);
+});
+
+test("the permissions header names no feature current browsers warn about", async () => {
+  const policy = (await fetch(`${BASE}/zz-no-such-page`)).headers.get("permissions-policy") ?? "";
+  assert.equal(policy, "camera=(), microphone=(), geolocation=()");
 });
