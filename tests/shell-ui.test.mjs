@@ -271,7 +271,10 @@ test("/removed on a desktop: a long reason wraps instead of squeezing the name a
   await page.goto(BASE + "/removed");
   const summary = page.locator("main summary");
   if (await summary.count()) await summary.click();
-  const narrowest = await page.locator("main li > div:first-child").evaluateAll((names) => Math.min(...names.map((n) => n.getBoundingClientRect().width)));
-  assert.ok(narrowest >= 150, `every row keeps room for the name, the narrowest has ${narrowest}px`);
+  // A short name is narrow by itself; one that is cut off must still have had a fair share of the row.
+  const squeezed = await page.locator("main li > div:first-child p").evaluateAll((lines) =>
+    lines.filter((p) => p.scrollWidth > p.clientWidth && p.clientWidth < 150).map((p) => `${p.textContent} (${p.clientWidth}px)`)
+  );
+  assert.deepEqual(squeezed, [], "no name or address is cut off in a sliver of its row");
   await context.close();
 });
