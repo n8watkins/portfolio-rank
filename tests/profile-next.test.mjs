@@ -356,11 +356,11 @@ test("CLAIMS_ENABLED gates claims alone: on, claims by code and the re-check ope
   assert.match(wrangler, /"CLAIMS_ENABLED": "true"/);
   assert.match(wrangler, /"GAMES_V2": "true"/);
   assert.match(fs.readFileSync(path.join(root, "next.config.ts"), "utf8"), /\["GAMES_V2", "RANKING_V2", "TOOLS_ENABLED", "CLAIMS_ENABLED"\]/);
-  // Every claim route and screen asks the flag, never GAMES_V2 (only the re-grade does).
+  // Every claim route and screen asks the flag, never GAMES_V2.
   for (const f of ["app/api/owner/verify/route.ts", "app/api/recheck/route.ts", "app/claim/page.tsx", "lib/profile-next/load.ts"]) {
     const src = fs.readFileSync(path.join(root, f), "utf8");
     assert.match(src, /@\/lib\/claims\/flag\.mjs/, `${f} reads the flag`);
-    assert.ok(!/gamesEnabled\(\)/.test(src) || f === "app/claim/page.tsx", `${f} doesn't ask the games`);
+    assert.ok(!/gamesEnabled\(\)/.test(src), `${f} doesn't ask the games`);
   }
 });
 

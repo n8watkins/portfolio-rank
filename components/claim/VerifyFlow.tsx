@@ -48,8 +48,9 @@ async function post(body: unknown): Promise<{ ok: boolean; body: Record<string, 
  * your portfolio" is on): a file at the site's root or a meta tag on its home
  * page, each checked once when you press Verify. A GitHub Pages site of your
  * own account is verified at once. Then the usual owner tools (ClaimFlow).
+ * `page`: the site's page here, or null while it has none.
  */
-export function VerifyFlow({ url, name, domain, hero }: { url: string; name: string; domain: string; hero: string | null }) {
+export function VerifyFlow({ url, name, domain, hero, page }: { url: string; name: string; domain: string; hero: string | null; page: string | null }) {
   const session = useClientSession();
   // An email sign-in can't claim (the API takes GitHub accounts only), so nothing is asked of it.
   const emailAccount = session !== "loading" && session !== null && session.provider === "email";
@@ -84,8 +85,8 @@ export function VerifyFlow({ url, name, domain, hero }: { url: string; name: str
     };
   }, [session, url]);
 
-  // Proven: the owner's tools (re-grade, hide the grade, remove).
-  if (v?.verified) return <ClaimFlow url={url} name={name} domain={domain} hero={hero} />;
+  // Proven: the owner's tools (check again, hide the grade, remove).
+  if (v?.verified) return <ClaimFlow url={url} name={name} domain={domain} hero={hero} page={page} recheck />;
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6 sm:py-16">

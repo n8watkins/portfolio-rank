@@ -53,17 +53,20 @@ const ERRORS: Record<string, string> = {
 const errorText = (b: Record<string, unknown>) => ERRORS[String(b.error)] ?? "That didn't work. Try again in a moment.";
 
 /**
- * Claim a listed portfolio (GAMES_V2, /api/owner/claims and
- * /api/owner/actions): sign in with GitHub; the claim is verified at once
- * when the site links to github.com/<login>, else with a meta tag (or a
- * review by hand); then the
- * owner can ask for a re-grade, hide the grade, or remove the portfolio.
+ * Claim a listed portfolio (/api/owner/claims and /api/owner/actions): sign
+ * in with GitHub; the claim is verified at once when the site links to
+ * github.com/<login>, else with a meta tag (or a review by hand); then the
+ * owner can check the site again, hide its grade or remove it.
+ * `recheck`: "Check again" exists (/api/recheck, only with claims by code
+ * on, lib/claims/flag.mjs). `page`: the site's page here, or null while it
+ * has none (a site that is not working).
  */
-export function ClaimFlow({ url, name, domain, hero, regrade = true }: { url: string; name: string; domain: string; hero: string | null; /** Re-grades are offered only while the games are on (GAMES_V2). */ regrade?: boolean }) {
+export function ClaimFlow({ url, name, domain, hero, page = null, recheck = false }: { url: string; name: string; domain: string; hero: string | null; page?: string | null; recheck?: boolean }) {
   const session = useClientSession();
   const [current, setStep] = useState<Step>("loading");
   const [claim, setClaim] = useState<Claim | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [confirmText, setConfirmText] = useState("");
@@ -135,7 +138,7 @@ export function ClaimFlow({ url, name, domain, hero, regrade = true }: { url: st
     } else setError(r.body.reason === "unreachable" ? `We couldn't open ${domain} just now. Try again in a moment.` : "We didn't find the tag on the home page yet. Check it's inside <head> and deployed, then try again.");
   };
 
-  const act = async (action: "regrade" | "hide_grade" | "show_grade" | "remove" | "cancel_remove") => {
+  const act = async (action: "hide_grade" | "show_grade" | "remove" | "cancel_remove") => {
     setBusy(true);
     setError("");
     setNote("");
@@ -145,7 +148,20 @@ export function ClaimFlow({ url, name, domain, hero, regrade = true }: { url: st
     const state = r.body.state as Claim["state"];
     setClaim((c) => (c ? { ...c, state } : c));
     if (action === "remove" || action === "cancel_remove") setStep(ownerStep({ ...(claim as Claim), state }));
-    if (action === "regrade") setNote((r.body.regrade as { queued?: boolean } | undefined)?.queued === false ? "A re-grade is already waiting for this site." : "Re-grade requested. A fresh grade follows, at most once a week.");
+  };
+
+  // Every check of the site again, at most once an hour; the answer says in words how it went, or why not.
+  const checkAgain = async () => {
+    setBusy(true);
+    setRechecking(true);
+    setError("");
+    setNote("");
+    const r = await post("/api/recheck", { url });
+    setBusy(false);
+    setRechecking(false);
+    const said = typeof r.body.message === "string" ? r.body.message : "";
+    if (r.ok) setNote(said || "Re-checked.");
+    else setError(said || errorText(r.body));
   };
 
   const login = session && session !== "loading" ? session.login : "";
@@ -185,8 +201,8 @@ export function ClaimFlow({ url, name, domain, hero, regrade = true }: { url: st
               Claim {domain}
             </h1>
             <p className="mt-2 text-mute">
-              Claiming lets you remove your portfolio from PortfolioRank{regrade ? ", hide its grade, or ask for a re-grade" : " or hide its grade"}. We tie it to your GitHub
-              account, the same way removal requests already work.
+              Claiming lets you remove your portfolio from PortfolioRank or hide its grade. We tie it to your GitHub account, the same way
+              removal requests already work.
             </p>
             {emailAccount && (
               <p role="note" className="mt-3 rounded-lg bg-raised p-3 text-sm">
@@ -309,16 +325,21 @@ export function ClaimFlow({ url, name, domain, hero, regrade = true }: { url: st
             <h1 id="claim-t" className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
               Manage {domain}
             </h1>
-            <ul className="mt-6 grid gap-3">
-              {regrade && (
+            {page && (
+              <a href={page} className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold underline decoration-edge-strong underline-offset-4 hover:decoration-accent sm:min-h-0">
+                See its page <ArrowRight className="h-4 w-4" aria-hidden />
+              </a>
+            )}
+            <ul className={`${page ? "mt-3 sm:mt-6" : "mt-6"} grid gap-3`}>
+              {recheck && (
                 <li className="flex flex-wrap items-center gap-4 rounded-xl border border-edge p-4">
-                  <RefreshCw className="h-5 w-5 shrink-0 text-mute" aria-hidden />
+                  <RefreshCw className={`h-5 w-5 shrink-0 text-mute ${rechecking ? "animate-spin" : ""}`} aria-hidden />
                   <span className="min-w-0 flex-1 basis-28 text-sm">
-                    <span className="block font-semibold">Request a re-grade</span>
-                    <span className="block text-mute">After a change to your site. Once a week at most.</span>
+                    <span className="block font-semibold">Check again</span>
+                    <span className="block text-mute">After a change to your site: runs every check on it now. At most once an hour.</span>
                   </span>
-                  <button type="button" disabled={busy} onClick={() => act("regrade")} className={btnSecondary}>
-                    Re-grade
+                  <button type="button" disabled={busy} onClick={checkAgain} className={btnSecondary}>
+                    {rechecking ? "Checking, about a minute" : "Check again"}
                   </button>
                 </li>
               )}
@@ -329,7 +350,7 @@ export function ClaimFlow({ url, name, domain, hero, regrade = true }: { url: st
                     Hide the grade
                   </span>
                   <span className="block text-mute">
-                    {claim.removable ? "Your site stays listed and in face-offs; the tier and report are hidden from others." : "Your site stays listed and in face-offs; the tier and report are hidden from others. First, add a meta tag to your site."}
+                    Your site stays listed and in face-offs; its page stops showing the report, score and tier.{claim.removable ? "" : " First, add a meta tag to your site."}
                   </span>
                 </span>
                 <button
@@ -391,7 +412,7 @@ export function ClaimFlow({ url, name, domain, hero, regrade = true }: { url: st
               One more check: prove {domain} is yours
             </h1>
             <p className="mt-2 text-mute">
-              A link to your GitHub profile is enough to ask for a re-grade, but sites link collaborators&apos; and template authors&apos; profiles too. Hiding the grade, removing the site or cancelling a removal asks for proof only its owner can add: put this line inside the &lt;head&gt; of {domain}&apos;s home page, deploy, then check.
+              A link to your GitHub profile is not enough here, as sites link collaborators&apos; and template authors&apos; profiles too. Hiding the grade, removing the site or cancelling a removal asks for proof only its owner can add: put this line inside the &lt;head&gt; of {domain}&apos;s home page, deploy, then check.
             </p>
             <pre className="mt-4 whitespace-pre-wrap rounded-lg bg-raised p-3 font-mono text-[12.5px] [overflow-wrap:anywhere]">{claim.meta.tag}</pre>
             <div className="mt-4 flex flex-wrap gap-2">
