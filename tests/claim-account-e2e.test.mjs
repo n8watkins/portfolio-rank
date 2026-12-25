@@ -160,7 +160,9 @@ test("/profile with no sites: one line that points to /add and /claim", { skip }
   }
 });
 
-test("/profile says when a claimed site is being removed, is removed, or is no longer on the list", { skip }, async () => {
+test("/profile says when a claimed site is being removed, is removed, or is no longer on the list", { skip }, async (t) => {
+  // The test files share one database: a removal left waiting here would be carried out by another file.
+  t.after(() => db.execute({ sql: "DELETE FROM portfolio_owner WHERE url IN (?, ?)", args: [REVIEW, UNPROVEN] }));
   const owner = "gh:8825";
   const now = new Date();
   const gone = "https://claim-account-e2e-not-listed.dev";
