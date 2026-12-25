@@ -1,13 +1,11 @@
 import feed from "@/data/feed.json";
 import { db } from "@/lib/db";
-import { cached } from "@/lib/cache";
 import { hiddenUrls } from "@/lib/roster";
 import { shotBases } from "@/lib/shots";
-import { domainOf, shotUrl, whyFor, type Why } from "@/lib/leaderboard";
+import { countedVotes, domainOf, shotUrl, whyFor, type Why } from "@/lib/leaderboard";
 import { readTierMeta, standingOf, topRows } from "@/lib/tiers-db.mjs";
 import { placingRating, sameStanding, sharedPlaces } from "@/lib/tiers.mjs";
 import { formatPoints } from "@/lib/check-points.mjs";
-import { COUNTED_RATER } from "@/lib/ranking/vote-log.mjs";
 import { ownerMarks } from "@/lib/ownership/same-site.mjs";
 import { isProvisional } from "@/lib/tiers-copy";
 
@@ -71,19 +69,7 @@ export async function rankedSites(limit = 100, { fresh = false } = {}): Promise<
   return { sites, total: m?.n ?? sites.length, updatedAt: typeof m?.at === "string" ? m.at : null };
 }
 
-/**
- * People's votes that count, all time: the votes the ranking replays
- * (lib/ranking/vote-log.mjs COUNTED_RATER), so practice votes and the
- * retired AI judge's rows are left out. A count over the vote log, so an
- * hour in the cache (docs/COSTS.md section C).
- */
-export async function countedVotes(): Promise<number> {
-  const { n } = await cached<{ n: number }>("tiers", "counted-votes", { ttlMs: 60 * 60 * 1000 }, async () => {
-    const r = await db().execute({ sql: "SELECT COUNT(*) AS n FROM votes WHERE rater_type = ?", args: [COUNTED_RATER] });
-    return { n: Number(r.rows[0]?.n ?? 0) };
-  });
-  return n;
-}
+export { countedVotes };
 
 export type RankedRow = RankedSite & { shot: string; why: Why | null };
 export type RankedBoard = {
