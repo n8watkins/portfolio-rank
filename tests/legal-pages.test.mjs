@@ -70,6 +70,22 @@ test("the promises: checking adds a site, removal any time, backups expire in 35
   assert.ok(terms.includes("Checking a site adds it to PortfolioRank; you can ask for removal at any time"));
 });
 
+test("email sign-in has its own section, and the page no longer says an account's age decides votes", async () => {
+  const privacy = seen(await (await fetch(BASE + "/privacy")).text());
+  assert.ok(privacy.includes("If you sign in with an email link"));
+  for (const line of source("privacy.md", "If you sign in with an email link")) assert.ok(privacy.includes(line), line);
+  assert.ok(privacy.includes("only after you sign in with GitHub or an email link"));
+  assert.ok(privacy.includes("your GitHub username (or your email address, for an email account)"));
+  // app/api/rank/route.ts: a new GitHub account's votes count from the first day; lib/rater.ts gates claims and owner actions only.
+  assert.doesNotMatch(privacy, /whether a vote counts/);
+  assert.ok(privacy.includes("when a minimum account age is set. It doesn't affect your votes."));
+  // The times the page states are the code's.
+  const { TOKEN_TTL_MS } = await import("../lib/signin/store.mjs");
+  const { EMAIL_SENDS_DAYS } = await import("../pipeline/retention.mjs");
+  assert.ok(privacy.includes(`The link works once, for ${TOKEN_TTL_MS / 60000} minutes.`));
+  assert.ok(privacy.includes(`email counts after ${EMAIL_SENDS_DAYS} days.`));
+});
+
 test("the footer on every page links the three policies; the pages fit a phone", async () => {
   const context = await browser.newContext({ viewport: { width: 375, height: 800 } });
   const page = await context.newPage();
@@ -119,8 +135,8 @@ const ROWS = [
 const CORRECTED = [
   ["the auto-open setting, whether the face-off shows scores and which audit fixes you ticked as done.", "the auto-open setting and whether the face-off shows scores."],
   ["how many pairs you can draw or audits you can run. A profile and its audits are keyed the same way", "how many pairs you can draw."],
-  ["I don't store the email or display name GitHub gives me when you sign in. A profile stores your GitHub username", "I don't store your GitHub email or display name in the database."],
-  ["whether a vote counts, or whether you can claim or manage a portfolio or run an audit, when a minimum account age is set.", "whether a vote counts, or whether you can claim or manage a portfolio, when a minimum account age is set."],
+  ["or your GitHub email addresses as they are. A profile stores your GitHub username", "or your GitHub email addresses as they are."],
+  ["whether you can manage a portfolio or run an audit, when a minimum account age is set.", "whether you can manage a portfolio, when a minimum account age is set."],
   ["For its rankings and posts, PortfolioRank only works with portfolios", "PortfolioRank only works with portfolios"],
   ["complete within 35 days, apart from what Anthropic keeps", "complete within 35 days."],
   ["With a profile, the file also has your profile, the text read out of your uploads, your audits and your invitation", "while you were signed in."],
