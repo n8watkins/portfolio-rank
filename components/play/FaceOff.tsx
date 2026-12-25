@@ -36,11 +36,14 @@ const domainOf = (url: string) => {
 
 /**
  * How the crowd leans: the chance the face-off's ratings give each side
- * (ELO's expected score), as a share of people who'd pick it. Pairs rarely
- * repeat among thousands of sites, so a count of votes on this exact pair
- * would almost never say anything.
+ * (ELO's expected score), and shown as that, not as a count of people. Pairs
+ * rarely repeat among thousands of sites, so a count of votes on this exact
+ * pair would almost never say anything.
  */
 const shareOf = (mine: number, theirs: number) => Math.round(100 / (1 + Math.pow(10, (theirs - mine) / 400)));
+
+/** What the percentage on a card is, in the words a visitor reads. */
+const CHANCE = "chance of a pick, going by vote ratings";
 
 const leanOf = (share: number) => (share > 50 ? "with" : share < 50 ? "under" : "even");
 const LEAN = { with: "With the crowd.", under: "You picked the underdog.", even: "A dead heat for the crowd." } as const;
@@ -82,7 +85,7 @@ function Share({ pct, mine, k }: { pct: number; mine: boolean; k: string }) {
         </Burst>
       )}
       <span className="block text-3xl font-bold tabular-nums sm:text-4xl">{n}%</span>
-      <span className="block text-xs text-white/80">of people would pick this</span>
+      <span className="block text-xs text-white/80">{CHANCE}</span>
       <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-white/20" aria-hidden>
         <span className={`bar-fill block h-full rounded-full ${mine ? "bg-fill" : "bg-white/70"}`} style={{ width: `${pct}%` }} />
       </span>
@@ -317,7 +320,7 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
           </ol>
         </div>
         <span className="flex items-center gap-4 text-sm text-mute">
-          <span className="flex items-center gap-1.5" title="Picked the side most people would">
+          <span className="flex items-center gap-1.5" title="Picked the side with the higher vote rating">
             <Users className="h-4 w-4" aria-hidden /> <span className="font-semibold text-ink tabular-nums">{agreed}</span> with the crowd
           </span>
           <span className="flex items-center gap-1.5">
@@ -431,12 +434,13 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-2 p-2.5 sm:flex-nowrap sm:p-4">
                   <span className="w-full min-w-0 sm:w-auto sm:flex-1">
                     <span className="block truncate font-semibold">{e.name}</span>
-                    <span className="block truncate text-xs text-mute sm:text-sm">
-                      {domainOf(e.url)}
+                    {/* On a phone the rating has its own line: beside the domain it would cut one of them off. */}
+                    <span className="block text-xs text-mute sm:truncate sm:text-sm">
+                      <span className="block truncate sm:inline">{domainOf(e.url)}</span>
                       {(showScores || pick !== null) && (
-                        <span className="tabular-nums">
-                          {" "}
-                          · ELO {Math.round(e.elo)}
+                        <span className="block tabular-nums sm:inline">
+                          <span className="max-sm:hidden"> · </span>
+                          {e.votes > 0 ? `Vote rating ${Math.round(e.elo)}` : "No votes yet"}
                         </span>
                       )}
                     </span>
@@ -472,7 +476,7 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
 
       {/* Results, errors and loading, announced without moving focus. */}
       <p role="status" aria-live="polite" className="sr-only">
-        {busy && !pair ? "Loading a pair" : pick && pair && shares ? `You picked ${pair[pick].name}. ${shares[pick]}% of people would pick it. ${LEAN[leanOf(shares[pick])]}` : (note ?? "")}
+        {busy && !pair ? "Loading a pair" : pick && pair && shares ? `You picked ${pair[pick].name}. ${shares[pick]}% ${CHANCE}. ${LEAN[leanOf(shares[pick])]}` : (note ?? "")}
       </p>
 
       {!finished && !gated && (pair || loadError) && (
