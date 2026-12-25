@@ -768,7 +768,7 @@ export async function runHealthCheck({
   const mark = (c) => (marksCols.has(c) ? `m.${c}` : "NULL");
   const rowSql = (where) =>
     `SELECT p.url, p.status, p.reason, p.health, p.health_reason, p.health_fails, p.health_first_fail_at, p.health_checked_at,
-            p.final_url, CASE WHEN json_valid(p.facts) THEN json_extract(p.facts, '$.final_url') END AS facts_final_url,
+            p.final_url, p.retry_at, CASE WHEN json_valid(p.facts) THEN json_extract(p.facts, '$.final_url') END AS facts_final_url,
             ${RUBRIC_TOKEN("p")} AS rubric_token, CASE WHEN ${NEVER_SHOWN_SQL("p")} THEN 1 ELSE 0 END AS never_shown,
             CASE WHEN ${NOT_PORTFOLIO("p")} THEN 1 ELSE 0 END AS not_portfolio,
             CASE WHEN ${OPEN_CASE_SQL("p")} THEN 1 ELSE 0 END AS open_case,
@@ -1030,8 +1030,11 @@ export async function runHealthCheck({
     const goneNow = next.health === "down" && str(row?.health) !== "down";
     const backNow = next.health !== "down" && str(row?.health) === "down";
     const purgeState = goneNow ? PURGE_GONE : backNow ? PURGE_BACK : 0;
-    // A passing site whose last capture failed gets recaptured on the next sync.
-    const retryNow = r.ok === true && row && String(row.status) !== "live";
+    // A passing site whose last capture failed gets recaptured on the next sync when the pass is news: it has
+    // no retry date (it was waiting for this pass, ./roster.mjs dueForCapture), or it was failing until now.
+    // Any other pass leaves the date the capture's backoff set (captureRetryAt).
+    const retryNow =
+      r.ok === true && row && String(row.status) !== "live" && (row.retry_at == null || ["suspect", "down"].includes(String(row.health ?? "")));
     // Signals only from a page that loaded; otherwise the last ones stay. Low signals change nothing about
     // the site (owner's default, 2026-11-23): it stays listed, recorded as one the code could not read.
     const signals = r.signals

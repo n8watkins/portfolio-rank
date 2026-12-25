@@ -1233,6 +1233,52 @@ test("review 3.9: the nightly run writes no marks row for a healthy site", async
   assert.equal(Number((await db.execute("SELECT COUNT(*) AS n FROM health_marks")).rows[0].n), 0);
 });
 
+// ---------------------------------------------------------------------------
+// The capture's retry date
+
+/** A listed site whose last capture failed, waiting until `retryAt`. */
+const failedCapture = (db, url, retryAt) => db.execute({ sql: "UPDATE portfolios SET status = 'error', reason = 'capture timed out after 200s', retry_at = ? WHERE url = ?", args: [retryAt, url] });
+
+test("a passing check leaves a failed capture's retry date alone, so its backoff stands night after night", async () => {
+  const url = "https://slow-capture.example";
+  const { db, nightly } = await setup([url]);
+  const later = at(T0 + 16 * D).toISOString();
+  await failedCapture(db, url, later);
+  await nightly(T0);
+  await nightly(T0 + D);
+  assert.equal(await col(db, url, "health"), "live");
+  assert.equal(await col(db, url, "retry_at"), later);
+  assert.deepEqual(await dueForCapture(db, [{ url }], at(T0 + D)), []);
+});
+
+test("a passing check gives a failed capture with no retry date one, so it is captured again", async () => {
+  const url = "https://no-date.example";
+  const { db, nightly } = await setup([url]);
+  await failedCapture(db, url, null);
+  await nightly(T0);
+  assert.equal(await col(db, url, "retry_at"), await col(db, url, "health_checked_at"));
+});
+
+test("a site back from suspect or down is captured again at once, whatever its retry date", async () => {
+  const suspect = "https://was-suspect.example";
+  const down = "https://was-down.example";
+  const { db, w, nightly, hourly } = await setup([suspect, down]);
+  w.mode.set(suspect, "paused");
+  await nightly(T0);
+  assert.equal(await col(db, suspect, "health"), "suspect");
+  await setHealth(db, down, "down", "HTTP 402: deployment paused", T0 - 3 * D, 3);
+  const later = at(T0 + 16 * D).toISOString();
+  await failedCapture(db, suspect, later);
+  await failedCapture(db, down, later);
+  w.mode.set(suspect, "ok");
+  await hourly(T0 + D);
+  await nightly(T0 + D + H);
+  assert.deepEqual([await col(db, suspect, "health"), await col(db, down, "health")], ["live", "live"]);
+  // The date of the check that saw each come back: the hourly re-check for the one, the nightly run for the other.
+  assert.equal(await col(db, suspect, "retry_at"), at(T0 + D).toISOString());
+  assert.equal(await col(db, down, "retry_at"), at(T0 + D + H).toISOString());
+});
+
 test("review 3.10: every reader of the ladder's marks goes through VALID_MARKS", () => {
   const files = ["pipeline/not-working.mjs", "pipeline/exclusions.mjs", "pipeline/health.mjs", "pipeline/roster.mjs", "pipeline/recheck.mjs", "app/admin/alerts/page.tsx"];
   const src = files.map((f) => fs.readFileSync(f, "utf8")).join("\n");
