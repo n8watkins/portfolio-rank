@@ -60,6 +60,13 @@ test("How grading works is drawn again every five minutes, so its count is today
   assert.match(cache, /s-maxage=300\b/);
 });
 
+test("/add says before anything is added that a rank comes only after a person has looked", async () => {
+  const html = (await (await fetch(`${BASE}/add`)).text()).replaceAll("<!-- -->", "");
+  const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+  assert.ok(main.includes("It gets a rank only after a person has looked at it"), "beside the form");
+  assert.match(main, /After a person has looked at it, it starts where its code score puts it/);
+});
+
 test("/removed shows the newest 50 and keeps every other one behind a button that needs no script", async () => {
   const excluded = JSON.parse(fs.readFileSync(new URL("../data/excluded.json", import.meta.url), "utf8"));
   const listed = excluded.filter((e) => typeof e === "object" && e?.url && e.kind !== "owner_request");

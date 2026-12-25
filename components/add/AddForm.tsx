@@ -136,7 +136,7 @@ export function AddForm({ initialUrl = "" }: { initialUrl?: string }) {
         </p>
       )}
       <p id={`${id}-note`} className="mt-2.5 text-xs text-mute">
-        Free, no account. Your site is added to PortfolioRank; its page stays unlisted and out of search engines until it joins the face-offs.
+        Free, no account. It gets a rank only after a person has looked at it; until then its page is unlisted and out of search engines.
       </p>
       {turnstile}
       {needsTick && (

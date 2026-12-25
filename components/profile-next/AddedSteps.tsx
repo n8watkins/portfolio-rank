@@ -31,8 +31,8 @@ function faceOffStep(s: AddedState): Step {
   if (s.review === "declined")
     return { title: "Not in the face-offs", text: "It was not added to the lists, so it stays unlisted. Its checks and this page stay here.", state: "next" };
   return {
-    title: s.review === "waiting" ? "Waiting for a check" : "In the face-offs",
-    text: "Once PortfolioRank checks it is a portfolio, it starts where its code score puts it, and people's votes move it from there.",
+    title: s.review === "waiting" ? "Waiting for a person to look" : "In the face-offs",
+    text: "It gets a rank only after a person has looked at it: it starts where its code score puts it, and people's votes move it from there.",
     state: s.review === "waiting" ? "now" : "next",
   };
 }

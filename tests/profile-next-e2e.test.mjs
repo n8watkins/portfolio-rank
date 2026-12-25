@@ -312,7 +312,7 @@ test("a site added through the tools and not in the face-offs shows \"?\", as to
   assert.equal(res.status, 200);
   const main = mainOf(html);
   assert.ok(main.includes("Not ranked yet"), "not ranked");
-  assert.ok(main.includes("Its code score comes with its first measure, and then it joins the face-offs."));
+  assert.ok(main.includes("Its code score comes with its first measure; a person then looks at it before it gets a rank."));
   // Its steps: checked, then tonight's capture, then the face-offs; and who can see the page.
   assert.ok(main.includes('data-added-stage="waiting"') && main.includes("Waiting to be measured"), "its capture is waiting");
   assert.ok(main.includes("anyone with the link can open it"), "unlisted, not private");
@@ -330,7 +330,7 @@ test("an added site with its checks saved and no capture yet shows its code scor
   assert.ok(main.includes('data-added-stage="waiting"'));
   assert.ok(main.includes("data-code-estimate") && main.includes("Estimated code score"), "labelled an estimate");
   assert.ok(main.includes("An estimate: the checks that need the browser visit count at the typical value"));
-  assert.ok(main.includes("Once it is checked, it joins the face-offs where its code score puts it"));
+  assert.ok(main.includes("It gets a rank only after a person has looked at it, starting where its code score puts it."));
 });
 
 test("an added site the nightly run captured waits for the owner's OK, its code score no longer an estimate", { skip }, async () => {
@@ -338,7 +338,7 @@ test("an added site the nightly run captured waits for the owner's OK, its code 
   assert.equal(res.status, 200);
   const main = mainOf(html);
   assert.ok(main.includes('data-added-stage="measured"') && main.includes('data-added-review="waiting"'));
-  assert.ok(main.includes(">Measured") && main.includes("Waiting for a check"));
+  assert.ok(main.includes(">Measured") && main.includes("Waiting for a person to look"));
   assert.ok(main.includes("Code score") && !main.includes("data-code-estimate") && !main.includes("Estimated code score"));
   assert.ok(main.includes("Not ranked yet"), "not in the face-offs until it is listed");
 });
