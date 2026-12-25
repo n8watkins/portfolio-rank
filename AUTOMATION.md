@@ -352,7 +352,7 @@ These alerts set `everyDays`: the same one is not emailed again until that many 
 ### Polls
 
 Owner decision of 2026-11-10 ([docs/DECISIONS.md](docs/DECISIONS.md#polls)): one poll a week that people vote on, written from PortfolioRank's data.
-The back end is built; the poll card on home and the `/polls` page come with the redesign.
+The back end, the poll card on home and the `/polls` page are built.
 
 - **Weeks:** each poll owns one Pacific week, Monday 00:00 to the next Monday 00:00 ([lib/polls/week.mjs](lib/polls/week.mjs)); its id is that Monday's date.
 - **Kinds:** `hero` (two real screenshots side by side, "Which hero section is better?", options Left and Right with the portfolio's URL) and `text` (2 to 4 written options).
@@ -386,9 +386,9 @@ A poll is `{ id, kind, question, detail, opensAt, closesAt, status, total, optio
 
 ### Content engine
 
-The automatic blog's back end ([docs/CONTENT-ENGINE.md](docs/CONTENT-ENGINE.md), [pipeline/content/engine.mjs](pipeline/content/engine.mjs)), built and off.
+The automatic blog's back end ([docs/CONTENT-ENGINE.md](docs/CONTENT-ENGINE.md), [pipeline/content/engine.mjs](pipeline/content/engine.mjs)), built and in draft mode.
 
-- **The switch:** the Worker variable `CONTENT_MODE`: "off" (the default in both environments; the stage does no post work), "dry-run" (drafts stay private, status `draft`) or "publish" (posts go live at the next 08:00 Pacific); only the owner sets "publish".
+- **The switch:** the Worker variable `CONTENT_MODE`: "off" (what an unset value means; the stage does no post work), "dry-run" (what `wrangler.jsonc` sets: drafts stay private, status `draft`) or "publish" (posts go live at the next 08:00 Pacific); only the owner sets "publish".
   It is the ceiling for the owner's Automation panel on `/admin/blog` (on or off, nights, drafts a week up to `CONTENT_DRAFTS_PER_WEEK`, review or publish, a topic queue), saved in the database and read by every night; unreadable settings mean no drafts ([docs/CONTENT-ENGINE.md](docs/CONTENT-ENGINE.md#automation)).
 - **Schedule:** Sunday night picks the week's 2 ideas and a reserve (one request, or none when there is only one idea); Monday and Wednesday nights each draft one post for Tuesday and Thursday; a dropped or deferred draft is made up on a later night of the week.
 - **A draft:** facts from code, then the write request, the claim judgement (only with Tavily results; the final review lists the outside claims) and the final review; at most two revisions, then it is stored as `dropped` with its failed checks; about 3 to 9 requests when it passes, never more than its batch has left.
@@ -401,7 +401,7 @@ The automatic blog's back end ([docs/CONTENT-ENGINE.md](docs/CONTENT-ENGINE.md),
 ## Games, badges, claims, live stats and reports (built, on)
 
 Owner decisions of 2026-11-10 ([docs/DECISIONS.md](docs/DECISIONS.md#games-badges-and-claims)).
-The back end is built in [lib/games](lib/games); the screens come with the redesign (branch `preview/redesign`).
+The back end is built in [lib/games](lib/games); the games are played at `/play`.
 Every route below answers 404 unless the Worker variable `GAMES_V2` is `"true"` (`wrangler.jsonc`, `"true"` since 2026-12-14); the end-to-end tests run with it on.
 
 - **Who plays:** the signed-in account (`gh:<id>`), else the guest's signed `pr_anon` cookie (issued on a guest's first write).

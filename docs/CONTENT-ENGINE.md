@@ -2,7 +2,7 @@
 
 The design of PortfolioRank's automatic blog.
 The owner answered every decision on 2026-11-10 with the recommended option; they are marked **Owner decision** below and collected at the end.
-The back end (plan steps 2 and 4 to 8) is built and switched off (`CONTENT_MODE` "off"); see "What is built" at the end.
+The back end (plan steps 2 and 4 to 8) is built and runs in draft mode (`CONTENT_MODE` "dry-run"); see "What is built" at the end.
 The blog pages (step 3) and the owner's review are built ("Review and publish").
 It turns the content engine plan, the security review, the Gemini budget page and the decisions in [DECISIONS.md](DECISIONS.md) into one buildable design, trimmed to what the owner asked for: "don't overbuild".
 
@@ -262,7 +262,7 @@ Owner decision of 2026-11-11: the engine writes drafts, the owner approves each 
 - **Links to portfolios** go to the portfolio's PortfolioRank page (`/p/<url>`), which links on to the site (owner, 2026-11-12; [lib/content/portfolio-links.mjs](../lib/content/portfolio-links.mjs)): the engine stores a new post with every `[Name](site_url)` of a portfolio on its fact sheet pointing at our page (after the checks, which still check and load the site itself), and the article renderer sends any link that matches a portfolio we list (`data/feed.json`, the list `/p/` answers for) to its page, so older posts link the same way; a stored `/p/` link to a portfolio no longer listed opens the site instead of a 404.
   Outside sources keep their own addresses.
 - **More articles:** under a post, up to 3 other published posts, those sharing the most tags first, then the newest (`morePosts` in [lib/content/blog.mjs](../lib/content/blog.mjs)).
-  There is no newsletter sign-up yet: the newsletter is planned (DECISIONS.md "A weekly newsletter") but has no back end here, in mailroom (which is transactional only) or elsewhere, so the post page shows none rather than a form that goes nowhere.
+  A newsletter sign-up sits after the post, or beside it on a wide screen, and shows only while the newsletter is live; Kit keeps the readers and sends each new post ([AUTOMATION.md](../AUTOMATION.md#newsletter)).
 - **The pages** are ISR with a 5-minute revalidate, so a published post is on `/blog`, its tag pages and the feed within 5 minutes of its publish time, and anonymous visitors cost no database read in between; the sitemap lists posts once a day.
   Drafts and unpublished posts are a 404 on `/blog/[slug]`; their images (`/blog/media/<post id>/<slot>`) are served only to the admin, and a live post's images are public and cached for a day.
 
@@ -395,7 +395,7 @@ The owner chose every recommended option:
 
 ## What is built
 
-The back end, in dry-run shape and switched off (`CONTENT_MODE` "off" in both Worker environments).
+The back end runs in draft mode (`CONTENT_MODE` "dry-run" in `wrangler.jsonc`, since 2026-11-11).
 
 | Part | Where |
 | --- | --- |

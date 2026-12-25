@@ -2,10 +2,10 @@
 // every listed site every night (owner, 2026-11-16: daily, not weekly), and
 // hourly on the sites whose re-check is due (./recheck.mjs).
 // For every site on the list it checks that the site loads, isn't parked or
-// for sale, isn't blank, isn't a duplicate of another entry, and wasn't graded
-// "not a portfolio"; redirects to another domain are reported as moves (and
-// possible hijacks) for a person to look at. One bad check never removes
-// anything, and no failed check ever writes a row to the owner's review queue:
+// for sale, isn't blank and isn't a duplicate of another entry; redirects to
+// another domain are reported as moves (and possible hijacks) for a person to
+// look at. One bad check never removes anything, and no failed check ever
+// writes a row to the owner's review queue:
 //
 //   every failed check, whatever its kind (the site does not answer: paused
 //   hosting, a deleted deployment, a dead domain, a refused connection, an

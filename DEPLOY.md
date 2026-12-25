@@ -53,7 +53,7 @@ There is no staging site (removed 2026-11-22, [docs/DECISIONS.md](docs/DECISIONS
 These were first written for "grade my portfolio", the old visitor grader, which is retired (owner, 2026-12-13); the bot check and email they set up serve the other forms.
 Each one is safe on its own.
 
-1. **Turnstile widget** (done 2026-11-10: the widget `PortfolioRank` exists and `TURNSTILE_SECRET_KEY` is on the Worker; the site key `0x4AAAAAAF8GDSY7kmBfRpoD` goes into `wrangler.jsonc` with the redesign).
+1. **Turnstile widget** (done 2026-11-10: the widget `PortfolioRank` exists and `TURNSTILE_SECRET_KEY` is on the Worker; the public site key `0x4AAAAAAF8GDSY7kmBfRpoD` is in `lib/site.ts`).
    An agent couldn't create it: the Cloudflare connection lacks write access to Turnstile.
    In the Cloudflare dashboard, open Turnstile, Add widget: name `PortfolioRank`, hostnames `portfoliorank.dev`, `portfoliorank.n8builds.dev` and `localhost`, widget mode **Managed**, no pre-clearance.
    The pages render it with `appearance: "interaction-only"` and execution on page load, so most visitors never see it; the actions are `poll-vote`, `report-email`, `signin-email` and `newsletter`.
@@ -63,9 +63,9 @@ Each one is safe on its own.
    pass-env pipe portfolio-rank/TURNSTILE_SECRET_KEY -- npx wrangler secret put TURNSTILE_SECRET_KEY
    ```
    From then on every report-email request and poll vote needs a Turnstile token, so the forms must render the widget before this goes on in production.
-   Put the public site key in `wrangler.jsonc` as the variable `TURNSTILE_SITE_KEY` in the redesign's pull request, where the pages read it.
+   The pages read the public site key from `lib/site.ts`, so `wrangler.jsonc` needs nothing for it.
 2. **Email sender:** nothing to set up for the sender itself: `n8builds.dev` is onboarded for Cloudflare Email Sending (Wren sends from it), and the Worker sends from `portfoliorank@n8builds.dev` through its `send_email` binding `SEND_EMAIL`.
-   Check after the first deploy that the domain still shows as onboarded under Email, Email Sending in the dashboard; sending is in beta with a daily limit for new accounts, which the gate's caps (100 a day) stay under.
+   Check after the first deploy that the domain still shows as onboarded under Email, Email Sending in the dashboard; sending is in beta with a daily limit for new accounts, and the gate caps the site at 300 emails a day (`lib/email/gate.mjs`).
 3. **Owner alerts by email:** your verified address is the Worker secret `OWNER_EMAIL` (sends to it are free).
    It is a secret, not a `vars` entry, so a deploy keeps it and the address stays out of the repository: `pass-env pipe portfolio-rank/OWNER_EMAIL -- npx wrangler secret put OWNER_EMAIL` (set on production 2026-11-13).
 

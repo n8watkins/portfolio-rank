@@ -11,8 +11,8 @@
 //                         discovery-trial-cleanup, group discovery_trial),
 //                         applied at once by RULE through the same path as
 //                         the owner's Confirm: off the list, tiers and boards
-//                         now, and the weekly health run moves it to
-//                         data/excluded.json. Each row has Undo on the page.
+//                         now, and the health run's weekly export moves it
+//                         to data/excluded.json. Each row has Undo on the page.
 //   listed, not on the site yet (its data pull request hasn't been synced):
 //                         left alone and reported; run again after the sync.
 //   cleared or waiting (approved, review, pending): `held`, so it is never
