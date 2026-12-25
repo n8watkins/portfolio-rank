@@ -87,7 +87,7 @@ export default async function ProfilePage() {
         <div className="py-4">
           <h1 className="text-3xl font-bold tracking-tight">My profile</h1>
           <p className="mt-1 text-sm text-mute">
-            Signed in as <span className="font-semibold">{session.login}</span>.
+            Signed in as <span className="font-semibold [overflow-wrap:anywhere]">{session.login}</span>.
           </p>
         </div>
 

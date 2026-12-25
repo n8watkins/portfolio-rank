@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { codeClaimsEnabled } from "@/lib/claims/flag.mjs";
 import { controlProof, listClaims, ownerState } from "@/lib/games/claims.mjs";
 import { profilePath } from "@/lib/profile";
-import { loadPublicProfile } from "@/lib/profile-next/public";
+import { loadClaimableProfile } from "@/lib/profile-next/public";
 import { toolsEnabled } from "@/lib/tools/server";
 
 // "Your sites" on My profile: what this account claimed, and where each claim
@@ -22,8 +22,11 @@ async function siteOf(claim: Claim, owner: string) {
   const claimPage = `/claim?url=${encodeURIComponent(claim.url)}`;
   const site = { url: claim.url, name: shortAddress(claim.url), href: null as string | null, finish: null as string | null };
   if (state.removedAt) return { ...site, words: "Removed" };
-  // A site without a public page (not working, or no longer listed) is still managed on its claim page.
-  site.href = (await loadPublicProfile(claim.url)) ? profilePath(claim.url) : claimPage;
+  // An address that left the list has no page to link to: /claim would not find it either.
+  const profile = await loadClaimableProfile(claim.url);
+  if (!profile) return { ...site, words: "Not on the list" };
+  // A site that is not working has no public page; it is still managed on its claim page.
+  site.href = profile.gone ? claimPage : profilePath(claim.url);
   // The claim pages' own rule (app/api/owner/verify): with claims by code on, only proof of control makes it yours.
   const yours = claim.status === "verified" && (!codeClaimsEnabled() || (await controlProof(db(), { url: claim.url, owner })));
   if (yours) return { ...site, words: state.removeAfter ? "Yours, set to be removed" : "Yours" };

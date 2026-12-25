@@ -13,7 +13,7 @@ import { chromium } from "playwright";
 import { listedSites } from "./helpers/sites.mjs";
 import { sessionCookie } from "./helpers/session.mjs";
 import { SESSION_VERSION } from "../lib/session-version.mjs";
-import { openClaim, setClaimStatus } from "../lib/games/claims.mjs";
+import { getClaim, openClaim, setClaimStatus } from "../lib/games/claims.mjs";
 import { REVOCATION_TTL_MS } from "../lib/session-revocation.mjs";
 
 const BASE = process.env.E2E_BASE_URL;
@@ -39,7 +39,7 @@ after(() => browser?.close());
 
 /** An email account's session (lib/signin), which claims don't take. */
 async function emailCookie() {
-  const token = { raterId: "em:Qrstuvwxyzabcdef", login: "someone.with.a.long.address@example-mail.com", provider: "email", sub: "em:Qrstuvwxyzabcdef", sv: SESSION_VERSION };
+  const token = { raterId: "em:Qrstuvwxyzabcdef", login: "someone.with.a.very.long.address.indeed@an-example-mail-provider.com", provider: "email", sub: "em:Qrstuvwxyzabcdef", sv: SESSION_VERSION };
   return `authjs.session-token=${await encode({ token, secret: process.env.AUTH_SECRET, salt: "authjs.session-token", maxAge: 3600 })}`;
 }
 
@@ -128,6 +128,17 @@ test("/profile lists the sites this account claimed, each with where it stands, 
     await fits(page, width, "profile-sites");
     await context.close();
   }
+  // The owner's tools on the narrowest phone: the words keep a readable column, the buttons drop below them.
+  for (const width of PHONES) {
+    const { context, page } = await windowOf(width, cookie);
+    await page.goto(`${BASE}${claimPath(YOURS)}`, { waitUntil: "load" });
+    await page.getByText("Request a re-grade").waitFor({ timeout: 20000 });
+    for (const words of await page.locator("section[aria-labelledby=claim-t] li > span").all()) {
+      assert.ok((await words.boundingBox()).width >= 110, `the words are not squeezed at ${width}`);
+    }
+    await fits(page, width, "claim-manage");
+    await context.close();
+  }
   // Private: never kept by a cache for someone else.
   const res = await fetch(`${BASE}/profile`, { headers: { cookie } });
   assert.match(res.headers.get("cache-control") ?? "", /private.*no-store/);
@@ -147,6 +158,25 @@ test("/profile with no sites: one line that points to /add and /claim", { skip }
       await context.close();
     }
   }
+});
+
+test("/profile says when a claimed site is being removed, is removed, or is no longer on the list", { skip }, async () => {
+  const owner = "gh:8825";
+  const now = new Date();
+  const gone = "https://claim-account-e2e-not-listed.dev";
+  for (const url of [REVIEW, UNPROVEN, gone]) await openClaim(db, { url, owner, login: "removals", token: "tok_removals_aaaaaaaaaaaa", now });
+  await setClaimStatus(db, { claim: await getClaim(db, { url: REVIEW, owner }), status: "verified", method: "file", actor: owner, now });
+  await db.execute({ sql: "INSERT INTO portfolio_owner (url, hide_grade, remove_after, removed_by, updated_at) VALUES (?, 0, ?, ?, ?)", args: [REVIEW, new Date(Date.now() + 86_400_000).toISOString(), owner, now.toISOString()] });
+  await db.execute({ sql: "INSERT INTO portfolio_owner (url, hide_grade, removed_at, updated_at) VALUES (?, 0, ?, ?)", args: [UNPROVEN, now.toISOString(), now.toISOString()] });
+  const { context, page } = await windowOf(390, await sessionCookie({ id: 8825, login: "removals" }));
+  await page.goto(`${BASE}/profile`, { waitUntil: "load" });
+  const row = (url) => page.locator("section[aria-labelledby=your-sites] li").filter({ hasText: hostOf(url) });
+  for (const [url, words, links] of [[REVIEW, "Yours, set to be removed", 1], [UNPROVEN, "Removed", 0], [gone, "Not on the list", 0]]) {
+    assert.equal((await row(url).locator("span").last().textContent()).trim(), words, url);
+    assert.equal(await row(url).getByRole("link").count(), links, `links for ${url}`);
+  }
+  await fits(page, 390, "profile-removals");
+  await context.close();
 });
 
 test("deleting an account from Settings signs it out and takes the GitHub name off the claim record", { skip }, async () => {

@@ -313,7 +313,7 @@ export function ClaimFlow({ url, name, domain, hero, regrade = true }: { url: st
               {regrade && (
                 <li className="flex flex-wrap items-center gap-4 rounded-xl border border-edge p-4">
                   <RefreshCw className="h-5 w-5 shrink-0 text-mute" aria-hidden />
-                  <span className="min-w-0 flex-1 text-sm">
+                  <span className="min-w-0 flex-1 basis-28 text-sm">
                     <span className="block font-semibold">Request a re-grade</span>
                     <span className="block text-mute">After a change to your site. Once a week at most.</span>
                   </span>
@@ -324,7 +324,7 @@ export function ClaimFlow({ url, name, domain, hero, regrade = true }: { url: st
               )}
               <li className="flex flex-wrap items-center gap-4 rounded-xl border border-edge p-4">
                 <EyeOff className="h-5 w-5 shrink-0 text-mute" aria-hidden />
-                <span className="min-w-0 flex-1 text-sm">
+                <span className="min-w-0 flex-1 basis-28 text-sm">
                   <span id="hide-label" className="block font-semibold">
                     Hide the grade
                   </span>
@@ -355,7 +355,7 @@ export function ClaimFlow({ url, name, domain, hero, regrade = true }: { url: st
               </li>
               <li className="flex flex-wrap items-center gap-4 rounded-xl border border-down/40 p-4">
                 <Trash2 className="h-5 w-5 shrink-0 text-down" aria-hidden />
-                <span className="min-w-0 flex-1 text-sm">
+                <span className="min-w-0 flex-1 basis-28 text-sm">
                   <span className="block font-semibold">Remove from PortfolioRank</span>
                   <span className="block text-mute">
                     {claim.removable ? "Takes it off the leaderboard, games and browse, for good, a day after you ask." : "Takes it off the leaderboard, games and browse, for good. First, add a meta tag to your site."}
