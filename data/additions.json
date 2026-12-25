@@ -140,11 +140,6 @@
     "source": "review"
   },
   {
-    "name": "Prem Thatikonda",
-    "url": "https://premthatikonda.xyz",
-    "source": "review"
-  },
-  {
     "name": "Rakesh Kumar Gupta",
     "url": "https://rakesh.arcavio.com",
     "source": "review"
@@ -155,7 +150,7 @@
     "source": "review"
   },
   {
-    "name": "Aaabaad Al Aziz",
+    "name": "Redoyanul Haque",
     "url": "https://red1-for-hek.vercel.app",
     "source": "review"
   },
@@ -280,11 +275,6 @@
     "source": "review"
   },
   {
-    "name": "Aaabad Aziz",
-    "url": "https://red1-for-hek-demo.vercel.app/",
-    "source": "review"
-  },
-  {
     "name": "Siddharth",
     "url": "https://sudosidd.dev",
     "source": "review"
@@ -298,9 +288,8 @@
   },
   {
     "name": "Cristian Cezar Moisés",
-    "url": "https://ccm.securityops.com.br",
-    "source": "left_community_list",
-    "left_on": "2026-08-02"
+    "url": "https://cristiancezarmoises.com",
+    "source": "moved"
   },
   {
     "name": "Anadi Sharma",
@@ -342,9 +331,8 @@
   },
   {
     "name": "Sudev Thapa Magar",
-    "url": "https://www.sudevmagar.tech",
-    "source": "left_community_list",
-    "left_on": "2026-10-19"
+    "url": "https://portfolio-sudevmagar.vercel.app",
+    "source": "moved"
   },
   {
     "name": "Aathif Zahir",
@@ -380,17 +368,13 @@
   },
   {
     "name": "Emmanuel Alabi",
-    "url": "https://emjjkk.tech",
-    "tagline": "CS Student | Full Stack Web/App",
-    "source": "left_community_list",
-    "left_on": "2026-11-02"
+    "url": "https://www.thrsday.me",
+    "source": "moved"
   },
   {
     "name": "Aprameya Kannan",
-    "url": "https://aprameyak.vercel.app",
-    "tagline": "Software Engineer",
-    "source": "left_community_list",
-    "left_on": "2026-11-16"
+    "url": "https://aprameyakannan.com",
+    "source": "moved"
   },
   {
     "name": "Cole Emeruche",
@@ -400,10 +384,8 @@
   },
   {
     "name": "Mihir Das",
-    "url": "https://getmihir.com",
-    "tagline": "Full Stack Web Developer | Reactjs | Typescript | Node Js | Ai Enthusiast",
-    "source": "left_community_list",
-    "left_on": "2026-11-16"
+    "url": "https://mihirdas.io",
+    "source": "moved"
   },
   {
     "name": "Hanan Bhatti",
@@ -428,13 +410,6 @@
   {
     "name": "Nicolas Nguyen",
     "url": "https://www.nic-nguyen.com",
-    "source": "left_community_list",
-    "left_on": "2026-11-16"
-  },
-  {
-    "name": "Redoyanul Haque",
-    "url": "https://www.redoyanulhaque.me",
-    "tagline": "AI Engineer | Full Stack Developer | Python Programmer",
     "source": "left_community_list",
     "left_on": "2026-11-16"
   },
@@ -531,9 +506,8 @@
   },
   {
     "name": "Shubham Gaur",
-    "url": "https://shubhamessier.github.io/portfolio",
-    "source": "left_community_list",
-    "left_on": "2026-11-30"
+    "url": "https://gaurshubham-com.vercel.app",
+    "source": "moved"
   },
   {
     "name": "Walter Veriza",
