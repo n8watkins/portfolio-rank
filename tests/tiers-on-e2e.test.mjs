@@ -19,10 +19,14 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { createClient } from "@libsql/client";
+import { chromium } from "playwright";
 import { listedSites } from "./helpers/sites.mjs";
 import { migrate } from "../lib/schema.mjs";
 import { ensureRosterSchema } from "../pipeline/roster.mjs";
 import { ensureGamesSchema } from "../lib/games/schema.mjs";
+import { ensurePollsSchema } from "../lib/polls/schema.mjs";
+import { pollWeek } from "../lib/polls/week.mjs";
+import { insertPoll } from "../pipeline/polls.mjs";
 import { refreshTiers } from "../lib/tiers-store.mjs";
 import { applyFaceoff, readTierMeta, standingOf, topRows } from "../lib/tiers-db.mjs";
 import { formatPoints } from "../lib/check-points.mjs";
@@ -105,6 +109,12 @@ before(async () => {
   await db.execute({ sql: "INSERT INTO portfolio_owner (url, hide_grade, updated_at) VALUES (?, 1, datetime('now'))", args: [expected[1].url] });
   // A practice vote, which is not counted.
   await db.execute({ sql: "INSERT INTO votes (winner, loser, rater_type, rater_id) VALUES (?, ?, 'anon', 'practice')", args: [expected[2].url, expected[0].url] });
+
+  // Ratings for the votes-only board, with two ties: one leader, three equal, two equal.
+  await db.batch([1600, 1550, 1550, 1550, 1500, 1500].map((elo, i) => ({ sql: "INSERT INTO ratings (url, elo, votes) VALUES (?, ?, 2)", args: [SITES[i].url, elo] })), "write");
+  // This week's poll, built into the home page with no votes.
+  await ensurePollsSchema(db);
+  await insertPoll(db, { week: pollWeek(new Date()), kind: "text", question: "Dark or light portfolio?", options: [{ label: "Dark" }, { label: "Light" }], source: "code", now: Date.now() });
 
   const port = await freePort();
   const env = { ...process.env, RANKING_V2: "true", NEXT_DIST_DIR: DIST, LOCAL_DB_FILE: file, PORT: String(port) };
@@ -243,6 +253,37 @@ test("the board of people's votes alone stays at /top/votes, labelled Votes only
   assert.match(main, /<h1[^>]*>Votes only<\/h1>/);
   assert.ok(main.includes("Ranked by ELO from people's face-off votes alone, with no code checks."));
   assert.match(main, /<a href="\/top"[^>]*>/);
+  // The same count as /top: the votes that count, not the practice vote in the log.
+  const text = main.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/\s+([.,])/g, "$1");
+  assert.ok(text.includes("0 people's votes counted."), text.slice(0, 400));
+  assert.ok(!text.includes("votes cast."));
+  // An equal ELO shares a place, named once above the tie, and only a place one site holds has a trophy.
+  assert.deepEqual([...main.matchAll(/data-shared-place="(\d+)"/g)].map((m) => Number(m[1])), [2, 5]);
+  assert.ok(text.includes("2nd place shared by 3, in no order") && text.includes("5th place shared by 2, in no order"), text);
+  assert.deepEqual([...main.matchAll(/aria-label="(\w+) trophy, rank/g)].map((m) => m[1]), ["Gold"]);
+});
+
+test("the home page's poll still shows your vote and the count after a reload", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const card = page.locator("section[aria-labelledby^='poll-']");
+    /** Loads the home page and waits for the card's own read, which starts as it scrolls into view. */
+    const read = async (load) => {
+      const answered = page.waitForResponse((r) => /\/api\/polls\/[\d-]+\/vote$/.test(r.url()) && r.request().method() === "GET");
+      await load();
+      await card.scrollIntoViewIfNeeded();
+      await answered;
+    };
+    await read(() => page.goto(`${base}/`));
+    await card.getByRole("button", { name: "Dark" }).click();
+    await card.getByText("Thanks. 1 vote so far.").waitFor();
+    await read(() => page.reload());
+    await card.getByText("Thanks. 1 vote so far.").waitFor({ timeout: 10000 });
+    assert.match(await card.innerText(), /100%/);
+  } finally {
+    await browser.close();
+  }
 });
 
 test("How grading works and the home page say a tier starts from code checks and people's votes refine it", { skip }, async () => {

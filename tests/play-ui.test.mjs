@@ -95,9 +95,13 @@ test("face-off: pick with a key, the crowd's lean is announced, Undo takes it ba
   const left = (await picks.first().getAttribute("aria-label")).replace(/^Pick /, "");
   await page.keyboard.press("ArrowLeft");
   await page.getByRole("status").filter({ hasText: `You picked ${left}.` }).waitFor();
-  assert.match(await page.getByRole("status").filter({ hasText: "You picked" }).textContent(), /\d+% of people would pick it\. (With the crowd|The underdog|A dead heat for the crowd)\./);
+  // The percentage is worked out from the vote ratings, and says so: it is not a count of people.
+  assert.match(await page.getByRole("status").filter({ hasText: "You picked" }).textContent(), /\d+% chance of a pick, going by vote ratings\. (With the crowd|You picked the underdog|A dead heat for the crowd)\./);
   // The share shows on the cards; the next step has focus.
-  assert.equal(await page.getByText("of people would pick this").count(), 2);
+  assert.equal(await page.getByRole("main").getByText("chance of a pick, going by vote ratings", { exact: true }).count(), 2);
+  // Each card says its rating in words, or that no one has voted on it yet.
+  assert.equal(await page.getByRole("main").getByText(/(Vote rating \d+|No votes yet)$/).filter({ visible: true }).count() >= 2, true);
+  assert.equal(await page.getByRole("main").getByText(/\bELO\b/).count(), 0);
   await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Next pair");
   assert.match(await page.getByText(/^\d+ \/ 10$/).textContent(), /^1 \/ 10$/);
   // Exact: a name in the pair can contain "undo" (Facundo), and a role name matches substrings otherwise.
@@ -106,6 +110,64 @@ test("face-off: pick with a key, the crowd's lean is announced, Undo takes it ba
   await picks.first().waitFor();
   assert.match(await page.getByText(/^\d+ \/ 10$/).textContent(), /^0 \/ 10$/);
   assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** The boxes of what `locator` matches, once the cards have landed. */
+async function boxes(page, locator) {
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+  return locator.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()));
+}
+
+test("face-off fits a laptop: both sites, their names and every button without scrolling", async () => {
+  for (const [width, height] of [[1280, 800], [1366, 768]]) {
+    const { page, context } = await freshPage(width, height);
+    await page.goto(BASE + "/play");
+    const picks = page.getByRole("button", { name: /^Pick / });
+    await picks.first().waitFor();
+    // As a first visitor sees it, the practice note included: the screenshots, the name rows and Skip.
+    const cards = await boxes(page, picks.locator(".."));
+    assert.equal(cards.length, 2);
+    for (const c of cards) assert.ok(c.bottom <= height, `${width}x${height}: a card ends at ${c.bottom}`);
+    for (const s of await boxes(page, picks)) assert.ok(s.height >= 200, `${width}x${height}: a screenshot is ${s.height} tall`);
+    const [skip] = await boxes(page, page.getByRole("button", { name: "Skip" }));
+    assert.ok(skip.bottom <= height, `${width}x${height}: Skip ends at ${skip.bottom}`);
+    // After a pick: Next pair is there too, so focusing it scrolls nothing.
+    await picks.first().click();
+    const next = page.getByRole("button", { name: "Next pair" });
+    await next.waitFor();
+    const [n] = await boxes(page, next);
+    assert.ok(n.bottom <= height, `${width}x${height}: Next pair ends at ${n.bottom}`);
+    assert.equal(await page.evaluate(() => scrollY), 0);
+    await context.close();
+  }
+});
+
+test("on a phone the new badge pop-up covers neither the header, the pick buttons nor Next pair", async () => {
+  for (const height of [844, 740]) {
+    const { page, context } = await freshPage(390, height);
+    await page.goto(BASE + "/play");
+    const picks = page.getByRole("button", { name: /^Pick / });
+    await picks.first().waitFor();
+    await boxes(page, picks);
+    await picks.first().click();
+    const toast = page.getByRole("status").filter({ hasText: "Badge earned" });
+    await toast.waitFor();
+    const [t] = await boxes(page, toast);
+    const under = [...(await boxes(page, page.locator("header").first())), ...(await boxes(page, picks)), ...(await boxes(page, page.getByRole("button", { name: "Next pair" })))];
+    // The pick buttons' own heading counts too: the pop-up used to sit on it.
+    under.push(...(await boxes(page, page.getByRole("heading", { name: "Which one would you hire from?" }))));
+    for (const b of under) assert.ok(t.bottom <= b.top || t.top >= b.bottom, `390x${height}: the pop-up (${t.top} to ${t.bottom}) covers ${b.top} to ${b.bottom}`);
+    await context.close();
+  }
+});
+
+test("the Badges card shows badge drawings, not an empty box", async () => {
+  const { page, context } = await freshPage();
+  await page.goto(BASE + "/play");
+  const drawings = page.getByRole("navigation", { name: "Game mode" }).getByRole("link", { name: /Badges/ }).locator("svg[viewBox='0 0 64 64']");
+  assert.equal(await drawings.count(), 3);
+  for (const d of await drawings.all()) assert.ok(await d.isVisible());
   await context.close();
 });
 

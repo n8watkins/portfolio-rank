@@ -136,6 +136,11 @@ test("polls API: one vote per browser and per account; the visitor sees their ow
   assert.equal(first.body.mine, 1);
   assert.equal(first.body.poll.total, 1);
   assert.equal(first.body.poll.options[1].votes, 1);
+  // Asking again (a reload of the cached home page) answers the totals as they are now, never cached.
+  const back = await mine(a, week.id);
+  assert.equal(back.body.mine, 1);
+  assert.deepEqual(back.body.poll, first.body.poll);
+  assert.match(back.cache, /private, no-store/);
   const again = await vote(a, week.id, { option: 0 });
   assert.equal(again.status, 409);
   assert.equal(again.body.error, "already_voted");
