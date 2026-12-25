@@ -725,6 +725,8 @@ test("a public page can be reported from its foot, and the report reaches the ad
   const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
   try {
     const { context, page } = await open(browser, { id: 8862, login: "a-visitor", view: "phone" });
+    // Its own network address: the one shared by requests without one has a limit other tests count on.
+    await context.setExtraHTTPHeaders({ "cf-connecting-ip": "203.0.113.78" });
     await page.goto(url, { waitUntil: "load" });
     await page.getByRole("button", { name: "Report this page" }).click();
     await page.locator('[data-report-reason="impersonation"]').check();
