@@ -514,6 +514,57 @@ test("a whole run: sources, seen-check, fetch once, checks, filter, straight to 
   assert.deepEqual([week.sources.fake.read, week.sources.fake.added], [5, 1]);
 });
 
+// ---------------------------------------------------------------- pages drawn by scripts
+
+/** What a plain fetch gets of a page its scripts draw: a title and nothing to read. */
+const shell = (title) => page('<div id="root"></div><script src="/app.js"></script>', `<title>${title}</title>`);
+/** What a browser draws there: a portfolio. */
+const drawn = (name) => page(`<h1>${name}</h1><h2>Projects</h2>${"I build web apps with React and TypeScript. ".repeat(20)}<a href="https://github.com/alexkim/app">App</a>`, `<title>${name}</title>`);
+const HOME = "https://alexkim.dev/";
+
+/**
+ * One run on one site. `web`: what the server answers a plain request at each address: a page, a status (404 where it
+ * says nothing), an error, or { from, html } for a redirect that ends at `from`. `draw`: the real browser, given the
+ * address it opens; what it answers goes over { status: 200, finalUrl: that address }. Returns what became of the site
+ * in the run's words, the row that holds its address, and every plain request and every page opened, in order.
+ */
+async function runOn(web, draw, { db, url = HOME, now = NOW } = {}) {
+  db ??= await fresh();
+  const [asked, inits, opened] = [[], [], []];
+  const fetchPage = async (u, init) => {
+    asked.push(u);
+    inits.push(init);
+    const a = web[u] ?? 404;
+    if (a instanceof Error) throw a;
+    if (typeof a === "number") return new Response("", { status: a });
+    const res = new Response(a.html ?? a, { status: 200, headers: { "content-type": "text/html" } });
+    return a.from ? Object.defineProperty(res, "url", { value: a.from }) : res;
+  };
+  const renderPage = draw && (async (u) => {
+    opened.push(u);
+    const r = await draw(u);
+    return r && { status: 200, finalUrl: u, ...r };
+  });
+  await addFound(db, [{ url, source: "is-a-dev" }], { now });
+  const summary = await runDiscovery({ db, io: { fetchPage, renderPage }, caps: discoveryCaps(""), sources: [], now, log: () => {} });
+  const { rows } = await db.execute("SELECT status, reason, url, recheck_at FROM discovery_sites WHERE url IS NOT NULL");
+  assert.equal(rows.length, 1);
+  const said = [...Object.keys(summary.check.outcomes), ...Object.keys(summary.check.details)].join(" ");
+  return { said, row: { ...rows[0] }, evidence: (await queue(db, "pending", 1))[0]?.work.evidence, asked, inits, opened, summary, db };
+}
+
+test("the browser: a page that never answers is given up on, and the run goes on", async () => {
+  const { cappedRenderer } = await import("../pipeline/discovery/run.mjs");
+  const DANA = "https://danareyes.dev/";
+  const render = (u) => (u === HOME ? new Promise(() => {}) : Promise.resolve({ status: 200, finalUrl: u, html: drawn("Dana Reyes") }));
+  const browser = cappedRenderer(5, () => ({ render, close: async () => {} }), 20);
+  await assert.rejects(browser.renderPage(HOME), /took over 20 ms/);
+  const hangs = await runOn({ [HOME]: shell("Alex Kim | Web developer") }, browser.renderPage);
+  const draws = await runOn({ [DANA]: shell("Dana Reyes | Web developer") }, browser.renderPage, { url: DANA });
+  assert.deepEqual([hangs.said, hangs.evidence.rendered], ["pending", undefined]);
+  assert.deepEqual([draws.said, draws.evidence.rendered], ["pending", true]);
+});
+
 test("caps: DISCOVERY_CAPS overrides the defaults, junk is ignored", () => {
   assert.equal(discoveryCaps("").found, 600);
   assert.equal(discoveryCaps('{"found": 10, "recheck": -3, "x": 5}').found, 10);

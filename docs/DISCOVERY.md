@@ -98,7 +98,7 @@ The owner's rules of 2026-12-13, all in code (no AI decides):
   A page with a person's name that shows work (projects, a resume) is never dropped as `docs`.
 - **A page built by JavaScript is read as a browser draws it.**
   When the plain fetch sees almost nothing (under 600 characters, an empty app shell, or a default title over little text), the page is opened once more in a real browser (Chromium, through the nightly capture's renderer in `pipeline/render.mjs`) and judged on what it draws.
-  At most `render` pages a run are opened this way; past that, or if the browser cannot start, the plain fetch's verdict stands.
+  At most `render` pages a run are opened this way, each for 60 seconds at most; past that, or if the browser cannot start, the plain fetch's verdict stands.
 - **A freelancer is not a company.**
   A page whose title names a person and says Portfolio or Freelance is not marked a product for "clients" or "let's work together".
   A page with no person's name and company words ("our team", "we build", "agency", and the same in Spanish, Portuguese, German, French and Italian) is dropped as `not_portfolio` (`company_no_person`), and menu words in those languages are never read as a name.
