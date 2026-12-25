@@ -347,7 +347,9 @@ function Tier({ d }: { d: NextProfile }) {
         <p className={s.tierP}>
           {d.added?.review === "declined"
             ? "It was not added to the face-offs."
-            : d.added
+            : d.added?.review === "approved"
+              ? "A person has looked at it. It joins the face-offs with the next daily list update, where its code score puts it."
+              : d.added
               ? d.code
                 ? "It gets a rank only after a person has looked at it, starting where its code score puts it."
                 : "Its code score comes with its first measure; a person then looks at it before it gets a rank."

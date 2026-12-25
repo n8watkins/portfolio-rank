@@ -191,3 +191,17 @@ test("a card with no ways to improve and savings under Speed says both without c
   assert.ok(html.includes('class="none">Nothing you need to fix</h2>') && !html.includes("Nothing to improve"));
   assert.ok(html.includes("Speed, below, lists extra things you could do if you like."));
 });
+
+test("a card for a site not ranked yet says a person looks first, not that it will be graded", () => {
+  const card = (added) => draw(profile({ tier: { inFaceoffs: false, tiersShown: true }, added }));
+  for (const [added, says] of [
+    [null, "It gets a rank only after a person has looked at it."],
+    [{ review: "waiting" }, "It gets a rank only after a person has looked at it."],
+    [{ review: "approved" }, "A person has looked at it. It joins the face-offs with the next daily list update."],
+    [{ review: "declined" }, "It was not added to the face-offs."],
+  ]) {
+    const html = card(added);
+    assert.ok(html.includes("Not ranked yet") && html.includes(says), says);
+    assert.doesNotMatch(html, /graded\.<\/p>/);
+  }
+});

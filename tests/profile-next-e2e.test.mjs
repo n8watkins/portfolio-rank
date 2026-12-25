@@ -58,6 +58,8 @@ const ADDED_PROD = "https://profile-next-added-prod.example";
 const ADDED_EST = "https://profile-next-added-est.example";
 // Added, captured by the nightly run (pipeline/added.mjs) and waiting for the owner's OK.
 const ADDED_MEASURED = "https://profile-next-added-measured.example";
+// Added, captured and OKed by the owner: it joins with the next daily list update.
+const ADDED_APPROVED = "https://profile-next-added-approved.example";
 const profilePath = (url) => `/p/${encodeURIComponent(url)}`;
 const hostOf = (url) => new URL(url).hostname.replace(/^www\./, "");
 // When the checks were saved: the row's `at`, as lib/cache.ts stores it.
@@ -268,6 +270,11 @@ before(async () => {
   await seed(db, ADDED_MEASURED, { shotKey: "profile-next-added-measured" });
   await markAdded(db, [ADDED_MEASURED], { listed: new Set() });
   await queueAddedReviews(db);
+  await addPending(db, { url: ADDED_APPROVED, source: "tools" });
+  await seed(db, ADDED_APPROVED, { shotKey: "profile-next-added-approved" });
+  await markAdded(db, [ADDED_APPROVED], { listed: new Set() });
+  await queueAddedReviews(db);
+  await db.execute({ sql: "UPDATE status_reviews SET status = 'confirmed' WHERE url = ?", args: [ADDED_APPROVED] });
   // The tier the ranking system stored for SITE (a library member), and its place in the daily meta: 79 sites above,
   // 21 in its bucket, so place 80 of 200 (a bucket shares its first place), in the top half. WEAK_SITE is a member too,
   // a rating point lower: 50 sites between them and 50 in its bucket, so place 151 of 200, in the bottom 25%.
@@ -341,6 +348,15 @@ test("an added site the nightly run captured waits for the owner's OK, its code 
   assert.ok(main.includes(">Measured") && main.includes("Waiting for a person to look"));
   assert.ok(main.includes("Code score") && !main.includes("data-code-estimate") && !main.includes("Estimated code score"));
   assert.ok(main.includes("Not ranked yet"), "not in the face-offs until it is listed");
+});
+
+test("an added site the owner OKed says a person has looked, not that one still will", { skip }, async () => {
+  const { res, html } = await page(BASE, ADDED_APPROVED);
+  assert.equal(res.status, 200);
+  const main = mainOf(html);
+  assert.ok(main.includes('data-added-review="approved"'));
+  assert.ok(main.includes("A person has looked at it. It joins the face-offs with the next daily list update"));
+  assert.ok(!main.includes("only after a person has looked at it"), "not said again as still to come");
 });
 
 test("the profile: ways to improve said once, the five sections from the saved checks, share and claim; what search engines read", { skip }, async () => {
