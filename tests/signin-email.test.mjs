@@ -6,7 +6,7 @@ import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { createClient } from "@libsql/client";
-import { PAST_THE_QUIET_WAIT, standInCheck } from "./helpers/human-check.mjs";
+import { PAST_THE_QUIET_WAIT, PAST_THE_TICK_WAIT, standInCheck } from "./helpers/human-check.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 const DB_URL = process.env.E2E_DB_URL ?? `file:${process.cwd()}/data/portfoliorank.db`;
@@ -214,8 +214,8 @@ test("Cloudflare's box in the dialog: it can be reached on a phone held sideways
 
   await p.keyboard.press("Escape");
   await p.locator("dialog[open]").waitFor({ state: "detached" });
-  assert.equal(await check.running(), false);
-  await p.clock.runFor(PAST_THE_QUIET_WAIT);
+  await check.gone();
+  await p.clock.runFor(PAST_THE_TICK_WAIT);
   assert.deepEqual(sent, [], "a closed dialog sends nothing");
 
   // Opened again: the address is still there, and one press and one tick send one link.

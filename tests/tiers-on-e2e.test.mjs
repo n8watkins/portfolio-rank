@@ -350,7 +350,8 @@ test("the poll's human check takes no room until Cloudflare shows its box, then 
     await check.pass("ticked-token");
     await card.getByText("Thanks.").waitFor();
     assert.deepEqual(sent, [{ option: 0, turnstileToken: "ticked-token" }]);
-    assert.equal(await check.running(), false, "the box goes with the choices");
+    // The box goes with the choices.
+    await check.gone();
   } finally {
     await browser.close();
   }
@@ -372,9 +373,12 @@ test("a vote in the card's first moment waits to hear whether it needs the check
       sent.push(route.request().postDataJSON().turnstileToken ?? null);
       return sent.length === 1 ? route.fulfill({ status: 403, json: { error: "turnstile_failed" } }) : route.fulfill({ json: { mine: 0 } });
     });
+    const firstRead = page.waitForRequest((r) => /\/api\/polls\/[\d-]+\/vote$/.test(r.url()));
     await page.goto(`${base}/`);
     const card = page.locator("section[aria-labelledby^='poll-']");
     const dark = card.getByRole("button", { name: "Dark" });
+    await card.scrollIntoViewIfNeeded();
+    await firstRead;
     await dark.click();
     await page.clock.runFor(PAST_THE_QUIET_WAIT);
     assert.deepEqual(sent, [], "it isn't known yet whether the vote needs the check");

@@ -429,7 +429,7 @@ export function LibraryReview({
       </aside>
 
       {/* Always mounted, like every Modal: opening one that mounts already open would close it again under React's effect replay. */}
-      <Modal open={open != null} onClose={closeImage} size="xl" title={open?.themeLabel ?? "Image"} className="sm:p-7">
+      <Modal open={open != null} onClose={closeImage} size="xl" title={open?.themeLabel ?? "Image"} className="sm:[--pad:1.75rem]">
         {open && (
           <Detail
             key={open.id}

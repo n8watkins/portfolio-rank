@@ -34,17 +34,26 @@ const ERRORS: Record<string, string> = {
  * has a published post it says so, and promises only the first one.
  */
 export function NewsletterSignup({ form, layout = "stack", className = "" }: { form: SignupForm; layout?: "stack" | "wide"; className?: string }) {
-  const { arm, disarm, token, renew, widget } = useHumanCheck("newsletter", "we'll email you the link to confirm");
-  const [done, setDone] = useState(false);
   const path = usePathname() ?? "";
   const { on, readers } = useNewsletterStatus();
-  // A page under /blog/ is a post or a tag of posts, whatever the check says.
-  const hasPosts = useBlogLive() || /^\/blog\/./.test(path);
   if (!on) return null;
   // The blog's pages have their own sign-up, which the footer's would repeat
   // just below; so does a profile, whose rail has one (components/profile-next/Rail.tsx);
   // the admin and the newsletter's own pages need none.
   if (form === "footer" && (/^\/(blog|admin|newsletter)(\/|$)/.test(path) || /^\/p\/[^/]+\/?$/.test(path))) return null;
+  return <Signup form={form} layout={layout} className={className} path={path} readers={readers} />;
+}
+
+/**
+ * On its own, so that it goes when its page does: the footer stays in place
+ * from page to page, and a sign-up still waiting for Cloudflare's check is
+ * dropped only by the form going away.
+ */
+function Signup({ form, layout, className, path, readers }: { form: SignupForm; layout: "stack" | "wide"; className: string; path: string; readers: number | null }) {
+  const { arm, disarm, token, renew, widget } = useHumanCheck("newsletter", "we'll email you the link to confirm");
+  const [done, setDone] = useState(false);
+  // A page under /blog/ is a post or a tag of posts, whatever the check says.
+  const hasPosts = useBlogLive() || /^\/blog\/./.test(path);
   // Once signed up, the form is gone and needs no check.
   const start = () => {
     if (!done) arm();

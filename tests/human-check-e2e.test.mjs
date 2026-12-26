@@ -7,7 +7,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { PAST_THE_QUIET_WAIT, standInCheck } from "./helpers/human-check.mjs";
+import { PAST_THE_QUIET_WAIT, PAST_THE_TICK_WAIT, standInCheck } from "./helpers/human-check.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 let browser;
@@ -64,8 +64,8 @@ test("/add: the checks wait for Cloudflare's box to be ticked, and leaving the p
   await line.waitFor();
   await page.getByRole("link", { name: /^Browse/ }).first().click();
   await page.waitForURL(/\/browse/);
-  assert.equal(await check.running(), false);
-  await page.clock.runFor(PAST_THE_QUIET_WAIT);
+  await check.gone();
+  await page.clock.runFor(PAST_THE_TICK_WAIT);
   assert.deepEqual(sent, ["one"], "a form nobody looks at any more sends nothing");
   await page.close();
 });
@@ -88,7 +88,6 @@ test("when Cloudflare's script doesn't load, the next press tries it again", asy
   await add.click();
   await page.getByRole("alert").getByText("We couldn't check that you're a person.").waitFor();
   blocked = false;
-  // The first of these starts the script again and goes out with its token.
   await add.click();
   await page.getByText("That portfolio is already listed.").waitFor();
   assert.deepEqual(sent, [null, "late"]);

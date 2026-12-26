@@ -96,31 +96,35 @@ export function useHumanCheck(action: string, then: string) {
     };
   }, []);
 
+  const restart = useCallback(() => {
+    Object.assign(check.current, FRESH);
+    setShown(false);
+    handle.current?.reset();
+  }, []);
+
   /**
    * The token to send: a string, or null when there is none to be had (never
    * armed, the widget couldn't run, or the wait was over). Undefined when the
    * form went away while it waited: then send nothing.
    */
   const token = useCallback(async () => {
+    // It couldn't run before (offline for a moment, say): each press gives it another try.
+    if (check.current.failed) restart();
     setWaiting(true);
     const t = await waitForToken(check.current);
     setWaiting(false);
     return t;
-  }, []);
+  }, [restart]);
 
   /**
    * After an answer, when the form stays: asks for a new token if that request
-   * used one up, or another try of a widget that couldn't run. A box still
-   * waiting for its tick is left alone, and so is a token nobody used. Not
-   * after a request that never got through: its token is still good.
+   * used one up. A box still waiting for its tick is left alone, and so is a
+   * token nobody used. Not after a request that never got through: its token
+   * is still good.
    */
   const renew = useCallback(() => {
-    const c = check.current;
-    if (c.asking || (!c.spent && !c.failed)) return;
-    Object.assign(c, FRESH);
-    setShown(false);
-    handle.current?.reset();
-  }, []);
+    if (check.current.spent && !check.current.asking) restart();
+  }, [restart]);
 
   // Someone who pressed the button has to see the box their request waits for; on a short screen it can be past the edge.
   useEffect(() => {
@@ -128,7 +132,7 @@ export function useHumanCheck(action: string, then: string) {
   }, [needsTick, waiting]);
 
   const widget = armed ? (
-    <>
+    <div className={shown ? "mt-3" : ""}>
       <Turnstile
         ref={handle}
         action={action}
@@ -148,15 +152,14 @@ export function useHumanCheck(action: string, then: string) {
           setNeedsTick(true);
           setShown(true);
         }}
-        // Clear of what is above it, and as tall as the box from the start: Cloudflare says it asks just before it unfolds it.
-        className={shown ? "mt-3 min-h-[70px]" : ""}
+        // As tall as the box from the start: Cloudflare says it asks just before it unfolds it.
+        className={shown ? "min-h-[70px]" : ""}
       />
-      {needsTick && (
-        <p ref={line} role="status" className="mt-2 scroll-mb-4 text-sm text-pretty" data-human-tick>
-          Cloudflare wants a quick check first: tick the box{waiting ? ` and ${then}` : ""}.
-        </p>
-      )}
-    </>
+      {/* In the page before it has anything to say: a screen reader reads out what changes in it. */}
+      <p ref={line} role="status" className={needsTick ? "mt-2 scroll-mb-4 text-sm text-pretty" : ""} data-human-tick={needsTick || undefined}>
+        {needsTick && `Cloudflare wants a quick check first: tick the box${waiting ? ` and ${then}` : ""}.`}
+      </p>
+    </div>
   ) : null;
 
   return { arm, disarm, token, renew, needsTick, widget };

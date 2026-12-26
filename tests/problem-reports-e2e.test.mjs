@@ -22,7 +22,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
 import { chromium } from "playwright";
-import { PAST_THE_QUIET_WAIT, standInCheck } from "./helpers/human-check.mjs";
+import { PAST_THE_QUIET_WAIT, PAST_THE_TICK_WAIT, standInCheck } from "./helpers/human-check.mjs";
 import { listedSites } from "./helpers/sites.mjs";
 import { migrate } from "../lib/schema.mjs";
 import { ADMIN_ID, sessionCookie } from "./helpers/session.mjs";
@@ -277,8 +277,10 @@ test("closing the panel while it waits for the checkbox drops that send: nothing
     await p.keyboard.press("Escape");
     await p.locator("dialog[open]").waitFor({ state: "detached" }).catch(() => {});
     assert.equal(await p.locator("dialog[open]").count(), 0);
-    assert.equal(await check.running(), false, "the check goes with the panel");
-    await p.clock.runFor(PAST_THE_QUIET_WAIT);
+    // The check goes with the panel, and so does the send that waited for it.
+    await check.gone();
+    await p.clock.runFor(PAST_THE_TICK_WAIT);
+    assert.equal(posts.length, 0);
 
     // Reopen: Send works, no stale error or tick message from the dropped send.
     await p.locator("[data-report-open]").click();
@@ -294,7 +296,6 @@ test("closing the panel while it waits for the checkbox drops that send: nothing
     await dialog.locator("[data-human-tick]").waitFor();
     await check.pass("ticked-token");
     await p.getByRole("dialog", { name: "Thanks for telling us" }).waitFor();
-    await p.clock.runFor(PAST_THE_QUIET_WAIT);
     assert.equal(posts.length, 1, "one post, with the token");
     assert.equal(posts[0].turnstileToken, "ticked-token");
   } finally {
