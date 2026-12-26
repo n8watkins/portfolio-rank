@@ -264,7 +264,14 @@ function findModal([minDialog, minOverlay]) {
     // A fixed overlay: covers most of the screen, sits on top, holds little text itself, and
     // actually hides page text in the first screen (text outside it whose spot it covers). A site
     // drawn inside a full-screen fixed container (a canvas-style portfolio) is the page, not an
-    // overlay: nothing outside it is covered.
+    // overlay: nothing outside it is covered. Neither is text for screen readers only, kept in a box
+    // of one pixel that clips it (barathchander.is-a.dev, 2026-12): nobody would see it anyway.
+    const clippedAway = (t) => {
+      for (let a = t; a && a !== document.body; a = a.parentElement) {
+        if (a.offsetWidth <= 1 && a.offsetHeight <= 1 && getComputedStyle(a).overflow !== "visible") return true;
+      }
+      return false;
+    };
     const covered = (overlay) => {
       let n = 0;
       for (const t of document.querySelectorAll("h1, h2, h3, p, li, a, span, button")) {
@@ -274,7 +281,7 @@ function findModal([minDialog, minOverlay]) {
         const s = getComputedStyle(t);
         if (s.visibility === "hidden" || s.display === "none") continue;
         const hit = document.elementFromPoint(Math.min(Math.max((r.left + r.right) / 2, 1), vw - 1), Math.min(Math.max((r.top + r.bottom) / 2, 1), vh - 1));
-        if (hit && overlay.contains(hit)) n += words(t.innerText);
+        if (hit && overlay.contains(hit) && !clippedAway(t)) n += words(t.innerText);
         if (n >= 20) return true;
       }
       return false;

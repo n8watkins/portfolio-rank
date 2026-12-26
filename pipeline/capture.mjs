@@ -721,9 +721,9 @@ async function captureOnce(browser, entry, { refresh, db, s3, root, fail, stepLi
   const kept = (result) => (refresh || stored.good ? `${result}; the existing capture is kept` : result);
 
   const gate = await httpGate(url, { name });
-  // A 401/403/429/503 or a TLS failure on the plain request is often a bot filter or a
-  // certificate a browser accepts: the browser decides (./capture-steps.mjs), and the
-  // status its main document ends on decides again below (httpVerdict).
+  // A 401/403/429/503, a TLS failure or a redirect loop on the plain request is often a bot
+  // filter, a certificate a browser accepts or a cookie it keeps: the browser decides
+  // (./capture-steps.mjs), and the status its main document ends on decides again below (httpVerdict).
   if (gate.status !== "live" && !inconclusiveGate(gate)) {
     // The browser went away meanwhile: the run puts the site back in line, nothing is recorded.
     if (run.watch.now()) return BROWSER_GONE;

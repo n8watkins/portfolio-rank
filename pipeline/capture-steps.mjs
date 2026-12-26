@@ -4,12 +4,14 @@
 // capture, while a browser loaded all of them):
 //
 //   inconclusiveGate  the plain HTTP pre-check (gate.mjs httpGate) answered
-//                     401, 403, 429 or 503, or failed on TLS: often a bot
-//                     filter that lets a real browser through, or a
-//                     certificate the browser accepts (ignoreHTTPSErrors).
-//                     The browser decides instead of the pre-check: the
-//                     status its main document ends on still rules out an
-//                     error page (capture-blocked.mjs httpVerdict).
+//                     401, 403, 429 or 503, failed on TLS, or was
+//                     redirected too many times: often a bot filter that lets
+//                     a real browser through, a certificate the browser
+//                     accepts (ignoreHTTPSErrors), or a redirect that ends
+//                     once a cookie is kept. The browser decides instead of
+//                     the pre-check: the status its main document ends on
+//                     still rules out an error page (capture-blocked.mjs
+//                     httpVerdict).
 //   waitForContent    a page with no text yet is given up to CONTENT_WAIT_MS
 //                     to render before it counts as blank (slow single-page
 //                     apps rendered nothing in the first 3 seconds).
@@ -31,7 +33,8 @@ export function inconclusiveGate(gate) {
   if (!gate || gate.status === "live") return false;
   if (gate.status !== "error") return false; // dead (DNS, 404, 410) and parked stay decided
   if (INCONCLUSIVE_HTTP.has(Number(gate.httpStatus))) return true;
-  return gate.reason === "TLS error";
+  // A plain request keeps no cookies, so a site that wants one back loops until fetch gives up.
+  return gate.reason === "TLS error" || gate.reason === "redirect count exceeded";
 }
 
 /**

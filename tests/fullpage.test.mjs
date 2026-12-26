@@ -372,6 +372,33 @@ test("backfill queue: never tried first, retries a week apart, three tries at mo
   delete process.env.LOCAL_DB_FILE;
 });
 
+test("a stored set without its phone picture counts each failed try too, so the backfill stops at its limit", async () => {
+  process.env.LOCAL_DB_FILE = path.join(tmp, "give-up.db");
+  const db = pipelineDb(tmp);
+  await ensureRosterSchema(db);
+  const url = "https://stuck.test";
+  const key = "bbbbbbbbbbbbbbb1";
+  const half = { v: "abc", at: "2026-11-01T00:00:00.000Z", textHash: "t", desktop: { width: 1440, height: 3000, bytes: 100 }, phone: { error: "timeout" }, tries: 1 };
+  await db.execute({ sql: "INSERT INTO portfolios (url, status, shot_key, meta, captured_at) VALUES (?, 'live', ?, ?, '2026-11-01 00:00:00')", args: [url, key, JSON.stringify({ fullPage: half })] });
+  const failed = { ok: false, meta: { error: "gate: error" } };
+  let now = Date.parse("2026-11-13T12:00:00Z");
+  let tries = 0;
+  // Once a week for ten weeks: without a count it would be due every time.
+  for (let week = 0; week < 10; week++, now += 7 * 86400000 + 1000) {
+    const [row] = await fullPageDue(db, { limit: 10, active: ACTIVE, now });
+    if (!row) continue;
+    tries++;
+    const got = nextFullPage(row.fullPage, { desktopView: failed, phoneView: failed, pageText: "", at: new Date(now) });
+    assert.deepEqual([got.uploadImages, got.fullPage.v, got.fullPage.desktop.bytes], [false, "abc", 100], "the stored pictures stay");
+    assert.equal(got.fullPage.lastError.desktop.error, "gate: error");
+    await recordFullPage(db, { url, shotKey: key, fullPage: got.fullPage });
+    assert.deepEqual(await fullPageDue(db, { limit: 10, active: ACTIVE, now: now + 86400000 }), [], "not again the next night");
+  }
+  assert.equal(tries, FULL_PAGE_MAX_TRIES - 1, "one try was already counted");
+  db.close();
+  delete process.env.LOCAL_DB_FILE;
+});
+
 test("the Worker serves the old frames as before and never the tall images (they have their own domain)", async () => {
   const stored = new Map([
     ["0123456789abcdef/k3x9/desktop.avif", "D"],
