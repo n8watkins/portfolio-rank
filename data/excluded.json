@@ -2753,5 +2753,95 @@
     "duplicate_of": "https://www.adpandey.dev",
     "removed": "2026-12-24",
     "decided_by": "hand check"
+  },
+  {
+    "url": "https://www.sudevmagar.tech",
+    "name": "Sudev Thapa Magar",
+    "reason": "The portfolio moved to https://portfolio-sudevmagar.vercel.app; the old address no longer works",
+    "kind": "duplicate",
+    "duplicate_of": "https://portfolio-sudevmagar.vercel.app",
+    "removed": "2026-12-24",
+    "decided_by": "hand check"
+  },
+  {
+    "url": "https://aprameyak.vercel.app",
+    "name": "Aprameya Kannan",
+    "reason": "The portfolio moved to https://aprameyakannan.com; the old address no longer works",
+    "kind": "duplicate",
+    "duplicate_of": "https://aprameyakannan.com",
+    "removed": "2026-12-24",
+    "decided_by": "hand check"
+  },
+  {
+    "url": "https://emjjkk.tech",
+    "name": "Emmanuel Alabi",
+    "reason": "The portfolio moved to https://www.thrsday.me; the old address no longer works",
+    "kind": "duplicate",
+    "duplicate_of": "https://www.thrsday.me",
+    "removed": "2026-12-24",
+    "decided_by": "hand check"
+  },
+  {
+    "url": "https://ccm.securityops.com.br",
+    "name": "Cristian Cezar Moisés",
+    "reason": "The portfolio moved to https://cristiancezarmoises.com; the old address no longer works",
+    "kind": "duplicate",
+    "duplicate_of": "https://cristiancezarmoises.com",
+    "removed": "2026-12-24",
+    "decided_by": "hand check"
+  },
+  {
+    "url": "https://getmihir.com",
+    "name": "Mihir Das",
+    "reason": "The portfolio moved to https://mihirdas.io; the old address no longer works",
+    "kind": "duplicate",
+    "duplicate_of": "https://mihirdas.io",
+    "removed": "2026-12-24",
+    "decided_by": "hand check"
+  },
+  {
+    "url": "https://shubhamessier.github.io/portfolio",
+    "name": "Shubham Gaur",
+    "reason": "The portfolio moved to https://gaurshubham-com.vercel.app; the old address no longer works",
+    "kind": "duplicate",
+    "duplicate_of": "https://gaurshubham-com.vercel.app",
+    "removed": "2026-12-24",
+    "decided_by": "hand check"
+  },
+  {
+    "url": "https://premthatikonda.xyz",
+    "name": "Prem Thatikonda",
+    "reason": "The portfolio is on the list as https://premthatikonda.runs-on.dev; this older address no longer works",
+    "kind": "duplicate",
+    "duplicate_of": "https://premthatikonda.runs-on.dev",
+    "removed": "2026-12-24",
+    "decided_by": "hand check"
+  },
+  {
+    "url": "https://www.redoyanulhaque.me",
+    "name": "Redoyanul Haque",
+    "reason": "The portfolio is on the list as https://red1-for-hek.vercel.app; this older address no longer works",
+    "kind": "duplicate",
+    "duplicate_of": "https://red1-for-hek.vercel.app",
+    "removed": "2026-12-24",
+    "decided_by": "hand check"
+  },
+  {
+    "url": "https://red1-for-hek-demo.vercel.app/",
+    "name": "Redoyanul Haque",
+    "reason": "Forwards to https://red1-for-hek.vercel.app, which is on the list",
+    "kind": "duplicate",
+    "duplicate_of": "https://red1-for-hek.vercel.app",
+    "removed": "2026-12-24",
+    "decided_by": "hand check"
+  },
+  {
+    "url": "https://aaabaa-aayush.vercel.app",
+    "name": "Aayush Bharti",
+    "reason": "Forwards to the same site as https://aayushbharti.vercel.app, which is on the list",
+    "kind": "duplicate",
+    "duplicate_of": "https://aayushbharti.vercel.app",
+    "removed": "2026-12-24",
+    "decided_by": "hand check"
   }
 ]
