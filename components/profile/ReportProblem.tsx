@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { CircleCheck, Flag, LoaderCircle } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { prefetchTurnstile } from "@/components/ui/Turnstile";
@@ -52,7 +52,13 @@ export function ReportProblem({
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   // Only while the panel is open: the dialog's content stays in the page when closed, and Cloudflare's script must not load on every profile view.
-  const { arm, disarm, token, renew, widget } = useHumanCheck(TURNSTILE_ACTION, "your report sends");
+  const { arm, disarm, token, renew, needsTick, widget } = useHumanCheck(TURNSTILE_ACTION, "your report sends");
+  // What it says goes out as it is then, so it stays the same while it sends; it can still be changed while Cloudflare's box waits.
+  const locked = busy && !needsTick;
+  const draft = useRef({ reason, note });
+  useEffect(() => {
+    draft.current = { reason, note };
+  }, [reason, note]);
   // Each send's number; closing the panel moves it on, so an answer still on its way finds nobody waiting for it.
   const attempt = useRef(0);
   const id = useId();
@@ -90,11 +96,12 @@ export function ReportProblem({
     const turnstileToken = await token();
     // Closed while waiting for the check: nothing is sent (close() already cleared busy).
     if (turnstileToken === undefined) return;
+    const says = draft.current;
     try {
       const res = await fetch("/api/problem-reports", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url, reason, note: note.trim() || undefined, ...(turnstileToken ? { turnstileToken } : {}) }),
+        body: JSON.stringify({ url, reason: says.reason, note: says.note.trim() || undefined, ...(turnstileToken ? { turnstileToken } : {}) }),
       });
       // Closed while it was on its way: it may have been stored, but this panel no longer shows the outcome.
       if (attempt.current !== mine) return;
@@ -102,11 +109,13 @@ export function ReportProblem({
         setSent(true);
         return;
       }
-      renew();
+      renew(res.status);
       const b = (await res.json().catch(() => ({}))) as { error?: string };
       setError(profilePage && b.error === "unknown_site" ? "We couldn't find this page any more. Reload the page." : ERRORS[b.error ?? ""] ?? "That didn't send. Try again in a moment.");
     } catch {
-      if (attempt.current === mine) setError("We couldn't reach PortfolioRank. Check your connection and try again.");
+      if (attempt.current !== mine) return;
+      renew();
+      setError("We couldn't reach PortfolioRank. Check your connection and try again.");
     } finally {
       if (attempt.current === mine) setBusy(false);
     }
@@ -182,6 +191,7 @@ export function ReportProblem({
                       value={r.key}
                       checked={reason === r.key}
                       onChange={() => {
+                        if (locked) return;
                         setReason(r.key);
                         setError(null);
                       }}
@@ -203,6 +213,7 @@ export function ReportProblem({
             <textarea
               id={`${id}-note`}
               value={note}
+              readOnly={locked}
               onChange={(e) => setNote(e.target.value)}
               rows={3}
               maxLength={NOTE_MAX}

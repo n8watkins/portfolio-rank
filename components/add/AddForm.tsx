@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CircleCheck, Link2, Loader2, Plus } from "lucide-react";
 import { btnPrimary } from "@/components/ui/styles";
@@ -16,14 +16,14 @@ const STEPS = [
   "Saving your profile",
 ];
 
-/** The wait, told honestly: every check runs at once, Lighthouse takes about a minute. */
-function Running({ since }: { since: number }) {
+/** The wait, told honestly: every check runs at once, Lighthouse takes about a minute. `since` is when they started, null until they have. */
+function Running({ since }: { since: number | null }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  const secs = Math.max(0, Math.floor((now - since) / 1000));
+  const secs = since === null ? 0 : Math.max(0, Math.floor((now - since) / 1000));
   // The fast checks finish in seconds; Lighthouse holds the last steps.
   const at = secs < 3 ? 0 : secs < 6 ? 1 : secs < 9 ? 2 : secs < 55 ? 3 : 4;
   return (
@@ -57,9 +57,19 @@ export function AddForm({ initialUrl = "" }: { initialUrl?: string }) {
   const [url, setUrl] = useState(initialUrl);
   const [error, setError] = useState("");
   const [already, setAlready] = useState<{ kind: "listed" | "added"; path: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  // When the checks started. Not the press: Cloudflare's box can come in between.
   const [since, setSince] = useState<number | null>(null);
   const { arm, post, needsTick, widget } = useToolRequest("add", "the checks start");
-  const busy = since !== null;
+  const field = useRef<HTMLInputElement>(null);
+  // The checks take about a minute: somebody who went to another page meanwhile stays there.
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
 
   return (
     <form
@@ -74,17 +84,21 @@ export function AddForm({ initialUrl = "" }: { initialUrl?: string }) {
           return;
         }
         setError("");
-        setSince(Date.now());
         setAlready(null);
-        const r = await post<{ path: string; already?: "listed" | "added" }>("/api/add", { url: v });
-        if (r.ok && r.data.already) {
-          // On PortfolioRank already: nothing ran, so say so with its profile.
-          setSince(null);
-          return setAlready({ kind: r.data.already, path: r.data.path });
-        }
-        if (r.ok) return router.push(r.data.path);
+        setBusy(true);
+        const r = await post<{ path: string; already?: "listed" | "added" }>("/api/add", () => {
+          setSince(Date.now());
+          // As the field says now: a typo can be corrected while Cloudflare's box waits.
+          return { url: field.current?.value.trim() ?? v };
+        });
+        if (!here.current) return;
+        // On PortfolioRank already: nothing ran, so say so with its profile.
+        if (r.ok && r.data.already) setAlready({ kind: r.data.already, path: r.data.path });
+        // Added: the form stays busy until the profile opens.
+        else if (r.ok) return router.push(r.data.path);
+        else setError(r.message);
+        setBusy(false);
         setSince(null);
-        setError(r.message);
       }}
       aria-busy={busy}
       className="w-full text-left"
@@ -96,6 +110,7 @@ export function AddForm({ initialUrl = "" }: { initialUrl?: string }) {
         <div className="relative min-w-0 flex-1">
           <Link2 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" aria-hidden />
           <input
+            ref={field}
             id={`${id}-url`}
             type="url"
             inputMode="url"
@@ -103,7 +118,7 @@ export function AddForm({ initialUrl = "" }: { initialUrl?: string }) {
             spellCheck={false}
             placeholder="yourname.dev"
             value={url}
-            disabled={busy}
+            readOnly={busy && !needsTick}
             onChange={(e) => {
               setUrl(e.target.value);
               setError("");
@@ -111,7 +126,7 @@ export function AddForm({ initialUrl = "" }: { initialUrl?: string }) {
             }}
             aria-invalid={!!error}
             aria-describedby={`${id}-note${error ? ` ${id}-error` : ""}`}
-            className="h-12 w-full rounded-lg border border-edge bg-card pl-10 pr-3 text-[15px] outline-none transition placeholder:text-mute/80 focus:border-accent disabled:opacity-70"
+            className="h-12 w-full rounded-lg border border-edge bg-card pl-10 pr-3 text-[15px] outline-none transition placeholder:text-mute/80 focus:border-accent read-only:opacity-70"
           />
         </div>
         <button type="submit" disabled={busy} className={`${btnPrimary} h-12 px-6 text-[15px]`}>
@@ -139,7 +154,7 @@ export function AddForm({ initialUrl = "" }: { initialUrl?: string }) {
         Free, no account. It gets a rank only after a person has looked at it; until then its page is unlisted and out of search engines.
       </p>
       {widget}
-      {busy && since !== null && !needsTick && <Running since={since} />}
+      {busy && !needsTick && <Running since={since} />}
     </form>
   );
 }

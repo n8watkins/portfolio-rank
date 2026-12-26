@@ -218,14 +218,18 @@ test("Cloudflare's box in the dialog: it can be reached on a phone held sideways
   await p.clock.runFor(PAST_THE_TICK_WAIT);
   assert.deepEqual(sent, [], "a closed dialog sends nothing");
 
-  // Opened again: the address is still there, and one press and one tick send one link.
+  // Opened again: the address is still there and can be corrected while the box waits; one press and one tick send one link.
   await p.getByRole("banner").getByRole("button", { name: "Sign in" }).click();
   assert.equal(await field.inputValue(), "tick@example.com");
   await send.click();
   await check.started();
+  assert.equal(await field.isEditable(), false, "the address stays as it is while a check that asks nothing runs");
   await check.ask();
+  await dialog.locator("[data-human-tick]").waitFor();
+  await field.fill("tock@example.com");
   await check.pass("ticked-token");
   await dialog.getByText("Check your email").waitFor();
-  assert.deepEqual(sent, [{ email: "tick@example.com", callbackUrl: "/", turnstileToken: "ticked-token" }]);
+  await dialog.getByText("We sent a sign-in link to tock@example.com.").waitFor();
+  assert.deepEqual(sent, [{ email: "tock@example.com", callbackUrl: "/", turnstileToken: "ticked-token" }]);
   await context.close();
 });

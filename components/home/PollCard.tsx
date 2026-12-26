@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Vote } from "lucide-react";
 import { PollBar } from "@/components/home/PollBar";
 import { NOT_CHECKED, useHumanCheck } from "@/components/ui/useHumanCheck";
 import { closesOn, voteCount } from "@/lib/polls/format";
 import type { PublicPoll } from "@/lib/polls/server";
 
-const ERRORS: Record<string, string> = {
-  closed: "This poll just closed.",
-  turnstile_failed: NOT_CHECKED,
-};
+/** The card's first read (GET /api/polls/<id>/vote): this visitor's vote, and the poll as it is now. */
+type FirstRead = { mine: number | null; open: boolean; turnstile: boolean; poll?: PublicPoll };
+
+/** How long a vote waits for that read, before it goes on without. */
+const READ_WAIT = 5_000;
 
 /**
  * This week's poll (app/api/polls). One vote per visitor, no sign-in: the
@@ -21,14 +22,28 @@ const ERRORS: Record<string, string> = {
 export function PollCard({ poll: initial }: { poll: PublicPoll }) {
   const [poll, setPoll] = useState(initial);
   const [mine, setMine] = useState<number | null>(null);
+  // The home page is cached for a few minutes, so its poll can have closed meanwhile.
+  const [closed, setClosed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const box = useRef<HTMLElement>(null);
-  const { arm, token, renew, widget } = useHumanCheck("poll-vote", "your vote counts");
-  // Whether a vote needs the check, from the card's first read. A vote in the first moment waits for that answer.
-  const needsCheck = useRef<Promise<boolean> | null>(null);
+  const { arm, disarm, token, renew, widget } = useHumanCheck("poll-vote", "your vote counts");
+  // A vote in the card's first moment waits for this: it says whether they voted before, and whether a vote needs the check.
+  const firstRead = useRef<Promise<FirstRead | null> | null>(null);
   // Set once a vote is sent: its answer is newer than the first read, which must not overwrite it.
   const sent = useRef(false);
+
+  /** Shows their vote, or that the poll closed. Either way there is nothing left to send, so the check goes. False when there is. */
+  const finish = useCallback(
+    (b: { mine?: number | null; open?: boolean }) => {
+      const over = typeof b.mine === "number" || b.open === false;
+      if (typeof b.mine === "number") setMine(b.mine);
+      if (b.open === false) setClosed(true);
+      if (over) disarm();
+      return over;
+    },
+    [disarm]
+  );
 
   useEffect(() => {
     const el = box.current;
@@ -39,34 +54,33 @@ export function PollCard({ poll: initial }: { poll: PublicPoll }) {
         if (done || !entries.some((e) => e.isIntersecting)) return;
         done = true;
         io.disconnect();
-        needsCheck.current = fetch(`/api/polls/${poll.id}/vote`)
+        firstRead.current = fetch(`/api/polls/${poll.id}/vote`)
           .then((r) => (r.ok ? r.json() : null))
-          .then((b: { mine: number | null; turnstile: boolean; poll?: PublicPoll } | null) => {
-            if (!b) return true;
-            if (!sent.current) {
-              if (b.poll) setPoll(b.poll);
-              if (typeof b.mine === "number") setMine(b.mine);
-            }
-            if (b.turnstile && typeof b.mine !== "number") arm();
-            return b.turnstile;
+          .then((b: FirstRead | null) => {
+            if (!b || sent.current) return b;
+            if (b.poll) setPoll(b.poll);
+            if (!finish(b) && b.turnstile) arm();
+            return b;
           })
-          .catch(() => true);
+          .catch(() => null);
       },
       { rootMargin: "200px" }
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [poll.id, arm]);
+  }, [poll.id, arm, finish]);
 
   const vote = async (option: number) => {
-    sent.current = true;
     setBusy(true);
     setError("");
     try {
-      // Unless the first read said no: one that failed didn't say, and the live site always wants the check.
-      if ((await needsCheck.current) !== false) arm();
+      const read = await Promise.race([firstRead.current, new Promise<null>((r) => setTimeout(() => r(null), READ_WAIT))]);
+      if (read && finish(read)) return;
+      // Unless that read said no: one that failed or didn't come said nothing, and the live site always wants the check.
+      if (read?.turnstile !== false) arm();
       const turnstileToken = await token();
       if (turnstileToken === undefined) return;
+      sent.current = true;
       const res = await fetch(`/api/polls/${poll.id}/vote`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -74,10 +88,11 @@ export function PollCard({ poll: initial }: { poll: PublicPoll }) {
       });
       const b = (await res.json().catch(() => ({}))) as { mine?: number; poll?: PublicPoll; error?: string };
       if (b.poll) setPoll(b.poll);
-      if (typeof b.mine === "number") return setMine(b.mine);
-      renew();
-      setError(ERRORS[b.error ?? ""] ?? "Your vote didn't go through. Try again in a moment.");
+      if (finish({ mine: b.mine, open: b.error === "closed" ? false : undefined })) return;
+      renew(res.status);
+      setError(b.error === "turnstile_failed" ? NOT_CHECKED : "Your vote didn't go through. Try again in a moment.");
     } catch {
+      renew();
       setError("Your vote didn't go through. Check your connection and try again.");
     } finally {
       setBusy(false);
@@ -85,6 +100,8 @@ export function PollCard({ poll: initial }: { poll: PublicPoll }) {
   };
 
   const voted = mine !== null;
+  // The choices give way to the results.
+  const results = voted || closed;
   const max = Math.max(...poll.options.map((o) => o.votes));
 
   return (
@@ -103,12 +120,12 @@ export function PollCard({ poll: initial }: { poll: PublicPoll }) {
             <button
               key={o.index}
               type="button"
-              disabled={voted || busy}
+              disabled={results || busy}
               onClick={() => vote(o.index)}
               aria-pressed={mine === o.index}
-              aria-label={voted ? `${o.label}: ${o.percent}%, ${voteCount(o.votes)}` : `Vote for ${o.label}${o.site ? `, ${o.site.domain}` : ""}`}
+              aria-label={results ? `${o.label}: ${o.percent}%, ${voteCount(o.votes)}` : `Vote for ${o.label}${o.site ? `, ${o.site.domain}` : ""}`}
               className={`group relative flex flex-col overflow-hidden rounded-xl border bg-raised text-left transition disabled:cursor-default ${
-                mine === o.index ? "border-accent ring-2 ring-accent" : voted ? "border-edge" : "card-hover border-edge hover:border-edge-strong"
+                mine === o.index ? "border-accent ring-2 ring-accent" : results ? "border-edge" : "card-hover border-edge hover:border-edge-strong"
               }`}
             >
               <span className="relative block aspect-[16/10] w-full">
@@ -116,7 +133,7 @@ export function PollCard({ poll: initial }: { poll: PublicPoll }) {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={o.site.hero} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover object-top" />
                 )}
-                {voted && (
+                {results && (
                   <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/55 to-transparent p-3 pt-8 text-white">
                     {mine === o.index && (
                       <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-fill px-2 py-0.5 text-[11px] font-bold text-on-fill">
@@ -132,7 +149,7 @@ export function PollCard({ poll: initial }: { poll: PublicPoll }) {
                 <span className="min-w-0 truncate">
                   <span className="font-semibold">{o.label}</span> {o.site && <span className="text-mute">{o.site.domain}</span>}
                 </span>
-                {!voted && <span className="shrink-0 text-xs font-semibold text-accent">Vote</span>}
+                {!results && <span className="shrink-0 text-xs font-semibold text-accent">Vote</span>}
               </span>
             </button>
           ))}
@@ -140,7 +157,7 @@ export function PollCard({ poll: initial }: { poll: PublicPoll }) {
       ) : (
         <div className="mt-4 grid flex-1 content-start gap-3">
           {poll.options.map((o) =>
-            voted ? (
+            results ? (
               // As tall as the button it replaces, so nothing moves when a returning voter's results arrive.
               <div key={o.index} className="flex min-h-11 flex-col justify-center">
                 <PollBar label={o.label} votes={o.votes} pct={o.percent} lead={o.votes === max && max > 0} mine={mine === o.index} />
@@ -160,14 +177,14 @@ export function PollCard({ poll: initial }: { poll: PublicPoll }) {
         </div>
       )}
 
-      {!voted && widget}
+      {widget}
       {error && (
         <p role="alert" className="mt-3 text-sm text-down">
           {error}
         </p>
       )}
       <p role="status" className="mt-4 text-xs text-mute">
-        {voted ? `Thanks. ${voteCount(poll.total)} so far.` : "One vote per visitor, no sign-in."} Closes {closesOn(poll.closesAt)}.
+        {closed ? `This poll just closed, with ${voteCount(poll.total)}.` : `${voted ? `Thanks. ${voteCount(poll.total)} so far.` : "One vote per visitor, no sign-in."} Closes ${closesOn(poll.closesAt)}.`}
       </p>
     </section>
   );

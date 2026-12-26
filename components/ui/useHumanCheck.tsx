@@ -17,9 +17,13 @@ import { Turnstile, prefetchTurnstile, type TurnstileHandle } from "@/components
 //
 //   human.arm();
 //   const token = await human.token();
-//   if (token === undefined) return; // the form was closed or left: send nothing
-//   const res = await fetch(...);    // with no token (null) too: the server decides
-//   if (!res.ok) human.renew();      // the form stays, and a token works only once
+//   if (token === undefined) return;       // the form was closed or left: send nothing
+//   const res = await fetch(...);          // with no token (null) too: the server decides
+//   if (!res.ok) human.renew(res.status);  // the form stays; human.renew() when the request broke off
+//
+// What goes out is what the form says at that moment, so read its fields after
+// token(). Lock them while it is busy, except while the box is there
+// (needsTick): that can take a while, and it is when a typo gets noticed.
 
 /** Shown when the server turned a request down for lack of a good token (its error "turnstile_failed"). */
 export const NOT_CHECKED = "We couldn't check that you're a person. If Cloudflare shows a box, tick it, then try again. Still stuck? Reload the page.";
@@ -33,7 +37,7 @@ const TICK_WAIT = 120_000;
 type Check = {
   armed: boolean;
   token: string | null;
-  /** The widget couldn't run (blocked, offline, a host its key doesn't list), so there is nothing to wait for. */
+  /** The widget couldn't run (blocked, offline, a host its key doesn't list). */
   failed: boolean;
   /** Cloudflare's box is there, waiting for its tick. */
   asking: boolean;
@@ -41,15 +45,25 @@ type Check = {
   spent: boolean;
   /** Moves on when the widget goes away, which drops a request still waiting for it. */
   round: number;
+  /** The form has left the page: nothing starts any more. */
+  gone: boolean;
 };
 
 const FRESH = { token: null, failed: false, asking: false, spent: false };
 
-async function waitForToken(check: Check): Promise<string | null | undefined> {
+async function waitForToken(check: Check, restart: () => void): Promise<string | null | undefined> {
+  if (check.gone) return undefined;
   if (!check.armed) return null;
   const { round } = check;
   const since = Date.now();
-  while (!check.token && !check.failed && Date.now() - since < (check.asking ? TICK_WAIT : QUIET_WAIT)) {
+  // It can fail for a moment (offline, a slow network), before the press or after it: each press starts it once more.
+  let again = true;
+  while (!check.token && Date.now() - since < (check.asking ? TICK_WAIT : QUIET_WAIT)) {
+    if (check.failed) {
+      if (!again) break;
+      again = false;
+      restart();
+    }
     await new Promise((r) => setTimeout(r, STEP));
     if (check.round !== round) return undefined;
   }
@@ -63,7 +77,7 @@ async function waitForToken(check: Check): Promise<string | null | undefined> {
  * your vote counts".
  */
 export function useHumanCheck(action: string, then: string) {
-  const check = useRef<Check>({ armed: false, round: 0, ...FRESH });
+  const check = useRef<Check>({ armed: false, round: 0, gone: false, ...FRESH });
   const handle = useRef<TurnstileHandle>(null);
   const line = useRef<HTMLParagraphElement>(null);
   const [armed, setArmed] = useState(false);
@@ -74,7 +88,7 @@ export function useHumanCheck(action: string, then: string) {
 
   /** Starts the check: on the form's first focus or hover, and again before asking for the token. */
   const arm = useCallback(() => {
-    if (check.current.armed) return;
+    if (check.current.armed || check.current.gone) return;
     check.current.armed = true;
     prefetchTurnstile();
     setArmed(true);
@@ -91,8 +105,9 @@ export function useHumanCheck(action: string, then: string) {
   // Leaving the page takes the widget away too.
   useEffect(() => {
     const c = check.current;
+    c.gone = false;
     return () => {
-      Object.assign(c, FRESH, { round: c.round + 1 });
+      Object.assign(c, FRESH, { round: c.round + 1, gone: true });
     };
   }, []);
 
@@ -105,26 +120,29 @@ export function useHumanCheck(action: string, then: string) {
   /**
    * The token to send: a string, or null when there is none to be had (never
    * armed, the widget couldn't run, or the wait was over). Undefined when the
-   * form went away while it waited: then send nothing.
+   * form went away meanwhile: then send nothing.
    */
   const token = useCallback(async () => {
-    // It couldn't run before (offline for a moment, say): each press gives it another try.
-    if (check.current.failed) restart();
     setWaiting(true);
-    const t = await waitForToken(check.current);
+    const t = await waitForToken(check.current, restart);
     setWaiting(false);
     return t;
   }, [restart]);
 
   /**
-   * After an answer, when the form stays: asks for a new token if that request
-   * used one up. A box still waiting for its tick is left alone, and so is a
-   * token nobody used. Not after a request that never got through: its token
-   * is still good.
+   * After a request that didn't do its job, when the form stays: a token works
+   * only once, so this asks for a new one. `status` is the answer's; leave it
+   * out when none came, as the server may have used the token before the
+   * connection broke. A 400 leaves the token good: every route looks at what
+   * the form says before it looks at the token. A box still waiting for its
+   * tick is left alone, and so is a token nobody sent.
    */
-  const renew = useCallback(() => {
-    if (check.current.spent && !check.current.asking) restart();
-  }, [restart]);
+  const renew = useCallback(
+    (status?: number) => {
+      if (status !== 400 && check.current.spent && !check.current.asking) restart();
+    },
+    [restart]
+  );
 
   // Someone who pressed the button has to see the box their request waits for; on a short screen it can be past the edge.
   useEffect(() => {

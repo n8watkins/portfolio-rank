@@ -338,11 +338,14 @@ test("Cloudflare's box in the sign-up: the address waits for its tick, a page wi
   await form.waitFor();
   assert.equal(await form.locator("[data-human-tick]").count(), 0);
 
+  // The address can be corrected while the box waits: what the field says at the tick is what goes out.
   await subscribe();
+  const corrected = `corrected-${RUN}@example.com`;
+  await form.getByLabel("Email for new posts").fill(corrected);
   await check.pass();
   await form.getByText("check your inbox and press Confirm").waitFor();
-  assert.deepEqual(sent, [{ email, source: "/top", form: "footer", turnstileToken: "a-token" }]);
-  assert.ok(kitAdds(email).length > 0);
+  assert.deepEqual(sent, [{ email: corrected, source: "/top", form: "footer", turnstileToken: "a-token" }]);
+  assert.deepEqual([kitAdds(email).length, kitAdds(corrected).length > 0], [0, true]);
   // Done: no new check starts under the thanks, even when the pointer comes back.
   await check.gone();
   await p.mouse.move(0, 0);

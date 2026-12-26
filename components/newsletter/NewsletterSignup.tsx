@@ -50,7 +50,7 @@ export function NewsletterSignup({ form, layout = "stack", className = "" }: { f
  * dropped only by the form going away.
  */
 function Signup({ form, layout, className, path, readers }: { form: SignupForm; layout: "stack" | "wide"; className: string; path: string; readers: number | null }) {
-  const { arm, disarm, token, renew, widget } = useHumanCheck("newsletter", "we'll email you the link to confirm");
+  const { arm, disarm, token, renew, needsTick, widget } = useHumanCheck("newsletter", "we'll email you the link to confirm");
   const [done, setDone] = useState(false);
   // A page under /blog/ is a post or a tag of posts, whatever the check says.
   const hasPosts = useBlogLive() || /^\/blog\/./.test(path);
@@ -68,6 +68,7 @@ function Signup({ form, layout, className, path, readers }: { form: SignupForm; 
         busyLabel="Subscribing..."
         helper="We email you a link to confirm. Unsubscribe in one click from any email."
         success="Almost there: check your inbox and press Confirm. Nothing comes until you do."
+        held={needsTick}
         onSubmit={async (email) => {
           arm();
           const turnstileToken = await token();
@@ -77,17 +78,18 @@ function Signup({ form, layout, className, path, readers }: { form: SignupForm; 
             const res = await fetch("/api/newsletter/subscribe", {
               method: "POST",
               headers: { "content-type": "application/json" },
-              body: JSON.stringify({ email, source: window.location.pathname, form, ...(turnstileToken ? { turnstileToken } : {}) }),
+              body: JSON.stringify({ email: email(), source: window.location.pathname, form, ...(turnstileToken ? { turnstileToken } : {}) }),
             });
             if (res.ok) {
               setDone(true);
               disarm();
               return { ok: true };
             }
-            renew();
+            renew(res.status);
             const b = await res.json().catch(() => ({}));
             return { ok: false, error: ERRORS[String(b.error)] ?? "That didn't work. Try again in a moment." };
           } catch {
+            renew();
             return { ok: false, error: "We couldn't reach PortfolioRank. Check your connection; your address is still here." };
           }
         }}

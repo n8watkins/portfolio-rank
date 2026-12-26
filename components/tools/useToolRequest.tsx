@@ -19,13 +19,14 @@ const FALLBACK: Record<string, string> = {
 /**
  * Posts a free-tool request (app/api/tools/*, /api/add) with a Turnstile token
  * under `action`. `then` finishes the line beside Cloudflare's box, when it
- * wants one ticked first (components/ui/useHumanCheck.tsx).
+ * wants one ticked first (components/ui/useHumanCheck.tsx). `body()` is asked
+ * for when the request goes out, which that box can hold up for a while.
  */
 export function useToolRequest(action: string, then: string) {
   const { arm, token, renew, needsTick, widget } = useHumanCheck(action, then);
 
   const post = useCallback(
-    async <T,>(path: string, body: Record<string, unknown>): Promise<ToolOutcome<T>> => {
+    async <T,>(path: string, body: () => Record<string, unknown>): Promise<ToolOutcome<T>> => {
       arm();
       const turnstileToken = await token();
       // They went to another page meanwhile: nothing is sent, and this answer is shown nowhere.
@@ -35,12 +36,13 @@ export function useToolRequest(action: string, then: string) {
         res = await fetch(path, {
           method: "POST",
           headers: { "content-type": "application/json", ...eventHeaders() },
-          body: JSON.stringify({ ...body, ...(turnstileToken ? { turnstileToken } : {}) }),
+          body: JSON.stringify({ ...body(), ...(turnstileToken ? { turnstileToken } : {}) }),
         });
       } catch {
+        renew();
         return { ok: false, error: "network", message: FALLBACK.network };
       }
-      renew();
+      renew(res.status);
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (res.ok) return { ok: true, data: data as T };
       const error = typeof data.error === "string" ? data.error : "unknown";

@@ -245,10 +245,12 @@ test("Cloudflare's checkbox: the panel says to tick it, sends nothing without th
     assert.equal(posts.length, 0);
     assert.equal(await dialog.locator("[data-report-error]").count(), 0);
     assert.equal(await check.resets(), 0, "the widget is not reset mid-challenge");
+    // The report can still be changed while the box waits: what it says at the tick is what goes out.
+    await dialog.getByLabel("This is not a portfolio").check();
+    await dialog.locator("[data-report-note]").fill("It is a shop.");
     await check.pass("ticked-token");
     await p.getByRole("dialog", { name: "Thanks for telling us" }).waitFor();
-    assert.equal(posts.length, 1);
-    assert.equal(posts[0].turnstileToken, "ticked-token");
+    assert.deepEqual(posts, [{ url: TICK, reason: "not_portfolio", note: "It is a shop.", turnstileToken: "ticked-token" }]);
   } finally {
     await browser.close();
   }

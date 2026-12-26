@@ -42,12 +42,14 @@ function load(): Promise<Widget> {
     const s = document.createElement("script");
     s.src = SRC;
     s.async = true;
-    s.onload = () => (window.turnstile ? resolve(window.turnstile) : reject(new Error("Turnstile did not start")));
-    s.onerror = () => {
+    // Cleared, so that the next try loads it afresh.
+    const fail = (why: string) => {
       loading = null;
       s.remove();
-      reject(new Error("Turnstile could not load"));
+      reject(new Error(why));
     };
+    s.onload = () => (window.turnstile ? resolve(window.turnstile) : fail("Turnstile did not start"));
+    s.onerror = () => fail("Turnstile could not load");
     document.head.appendChild(s);
   });
   return loading;

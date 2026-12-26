@@ -58,6 +58,10 @@ export async function standInCheck(page) {
       }),
     /** The visitor ticks the box, or a check that asked nothing passes. */
     pass: (token = "a-token") => page.evaluate((t) => window.__check.live.opts.callback(t), token),
+    /** The widget couldn't run. */
+    fail: () => page.evaluate(() => window.__check.live.opts["error-callback"]()),
     resets: () => page.evaluate(() => window.__check.resets),
+    /** Waits for the form to start its widget over for the nth time. */
+    startedOver: (n) => page.waitForFunction((n) => window.__check.resets === n, n),
   };
 }

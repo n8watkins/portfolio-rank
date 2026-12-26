@@ -380,7 +380,7 @@ test("a vote in the card's first moment waits to hear whether it needs the check
     await card.scrollIntoViewIfNeeded();
     await firstRead;
     await dark.click();
-    await page.clock.runFor(PAST_THE_QUIET_WAIT);
+    await page.clock.runFor(2_000);
     assert.deepEqual(sent, [], "it isn't known yet whether the vote needs the check");
 
     answerFirstRead();
@@ -392,6 +392,65 @@ test("a vote in the card's first moment waits to hear whether it needs the check
     await dark.click();
     await card.getByText("Thanks.").waitFor();
     assert.deepEqual(sent, ["first", "second"]);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a quick vote is not sent for somebody who voted before or once the poll has closed, and waits only a few seconds to hear about it", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    /** Presses "Dark" before the card's first read has an answer; `tell` gives it one. */
+    const quickVote = async (answerVote) => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      const check = await standInCheck(page);
+      let tell;
+      const held = new Promise((r) => (tell = r));
+      const sent = [];
+      await page.route("**/api/polls/*/vote", async (route) => {
+        if (route.request().method() === "GET") return route.fulfill({ json: await held });
+        sent.push(route.request().postDataJSON().turnstileToken ?? null);
+        return route.fulfill(answerVote ?? { json: { mine: 0 } });
+      });
+      const asked = page.waitForRequest("**/api/polls/*/vote");
+      await page.goto(`${base}/`);
+      const card = page.locator("section[aria-labelledby^='poll-']");
+      await card.scrollIntoViewIfNeeded();
+      await asked;
+      await card.getByRole("button", { name: "Dark" }).click();
+      return { page, card, check, sent, tell };
+    };
+    const closedLine = /^This poll just closed, with \d+ votes?\.$/;
+
+    const voted = await quickVote();
+    voted.tell({ mine: 1, open: true, turnstile: true });
+    await voted.card.getByText("Thanks.").waitFor();
+    await voted.page.clock.runFor(PAST_THE_QUIET_WAIT);
+    assert.deepEqual(voted.sent, []);
+    assert.equal(await voted.check.running(), false, "nor are they asked to show they are a person");
+
+    const closed = await quickVote();
+    closed.tell({ mine: null, open: false, turnstile: true });
+    await closed.card.getByText(closedLine).waitFor();
+    assert.equal(await closed.card.getByRole("button").count(), 0, "the choices give way to the results");
+    await closed.page.clock.runFor(PAST_THE_QUIET_WAIT);
+    assert.deepEqual(closed.sent, []);
+    assert.equal(await closed.check.running(), false);
+
+    const closing = await quickVote({ status: 410, json: { error: "closed" } });
+    closing.tell({ mine: null, open: true, turnstile: true });
+    await closing.check.started();
+    await closing.check.pass("just late");
+    await closing.card.getByText(closedLine).waitFor();
+    assert.deepEqual(closing.sent, ["just late"]);
+    await closing.check.gone();
+
+    const slow = await quickVote();
+    await slow.page.clock.runFor(6_000);
+    await slow.check.started();
+    await slow.check.pass("slow");
+    await slow.card.getByText("Thanks.").waitFor();
+    assert.deepEqual(slow.sent, ["slow"], "a read that doesn't come holds the vote up for five seconds, no longer");
   } finally {
     await browser.close();
   }

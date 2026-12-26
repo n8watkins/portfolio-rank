@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { CircleAlert, MailCheck } from "lucide-react";
 import { NOT_CHECKED, useHumanCheck } from "@/components/ui/useHumanCheck";
 
@@ -24,55 +24,59 @@ const ERRORS: Record<string, string> = {
  */
 export function EmailSignIn({ open, callbackUrl }: { open: boolean; callbackUrl: string }) {
   const [email, setEmail] = useState("");
-  const [sent, setSent] = useState(false);
+  // Where the last link went, which is not always what the field says now.
+  const [sentTo, setSentTo] = useState("");
 
-  if (sent)
+  if (sentTo)
     return (
       <div role="status" className="pop-in rounded-xl border border-up/40 bg-up/10 p-4 text-left">
         <p className="flex items-center gap-2 font-semibold">
           <MailCheck className="h-5 w-5 shrink-0 text-up" aria-hidden /> Check your email
         </p>
         <p className="mt-1 text-sm text-mute">
-          We sent a sign-in link to <span className="font-medium text-ink">{email.trim()}</span>. It works once, for 15 minutes. You can close this window.
+          We sent a sign-in link to <span className="font-medium text-ink">{sentTo}</span>. It works once, for 15 minutes. You can close this window.
         </p>
-        <button type="button" onClick={() => setSent(false)} className="mt-2 min-h-11 text-sm font-semibold text-accent underline-offset-4 hover:underline">
+        <button type="button" onClick={() => setSentTo("")} className="mt-2 min-h-11 text-sm font-semibold text-accent underline-offset-4 hover:underline">
           Use a different email
         </button>
       </div>
     );
-  return open ? <EmailForm email={email} onEmail={setEmail} callbackUrl={callbackUrl} onSent={() => setSent(true)} /> : null;
+  return open ? <EmailForm email={email} onEmail={setEmail} callbackUrl={callbackUrl} onSent={setSentTo} /> : null;
 }
 
 /** Turnstile loads on first focus and stays invisible for most people; the address is kept on any error. */
-function EmailForm({ email, onEmail, callbackUrl, onSent }: { email: string; onEmail: (email: string) => void; callbackUrl: string; onSent: () => void }) {
+function EmailForm({ email, onEmail, callbackUrl, onSent }: { email: string; onEmail: (email: string) => void; callbackUrl: string; onSent: (email: string) => void }) {
   const id = useId();
+  const field = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { arm, token, renew, widget } = useHumanCheck("signin-email", "we'll send your link");
+  const { arm, token, renew, needsTick, widget } = useHumanCheck("signin-email", "we'll send your link");
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     arm();
-    const value = email.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setError(ERRORS.bad_email);
       return;
     }
     setError(null);
     setBusy(true);
     const turnstileToken = await token();
-    if (turnstileToken === undefined) return;
+    if (turnstileToken === undefined || !field.current) return;
+    // As the field says now: a typo can be corrected while Cloudflare's box waits.
+    const value = field.current.value.trim();
     try {
       const res = await fetch("/api/signin/email", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email: value, callbackUrl, ...(turnstileToken ? { turnstileToken } : {}) }),
       });
-      if (res.ok) return onSent();
-      renew();
+      if (res.ok) return onSent(value);
+      renew(res.status);
       const b = (await res.json().catch(() => ({}))) as { error?: string };
       setError(ERRORS[b.error ?? ""] ?? "That didn't work. Try again in a moment.");
     } catch {
+      renew();
       setError("We couldn't reach PortfolioRank. Check your connection; your address is still here.");
     }
     setBusy(false);
@@ -84,12 +88,14 @@ function EmailForm({ email, onEmail, callbackUrl, onSent }: { email: string; onE
         Email address
       </label>
       <input
+        ref={field}
         id={`${id}-email`}
         type="email"
         inputMode="email"
         autoComplete="email"
         placeholder="you@example.com"
         value={email}
+        readOnly={busy && !needsTick}
         onChange={(e) => {
           onEmail(e.target.value);
           if (error) setError(null);
