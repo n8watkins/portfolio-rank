@@ -132,7 +132,7 @@ export function SignInProvider({ children }: { children: React.ReactNode }) {
               <span className="h-px flex-1 bg-edge" /> or <span className="h-px flex-1 bg-edge" />
             </div>
 
-            <EmailSignIn callbackUrl={s.callbackUrl ?? pageToReturnTo()} />
+            <EmailSignIn open={state !== null} callbackUrl={s.callbackUrl ?? pageToReturnTo()} />
           </>
         )}
 

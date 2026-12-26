@@ -62,7 +62,8 @@ Each one is safe on its own.
    ! pass-env set portfolio-rank/TURNSTILE_SECRET_KEY        # paste the widget's secret key
    pass-env pipe portfolio-rank/TURNSTILE_SECRET_KEY -- npx wrangler secret put TURNSTILE_SECRET_KEY
    ```
-   Since then the live site refuses a request from any of these forms without a Turnstile token, so a new form has to render the widget too.
+   Since then the live site refuses a request from any of these forms without a Turnstile token, so a new form has to use the shared check too (`components/ui/useHumanCheck.tsx`), which also waits when Cloudflare wants its box ticked.
+   On localhost the widget fails at once ("unknown domain", seen 2026-12-25), and a local run needs no token.
    The pages read the public site key from `lib/site.ts`, so `wrangler.jsonc` needs nothing for it.
 2. **Email sender:** nothing to set up for the sender itself: `n8builds.dev` is onboarded for Cloudflare Email Sending (Wren sends from it), and the Worker sends from `portfoliorank@n8builds.dev` through its `send_email` binding `SEND_EMAIL`.
    Check after the first deploy that the domain still shows as onboarded under Email, Email Sending in the dashboard; sending is in beta with a daily limit for new accounts, and the gate caps the site at 300 emails a day (`lib/email/gate.mjs`).

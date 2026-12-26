@@ -58,7 +58,7 @@ export function AddForm({ initialUrl = "" }: { initialUrl?: string }) {
   const [error, setError] = useState("");
   const [already, setAlready] = useState<{ kind: "listed" | "added"; path: string } | null>(null);
   const [since, setSince] = useState<number | null>(null);
-  const { arm, post, turnstile, needsTick } = useToolRequest("add");
+  const { arm, post, needsTick, widget } = useToolRequest("add", "the checks start");
   const busy = since !== null;
 
   return (
@@ -138,12 +138,7 @@ export function AddForm({ initialUrl = "" }: { initialUrl?: string }) {
       <p id={`${id}-note`} className="mt-2.5 text-xs text-mute">
         Free, no account. It gets a rank only after a person has looked at it; until then its page is unlisted and out of search engines.
       </p>
-      {turnstile}
-      {needsTick && (
-        <p role="status" className="mt-2 text-sm font-medium">
-          Cloudflare wants a quick check first: tick the box{busy ? " and the checks start" : ""}.
-        </p>
-      )}
+      {widget}
       {busy && since !== null && !needsTick && <Running since={since} />}
     </form>
   );

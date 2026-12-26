@@ -1,0 +1,54 @@
+// A stand-in for Cloudflare's "are you a person?" widget (Turnstile) in a test
+// browser: components/ui/Turnstile.tsx uses an existing window.turnstile
+// instead of loading Cloudflare's script. It acts as the real one does with
+// appearance "interaction-only" (measured with Cloudflare's test keys on
+// 2026-12-25): no room taken until it asks for a tick, a 65 px box from just
+// after that, the box still there after the tick, and gone again on a reset.
+
+/** Longer than any check that asks nothing gets (QUIET_WAIT in components/ui/useHumanCheck.tsx). */
+export const PAST_THE_QUIET_WAIT = 20_000;
+
+/**
+ * Puts the stand-in into every page `page` opens, with a clock the test can
+ * move (`page.clock.runFor`). It asks nothing and gives no token by itself.
+ */
+export async function standInCheck(page) {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    window.__check = { asked: 0, resets: 0, live: null };
+    window.turnstile = {
+      render(el, opts) {
+        window.__check.live = { el, opts, id: `w${Math.random()}` };
+        return window.__check.live.id;
+      },
+      reset() {
+        window.__check.resets++;
+        window.__check.live.el.replaceChildren();
+      },
+      // As the real one: its box goes and none of its callbacks run again.
+      remove(id) {
+        if (window.__check.live?.id === id) window.__check.live = null;
+      },
+    };
+  });
+  return {
+    /** Waits until the form has put its widget in the page. */
+    started: () => page.waitForFunction(() => window.__check.live),
+    running: () => page.evaluate(() => window.__check.live !== null),
+    /** Cloudflare wants a tick: says so, then unfolds its box. */
+    ask: () =>
+      page.evaluate(() => {
+        const { el, opts } = window.__check.live;
+        opts["before-interactive-callback"]();
+        const box = document.createElement("div");
+        box.dataset.checkBox = "";
+        box.textContent = "Verify you are human";
+        box.style.cssText = "width:300px;max-width:100%;height:65px;box-sizing:border-box;border:1px solid #888;padding:20px;font:14px sans-serif;text-align:left";
+        el.append(box);
+      }),
+    /** The visitor ticks the box, or a check that asked nothing passes. */
+    pass: (token = "a-token") => page.evaluate((t) => window.__check.live.opts.callback(t), token),
+    fail: () => page.evaluate(() => window.__check.live.opts["error-callback"]("600010")),
+    resets: () => page.evaluate(() => window.__check.resets),
+  };
+}

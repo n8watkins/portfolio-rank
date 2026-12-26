@@ -3,9 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Vote } from "lucide-react";
 import { PollBar } from "@/components/home/PollBar";
-import { Turnstile, type TurnstileHandle } from "@/components/ui/Turnstile";
+import { NOT_CHECKED, useHumanCheck } from "@/components/ui/useHumanCheck";
 import { closesOn, voteCount } from "@/lib/polls/format";
 import type { PublicPoll } from "@/lib/polls/server";
+
+const ERRORS: Record<string, string> = {
+  closed: "This poll just closed.",
+  turnstile_failed: NOT_CHECKED,
+};
 
 /**
  * This week's poll (app/api/polls). One vote per visitor, no sign-in: the
@@ -16,12 +21,12 @@ import type { PublicPoll } from "@/lib/polls/server";
 export function PollCard({ poll: initial }: { poll: PublicPoll }) {
   const [poll, setPoll] = useState(initial);
   const [mine, setMine] = useState<number | null>(null);
-  const [needsCheck, setNeedsCheck] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const box = useRef<HTMLElement>(null);
-  const token = useRef<string | null>(null);
-  const widget = useRef<TurnstileHandle>(null);
+  const { arm, token, renew, widget } = useHumanCheck("poll-vote", "your vote counts");
+  // Whether a vote needs the check, from the card's first read. A vote in the first moment waits for that answer.
+  const needsCheck = useRef<Promise<boolean> | null>(null);
   // Set once a vote is sent: its answer is newer than the first read, which must not overwrite it.
   const sent = useRef(false);
 
@@ -34,42 +39,44 @@ export function PollCard({ poll: initial }: { poll: PublicPoll }) {
         if (done || !entries.some((e) => e.isIntersecting)) return;
         done = true;
         io.disconnect();
-        fetch(`/api/polls/${poll.id}/vote`)
+        needsCheck.current = fetch(`/api/polls/${poll.id}/vote`)
           .then((r) => (r.ok ? r.json() : null))
           .then((b: { mine: number | null; turnstile: boolean; poll?: PublicPoll } | null) => {
-            if (!b) return;
+            if (!b) return true;
             if (!sent.current) {
               if (b.poll) setPoll(b.poll);
               if (typeof b.mine === "number") setMine(b.mine);
             }
-            setNeedsCheck(Boolean(b.turnstile));
+            if (b.turnstile && typeof b.mine !== "number") arm();
+            return b.turnstile;
           })
-          .catch(() => {});
+          .catch(() => true);
       },
       { rootMargin: "200px" }
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [poll.id]);
+  }, [poll.id, arm]);
 
   const vote = async (option: number) => {
     sent.current = true;
     setBusy(true);
     setError("");
     try {
-      if (needsCheck) for (let k = 0; k < 30 && !token.current; k++) await new Promise((r) => setTimeout(r, 150));
+      // Unless the first read said no: one that failed didn't say, and the live site always wants the check.
+      if ((await needsCheck.current) !== false) arm();
+      const turnstileToken = await token();
+      if (turnstileToken === undefined) return;
       const res = await fetch(`/api/polls/${poll.id}/vote`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ option, ...(token.current ? { turnstileToken: token.current } : {}) }),
+        body: JSON.stringify({ option, ...(turnstileToken ? { turnstileToken } : {}) }),
       });
-      token.current = null;
-      widget.current?.reset();
       const b = (await res.json().catch(() => ({}))) as { mine?: number; poll?: PublicPoll; error?: string };
       if (b.poll) setPoll(b.poll);
-      if (typeof b.mine === "number") setMine(b.mine);
-      else if (b.error === "closed") setError("This poll just closed.");
-      else if (!res.ok) setError("Your vote didn't go through. Try again in a moment.");
+      if (typeof b.mine === "number") return setMine(b.mine);
+      renew();
+      setError(ERRORS[b.error ?? ""] ?? "Your vote didn't go through. Try again in a moment.");
     } catch {
       setError("Your vote didn't go through. Check your connection and try again.");
     } finally {
@@ -153,9 +160,7 @@ export function PollCard({ poll: initial }: { poll: PublicPoll }) {
         </div>
       )}
 
-      {needsCheck && !voted && (
-        <Turnstile ref={widget} action="poll-vote" onToken={(t) => (token.current = t)} onExpire={() => (token.current = null)} className="empty:hidden" />
-      )}
+      {!voted && widget}
       {error && (
         <p role="alert" className="mt-3 text-sm text-down">
           {error}

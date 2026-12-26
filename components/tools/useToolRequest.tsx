@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
-import { Turnstile, prefetchTurnstile, type TurnstileHandle } from "@/components/ui/Turnstile";
+import { useCallback } from "react";
+import { NOT_CHECKED, useHumanCheck } from "@/components/ui/useHumanCheck";
 import { eventHeaders } from "@/lib/events/client";
 
 export type ToolOutcome<T> = { ok: true; data: T } | { ok: false; error: string; message: string };
@@ -9,7 +9,7 @@ export type ToolOutcome<T> = { ok: true; data: T } | { ok: false; error: string;
 const FALLBACK: Record<string, string> = {
   bad_request: "Paste your portfolio's address, like yourname.dev.",
   bad_origin: "Something went wrong. Reload the page and try again.",
-  turnstile_failed: "We couldn't check that you're a person. Reload the page and try again.",
+  turnstile_failed: NOT_CHECKED,
   rate_limited: "That's a lot of checks in a short time. Try again in a little while.",
   daily_limit: "That's today's limit of free checks. It resets at midnight Pacific time.",
   not_found: "The free tools aren't open right now.",
@@ -17,41 +17,19 @@ const FALLBACK: Record<string, string> = {
 };
 
 /**
- * Posts a free-tool request (app/api/tools/*) with a Turnstile token under
- * the action "tools". Like the grade form: the widget loads when the form
- * is first used, is invisible unless Cloudflare wants an interaction, and a
- * token is good for one request.
+ * Posts a free-tool request (app/api/tools/*, /api/add) with a Turnstile token
+ * under `action`. `then` finishes the line beside Cloudflare's box, when it
+ * wants one ticked first (components/ui/useHumanCheck.tsx).
  */
-export function useToolRequest(action = "tools") {
-  const [armed, setArmed] = useState(false);
-  const token = useRef<string | null>(null);
-  const failed = useRef(false);
-  const widget = useRef<TurnstileHandle>(null);
-
-  const arm = useCallback(() => {
-    if (armed) return;
-    prefetchTurnstile();
-    setArmed(true);
-  }, [armed]);
-
-  // Set when Cloudflare shows its checkbox: the token waits for the visitor's tick.
-  const interactive = useRef(false);
-  const [needsTick, setNeedsTick] = useState(false);
-
-  /** Waits a few seconds for the token, or up to two minutes while the checkbox waits for a tick. */
-  const waitForToken = async () => {
-    const start = Date.now();
-    while (!token.current && !failed.current && Date.now() - start < (interactive.current ? 120_000 : 6_000)) {
-      await new Promise((r) => setTimeout(r, 150));
-    }
-    setNeedsTick(false);
-    return token.current;
-  };
+export function useToolRequest(action: string, then: string) {
+  const { arm, token, renew, needsTick, widget } = useHumanCheck(action, then);
 
   const post = useCallback(
     async <T,>(path: string, body: Record<string, unknown>): Promise<ToolOutcome<T>> => {
       arm();
-      const turnstileToken = await waitForToken();
+      const turnstileToken = await token();
+      // They went to another page meanwhile: nothing is sent, and this answer is shown nowhere.
+      if (turnstileToken === undefined) return { ok: false, error: "left", message: "" };
       let res: Response;
       try {
         res = await fetch(path, {
@@ -62,34 +40,15 @@ export function useToolRequest(action = "tools") {
       } catch {
         return { ok: false, error: "network", message: FALLBACK.network };
       }
-      token.current = null;
-      widget.current?.reset();
+      renew();
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (res.ok) return { ok: true, data: data as T };
       const error = typeof data.error === "string" ? data.error : "unknown";
       const message = typeof data.message === "string" && data.message ? data.message : (FALLBACK[error] ?? "Something went wrong. Try again in a moment.");
       return { ok: false, error, message };
     },
-    [arm]
+    [arm, token, renew]
   );
 
-  const turnstile = armed ? (
-    <Turnstile
-      ref={widget}
-      action={action}
-      onToken={(t) => {
-        token.current = t;
-        setNeedsTick(false);
-      }}
-      onExpire={() => (token.current = null)}
-      onError={() => (failed.current = true)}
-      onInteractive={() => {
-        interactive.current = true;
-        setNeedsTick(true);
-      }}
-      className="empty:hidden mt-3"
-    />
-  ) : null;
-
-  return { arm, post, turnstile, needsTick };
+  return { arm, post, needsTick, widget };
 }

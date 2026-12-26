@@ -79,7 +79,7 @@ export async function gate(req: Request, action: string): Promise<Gate | Respons
   if (who.network) limits.push(rateLimit(client, `tools:n:${who.network}`, { limit: ATTEMPTS_PER_HOUR.network, windowMs: HOUR, now }));
   const over = (await Promise.all(limits)).find((h) => !h.ok);
   if (over) return fail("rate_limited", 429, { message: "That's a lot of checks in a short time. Try again in a little while." }, { "retry-after": String(over.retryAfterSec) });
-  if ((await verifyTurnstile(body.turnstileToken, who.ip, { action })) === "failed") return fail("turnstile_failed", 403, { message: "We couldn't check that you're a person. Reload the page and try again." });
+  if ((await verifyTurnstile(body.turnstileToken, who.ip, { action })) === "failed") return fail("turnstile_failed", 403);
   const listedAs = listedUrl(target.url);
   return { ...who, url: listedAs ?? target.url, siteKey: target.siteKey, listed: listedAs, body };
 }

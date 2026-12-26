@@ -1,32 +1,32 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { CircleAlert, MailCheck } from "lucide-react";
-import { Turnstile, prefetchTurnstile, type TurnstileHandle } from "@/components/ui/Turnstile";
+import { NOT_CHECKED, useHumanCheck } from "@/components/ui/useHumanCheck";
+
+const ERRORS: Record<string, string> = {
+  bad_email: "Enter an email address like you@example.com.",
+  rate_limited: "That's a lot of links for now. Check your inbox for the last one, or try again in an hour.",
+  turnstile_failed: NOT_CHECKED,
+  email_unavailable: "We can't send email right now. Try again later, or continue with GitHub.",
+};
 
 /**
  * Email sign-in in the sign-in dialog (components/SignInModal): an address,
  * then POST /api/signin/email sends a one-time link that works for 15
- * minutes. Turnstile loads on first focus and stays invisible for most
- * people. After sending, the form becomes "Check your email" with the
- * address and a way to use another one; the input is kept on any error.
+ * minutes. After sending, the form becomes "Check your email" with the
+ * address and a way to use another one.
+ *
+ * The dialog keeps this in the page while it is closed (`open` false), so the
+ * address and "Check your email" are still there when it opens again. The form
+ * itself goes: a link still waiting for Cloudflare's check when somebody
+ * closes the dialog is not sent.
  */
-export function EmailSignIn({ callbackUrl, onSent }: { callbackUrl: string; onSent?: (sent: boolean) => void }) {
-  const id = useId();
+export function EmailSignIn({ open, callbackUrl }: { open: boolean; callbackUrl: string }) {
   const [email, setEmail] = useState("");
-  const [state, setState] = useState<"idle" | "busy" | "sent">("idle");
-  const [error, setError] = useState<string | null>(null);
-  const token = useRef<string | null>(null);
-  const failed = useRef(false);
-  const widget = useRef<TurnstileHandle>(null);
-  const [armed, setArmed] = useState(false);
-  const arm = () => {
-    if (armed) return;
-    prefetchTurnstile();
-    setArmed(true);
-  };
+  const [sent, setSent] = useState(false);
 
-  if (state === "sent")
+  if (sent)
     return (
       <div role="status" className="pop-in rounded-xl border border-up/40 bg-up/10 p-4 text-left">
         <p className="flex items-center gap-2 font-semibold">
@@ -35,62 +35,49 @@ export function EmailSignIn({ callbackUrl, onSent }: { callbackUrl: string; onSe
         <p className="mt-1 text-sm text-mute">
           We sent a sign-in link to <span className="font-medium text-ink">{email.trim()}</span>. It works once, for 15 minutes. You can close this window.
         </p>
-        <button
-          type="button"
-          onClick={() => {
-            setState("idle");
-            onSent?.(false);
-          }}
-          className="mt-2 min-h-11 text-sm font-semibold text-accent underline-offset-4 hover:underline"
-        >
+        <button type="button" onClick={() => setSent(false)} className="mt-2 min-h-11 text-sm font-semibold text-accent underline-offset-4 hover:underline">
           Use a different email
         </button>
       </div>
     );
+  return open ? <EmailForm email={email} onEmail={setEmail} callbackUrl={callbackUrl} onSent={() => setSent(true)} /> : null;
+}
+
+/** Turnstile loads on first focus and stays invisible for most people; the address is kept on any error. */
+function EmailForm({ email, onEmail, callbackUrl, onSent }: { email: string; onEmail: (email: string) => void; callbackUrl: string; onSent: () => void }) {
+  const id = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { arm, token, renew, widget } = useHumanCheck("signin-email", "we'll send your link");
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     arm();
     const value = email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-      setError("Enter an email address like you@example.com.");
+      setError(ERRORS.bad_email);
       return;
     }
     setError(null);
-    setState("busy");
-    for (let k = 0; k < 30 && !token.current && !failed.current; k++) await new Promise((r) => setTimeout(r, 150));
+    setBusy(true);
+    const turnstileToken = await token();
+    if (turnstileToken === undefined) return;
     try {
       const res = await fetch("/api/signin/email", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email: value, callbackUrl, ...(token.current ? { turnstileToken: token.current } : {}) }),
+        body: JSON.stringify({ email: value, callbackUrl, ...(turnstileToken ? { turnstileToken } : {}) }),
       });
-      token.current = null;
-      widget.current?.reset();
-      if (res.ok) {
-        setState("sent");
-        onSent?.(true);
-        return;
-      }
-      const b = await res.json().catch(() => ({}));
-      setError(
-        b.error === "bad_email"
-          ? "Enter an email address like you@example.com."
-          : b.error === "rate_limited"
-            ? "That's a lot of links for now. Check your inbox for the last one, or try again in an hour."
-            : b.error === "turnstile_failed"
-              ? "We couldn't check that this is a person. Reload the page and try again."
-              : b.error === "email_unavailable"
-                ? "We can't send email right now. Try again later, or continue with GitHub."
-                : "That didn't work. Try again in a moment."
-      );
+      if (res.ok) return onSent();
+      renew();
+      const b = (await res.json().catch(() => ({}))) as { error?: string };
+      setError(ERRORS[b.error ?? ""] ?? "That didn't work. Try again in a moment.");
     } catch {
       setError("We couldn't reach PortfolioRank. Check your connection; your address is still here.");
     }
-    setState("idle");
+    setBusy(false);
   };
 
-  const busy = state === "busy";
   return (
     <form noValidate onSubmit={submit} onFocus={arm} onPointerEnter={arm} className="text-left" aria-busy={busy}>
       <label htmlFor={`${id}-email`} className="sr-only">
@@ -104,7 +91,7 @@ export function EmailSignIn({ callbackUrl, onSent }: { callbackUrl: string; onSe
         placeholder="you@example.com"
         value={email}
         onChange={(e) => {
-          setEmail(e.target.value);
+          onEmail(e.target.value);
           if (error) setError(null);
         }}
         aria-invalid={error ? true : undefined}
@@ -123,16 +110,7 @@ export function EmailSignIn({ callbackUrl, onSent }: { callbackUrl: string; onSe
       >
         {busy ? "Sending..." : "Email me a sign-in link"}
       </button>
-      {armed && (
-        <Turnstile
-          ref={widget}
-          action="signin-email"
-          onToken={(t) => (token.current = t)}
-          onExpire={() => (token.current = null)}
-          onError={() => (failed.current = true)}
-          className="mt-2 empty:hidden"
-        />
-      )}
+      {widget}
     </form>
   );
 }

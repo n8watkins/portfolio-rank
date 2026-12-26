@@ -16,6 +16,7 @@ import { chromium } from "playwright";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
 import { AI_LINE, storePost } from "../lib/content/store.mjs";
+import { PAST_THE_QUIET_WAIT, standInCheck } from "./helpers/human-check.mjs";
 import { ADMIN_ID, sessionCookie } from "./helpers/session.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
@@ -303,6 +304,32 @@ test("the forms: beside a post (after it on phones), on /blog and in the footer 
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390, "no sideways scroll");
   await phone.close();
   assert.deepEqual(errors, []);
+});
+
+test("Cloudflare's box in the sign-up: the address waits for its tick, then the box goes with the form", async () => {
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "cf-connecting-ip": "203.0.113.250" } });
+  const check = await standInCheck(p);
+  await p.goto(`${BASE}/top`);
+  const form = p.locator('[data-newsletter="footer"]');
+  const email = `ticked-${RUN}@example.com`;
+  await form.getByLabel("Email for new posts").fill(email);
+  await check.started();
+  await form.getByRole("button", { name: "Subscribe" }).click();
+  await check.ask();
+  await form.getByText("Cloudflare wants a quick check first: tick the box and we'll email you the link to confirm.").waitFor();
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 390, "no sideways scroll");
+  await p.clock.runFor(PAST_THE_QUIET_WAIT);
+  assert.equal(kitAdds(email).length, 0, "nothing goes out before the tick");
+  assert.equal(await form.getByRole("alert").count(), 0);
+  await check.pass();
+  await form.getByText("check your inbox and press Confirm").waitFor();
+  assert.ok(kitAdds(email).length > 0);
+  // Done: no new check starts under the thanks, even when the pointer comes back.
+  assert.equal(await check.running(), false);
+  await p.mouse.move(0, 0);
+  await form.hover();
+  assert.equal(await check.running(), false);
+  await p.close();
 });
 
 test("the count in the sign-up box: \"Join 37 readers.\" from 10 confirmed, nothing about it below; the admin's page always shows it", async () => {
