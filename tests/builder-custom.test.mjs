@@ -13,10 +13,11 @@ import { fileURLToPath } from "node:url";
 import { briefFor } from "../lib/builder/custom/brief.mjs";
 import { checkSource, checkWords } from "../lib/builder/custom/check.mjs";
 import { dragWays } from "../lib/builder/custom/film.mjs";
-import { changePage, finish, ideasOf, makePage, promptFor, STEPS, TOOLS } from "../lib/builder/custom/make.mjs";
+import { changePage, fingerprint, finish, ideasOf, makePage, promptFor, STEPS, TOOLS } from "../lib/builder/custom/make.mjs";
 import { Budget, costOf, createModel, MODELS, mostItCanCost } from "../lib/builder/custom/model.mjs";
 import { embedFonts, fillContacts, latinFaces, readFonts, takeHtml } from "../lib/builder/custom/page.mjs";
 import { readPerson } from "../lib/builder/custom/people.mjs";
+import { seeable } from "../lib/builder/custom/pictures.mjs";
 import { answerMisfits, PER_DESIGNER } from "../lib/builder/custom/prompts.mjs";
 import { JUDGED } from "../lib/builder/custom/taste.mjs";
 
@@ -201,6 +202,8 @@ test("the source check passes a clean page and names what is wrong with others",
   assert.match(check(doc(`<form><input type="password"></form>`)), /form[\s\S]*personal details/);
   assert.match(check(doc(`<script>fetch("/x")</script>`)), /connects to another address/);
   assert.match(check(doc(`<script>document.createElement("iframe")</script>`)), /frame made by script/);
+  assert.match(check(doc(`<script>a.innerHTML = '<iframe src=x>'</script>`)), /an iframe/);
+  assert.equal(check(doc(`<script>const sea = (y, base) => { for (let i = 0; i<form.length; i++) if (y<base) return 1 }</script>`)), "", "less than is no tag");
   assert.match(check(doc("", `<style>a{animation:spin 1s infinite}</style>`)), /prefers-reduced-motion/);
   assert.match(check("<!doctype html><html><body></body></html>"), /no lang[\s\S]*no title[\s\S]*no viewport/);
 });
@@ -211,6 +214,7 @@ test("the word check finds missing projects and invented numbers and names", () 
   assert.equal(whats(checkWords({ text: ok, h1 }, brief)), "");
   assert.match(whats(checkWords({ text: "Wren Okafor Handover", h1 }, brief)), /not on the page: Pill Song/);
   assert.match(whats(checkWords({ text: ok, h1: "Hello" }, brief)), /not in an h1/);
+  assert.equal(whats(checkWords({ text: ok, h1: "WrenOkafor" }, brief)), "", "a name on two lines has no space between them");
   assert.match(whats(checkWords({ text: `${ok} used by 12,000 wards`, h1 }, brief)), /not in the facts: 12000/);
   assert.match(whats(checkWords({ text: ok, marked: "88", h1 }, brief), "look"), /marked as decoration: 88/);
   assert.match(whats(checkWords({ text: `${ok}. I worked with Google Health on it`, h1 }, brief), "look"), /Google Health/);
@@ -247,7 +251,7 @@ test("spending: the real cost is kept, and a later command counts what came befo
   assert.equal(budget.spent, cost);
   assert.ok(cost <= mostItCanCost(MODELS.opus, QUESTION));
   assert.ok(Math.abs(budget.held) < 1e-9);
-  assert.equal(new Budget({ cap: 1, totalCap: 50, ledger }).before, cost);
+  assert.equal(new Budget({ cap: 1, totalCap: 50, ledger }).paid(), cost);
   // A million of each: read again from the cache, kept in it, new, written.
   assert.equal(costOf(MODELS.opus, { cache_read_input_tokens: 1e6 }), 0.2);
   assert.equal(costOf(MODELS.opus, { cache_creation_input_tokens: 1e6 }), 5);
@@ -268,6 +272,28 @@ test("spending: parallel requests cannot share the same money", async () => {
   const ask = asking(fakeClient({}, {}), new Budget({ cap: most * 1.5, totalCap: 50 }));
   const results = await Promise.allSettled([ask(QUESTION), ask(QUESTION)]);
   assert.deepEqual(results.map((r) => r.status), ["fulfilled", "rejected"]);
+});
+
+test("spending: two commands at once cannot pass the total together", () => {
+  const ledger = tmp();
+  const [one, other] = [1, 2].map(() => new Budget({ cap: 10, totalCap: 3, ledger }));
+  one.hold(2, "one");
+  one.settle(2, { usd: 2 });
+  assert.throws(() => other.hold(2, "other"), /past its \$3 cap \(\$2\.00 spent so far\)/);
+  other.hold(1, "other");
+  other.settle(1, { usd: 1 });
+  assert.throws(() => one.hold(0.5, "one"), { name: "OverBudget" });
+});
+
+test("spending: what was on its way when somebody stopped the run counts at its most", () => {
+  const ledger = tmp();
+  const budget = new Budget({ cap: 10, totalCap: 50, ledger });
+  budget.abandon({ model: "opus", stage: "stopped" });
+  assert.ok(!fs.existsSync(ledger));
+  budget.hold(1, "pick");
+  budget.hold(2, "build");
+  budget.abandon({ model: "opus", stage: "stopped" });
+  assert.deepEqual([budget.spent, budget.held, budget.paid()], [3, 0, 3]);
 });
 
 test("spending: too busy is free and asked again, a lost answer counts in full", async () => {
@@ -310,7 +336,8 @@ test("a conversation only grows: what was said before goes back unchanged", asyn
   assert.deepEqual(c.slice(0, 3), b);
   assert.equal(b[1].content[0].type, "thinking");
   assert.deepEqual(b[2].content, [{ type: "tool_result", tool_use_id: "t1", content: say("film_page first"), is_error: false }]);
-  assert.ok(client.requests.every((r) => r.cache_control && r.tools.length === TOOLS.length));
+  // The provider checks each tool call before it sends it, so a stray quote in some HTML ends nothing.
+  for (const r of client.requests) assert.deepEqual([r.cache_control, r.tools], [{ type: "ephemeral" }, TOOLS]);
 });
 
 test("a tool that is misused or fails is never run blindly, and the model hears why", async () => {
@@ -409,9 +436,21 @@ test("a run that stops keeps the page already paid for, and carries on from ther
   assert.ok(made.ok);
   assert.match(made.notes[0], /over budget/);
   const rest = await run({ kept: saved, script: [] });
-  assert.deepEqual(rest.steps, ["build", "critique-1"]);
-  assert.match(rest.heard[0], /The page is built:/);
+  assert.deepEqual([rest.steps, rest.heard, rest.looked], [["critique-1"], [], ["all"]]);
   assert.ok(rest.made.ok);
+});
+
+test("each round of fixes hears the whole job, the page as it is now and what is wrong", async () => {
+  const { heard } = await run({ script: [{ html: GOOD }, {}, { change: [{ from: "<h1>", put: "<h1 class=later>" }] }, {}, {}], critics: { "critique-1": back(), "critique-2": back() } });
+  const [first, second] = heard.slice(-2);
+  for (const told of [first, second]) assert.match(told, /The concept to build:[\s\S]*That was the job when this page was built[\s\S]*Light it\.[\s\S]*The page as it is now:/);
+  assert.ok(!first.includes("class=later") && second.includes("class=later"));
+});
+
+test("a run that carries on and breaks the page keeps the one from before it stopped", async () => {
+  const { made } = await run({ kept: { ...ANSWERS(brief), page: GOOD }, script: [BREAK, new Error("over budget")] });
+  assert.ok(made.ok && !made.source.includes("BROKEN"));
+  assert.deepEqual(made.notes, ["stopped early: over budget", "the last changes broke a check, so an earlier version was kept"]);
 });
 
 test("one designer who fails stops the run, and the answers of the others are kept", async () => {
@@ -435,8 +474,9 @@ test("without an idea or a page there is nothing to show", async () => {
 
 // The commands Claude Code's workflow uses (.claude/workflows/portfolio-page.js).
 const SCRIPT = fileURLToPath(new URL("../scripts/builder-custom.mjs", import.meta.url));
-const command = (...args) => {
-  const { status, stdout, stderr } = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8", env: { ...process.env, ANTHROPIC_API_KEY: "" } });
+const command = (...args) => commandWith("", ...args);
+const commandWith = (ANTHROPIC_API_KEY, ...args) => {
+  const { status, stdout, stderr } = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8", env: { ...process.env, ANTHROPIC_API_KEY, BUILDER_RUNS: tmp() } });
   return { status, said: stdout + stderr };
 };
 
@@ -467,7 +507,66 @@ test("without a key nothing starts, and a wrong name says what there is", () => 
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "custom-")), "x");
   assert.match(command("make", "--run", dir, "--person", "ines").said, /ANTHROPIC_API_KEY is not set/);
   assert.ok(!fs.existsSync(dir));
-  assert.match(command("make", "--run", dir, "--person", "nobody", "--model", "opus").said, /ANTHROPIC_API_KEY is not set|No person "nobody"/);
+  assert.match(command("make", "--run", dir, "--person", "nobody", "--model", "gpt").said, /No model "gpt". There are: opus, fable/);
   assert.match(command("ask", "sing", "--run", dir, "--person", "ines").said, /Say which step: concepts-change/);
   assert.match(command("dance").said, /Say what to do: people, make/);
+});
+
+test("a run stays with the model that started it", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "custom-"));
+  fs.writeFileSync(path.join(dir, "run.json"), JSON.stringify({ person: "ines", model: "fable", usd: 1.5 }));
+  const { status, said } = commandWith("not-a-key", "make", "--run", dir, "--model", "opus");
+  assert.equal(status, 1);
+  assert.match(said, /fable started this run\. Carry on without --model/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "run.json"), "utf8")).usd, 1.5);
+});
+
+test("a critic's answer sends the page back when a check fails, whatever they think", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "custom-"));
+  fs.writeFileSync(path.join(dir, "run.json"), JSON.stringify({ person: "ines" }));
+  fs.writeFileSync(path.join(dir, "critique-1.json"), JSON.stringify(ANSWERS(brief)["critique-1"]));
+  assert.match(command("answer", "critique-1", "--run", dir).said, /It lets the page go out/);
+  fs.mkdirSync(path.join(dir, "film"));
+  fs.writeFileSync(path.join(dir, "film/seen.json"), JSON.stringify({ problems: [{ level: "fail", what: "broken" }] }));
+  assert.match(command("answer", "critique-1", "--run", dir).said, /It sends the page back/);
+});
+
+test("pictures belong to one version of the page and of the facts", () => {
+  const changedFacts = { ...brief, content: { ...brief.content, skills: ["Knitting"] } };
+  assert.equal(fingerprint(GOOD, brief), fingerprint(GOOD, briefFor(person("wren"))));
+  assert.notEqual(fingerprint(GOOD, brief), fingerprint(`${GOOD} `, brief));
+  assert.notEqual(fingerprint(GOOD, brief), fingerprint(GOOD, changedFacts));
+});
+
+test("a picture too tall for a long conversation is shown smaller, and goes into the page as it is", async () => {
+  const { default: sharp } = await import("sharp");
+  const picture = async (width, height) => `data:image/jpeg;base64,${(await sharp({ create: { width, height, channels: 3, background: "#456" } }).jpeg().toBuffer()).toString("base64")}`;
+  const [small, tall] = await Promise.all([picture(1200, 800), picture(1200, 6000)]);
+  assert.equal(await seeable(small), small);
+  const { width, height } = await sharp(Buffer.from((await seeable(tall)).split(",")[1], "base64")).metadata();
+  assert.deepEqual([width, height], [600, 3000]);
+  const who = person("ines");
+  who.content.projects[0].screenshot = tall;
+  const b = briefFor(who);
+  const shown = [];
+  const seen = [];
+  const model = {
+    ask: async ({ stage, content }) => {
+      shown.push(...content.filter((b) => b.type === "image").map((b) => b.source.data));
+      return ANSWERS(b)[stage];
+    },
+    converse: () => async () => GOOD,
+  };
+  const saved = {};
+  await makePage({
+    model,
+    look: async (source, { pictures }) => {
+      seen.push(pictures[0].data === tall);
+      return { source, html: source, problems: [], takes: [] };
+    },
+    brief: b,
+    run: { get: (k) => saved[k], set: (k, v) => (saved[k] = v) },
+  });
+  assert.ok(shown.length > 3 && shown.every((data) => data !== tall.split(",")[1]));
+  assert.deepEqual(seen, [true]);
 });

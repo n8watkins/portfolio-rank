@@ -12,8 +12,9 @@
 //   ... check --run DIR                     film everything and run every check. Free.
 //
 // make spends money: it needs ANTHROPIC_API_KEY and stops at --cap dollars
-// (default 10 for each command). Each step's answer is kept in the run's
-// folder under builder-runs/, which git ignores, with a ledger of every request.
+// (default 20 for each command, and --total-cap 50 for all of them). Each
+// step's answer is kept in the run's folder under builder-runs/, which git
+// ignores, with a ledger of every request.
 //
 // On a Claude plan, without a key, Claude Code can do the same steps
 // (.claude/workflows/portfolio-page.js). It uses these two, which cost nothing:
@@ -21,9 +22,9 @@
 //   ... ask STEP --run DIR --person ines    what somebody doing that step is told
 //   ... answer STEP --run DIR               whether the answer they left can be used
 //
-// BUILDER_CHROMIUM names a browser other than Playwright's own, and
-// BUILDER_COMMAND how to call this file, when it needs more than that.
-import { createHash } from "node:crypto";
+// BUILDER_CHROMIUM names a browser other than Playwright's own, BUILDER_RUNS a
+// folder other than builder-runs, and BUILDER_COMMAND how to call this file,
+// when it needs more than that.
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -33,7 +34,7 @@ import { startBox } from "../lib/builder/custom/box.mjs";
 import { briefFor } from "../lib/builder/custom/brief.mjs";
 import { failures } from "../lib/builder/custom/check.mjs";
 import { STYLES } from "../lib/builder/custom/kinds.mjs";
-import { ideasOf, makePage, openLook, promptFor, SCHEMAS, STEPS } from "../lib/builder/custom/make.mjs";
+import { fingerprint, ideasOf, makePage, openLook, promptFor, SCHEMAS, STEPS } from "../lib/builder/custom/make.mjs";
 import { Budget, createModel, DEFAULT_MODEL, MODELS } from "../lib/builder/custom/model.mjs";
 import { readPerson } from "../lib/builder/custom/people.mjs";
 import { answerMisfits, mustFix, PROMPT_VERSION, SYSTEM, workPrompt } from "../lib/builder/custom/prompts.mjs";
@@ -41,7 +42,7 @@ import { reviewPage, shuffled } from "../lib/builder/custom/review.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const PEOPLE = path.join(ROOT, "lib/builder/custom/people");
-const RUNS = path.join(ROOT, "builder-runs");
+const RUNS = path.resolve(process.env.BUILDER_RUNS ?? path.join(ROOT, "builder-runs"));
 const COMMAND = process.env.BUILDER_COMMAND ?? "node scripts/builder-custom.mjs";
 
 const { values: opt, positionals } = parseArgs({
@@ -51,7 +52,7 @@ const { values: opt, positionals } = parseArgs({
     style: { type: "string" },
     model: { type: "string" },
     run: { type: "string", multiple: true },
-    cap: { type: "string", default: "10" },
+    cap: { type: "string", default: "20" },
     "total-cap": { type: "string", default: "50" },
     port: { type: "string", default: "7690" },
   },
@@ -126,20 +127,24 @@ function keepLook(run, seen, part) {
     write(file, Buffer.from(t.data, "base64"));
     return { name: t.name, label: t.label, file };
   });
+  const kept = path.join(run.dir, "film", "seen.json");
+  const page = fingerprint(seen.source, run.brief);
   if (part === "all") {
     write(path.join(run.dir, "built.html"), seen.html);
-    write(path.join(run.dir, "film", "seen.json"), { page: fingerprint(seen.source), problems: seen.problems, takes: files.map((f) => ({ ...f, file: path.basename(f.file) })) });
+    write(kept, { page, problems: seen.problems, takes: files.map((f) => ({ ...f, file: path.basename(f.file) })) });
     run.note({ ok: failures(seen.problems) === 0 });
+  } else if (fs.existsSync(kept) && readJson(kept).page !== page) {
+    // The folder now holds pictures of two versions, so neither is kept as a whole.
+    fs.rmSync(kept);
   }
   return files;
 }
-const fingerprint = (source) => createHash("sha256").update(source).digest("hex");
 /** Everything there is to see of the page as it is now, filmed only if it changed. */
 async function seeAll(run) {
   const source = thePage(run);
   const file = path.join(run.dir, "film", "seen.json");
   const kept = fs.existsSync(file) ? readJson(file) : {};
-  if (kept.page === fingerprint(source)) return { source, problems: kept.problems, takes: kept.takes.map((t) => ({ ...t, data: fs.readFileSync(path.join(run.dir, "film", t.file)).toString("base64") })) };
+  if (kept.page === fingerprint(source, run.brief)) return { source, problems: kept.problems, takes: kept.takes.map((t) => ({ ...t, data: fs.readFileSync(path.join(run.dir, "film", t.file)).toString("base64") })) };
   const seen = await withLook((look) => look(source, run.brief, "all"));
   keepLook(run, seen, "all");
   return seen;
@@ -151,14 +156,27 @@ const sayProblems = (problems) => {
 };
 
 async function make() {
-  const model = opt.model ?? DEFAULT_MODEL;
-  if (!MODELS[model]) stop(`No model "${model}". There are: ${Object.keys(MODELS).join(", ")}`);
+  if (opt.model && !MODELS[opt.model]) stop(`No model "${opt.model}". There are: ${Object.keys(MODELS).join(", ")}`);
   const [cap, totalCap] = [Number(opt.cap), Number(opt["total-cap"])];
-  if (!(cap > 0) || !(totalCap > 0)) stop("Give a spending limit in dollars, such as --cap 10");
+  if (!(cap > 0) || !(totalCap > 0)) stop("Give a spending limit in dollars, such as --cap 20");
+  if (!process.env.ANTHROPIC_API_KEY) stop("ANTHROPIC_API_KEY is not set, so no page can be made");
+  const run = openRun();
+  const model = opt.model ?? run.about.model ?? DEFAULT_MODEL;
+  // A page made by two models would tell nothing about either.
+  if ((run.about.model ?? model) !== model) stop(`${run.about.model} started this run. Carry on without --model, or start a new one.`);
+  run.note({ model });
   const money = new Budget({ cap, totalCap, ledger: path.join(RUNS, "ledger.jsonl") });
   const talk = createModel({ model, budget: money });
-  const run = openRun();
   const at = path.relative(process.cwd(), run.dir);
+  const already = run.about.usd ?? 0;
+  const count = () => run.note({ usd: already + money.spent });
+  // Ctrl+C and a closed terminal skip `finally`, and the bill comes all the same.
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+    process.once(signal, () => {
+      money.abandon({ model, stage: "stopped" });
+      count();
+      process.exit(130);
+    });
   try {
     const made = await withLook((look) => makePage({ model: talk, look, brief: run.brief, run, onStep: say }));
     // The version that won, which may not be the last one.
@@ -169,7 +187,7 @@ async function make() {
     if (!made.ok) say("This person would get one of the four fixed designs.");
     say(`Look: ${COMMAND} open --run ${at}`);
   } finally {
-    run.note({ model, usd: (run.about.usd ?? 0) + money.spent });
+    count();
     say(`Cost: $${money.spent.toFixed(2)}. If it stopped early, carry on with: ${COMMAND} make --run ${at}`);
   }
 }
@@ -198,8 +216,7 @@ async function ask() {
   const seen = ["critique", "fix"].includes(kind) ? await seeAll(run) : undefined;
   let n = 0;
   const told = (step) => promptFor(step, { brief: run.brief, have: run.get, seen });
-  // Whoever fixes the page may not be who built it, so they get that job first.
-  const job = kind === "build" ? [...told("build"), workPrompt(looking(run))] : kind === "fix" ? [...told("build"), { type: "text", text: "That was the job when this page was built. It exists now, and somebody has judged it." }, ...told(what)] : told(what);
+  const job = kind === "build" ? [...told("build"), workPrompt(looking(run))] : told(what);
   const lines = [{ type: "text", text: SYSTEM }, ...job].map((b) => {
     if (b.type === "text") return b.text;
     const file = path.join(asks, `${what}-${++n}.${b.source.media_type === "image/png" ? "png" : b.source.media_type === "image/webp" ? "webp" : "jpg"}`);
@@ -229,7 +246,10 @@ function answer() {
   if (!given) stop(`There is no ${what}.json in ${run.dir}`);
   const wrong = answerMisfits(kind, given, run.brief, kind === "pick" ? ideasOf(run.get) : []);
   if (wrong.length) stop(`Not yet:\n${wrong.map((w) => `- ${w}`).join("\n")}`);
-  say(`The answer can be used.${kind === "critique" ? (mustFix(given) ? " It sends the page back." : " It lets the page go out.") : ""}`);
+  // A check that fails sends the page back too, whatever the critic thinks.
+  const film = path.join(run.dir, "film", "seen.json");
+  const back = kind === "critique" && (mustFix(given) || (fs.existsSync(film) && failures(readJson(film).problems) > 0));
+  say(`The answer can be used.${kind === "critique" ? (back ? " It sends the page back." : " It lets the page go out.") : ""}`);
 }
 
 async function open() {

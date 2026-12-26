@@ -50,10 +50,11 @@ Pages, pictures and the spending ledger go to `builder-runs/`, which git ignores
 | Pick | A judge who wrote none of them | Scores all nine, picks one and makes it better |
 | Build | A builder | Writes the page, films it, looks, and changes it until it holds up |
 | Critic | Somebody who has never seen the page | Says from the film alone what this person does, and what has to change |
-| Fix | The builder | Only when the critic sends the page back or a check fails. Twice at most |
+| Fix | A builder who gets the whole job, the page and the critic's list | Only when the critic sends the page back or a check fails. Twice at most |
 
 The film matters most.
 A row of still pictures shows none of what the owner votes for, so the camera uses the page the way a visitor would: the first screen left alone, the main control dragged or pressed, every project before and after, then a phone.
+On the phone it uses a finger, and also makes sure that a swipe beside each control still scrolls the page.
 
 ## What a page costs
 
@@ -71,7 +72,7 @@ Being measured on four new pages.
 | `model.mjs` | The only place that talks to a paid model: prices, spending caps, the ledger. |
 | `page.mjs` | Takes the page out of an answer, fills in contacts and pictures, embeds up to three Google Fonts families. |
 | `box.mjs` | The safety box a page runs in, and the local server for it. |
-| `film.mjs`, `pictures.mjs` | The camera. It also reports a first screen where nothing moves, and a control that changes nothing. |
+| `film.mjs`, `pictures.mjs` | The camera. It also reports a first screen where nothing moves, a control that changes nothing, and one that a finger or the arrow keys cannot use. |
 | `check.mjs` | What code can tell about a page: facts, phone, keyboard, reduced motion, safety, words that are cut in two or covered. |
 | `make.mjs` | The steps in order, with a paid model. |
 | `review.mjs` | The page for voting without knowing which model made what. |
@@ -90,6 +91,9 @@ Safari and Firefox are not tested. The third part leans on Trusted Types, so che
 
 A browser can start a sandboxed frame before it has a size, about 1 load in 25 when measured.
 A page that measures itself then draws into nothing, so our script waits for a size and restarts the page.
+
+Many browsers take a sideways swipe that a page does not catch for "back".
+The shell keeps the visitor on the page.
 
 ## Which model
 
