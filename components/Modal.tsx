@@ -110,10 +110,11 @@ export function Modal({
       <div className={`relative rounded-2xl border border-edge bg-card shadow-2xl [--pad:1.5rem] ${className}`}>
         {/* On a screen too short for all of it, this part scrolls, and the title and Close stay where they are. */}
         <div className="max-h-[calc(100dvh-2rem-2px)] scroll-pt-14 overflow-y-auto rounded-[calc(1rem-1px)] p-(--pad)">
-          {/* Clear of the close button; a centred title keeps both sides even. */}
+          {/* Clear of the close button; a centred title keeps both sides even.
+              It sticks once 12px of its own room above have scrolled away (a sticky offset counts from inside the padding). */}
           <h2
             id={titleId}
-            className={`sticky -top-3 z-20 -mx-(--pad) -mb-2 -mt-(--pad) bg-card pb-2 pt-(--pad) text-lg font-bold tracking-tight ${
+            className={`sticky top-[calc(-0.75rem-var(--pad))] z-20 -mx-(--pad) -mb-2 -mt-(--pad) bg-card pb-2 pt-(--pad) text-lg font-bold tracking-tight ${
               className.includes("text-center") ? "px-[calc(var(--pad)+2rem)]" : "pl-(--pad) pr-[calc(var(--pad)+2.5rem)]"
             }`}
           >
