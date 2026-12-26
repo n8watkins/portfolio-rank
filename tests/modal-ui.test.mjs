@@ -63,6 +63,23 @@ test("Sign in opens a real modal: top layer, focus inside, Escape closes and ret
   await context.close();
 });
 
+test("a dialog taller than the screen scrolls inside: a phone held sideways reaches all of the sign-in window", async () => {
+  const context = await browser.newContext({ viewport: { width: 844, height: 390 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await page.goto(BASE + "/?signin=1");
+  const dialog = page.locator("dialog[open]");
+  await dialog.waitFor();
+  const panel = await dialog.locator("> div").boundingBox();
+  assert.ok(panel.y >= 15 && panel.y + panel.height <= 375, `clear of both edges: ${panel.y} to ${panel.y + panel.height}`);
+  const last = dialog.getByRole("button", { name: "Not now" });
+  await last.scrollIntoViewIfNeeded();
+  const b = await last.boundingBox();
+  assert.ok(b.y >= 0 && b.y + b.height <= 390, `its last button can be reached: ${b.y} to ${b.y + b.height}`);
+  await last.click();
+  await dialog.waitFor({ state: "detached" });
+  await context.close();
+});
+
 test("a card's heart opens the dialog without following the card's link, at phone width", async () => {
   const { page, context } = await freshPage(390, 844);
   await page.goto(BASE + "/browse");
