@@ -4,6 +4,75 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.36.0",
+      "tag": "v0.36.0",
+      "date": "2026-12-25",
+      "time": "2026-12-26T04:37:11Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.36.0",
+      "previous": "v0.35.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "claim",
+          "text": "The claim page now fits a phone, and My profile lists the sites you have claimed.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "fc50722452807e2d7a021f7c9aad8eeb8d2440b6",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/fc50722452807e2d7a021f7c9aad8eeb8d2440b6"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": null,
+          "text": "Polls keep their totals after a reload, a face-off fits a laptop screen without scrolling, and sites with equal votes share a place.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "1a1afd957d32a728a820149a7352ab4309728444",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/1a1afd957d32a728a820149a7352ab4309728444"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": null,
+          "text": "Buttons lead where they say, and the pages about adding a site, removals and grading say what is true today.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "6253c2204d6d5a2e3019a15159395fd1d9729d74",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/6253c2204d6d5a2e3019a15159395fd1d9729d74"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": null,
+          "text": "Going back from a portfolio keeps your place in Browse, and the privacy page now covers signing in with email.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "a11dc0d7e469bbf13d9bb6b945d91e8231ad0a28",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/a11dc0d7e469bbf13d9bb6b945d91e8231ad0a28"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": null,
+          "text": "A portfolio's page says how it got its place whatever its tier, your claim page can check your site again right away, and the privacy page covers adding a portfolio.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "336c2426c9f78e988d08f0c2a52eaa868271f9d6",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/336c2426c9f78e988d08f0c2a52eaa868271f9d6"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.35.0",
       "tag": "v0.35.0",
       "date": "2026-12-24",

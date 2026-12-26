@@ -385,6 +385,11 @@
     "url": "https://abubakrmo.com"
   },
   {
+    "name": "Acheding",
+    "url": "https://zhang.beer",
+    "tagline": "Creative Front-End Developer"
+  },
+  {
     "name": "Achint Verma",
     "url": "https://achint.vercel.app",
     "tagline": "Full Stack Developer"
@@ -2257,6 +2262,11 @@
     "url": "http://ceceliacreates.com"
   },
   {
+    "name": "Cedric Karungu",
+    "url": "https://cedric-karungu.vercel.app",
+    "tagline": "Senior Software Engineer"
+  },
+  {
     "name": "Cemal Türkcan",
     "url": "https://cemalturkcan.com"
   },
@@ -2312,6 +2322,11 @@
     "name": "Charles Degraeuwe",
     "url": "https://charlesdegraeuwe.com",
     "tagline": "Student | Full Stack Engineer"
+  },
+  {
+    "name": "Charles Henry Tinoy",
+    "url": "https://charlzk.vercel.app",
+    "tagline": "Full-Stack & Cross-Platform Software Engineer | Student"
   },
   {
     "name": "Charles Ouimet",
@@ -5900,6 +5915,11 @@
     "tagline": "Frontend Developer"
   },
   {
+    "name": "Muhammad Dian",
+    "url": "https://yanstd.dev",
+    "tagline": "Independent builder | Open-source AI tools"
+  },
+  {
     "name": "Muhammad Faheem Iqbal Faheem506Pk",
     "url": "https://faheem506pk.vercel.app",
     "tagline": "Frontend Developer | Mern Stack Developer | Iot Enthusiast"
@@ -6730,6 +6750,11 @@
     "tagline": "Full Stack & AI Engineer | Quantum Computing"
   },
   {
+    "name": "Prabin Sharma",
+    "url": "https://prabin-sharma-portfolio.vercel.app",
+    "tagline": "GenAI Developer | Three.js 72k-Particle Portfolio"
+  },
+  {
     "name": "Pradip Chaudhary",
     "url": "https://www.pradipchaudhary.com.np",
     "tagline": "Full Stack & Frontend Developer"
@@ -6893,6 +6918,11 @@
     "url": "https://pmanifestoo.vercel.app"
   },
   {
+    "name": "Priyansh Modi",
+    "url": "https://priyanshmodi.vercel.app",
+    "tagline": "Data Engineer | Python, SQL & Snowflake"
+  },
+  {
     "name": "Priyanshu Chauhan",
     "url": "https://priyanshuportfolioo.netlify.app",
     "tagline": "Full Stack Developer"
@@ -6905,6 +6935,11 @@
   {
     "name": "Priyanshu Singh",
     "url": "https://built-by-priyanshu.netlify.app"
+  },
+  {
+    "name": "Prodhosh V S",
+    "url": "https://prodhosh.me",
+    "tagline": "Developer & Designer | A 3D Portfolio You Fly"
   },
   {
     "name": "Pruthviraj Mundargi",
@@ -9222,6 +9257,11 @@
     "url": "https://vertanzil.github.io"
   },
   {
+    "name": "Vibhav Patel",
+    "url": "https://vibhavpatel.site",
+    "tagline": "Full-Stack Web Development| Student"
+  },
+  {
     "name": "Vibhor Arya",
     "url": "https://vibhorarya12.vercel.app"
   },
@@ -10110,10 +10150,6 @@
     "name": "Andrii Ponomarienko",
     "url": "https://andriiponomarenko.vercel.app",
     "tagline": "Frontend Developer | React, Vue, Typescript"
-  },
-  {
-    "name": "Cedric Karungu",
-    "url": "https://cedric-karungu.vercel.app"
   },
   {
     "name": "Dhvanit Monpara",
