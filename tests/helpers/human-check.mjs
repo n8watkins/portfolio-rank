@@ -32,7 +32,7 @@ export async function leaveFor(page, link, path) {
 
 /**
  * Puts the stand-in into every page `page` opens, with a clock the test can
- * move (`page.clock.runFor`). It asks nothing and gives no token by itself.
+ * move (`later`). It asks nothing and gives no token by itself.
  */
 export async function standInCheck(page) {
   await page.clock.install();
@@ -79,6 +79,15 @@ export async function standInCheck(page) {
     pass: (token = "a-token") => page.evaluate((t) => window.__check.live.opts.callback(t), token),
     /** The widget couldn't run. */
     fail: () => page.evaluate(() => window.__check.live.opts["error-callback"]()),
+    /**
+     * Moves the page's clock on. A test hears of a request a few milliseconds
+     * after it left, too late for a "nothing was sent" on the next line, so
+     * this asks for a small file as well, which it hears of after the others.
+     */
+    later: async (ms) => {
+      await page.clock.runFor(ms);
+      await page.evaluate(() => fetch("/robots.txt"));
+    },
     resets: () => page.evaluate(() => window.__check.resets),
     /** Waits for the form to start its widget over for the nth time. */
     startedOver: (n) => page.waitForFunction((n) => window.__check.resets === n, n),

@@ -323,14 +323,14 @@ test("Cloudflare's box in the sign-up: the address waits for its tick, a page wi
   };
   await subscribe();
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 390, "no sideways scroll");
-  await p.clock.runFor(PAST_THE_QUIET_WAIT);
+  await check.later(PAST_THE_QUIET_WAIT);
   assert.deepEqual(sent, [], "nothing goes out before the tick");
   assert.equal(await form.getByRole("alert").count(), 0);
 
   // The blog has its own sign-up, so the footer's goes there, and what waited in it. Back on a page with it, it starts clean.
   await leaveFor(p, "Blog", "/blog");
   await check.gone();
-  await p.clock.runFor(PAST_THE_TICK_WAIT);
+  await check.later(PAST_THE_TICK_WAIT);
   assert.deepEqual(sent, [], "a sign-up nobody looks at any more sends nothing");
   await leaveFor(p, "Top", "/top");
   await form.waitFor();

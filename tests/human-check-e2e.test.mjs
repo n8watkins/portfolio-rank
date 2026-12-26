@@ -59,7 +59,7 @@ test("/add: the checks wait for Cloudflare's box, the address can be corrected m
   const line = page.locator("[data-human-tick]");
   await line.getByText("Cloudflare wants a quick check first: tick the box and the checks start.").waitFor();
   assert.equal(await page.getByText("Adding your portfolio").count(), 0, "no progress is shown while nothing runs");
-  await page.clock.runFor(PAST_THE_QUIET_WAIT);
+  await check.later(PAST_THE_QUIET_WAIT);
   assert.deepEqual(sent, []);
   await address(page).fill("yourname.dev");
   await check.pass("one");
@@ -73,7 +73,7 @@ test("/add: the checks wait for Cloudflare's box, the address can be corrected m
   await line.waitFor();
   await leaveFor(page, "Top", "/top");
   await check.gone();
-  await page.clock.runFor(PAST_THE_TICK_WAIT);
+  await check.later(PAST_THE_TICK_WAIT);
   assert.equal(sent.length, 1, "a form nobody looks at any more sends nothing");
   await page.close();
 });
@@ -93,7 +93,7 @@ test("/add: the seconds count from when the checks start, and somebody who went 
   await addButton(page).click();
   await check.ask();
   await page.locator("[data-human-tick]").waitFor();
-  await page.clock.runFor(60_000);
+  await check.later(60_000);
   const started = page.waitForRequest("**/api/add");
   await check.pass("one");
   await started;

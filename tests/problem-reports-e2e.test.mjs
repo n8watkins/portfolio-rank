@@ -241,7 +241,7 @@ test("Cloudflare's checkbox: the panel says to tick it, sends nothing without th
     await check.ask();
     await dialog.locator("[data-human-tick]").getByText(/tick the box and your report sends/).waitFor();
     // Past the few seconds an invisible check gets, nothing was sent, no error shown, and the challenge was left alone.
-    await p.clock.runFor(PAST_THE_QUIET_WAIT);
+    await check.later(PAST_THE_QUIET_WAIT);
     assert.equal(posts.length, 0);
     assert.equal(await dialog.locator("[data-report-error]").count(), 0);
     assert.equal(await check.resets(), 0, "the widget is not reset mid-challenge");
@@ -281,7 +281,7 @@ test("closing the panel while it waits for the checkbox drops that send: nothing
     assert.equal(await p.locator("dialog[open]").count(), 0);
     // The check goes with the panel, and so does the send that waited for it.
     await check.gone();
-    await p.clock.runFor(PAST_THE_TICK_WAIT);
+    await check.later(PAST_THE_TICK_WAIT);
     assert.equal(posts.length, 0);
 
     // Reopen: Send works, no stale error or tick message from the dropped send.

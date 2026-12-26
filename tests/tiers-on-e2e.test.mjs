@@ -343,7 +343,7 @@ test("the poll's human check takes no room until Cloudflare shows its box, then 
 
     await card.getByRole("button", { name: "Dark" }).click();
     await card.locator("[data-human-tick]").getByText("tick the box and your vote counts.").waitFor();
-    await page.clock.runFor(PAST_THE_QUIET_WAIT);
+    await check.later(PAST_THE_QUIET_WAIT);
     assert.deepEqual(sent, [], "nothing goes out before the tick");
     assert.equal(await card.getByRole("alert").count(), 0);
     assert.equal(await check.resets(), 0, "the box is left alone while it waits");
@@ -380,7 +380,7 @@ test("a vote in the card's first moment waits to hear whether it needs the check
     await card.scrollIntoViewIfNeeded();
     await firstRead;
     await dark.click();
-    await page.clock.runFor(2_000);
+    await check.later(2_000);
     assert.deepEqual(sent, [], "it isn't known yet whether the vote needs the check");
 
     answerFirstRead();
@@ -425,7 +425,7 @@ test("a quick vote is not sent for somebody who voted before, once the poll has 
     const voted = await quickVote();
     voted.tell({ mine: 1, open: true, turnstile: true });
     await voted.card.getByText("Thanks.").waitFor();
-    await voted.page.clock.runFor(PAST_THE_QUIET_WAIT);
+    await voted.check.later(PAST_THE_QUIET_WAIT);
     assert.deepEqual(voted.sent, []);
     assert.equal(await voted.check.running(), false, "nor are they asked to show they are a person");
 
@@ -433,7 +433,7 @@ test("a quick vote is not sent for somebody who voted before, once the poll has 
     closed.tell({ mine: null, open: false, turnstile: true });
     await closed.card.getByText(closedLine).waitFor();
     assert.equal(await closed.card.getByRole("button").count(), 0, "the choices give way to the results");
-    await closed.page.clock.runFor(PAST_THE_QUIET_WAIT);
+    await closed.check.later(PAST_THE_QUIET_WAIT);
     assert.deepEqual(closed.sent, []);
     assert.equal(await closed.check.running(), false);
 
@@ -448,12 +448,12 @@ test("a quick vote is not sent for somebody who voted before, once the poll has 
     const left = await quickVote();
     await leaveFor(left.page, "Top", "/top");
     left.tell({ mine: null, open: true, turnstile: true });
-    await left.page.clock.runFor(PAST_THE_QUIET_WAIT);
+    await left.check.later(PAST_THE_QUIET_WAIT);
     assert.deepEqual(left.sent, []);
     assert.equal(await left.check.running(), false);
 
     const slow = await quickVote();
-    await slow.page.clock.runFor(6_000);
+    await slow.check.later(6_000);
     await slow.check.started();
     await slow.check.pass("slow");
     await slow.card.getByText("Thanks.").waitFor();

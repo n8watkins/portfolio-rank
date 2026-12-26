@@ -207,7 +207,7 @@ test("Cloudflare's box in the dialog: it can be reached on a phone held sideways
   await dialog.getByText("Cloudflare wants a quick check first: tick the box and we'll send your link.").waitFor();
   const box = await dialog.locator("[data-check-box]").boundingBox();
   assert.ok(box.y >= 0 && box.y + box.height <= 390, `the box is on the screen: ${box.y} to ${box.y + box.height}`);
-  await p.clock.runFor(PAST_THE_QUIET_WAIT);
+  await check.later(PAST_THE_QUIET_WAIT);
   assert.deepEqual(sent, [], "nothing goes out before the tick");
   assert.equal(await dialog.getByRole("alert").count(), 0);
   assert.equal(await check.resets(), 0, "the box is left alone while it waits");
@@ -215,7 +215,7 @@ test("Cloudflare's box in the dialog: it can be reached on a phone held sideways
   await p.keyboard.press("Escape");
   await p.locator("dialog[open]").waitFor({ state: "detached" });
   await check.gone();
-  await p.clock.runFor(PAST_THE_TICK_WAIT);
+  await check.later(PAST_THE_TICK_WAIT);
   assert.deepEqual(sent, [], "a closed dialog sends nothing");
 
   // Opened again: the address is still there and can be corrected while the box waits; one press and one tick send one link.
