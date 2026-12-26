@@ -99,9 +99,10 @@ export const CONFIRM_WEAK_AFTER_MS = 7 * DAY;
  * server's default page, a host's placeholder, a maintenance page, an app's
  * error page: temporary by nature) and "does not load (the browser's error
  * page)" (our browser's own view). A parking lander ("parking page: ...",
- * "parking phrase: ..."), a forward to a gambling site ("redirects to X, a
- * gambling site") and somebody else's spam at the address itself ("taken over:
- * ...", pipeline/gate.mjs takenOver) stay positive evidence: the next day.
+ * "parking phrase: ..."), a forward to a gambling site or a parking feed
+ * ("redirects to X, a gambling site", "..., a parking page") and somebody
+ * else's spam at the address itself ("taken over: ...", pipeline/gate.mjs
+ * takenOver) stay positive evidence: the next day.
  */
 export const WEAK_VERDICT = /^(renders blank|capture blocked: |redirects to \S+, not a portfolio|duplicate of |not the site: |does not load \(the browser's error page\))/;
 /** The wait from the first failure to the confirming re-check, for a failure with `reason`. */

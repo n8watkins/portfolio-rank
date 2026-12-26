@@ -284,6 +284,26 @@ export function carriesName(name, { title = "", text = "", heading = "" } = {}) 
   return phrase && unspaced.every((p) => String(where).normalize("NFC").includes(p));
 }
 
+/** Query keys under which a parking feed is handed the domain it was parked from. */
+const PARKING_FEED_KEYS = new Set(["d", "dn", "domain", "domainname", "domain_name", "brand"]);
+
+/**
+ * The listed host (without www) when the target's query hands a parking feed
+ * exactly that host (with or without www), else null.
+ */
+function parkedHost(url, finalUrl) {
+  const bare = (h) => String(h).toLowerCase().replace(/^www\./, "");
+  let host;
+  let query;
+  try {
+    host = bare(new URL(url).hostname);
+    query = new URL(finalUrl).searchParams;
+  } catch {
+    return null;
+  }
+  return [...query].some(([key, value]) => PARKING_FEED_KEYS.has(key.toLowerCase()) && bare(value) === host) ? host : null;
+}
+
 /**
  * Judge a redirect to another registrable domain. Most are a person moving
  * from a free host to their own domain (73 of 2,103 roster sites on
@@ -291,7 +311,12 @@ export function carriesName(name, { title = "", text = "", heading = "" } = {}) 
  * can be updated. Returns null (no cross-domain redirect),
  * { fail: reason } (a social profile: "redirects to <domain>, not a
  * portfolio"; or a hijack whose page has a word only gambling sites use:
- * "redirects to <domain>, a gambling site", a failed check, never a removal) or
+ * "redirects to <domain>, a gambling site", a failed check, never a removal;
+ * or a forward to a parking feed: the target's query holds the listed host
+ * (parkedHost), its host not the handle and its page's text, the listed
+ * address left out, not the name: "redirects to <domain>, a parking page".
+ * A person's own forward could look like that too, if its page never names
+ * them; none of the 88 moves in the check of 2026-12-24 does) or
  * { moved: true, hijack, to } where hijack means the target carries none of
  * the person's name and its host not the listed address's handle (flagged
  * for a person to look at, never removed on its own).
@@ -302,7 +327,7 @@ export function redirectVerdict(url, finalUrl, name, text) {
   const to = registrableDomain(finalUrl);
   if (!from || !to || from === to) return null;
   if (NOT_A_PORTFOLIO_HOSTS.includes(to)) return { fail: `redirects to ${to}, not a portfolio` };
-  const haystack = fold(`${finalUrl} ${String(text ?? "").slice(0, 20000)}`);
+  const page = String(text ?? "").slice(0, 20000);
   const handle = handleOf(url);
   const toHost = (() => {
     try {
@@ -312,8 +337,14 @@ export function redirectVerdict(url, finalUrl, name, text) {
     }
   })();
   const ownHandle = handle.length >= 3 && fold(toHost).includes(handle);
-  const hijack = !ownHandle && !nameTokens(name).some((t) => haystack.includes(t));
+  const carries = (where) => nameTokens(name).some((t) => fold(where).includes(t));
+  // A parking feed has the listed host, and so often the name, in its address and prints it on its page
+  // ("Related searches for jane-park.dev"): there only the page's other words count.
+  const parked = ownHandle ? null : parkedHost(url, finalUrl);
+  const parking = parked !== null && !carries(page.toLowerCase().replaceAll(parked, " "));
+  const hijack = parking || (!ownHandle && !carries(`${finalUrl} ${page}`));
   if (hijack && gamblingWords(text).length > 0) return { fail: `redirects to ${to}, a gambling site` };
+  if (parking) return { fail: `redirects to ${to}, a parking page` };
   return { moved: true, hijack, to };
 }
 
@@ -768,7 +799,7 @@ export async function runHealthCheck({
   const mark = (c) => (marksCols.has(c) ? `m.${c}` : "NULL");
   const rowSql = (where) =>
     `SELECT p.url, p.status, p.reason, p.health, p.health_reason, p.health_fails, p.health_first_fail_at, p.health_checked_at,
-            p.final_url, CASE WHEN json_valid(p.facts) THEN json_extract(p.facts, '$.final_url') END AS facts_final_url,
+            p.final_url, p.retry_at, CASE WHEN json_valid(p.facts) THEN json_extract(p.facts, '$.final_url') END AS facts_final_url,
             ${RUBRIC_TOKEN("p")} AS rubric_token, CASE WHEN ${NEVER_SHOWN_SQL("p")} THEN 1 ELSE 0 END AS never_shown,
             CASE WHEN ${NOT_PORTFOLIO("p")} THEN 1 ELSE 0 END AS not_portfolio,
             CASE WHEN ${OPEN_CASE_SQL("p")} THEN 1 ELSE 0 END AS open_case,
@@ -1030,8 +1061,11 @@ export async function runHealthCheck({
     const goneNow = next.health === "down" && str(row?.health) !== "down";
     const backNow = next.health !== "down" && str(row?.health) === "down";
     const purgeState = goneNow ? PURGE_GONE : backNow ? PURGE_BACK : 0;
-    // A passing site whose last capture failed gets recaptured on the next sync.
-    const retryNow = r.ok === true && row && String(row.status) !== "live";
+    // A passing site whose last capture failed gets recaptured on the next sync when the pass is news: it has
+    // no retry date (it was waiting for this pass, ./roster.mjs dueForCapture), or it was failing until now.
+    // Any other pass leaves the date the capture's backoff set (captureRetryAt).
+    const retryNow =
+      r.ok === true && row && String(row.status) !== "live" && (row.retry_at == null || ["suspect", "down"].includes(String(row.health ?? "")));
     // Signals only from a page that loaded; otherwise the last ones stay. Low signals change nothing about
     // the site (owner's default, 2026-11-23): it stays listed, recorded as one the code could not read.
     const signals = r.signals

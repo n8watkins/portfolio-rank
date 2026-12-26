@@ -358,7 +358,8 @@ export function captureRetryAt(attempts, now = new Date()) {
  * The feed entries capture.mjs should work on: new sites, and failed captures
  * whose retry date has come. Skips sites already captured, delisted or
  * confirmed down. A failed capture with no retry date waits for the health
- * check to pass it (which sets retry_at).
+ * check to pass it (which sets retry_at). The check also sets it when a site
+ * that was failing passes again; any other pass leaves the backoff's date.
  *
  * A retry counts as due when it falls within RETRY_SLACK_MS of now: the
  * nightly run starts at the same time each night, so a retry set while
