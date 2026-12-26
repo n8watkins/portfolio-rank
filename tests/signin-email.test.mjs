@@ -168,6 +168,9 @@ test("the dialog: GitHub or an email link; sent shows the address and a way back
     await p.goto(`${BASE}/?signin=1`);
     const dialog = p.getByRole("dialog");
     await dialog.getByRole("button", { name: "Continue with GitHub" }).waitFor();
+    // What each way shares, as the privacy page says it: the site also reads the account's email addresses (fetchVerifiedAddresses).
+    await dialog.getByText("GitHub shares your profile and email addresses, read-only; an email link, only your address.").waitFor();
+    assert.doesNotMatch(await dialog.innerText(), /only (your|see your) public profile/);
     const field = dialog.getByRole("textbox", { name: "Email address" });
     await dialog.getByRole("button", { name: "Email me a sign-in link" }).click();
     await dialog.getByRole("alert").filter({ hasText: "like you@example.com" }).waitFor();
