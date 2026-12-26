@@ -32,3 +32,6 @@ __pycache__/
 .dev.vars*
 data/e2e.db*
 data/e2e-shots/
+
+# Pages, pictures and the spending ledger of scripts/builder-custom.mjs.
+builder-runs/

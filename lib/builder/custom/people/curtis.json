@@ -1,0 +1,98 @@
+{
+  "note": "An invented person, for testing.",
+  "content": {
+    "schemaVersion": 1,
+    "profile": {
+      "name": "Curtis Tranter",
+      "headline": "Full stack web developer",
+      "summary": "I've been a web developer for about four years, mostly React and Node. I work for an online workwear shop at the moment and I'm looking for my next job.",
+      "location": "Birmingham, UK"
+    },
+    "projects": [
+      {
+        "id": "returns",
+        "title": "Returns dashboard",
+        "summary": "Internal tool the customer service team use to deal with returns and refunds.",
+        "role": "Built the front end and most of the API",
+        "tags": ["React", "TypeScript", "Node", "PostgreSQL"],
+        "highlights": ["Replaced a shared spreadsheet", "About 50 returns a week go through it"],
+        "screenshot": "curtis/returns.jpg",
+        "visible": true,
+        "source": { "kind": "manual" }
+      },
+      {
+        "id": "flat-bills",
+        "title": "Flat Bills",
+        "summary": "App for splitting the bills with your housemates.",
+        "role": "Side project, did all of it",
+        "url": "https://flatbills.example.com",
+        "repoUrl": "https://github.com/curtistranter-example/flat-bills",
+        "tags": ["Next.js", "Tailwind", "SQLite"],
+        "highlights": ["The four of us in my house use it every month"],
+        "screenshot": "curtis/flat-bills.jpg",
+        "visible": true,
+        "source": { "kind": "manual" }
+      },
+      {
+        "id": "swim-school",
+        "title": "Barrow Lane Swim School",
+        "summary": "Website where parents can find a swimming class and book it.",
+        "role": "Front end, with one other developer",
+        "url": "https://barrowlane.example.com",
+        "tags": ["JavaScript", "PHP", "WordPress"],
+        "highlights": ["Parents can book online now instead of ringing up"],
+        "screenshot": "curtis/swim-school.jpg",
+        "visible": true,
+        "source": { "kind": "manual" }
+      }
+    ],
+    "experience": [
+      {
+        "id": "e1",
+        "title": "Web Developer",
+        "org": "Hollincote Workwear",
+        "start": "2024-08",
+        "end": "Present",
+        "highlights": ["Returns dashboard, product pages and the checkout"],
+        "visible": true,
+        "source": { "kind": "manual" }
+      },
+      {
+        "id": "e2",
+        "title": "Junior Web Developer",
+        "org": "Fiveways Web",
+        "start": "2022-09",
+        "end": "2024-07",
+        "highlights": ["Small agency, worked on about 12 client sites"],
+        "visible": true,
+        "source": { "kind": "manual" }
+      }
+    ],
+    "education": [
+      {
+        "id": "s1",
+        "school": "Severnside University",
+        "credential": "BSc Computer Science",
+        "end": "2022",
+        "visible": true,
+        "source": { "kind": "manual" }
+      }
+    ],
+    "skills": ["JavaScript", "TypeScript", "React", "Next.js", "Node", "PostgreSQL", "HTML", "CSS", "Git"],
+    "contact": [
+      { "kind": "email", "value": "curtistranter@example.org", "visible": true, "source": { "kind": "manual" } },
+      { "kind": "github", "value": "https://github.com/curtistranter-example", "visible": true, "source": { "kind": "manual" } }
+    ]
+  },
+  "answers": {
+    "field": "tech",
+    "knownFor": "I'm a full stack web developer, mostly React and Node. I'd like to be known for being reliable and writing clean code.",
+    "proudest": "The returns dashboard. It was the first big thing I did mostly on my own and the team use it every day.",
+    "outsideWork": "5-a-side on Thursdays, gaming, cooking. Trying to get into running.",
+    "audience": "Recruiters and hiring managers. Have a look at my projects and email me.",
+    "taste": ["quiet", "dark", "roomy"],
+    "wild": "safe",
+    "loves": "Not sure really. I like simple sites with a dark mode, not too much going on.",
+    "never": "Skill bars with percentages. Anything that messes with the scrolling."
+  }
+}

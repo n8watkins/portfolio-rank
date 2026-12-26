@@ -1,0 +1,158 @@
+{
+  "note": "An invented person, for testing.",
+  "content": {
+    "schemaVersion": 1,
+    "profile": {
+      "name": "Linnea Voss",
+      "headline": "Data scientist who builds forecasts for cities and small companies",
+      "summary": "I build forecasts and explain them to people who have to decide by Friday.",
+      "location": "Malmö, Sweden"
+    },
+    "projects": [
+      {
+        "id": "buses",
+        "title": "Night Buses",
+        "summary": "Forecasts missing night buses an hour ahead, from public arrival data.",
+        "url": "https://nightbuses.example.org",
+        "tags": [
+          "Python",
+          "Time series"
+        ],
+        "highlights": [
+          "Found that delays start where the drivers swap"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "street",
+        "title": "Warm Street",
+        "summary": "Ranks homes for insulation using meter readings and roof photos.",
+        "tags": [
+          "Python",
+          "Computer vision"
+        ],
+        "highlights": [
+          "Start with two houses, not sixteen"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "curlew",
+        "title": "Curlew Count",
+        "summary": "A small sound model that hears curlews in a marsh for a season on one battery.",
+        "repoUrl": "https://github.com/linnea-example/curlew-count",
+        "tags": [
+          "Audio",
+          "TinyML"
+        ],
+        "highlights": [
+          "The survey moved from noon to dawn"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "bread",
+        "title": "Day-old Bread",
+        "summary": "A one-page baking forecast that prints at four in the morning.",
+        "tags": [
+          "R",
+          "Forecasting"
+        ],
+        "highlights": [
+          "Bake less rye on Mondays"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "experience": [
+      {
+        "id": "kommun",
+        "title": "Senior Data Scientist",
+        "org": "Sund Analys",
+        "start": "2020-08",
+        "end": "Present",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "bank",
+        "title": "Data Analyst",
+        "org": "Norrport Energy",
+        "start": "2016",
+        "end": "2020",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "education": [
+      {
+        "id": "lu",
+        "school": "Lund University",
+        "credential": "MSc Statistics",
+        "end": "2016",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "skills": [
+      "Python",
+      "R",
+      "Time series",
+      "Audio models"
+    ],
+    "contact": [
+      {
+        "kind": "email",
+        "value": "linnea@example.org",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "kind": "github",
+        "value": "https://github.com/linnea-example",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ]
+  },
+  "answers": {
+    "field": "tech",
+    "knownFor": "I find the pattern in messy data and say what to do about it. I want to be known for clear answers.",
+    "proudest": "Curlew Count, because one ranger can now cover a whole valley.",
+    "outsideWork": "I fix old synthesizers at night. Something hums that should not, and I follow the signal back.",
+    "audience": "People in small companies and city offices with a messy spreadsheet. They should send it to me.",
+    "taste": [
+      "loud",
+      "playful",
+      "bright",
+      "moving",
+      "precise",
+      "dense"
+    ],
+    "wild": "bold",
+    "loves": "The front panel of a 1970s synthesizer.",
+    "never": "Purple gradients, robots, and the word insights."
+  }
+}
