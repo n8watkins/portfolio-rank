@@ -12,7 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { briefFor } from "../lib/builder/custom/brief.mjs";
 import { checkSource, checkWords } from "../lib/builder/custom/check.mjs";
-import { dragPath } from "../lib/builder/custom/film.mjs";
+import { dragWays } from "../lib/builder/custom/film.mjs";
 import { changePage, finish, ideasOf, makePage, promptFor, STEPS, TOOLS } from "../lib/builder/custom/make.mjs";
 import { Budget, costOf, createModel, MODELS, mostItCanCost } from "../lib/builder/custom/model.mjs";
 import { embedFonts, fillContacts, latinFaces, readFonts, takeHtml } from "../lib/builder/custom/page.mjs";
@@ -159,19 +159,19 @@ test("the page is changed exactly where the model says, or not at all", () => {
   assert.throws(() => changePage(page, [{ from: "" }]), /not in the page/);
 });
 
-test("the camera drags a dial round, a slider along, and a handle across", () => {
+test("the camera knows the ways a hand could drag a control, likeliest first", () => {
   const screen = { width: 1000, height: 800 };
-  const ends = (box, how) => {
-    const path = dragPath(box, { screen, ...how });
-    return [path[0], path[15], path.at(-1)].map((p) => p.map(Math.round));
-  };
+  const ways = (box, how) => dragWays(box, { screen, ...how }).map((way) => [0, 0.5, 1].map((t) => way(t).map(Math.round)));
   const dial = { x: 400, y: 300, width: 200, height: 200 };
-  assert.deepEqual(ends(dial, { up: true }), [[428, 400], [500, 328], [572, 400]]);
-  assert.deepEqual(ends(dial, { up: false }), [[572, 400], [500, 328], [428, 400]]);
-  assert.deepEqual(ends({ x: 100, y: 500, width: 400, height: 40 }, { up: true }), [[148, 520], [300, 520], [452, 520]]);
-  assert.deepEqual(ends({ x: 100, y: 100, width: 40, height: 400 }, { up: true, upright: true }), [[120, 452], [120, 300], [120, 148]]);
-  // A small handle near the edge stays on the screen.
-  assert.deepEqual(ends({ x: 900, y: 500, width: 40, height: 40 }, { up: true }), [[920, 520], [996, 520], [996, 520]]);
+  assert.deepEqual(ways(dial, { up: true })[0], [[428, 400], [500, 328], [572, 400]]);
+  assert.deepEqual(ways(dial, { up: false })[0], [[572, 400], [500, 328], [428, 400]]);
+  assert.deepEqual(ways({ x: 100, y: 500, width: 400, height: 40 }, { up: true })[0], [[148, 520], [300, 520], [452, 520]]);
+  assert.deepEqual(ways({ x: 100, y: 100, width: 40, height: 400 }, { up: true, upright: true })[0], [[120, 452], [120, 300], [120, 148]]);
+  // A small handle does not show where it goes: every direction, to the edge of the screen.
+  const handle = { x: 480, y: 380, width: 40, height: 40 };
+  assert.deepEqual(ways(handle, { up: true }).map((w) => w[2]), [[996, 400], [4, 400], [500, 4], [500, 796]]);
+  assert.deepEqual(ways(handle, { up: false }).map((w) => w[2])[0], [4, 400]);
+  assert.deepEqual(ways(handle, { up: true, upright: true }).map((w) => w[2])[0], [500, 4]);
 });
 
 test("a page is taken out of an answer, and contacts are filled in escaped", () => {

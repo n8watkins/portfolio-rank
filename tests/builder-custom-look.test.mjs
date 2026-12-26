@@ -141,6 +141,18 @@ describe("a made page in a browser", { concurrency: 3 }, () => {
     assert.deepEqual(unmarked.takes, []);
   });
 
+  test("the camera pulls a handle the way it goes, and all the way", async () => {
+    // Each darkens the whole screen, and says so when it has got to its end.
+    const handle = (where, value) =>
+      doc(
+        `${WORDS}<div data-world role="slider" tabindex="0" aria-label="Pull" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="position:absolute;${where};width:44px;height:44px;background:#345;touch-action:none"></div>
+<script>const h=document.querySelector("[data-world]"),b=document.body;let from=null;h.onpointerdown=e=>{from=[e.clientX,e.clientY];h.setPointerCapture(e.pointerId)};
+h.onpointermove=e=>{if(!from)return;const x=e.clientX-from[0],y=e.clientY-from[1],v=Math.max(0,Math.min(100,${value}));h.ariaValueNow=Math.round(v);b.style.background="hsl(220 40% "+(95-v*.9)+"%)";if(v>=97)console.error("sandboxed: reached the end")};h.onpointerup=()=>from=null</script>`,
+      );
+    const all = await Promise.all([handle("left:80%;top:40%", "-x/9"), handle("left:10%;top:40%", "x/3"), handle("left:50%;top:10%", "y/6"), handle("left:50%;top:80%", "-y/2")].map((html) => filmPage(browser, put(html), brief, "world")));
+    for (const { problems } of all) assert.equal(lines(problems), "fail desktop: the box stopped something: sandboxed: reached the end (on film)");
+  });
+
   test("the camera wants a control that answers the keys, and a way to stop what moves", async () => {
     // A dial made of nothing but a role, which only a mouse can turn; and a pause button that pauses nothing.
     const deaf = LIVE.replace(/<input data-world[^>]*>/, `<div data-world role="slider" tabindex="0" aria-label="Night" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" style="width:200px;height:200px;background:#345"></div>`).replace(".rest .sun{animation-play-state:paused}", "");
