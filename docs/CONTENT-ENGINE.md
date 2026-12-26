@@ -333,13 +333,10 @@ Owner request of 2026-11-12: the schedule is the owner's to change from `/admin/
 
 The content engine never sends email itself.
 
-- Publishing a post sets `newsletter_pending` on it.
-- The weekly newsletter job (built with the newsletter, DECISIONS.md "A weekly newsletter") collects the posts published since the last issue, adds the top 5 and the biggest climber, and sends through the shared email gate with its hard caps.
-- Email goes through Cloudflare Email Service (owner, 2026-11-10, after the content plan was written); the gate is the only code that knows that, so a later change of provider doesn't touch the content engine.
-- Until the newsletter exists, `newsletter_pending` just stays set, and the first issue can pick up the latest posts.
-
-**Owner decision (2026-11-10): the newsletter in a week with no post.**
-Send it anyway with the top 5 and the biggest climber, since those change every week.
+- Publishing a post sets `newsletter_pending` on it, and unpublishing clears it.
+- The newsletter ([AUTOMATION.md](../AUTOMATION.md#newsletter)) turns each such post, once it is live, into one email that Kit sends to the readers.
+- It is one email per post (owner, 2026-11-12), so a week with no post sends nothing.
+  That replaced the weekly digest planned on 2026-11-10, which would have gone out every week with the top 5 and the biggest climber.
 
 ## What the owner sees
 

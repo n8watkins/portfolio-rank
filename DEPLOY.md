@@ -56,13 +56,13 @@ Each one is safe on its own.
 1. **Turnstile widget** (done 2026-11-10: the widget `PortfolioRank` exists and `TURNSTILE_SECRET_KEY` is on the Worker; the public site key `0x4AAAAAAF8GDSY7kmBfRpoD` is in `lib/site.ts`).
    An agent couldn't create it: the Cloudflare connection lacks write access to Turnstile.
    In the Cloudflare dashboard, open Turnstile, Add widget: name `PortfolioRank`, hostnames `portfoliorank.dev`, `portfoliorank.n8builds.dev` and `localhost`, widget mode **Managed**, no pre-clearance.
-   The pages render it with `appearance: "interaction-only"` and execution on page load, so most visitors never see it; the actions are `poll-vote`, `report-email`, `signin-email` and `newsletter`.
+   The pages render it with `appearance: "interaction-only"`, so most visitors never see it, and load its script only once a form needs it; the actions are `poll-vote`, `report-email`, `signin-email`, `newsletter`, `problem-report`, `add` and `tools`.
    Keep the secret in pass and send it to the Worker without it ever being shown:
    ```bash
    ! pass-env set portfolio-rank/TURNSTILE_SECRET_KEY        # paste the widget's secret key
    pass-env pipe portfolio-rank/TURNSTILE_SECRET_KEY -- npx wrangler secret put TURNSTILE_SECRET_KEY
    ```
-   From then on every report-email request and poll vote needs a Turnstile token, so the forms must render the widget before this goes on in production.
+   Since then the live site refuses a request from any of these forms without a Turnstile token, so a new form has to render the widget too.
    The pages read the public site key from `lib/site.ts`, so `wrangler.jsonc` needs nothing for it.
 2. **Email sender:** nothing to set up for the sender itself: `n8builds.dev` is onboarded for Cloudflare Email Sending (Wren sends from it), and the Worker sends from `portfoliorank@n8builds.dev` through its `send_email` binding `SEND_EMAIL`.
    Check after the first deploy that the domain still shows as onboarded under Email, Email Sending in the dashboard; sending is in beta with a daily limit for new accounts, and the gate caps the site at 300 emails a day (`lib/email/gate.mjs`).
