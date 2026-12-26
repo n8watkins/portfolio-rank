@@ -4,6 +4,9 @@ The builder turns a résumé or a public GitHub account into a portfolio draft t
 It is the foundation of the "no-site journey" in the commercialization PRD (§5).
 Everything here is behind `BUILDER_ENABLED` in `wrangler.jsonc`, `"false"` until the owner turns it on.
 
+The next direction, one-of-a-kind pages made with a top AI model, is planned in [BUILDER-CUSTOM.md](BUILDER-CUSTOM.md).
+This page describes what exists; its rules stay true for the four fixed designs.
+
 ## Principles
 
 - Code builds the page; AI only writes words, and only words the source supports.
@@ -51,11 +54,11 @@ When a résumé project and a repository disagree on a summary or link, both ver
 
 ## Hosting
 
-Proposed (not built yet): each published page at `<slug>.portfoliorank.dev`, its own origin, served from the same Cloudflare zone.
+Approved by the owner on 2026-12-24, not built yet: each published page at `<slug>.<a separate domain>`, its own origin, never under `portfoliorank.dev`.
+The domain is not chosen; [SUBDOMAINS.md](SUBDOMAINS.md) has the reasons, the limits, the rules and the order of work.
 Slugs are lower-case letters, digits and hyphens, and names the site uses or might (`www`, `api`, `admin`, `app`, `mail`, `sites`, `static` and the like) are reserved.
-`sites.portfoliorank.dev/<slug>` would also work and needs no wildcard certificate, but gives every page one shared origin.
 
-Why a subdomain of the main site is safe here:
+These rules were written for a subdomain of the main site, and they stay as a second layer of safety:
 
 - The site's cookies are host-only.
   Auth.js (`auth.ts`) sets no cookie options, so its session and CSRF cookies carry no `Domain` attribute, and neither does any cookie the site sets itself (`lib/rater.ts`, `lib/grader/server.ts`, `lib/polls/server.ts`, `app/report/print/route.ts`).
@@ -66,14 +69,13 @@ Why a subdomain of the main site is safe here:
 - The host that serves pages must never send `Set-Cookie`, for the same reason.
 
 `tests/builder-hosting.test.mjs` keeps the first two true: it fails if `auth.ts` gains cookie options or a domain, if any cookie the site sets gains a `Domain` attribute, or if a rendered page's policy (or the preview route's header) ever allows script.
-If either has to change, move hosted pages to a domain of their own first.
 
-A domain of their own stays open for later (a separate registrable domain, such as a `.page` or `.site` name), which also keeps any abuse on a hosted page away from `portfoliorank.dev`'s reputation, and an owner's own domain pointed at their page is a natural paid feature.
+An owner's own domain pointed at their page may come later.
 
 ## Tests
 
 - `tests/builder.test.mjs`: schema, projection, conflicts, screenshots, accent colour, the credit line, rendering and escaping.
-- `tests/builder-hosting.test.mjs`: the cookie and script rules that make subdomain hosting safe (see Hosting).
+- `tests/builder-hosting.test.mjs`: the cookie and script rules for hosted pages (see Hosting).
 - `tests/builder-import.test.mjs`: résumé (text and a generated PDF) and GitHub imports against stubbed Gemini and GitHub answers.
 - `tests/builder-ui.test.mjs`: the designs in headless Chromium at 360 to 1280px, keyboard focus, no outside requests.
 

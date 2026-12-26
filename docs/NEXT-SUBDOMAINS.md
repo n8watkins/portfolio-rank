@@ -1,7 +1,7 @@
 # Next: is-a.dev as a source, and a subdomain of our own
 
 A prompt for the next agent, written 2026-12-23.
-Part A is built and merged (#457); parts B and C are left, and they do not depend on each other.
+Part A is built and merged (#457), and part C is answered in [SUBDOMAINS.md](SUBDOMAINS.md); part B is left.
 A cloud session reads `docs/NEXT-CLOUD.md` first.
 
 ## What the owner asked for
@@ -65,7 +65,10 @@ Goal: the owner can browse the sites that pass, on a phone, before any of them i
 
 Done when: the owner has a link and a clear count of new, already known and failed sites.
 
-## Part C: should we offer our own subdomain? (ideas only)
+## Part C: should we offer our own subdomain? (answered 2026-12-24)
+
+The answer, the owner's decision and the next steps are in [SUBDOMAINS.md](SUBDOMAINS.md).
+The questions below are kept for reference; the three name choices are still to come from the PC session.
 
 Goal: a short recommendation the owner can say yes or no to.
 
