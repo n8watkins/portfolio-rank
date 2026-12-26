@@ -233,6 +233,11 @@ test("a forward that only hands the listed domain to a parking feed fails as a p
     assert.equal(redirectVerdict(aayush.url, to, aayush.name, NEWS)?.fail, "redirects to headlinelogic.com, a parking page", key);
     assert.equal(redirectVerdict("https://www.aayush-mishra.xyz/", `https://headlinelogic.com/?${key}=aayush-mishra.xyz`, "", NEWS)?.fail, "redirects to headlinelogic.com, a parking page", key);
   }
+  // A parking page prints the address it was parked from. That is not the person's name on the page.
+  for (const text of ["Related searches for Aayush-Mishra.xyz", "Web hosting, online courses, credit cards. 2026 Copyright www.aayush-mishra.xyz. All rights reserved."]) {
+    const printed = await forwardedTo(ROTATED, text);
+    assert.deepEqual([printed.ok, printed.reason], [false, "redirects to headlinelogic.com, a parking page"], text);
+  }
   // With a gambling page there, the reason stays the gambling one.
   assert.equal(redirectVerdict(aayush.url, ROTATED, aayush.name, "Situs togel gacor maxwin.")?.fail, "redirects to headlinelogic.com, a gambling site");
 });
@@ -252,8 +257,10 @@ test("a person's own forward that names the old address is still a move", async 
   // The person's handle in the new host, or their name on the page, settles it whatever the query holds.
   const handle = await forwardedTo("https://aayush-mishra.dev/?d=aayush-mishra.xyz", NEWS);
   assert.deepEqual([handle.ok, handle.moved, handle.hijack], [true, true, false]);
-  const named = await forwardedTo("https://studio-nine.dev/?d=aayush-mishra.xyz", "Aayush Mishra, software engineer. Projects and contact.");
-  assert.deepEqual([named.ok, named.moved, named.hijack], [true, true, false]);
+  for (const text of ["Aayush Mishra, software engineer. Projects and contact.", "Aayush Mishra, before at aayush-mishra.xyz. Projects and contact."]) {
+    const named = await forwardedTo("https://studio-nine.dev/?d=aayush-mishra.xyz", text);
+    assert.deepEqual([named.ok, named.moved, named.hijack], [true, true, false], text);
+  }
 });
 
 test("the parking forward is said in plain words", () => {
