@@ -10,9 +10,10 @@
 //                (one primary-key read each), and new ones are written as
 //                `found`; then, last, the watermark moves
 //   2. recheck   dropped rows whose recheck date has come go back to `found`
-//   3. check     up to caps.found `found` rows: one fetch each, the code
-//                checks and the language and topic filter; each becomes
-//                `dropped` (with a reason) or `pending` (with its evidence)
+//   3. check     up to caps.found `found` rows, is-a.dev names last: one
+//                fetch each, the code checks and the language and topic
+//                filter; each becomes `dropped` (with a reason) or `pending`
+//                (with its evidence), and each site is kept once (keepOnce)
 //   4. route     `pending` rows: clearly a portfolio -> `approved` (listed by
 //                pipeline/discovery/list.mjs in the daily sync, a capped
 //                number a day); anything with a question -> `review`, a row
@@ -31,10 +32,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createClient } from "@libsql/client";
-import { addFound, ensureDiscoveryTables, adoptRedirects, queue, reopenDue, seenKey, seenMany, settle } from "../../lib/discovery/sites.mjs";
+import { addFound, ensureDiscoveryTables, adoptRedirects, keptUrls, queue, reopenDue, seenKey, seenMany, settle } from "../../lib/discovery/sites.mjs";
 import { siteKeyOf } from "../../lib/grader/url.mjs";
 import { DISCOVERY_WEEK, weekOpen } from "../../lib/discovery/trial-week.mjs";
-import { asKnown, siteScope } from "./known.mjs";
+import { asKnown, depth, siteScope } from "./known.mjs";
 import { guardedFetch } from "../net-guard-node.mjs";
 import { checkPage } from "./check.mjs";
 import { filterPage, noteLabels } from "./filter.mjs";
@@ -132,11 +133,14 @@ export function listedKeys(dataDir) {
 
 /**
  * The new addresses of one source's items: deduped within the run, minus
- * the list and the seen-set. Hacker News hosts that three or more people
- * posted are a library or a product, not someone's own site (the pilot's
- * rule), and are marked so the check drops them without a fetch.
+ * the list and the seen-set. Of one site's addresses the first is taken, and a
+ * later one only when it is nearer the home page, as the first may fail its
+ * check (when both pass, keepOnce keeps one). `taken`: how deep each site was
+ * taken by the run's sources so far. Hacker News hosts that three or more
+ * people posted are a library or a product, not someone's own site (the
+ * pilot's rule), and are marked so the check drops them without a fetch.
  */
-export async function newItems(db, items, { listed, taken = new Set() }) {
+export async function newItems(db, items, { listed, taken = new Map() }) {
   const known = asKnown(listed);
   const authors = new Map();
   for (const it of items) {
@@ -148,9 +152,10 @@ export async function newItems(db, items, { listed, taken = new Set() }) {
   const fresh = [];
   for (const it of items) {
     const key = siteKeyOf(it.url);
+    const site = siteScope(key);
     // Known or already taken this run: by site (known.mjs), not by exact address.
-    if (known.has(key) || taken.has(siteScope(key))) continue;
-    taken.add(siteScope(key));
+    if (known.has(key) || (taken.get(site) ?? Infinity) <= depth(key)) continue;
+    taken.set(site, depth(key));
     const shared = it.source === "hn" && (authors.get(new URL(it.url).hostname)?.size ?? 0) >= 3;
     fresh.push(shared ? { ...it, context: { ...it.context, sharedLink: true } } : it);
   }
@@ -166,7 +171,52 @@ export async function judgeRow(row, io) {
   if (c.status !== "passed") return { key: row.key, status: "dropped", reason: c.reason ?? "dead", detail: c.detail };
   const f = filterPage(c.evidence);
   if (!f.keep) return { key: row.key, status: "dropped", reason: f.reason, detail: f.detail };
-  return { key: row.key, status: "pending", finalKey: c.finalKey, finalUrl: c.finalUrl, siteKey: siteKeyOf(row.url), work: { evidence: c.evidence, priority: f.priority, field: f.field, notes: f.notes, trialRules: f.trialRules } };
+  // The address it ended on, spelled as the rows are: a home page that answers at /index.html is still at its own address.
+  const to = normalizeCandidate(c.finalUrl);
+  return { key: row.key, status: "pending", finalKey: to.ok ? to.key : c.finalKey, finalUrl: c.finalUrl, siteKey: siteKeyOf(row.url), work: { evidence: c.evidence, priority: f.priority, field: f.field, notes: f.notes, trialRules: f.trialRules } };
+}
+
+/**
+ * Keeps each site once. `passed`: the rows that passed the checks (judgeRow), oldest first;
+ * `known`: the sites on the list or taken off it (known.mjs); `kept`: the site keys discovery is
+ * keeping from earlier runs; `hasRow`: whether an address has a row of its own.
+ * Returns { keep, duplicates }. A row is a duplicate when its site is
+ *   - on the list or taken off it, also since it was found, and wherever its address leads by now,
+ *   - kept by an earlier run at an address at least as near its home page (a home page found after
+ *     one of its other pages is kept too: the listing takes the nearer one, list.mjs),
+ *   - kept by another row of this run, or
+ *   - at an address that has a row of its own, which this row only leads to.
+ * Of one site's rows the nearest to its home page is kept, and at the same page the site's own
+ * address before one that only leads to it. A duplicate blocks nothing.
+ */
+export function keepOnce(passed, { known, kept, hasRow }) {
+  const leads = (r) => r.finalKey !== r.siteKey;
+  // A home page that moves on to its own /en is still the home page.
+  const place = (r) => (siteScope(r.siteKey) === siteScope(r.finalKey) ? Math.min(depth(r.siteKey), depth(r.finalKey)) : depth(r.finalKey));
+  const nearest = new Map();
+  const keepAt = (site, d) => nearest.set(site, Math.min(d, nearest.get(site) ?? Infinity));
+  for (const key of kept) keepAt(siteScope(key), depth(key));
+  const keep = [];
+  const duplicates = [];
+  for (const r of [...passed].sort((a, b) => place(a) - place(b) || leads(a) - leads(b))) {
+    const site = siteScope(r.finalKey);
+    if (known.has(r.siteKey) || known.has(r.finalKey) || (nearest.get(site) ?? Infinity) <= place(r) || (leads(r) && hasRow(r.finalKey))) duplicates.push(r);
+    else {
+      keepAt(site, place(r));
+      keep.push(r);
+    }
+  }
+  return { keep, duplicates };
+}
+
+/** The source whose rows are checked last (owner, 2026-12-24): is-a.dev's thousands of names arrive at once. */
+const LAST_SOURCE = "is-a-dev";
+
+/** Stage 3's rows, at most `limit`: every other source's, oldest first, then LAST_SOURCE's in the places left. */
+export async function foundRows(db, limit) {
+  const rows = await queue(db, "found", limit, { notSource: LAST_SOURCE });
+  if (rows.length < limit) rows.push(...(await queue(db, "found", limit - rows.length, { source: LAST_SOURCE })));
+  return rows;
 }
 
 const bump = (o, k, n = 1) => (o[k] = (o[k] ?? 0) + n);
@@ -180,7 +230,7 @@ export async function runDiscovery({ db, io, caps, sources = SOURCES, now = new 
   const summary = { at: now.toISOString(), caps, sources: {}, recheck: 0, check: { rows: 0, outcomes: {}, details: {} }, route: { ran: false } };
 
   // 1. Sources: rows first, then the watermark.
-  const taken = new Set();
+  const taken = new Map();
   for (const s of sources) {
     const { cursor, readAt } = await readWatermark(db, s.key);
     if (!isDue(readAt, s.every, now)) {
@@ -206,25 +256,25 @@ export async function runDiscovery({ db, io, caps, sources = SOURCES, now = new 
   summary.recheck = await reopenDue(db, { now, limit: caps.recheck });
 
   // 3. Fetch once, code checks, language and topic filter.
-  const rows = await queue(db, "found", caps.found);
+  const rows = await foundRows(db, caps.found);
   const results = await mapLimit(rows, 8, (row) =>
     judgeRow(row, io).catch((e) => ({ key: row.key, status: "dropped", reason: "dead", detail: `check_crash:${String(e?.message ?? e).slice(0, 40)}` }))
   );
-  // A page that redirects to a site already listed or rejected (by site, known.mjs), seen, or kept
-  // earlier in this run is a duplicate. One that ends on a new address moves there: see adoptRedirects.
-  const known = asKnown(listed);
-  const finals = results.filter((r) => r.status === "pending" && r.finalKey !== r.siteKey);
-  const finalSeen = await seenMany(db, finals.map((r) => `https://${r.finalKey}`));
-  const keptFinal = new Set();
-  const moves = [];
-  for (const r of results) {
-    if (r.status !== "pending") continue;
-    const redirected = r.finalKey !== r.siteKey;
-    const dup = keptFinal.has(siteScope(r.finalKey)) || (redirected && (known.has(r.finalKey) || finalSeen.has(seenKey(`https://${r.finalKey}`))));
-    keptFinal.add(siteScope(r.finalKey));
-    if (dup) Object.assign(r, { status: "dropped", reason: "duplicate", detail: "duplicate_final_url", work: null });
-    else if (redirected) moves.push(r);
-  }
+  // Each site is kept once. A row kept at an address that leads on to a new one moves there: see adoptRedirects.
+  const passed = results.filter((r) => r.status === "pending");
+  const finals = passed.filter((r) => r.finalKey !== r.siteKey).map((r) => `https://${r.finalKey}`);
+  const finalSeen = await seenMany(db, finals);
+  const { keep, duplicates } = keepOnce(passed, {
+    known: asKnown(listed),
+    // Spelled as the rows are: /add keeps an address as it was typed, /index.html too.
+    kept: (await keptUrls(db)).map((url) => {
+      const to = normalizeCandidate(url);
+      return to.ok ? to.key : siteKeyOf(url);
+    }),
+    hasRow: (key) => finalSeen.has(seenKey(`https://${key}`)),
+  });
+  for (const r of duplicates) Object.assign(r, { status: "dropped", reason: "duplicate", detail: "duplicate_final_url", work: null });
+  const moves = keep.filter((r) => r.finalKey !== r.siteKey);
   const adopted = await adoptRedirects(
     db,
     moves.flatMap((r) => {
@@ -258,6 +308,9 @@ export async function runDiscovery({ db, io, caps, sources = SOURCES, now = new 
     const r = await db.execute({ sql: "SELECT COUNT(*) AS n FROM discovery_sites WHERE status = ?", args: [q] });
     summary.queues[q] = Number(r.rows[0]?.n ?? 0);
   }
+  // How many of the found ones are checked last: the rest still goes before them.
+  const last = await db.execute({ sql: "SELECT COUNT(*) AS n FROM discovery_sites WHERE status = 'found' AND source = ?", args: [LAST_SOURCE] });
+  summary.foundLast = Number(last.rows[0]?.n ?? 0);
   return summary;
 }
 
@@ -281,7 +334,8 @@ export function markdownSummary(s) {
       : "Route: off."
   );
   if (s.rendered != null) lines.push("", `Opened in a real browser: ${s.rendered} page(s) a plain fetch could not read.`);
-  lines.push("", `Queues after the run: ${Object.entries(s.queues).map(([k, n]) => `${k} ${n}`).join(", ")}.`);
+  const last = s.foundLast ? ` ${s.foundLast} of the found ones are ${LAST_SOURCE} names, checked last.` : "";
+  lines.push("", `Queues after the run: ${Object.entries(s.queues).map(([k, n]) => `${k} ${n}`).join(", ")}.${last}`);
   return lines.join("\n");
 }
 

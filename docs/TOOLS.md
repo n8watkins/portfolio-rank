@@ -112,8 +112,8 @@ The free tools and the discovery pipeline ([DISCOVERY.md](DISCOVERY.md): GitHub 
 - One row per normalized address (host without `www`, path without the trailing slash, lower case, no query or fragment), keyed by the first 64 bits of its SHA-256 as SQLite's rowid, so a seen-check is one primary-key read.
 - `status`: a site the tools add is `pending` (measured by the nightly capture, above); the pipeline's own stages are `found`, `pending`, `review`, `approved`, `listed` and `held` (`screen`, `queued` and `graded` only in old rows), and `dropped` means left out, with a `reason` ([DISCOVERY.md](DISCOVERY.md) "The seen-set").
 - `source` (`tools`, `github`, `hn`, ...), `first_seen`, `checked_at`, `recheck_at` and `tries`.
-- The address is kept unless the row is dropped for good.
-  A permanent drop (not a portfolio, a duplicate, removed by its owner) keeps only the hash, the reason and the dates.
+- The address is kept, also when the row is dropped (since 2026-12-14).
+  Only the old address of a site that moved keeps none: the row at the address it led to holds the site.
 - Never public, never counted from a page.
 
 The discovery pipeline's own pending rows are routed once the owner switches it on (`DISCOVERY_HANDOFF`): a clear portfolio is listed at a capped pace, anything unclear goes to the owner's review page ([DISCOVERY.md](DISCOVERY.md) "Joining the list"); until then they wait.

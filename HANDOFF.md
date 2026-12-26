@@ -4,7 +4,7 @@
 
 This section is the entry point for a fresh session, and it replaces everything below it that conflicts.
 This repository is public, so traffic, launch plans, security follow-ups and people waiting for review are not here.
-A cloud session, which has only this repository, takes one lane from `docs/NEXT-CLOUD.md`.
+A cloud session, which has only this repository, takes one lane from `docs/NEXT-CLOUD.md`, when one is open.
 On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it is the full version.
 
 ### Read first
@@ -16,7 +16,7 @@ On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it i
 
 ### Where things stand
 
-- The live site is v0.34.0; #453, #454 and #457 are merged and wait for the next release.
+- The live site is v0.35.0, with #453, #454 and #457 in it.
 - 3,373 sites are listed and 3,335 of them have pictures.
 - Code checks give each site its starting rank, and people's votes refine it.
 - Discovery's trial week is over: its runs write nothing, and automatic listing is off (`AUTO_LISTING` in `pipeline/discovery/confidence.mjs`).
@@ -37,14 +37,33 @@ On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it i
 3. **Tidy the waiting list.** 44 sites already marked wrong are still in it.
 4. **Refresh `OWNER-TODO.md`**, which is out of date.
 5. **is-a.dev as a source, and ideas for a subdomain of our own.**
-   - The source is built and merged (#457). It has not yet run against GitHub's live API, and discovery is still off.
-   - Left in `docs/NEXT-SUBDOMAINS.md`: Part B, a private page to look through the names, and Part C, a recommendation on our own subdomain (ideas only).
+   - The source is built and merged (#457), and its names are checked last (owner, 2026-12-24).
+     It has not yet run against GitHub's live API, and discovery is still off.
+   - The owner has the private page of 500 names (Part B of `docs/NEXT-SUBDOMAINS.md`).
+     Left: count how many of the names are already in our waiting list, which needs the production database.
+   - The owner has the recommendation on our own subdomain too (Part C), with three names to choose from.
+   - Before any is listed, fix how discovery reads the person's name: it was wrong on about 1 in 10 of the sites the rule cleared.
+   - Open the pages that are dropped on their title alone because scripts draw the rest: 20 of the 184 dropped in the sample.
+6. **Look for sites the old code may have lost in the trial week.**
+   - A site found under two addresses in one run could be dropped under both, as `duplicate`.
+   - `scripts/discovery-decisions.mjs` lists what was dropped, with the reason; a person has to look, because true duplicates look the same there.
+7. **Someone who adds a site on /add that discovery found but never checked gets no check.**
+   - `app/api/add/route.ts` answers "already added" for any site in discovery's table that is not dropped, about 15,800 unchecked ones today.
+   - The site is not captured that night either (`pipeline/added.mjs` takes only sites added through /add), although its page says so.
+   - A changed condition is not enough: `addPending` in `lib/discovery/sites.mjs` leaves such a row as it is.
+8. **Two smaller faults in discovery, found in a review on 2026-12-24.**
+   - `pipeline/discovery/check.mjs` keeps the address a page's script moved to, even when the server has no page there.
+     The health check then gets an error 404.
+   - `scripts/discovery-trial-cleanup.mjs --restore` clears every held site without saying who cleared it, so the listing takes them all as confirmed by the owner.
+     Fix this before anyone runs it.
 
 ### Waits for the owner's yes
 
 - Listing the first 50 of the 597 approved sites, each one checked, then more in batches.
 - A project-quality test: AI rates the projects on about 50 portfolios, and the owner marks which are good. Give the cost first.
-- Whether is-a.dev names go last in the discovery queue (proposed in `docs/DISCOVERY.md`); decide before discovery runs again.
+- Whether is-a.dev names the rule clears also go last in the day's 150 listings.
+  Today the oldest found goes first, so they would be listed before sites found later; decide before automatic listing is turned on.
+- Our own subdomain: buying a domain, changing DNS and building any of it.
 - Turning discovery or automatic listing on, any delete, and any production switch.
 - Submissions #2, #4 and #7.
 

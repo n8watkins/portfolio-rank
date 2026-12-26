@@ -16,7 +16,7 @@ import { route } from "../pipeline/discovery/route.mjs";
 import { plan } from "../pipeline/discovery/sources/github.mjs";
 import { postLinks } from "../pipeline/discovery/sources/hn.mjs";
 import { dataJsUrls, isADevUrl, readIsADev, yamlUrl } from "../pipeline/discovery/sources/lists.mjs";
-import { SOURCES, discoveryCaps, markdownSummary, newItems, runDiscovery } from "../pipeline/discovery/run.mjs";
+import { SOURCES, discoveryCaps, foundRows, markdownSummary, newItems, runDiscovery } from "../pipeline/discovery/run.mjs";
 import { checkReason, pilotVerdict, sourceOf } from "../scripts/discovery-import.mjs";
 
 const fresh = async () => {
@@ -363,6 +363,39 @@ test("is-a.dev: through a run, names arrive once, a second read adds none, and a
   const same = await run(register({ head: sha("b"), names }), 3);
   assert.deepEqual([same.sources["is-a-dev"].read, same.sources["is-a-dev"].added], [0, 0]);
   assert.equal(await count(), 3);
+});
+
+test("is-a.dev: its names are checked last, only in the places of a run no other source needs", async () => {
+  const db = await fresh();
+  const at = (minutes) => ({ now: new Date(NOW.getTime() + minutes * 60_000) });
+  const names = ["a", "b", "c"].map((n) => `https://${n}.is-a.dev/`);
+  // The names were found first, and the other sources' sites after them.
+  for (const [i, url] of names.entries()) await addFound(db, [{ url, source: "is-a-dev" }], at(i));
+  await addFound(db, [{ url: "https://second.dev/", source: "hn" }], at(20));
+  await addFound(db, [{ url: "https://first.dev/", source: "github", context: { repo: "first/site" } }], at(10));
+  const others = ["https://first.dev/", "https://second.dev/"];
+  const order = async (limit) => (await foundRows(db, limit)).map((r) => r.url);
+  assert.deepEqual([await order(0), await order(1), await order(2)], [[], others.slice(0, 1), others]);
+  assert.deepEqual([await order(4), await order(9)], [[...others, ...names.slice(0, 2)], [...others, ...names]]);
+  assert.deepEqual((await foundRows(db, 1))[0].work, { repo: "first/site" });
+
+  // Through runs of three pages each: the others first, then the names in the place left over.
+  const checked = [];
+  const fetchPage = async (url) => {
+    if (!url.endsWith("/robots.txt")) checked.push(url);
+    return new Response("", { status: 404 });
+  };
+  const run = (n) => runDiscovery({ db, io: { fetchPage }, caps: discoveryCaps('{"found": 3}'), sources: [], now: new Date(NOW.getTime() + n * 86400000), log: () => {} });
+  const first = await run(1);
+  assert.equal(first.queues.found, 2);
+  assert.match(markdownSummary(first), /Queues after the run: found 2, .*\. 2 of the found ones are is-a-dev names, checked last\./);
+  assert.deepEqual(checked.sort(), [names[0], ...others].sort());
+  // A site found since goes ahead of the names still waiting.
+  await addFound(db, [{ url: "https://late.dev/", source: "hn" }], at(2000));
+  assert.deepEqual(await order(3), ["https://late.dev/", ...names.slice(1)]);
+  const second = await run(2);
+  assert.equal(second.queues.found, 0);
+  assert.doesNotMatch(markdownSummary(second), /checked last/);
 });
 
 // ---------------------------------------------------------------- watermark

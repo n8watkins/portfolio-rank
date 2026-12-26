@@ -14,12 +14,20 @@ To put them through this pipeline's code checks and filter by hand, set them bac
 
 1. **Sources.** Each source that is due reads from its watermark.
    Every address is normalized (`normalize.mjs`), checked against the list (`data/feed.json`, `additions.json`, `excluded.json`) and the seen-set (one primary-key read each), and new ones are written as `found`.
+   Of one site's addresses read in the same run the first is written, and a later one only when it is nearer the home page.
    Only then does the watermark move, so a crash never skips anything.
 2. **Recheck.** Dropped rows whose recheck date has come go back to `found`.
-3. **Check.** Up to `found` rows a run are fetched once (robots.txt first, private addresses refused), run through the code checks (`check.mjs`) and the topic filter (`filter.mjs`), under the rules in "What counts" below.
+3. **Check.** Up to `found` rows a run, oldest first with is-a.dev names last (see "is-a.dev" below), are fetched once (robots.txt first, private addresses refused), run through the code checks (`check.mjs`) and the topic filter (`filter.mjs`), under the rules in "What counts" below.
    Each becomes `dropped` with a reason, or `pending` with its evidence (title, description, headings, 1,200 characters of text, link counts, the person's name, a way to contact), its field of work, its notes and its trial rules.
+   Each site is kept once (`keepOnce` in `run.mjs`; `known.mjs` says what counts as one site).
+   A host that several people share counts as one site until it is in `PATH_SIGNIFICANT` there, so only the first person found on it is kept.
+   An address is dropped as `duplicate` when its site is on the list or was taken off it, when discovery already keeps the site at an address as near its home page or nearer, or when it only leads to an address that has a row of its own.
+   One that leads to a new address moves there.
+   Of one site's addresses checked in the same run, the one nearest its home page is kept.
+   An address found in a later run that is nearer the home page than the one kept is kept too, and the listing takes the nearer one.
 4. **Route** (`route.mjs`, off unless `DISCOVERY_HANDOFF=on`).
    Each `pending` row goes where "Joining the list" below says: clearly a portfolio becomes `approved`, anything unsure becomes `review` with a row on `/admin/review`.
+   A run goes through every one of them, so unsure sites that wait for room in the review never hold up a clear one found after them.
    A site its verified owner removed is dropped for good (`owner_removed`); one whose removal is only held stays `pending`, since the owner may still cancel.
    A site added through `/add` (source `tools`) is never routed: the nightly capture measures it and the owner's OK lists it ([TOOLS.md](TOOLS.md)).
    Any other `pending` row with no evidence (an old row) goes back to `found`, so the code checks look at it first.
@@ -43,7 +51,12 @@ The condition is code, in `pipeline/discovery/confidence.mjs`, with its threshol
   The rule's listing is paused since 2026-12-21 (`AUTO_LISTING` in `confidence.mjs`): its sites stay `approved` and wait, and only the owner's confirmations are listed.
   From there it is like any listed site: the roster sync adds it, the nightly capture measures it, and its place starts from its code score; people's votes move it from there.
   A site an exclusion keeps out (`data/excluded.json`) is never listed and is dropped as `excluded`; one already on the list is marked `listed` without a new entry and uses no place in the day's pace.
-  A `listed` site whose entry is missing from `additions.json` (a data pull request that never merged) is written again on the next run.
+  Discovery lists each site once, so both are looked up by site too: another address of it may have been listed, or taken off, while it waited.
+  One whose site is on the list at another address is dropped as `duplicate`; one the owner confirmed waits instead, until the other address has left the list.
+  Of one site's waiting addresses the nearest to its home page is listed, the owner's confirmation before the rule's.
+  The community list can still bring a second address of a site discovery listed, because the feed build (`pipeline/build-feed.mjs`) compares addresses, not sites.
+  One whose site was taken off at another address is dropped as `excluded`, unless the owner confirmed this very address and the person whose site it is did not ask for the removal.
+  A `listed` site whose entry is missing from `additions.json` (a data pull request that never merged) is written again on the next run, unless it was taken off or is on the list at another address.
 
 The pace: the nightly capture takes new sites first and re-captures 150 more, and the speed check warms 300 a day, so 150 new sites a day (owner, 2026-12-13) stays inside what they do now; the whole list was re-measured in one go on 2026-12-09.
 At 150 a day the pilot's clear sites (about 2,300 of its 4,780, see "The pilot") take about two and a half weeks to list, oldest first.
@@ -99,6 +112,7 @@ The owner's rules of 2026-12-13, all in code (no AI decides):
 - **A page built by JavaScript is read as a browser draws it.**
   When the plain fetch sees almost nothing (under 600 characters, an empty app shell, or a default title over little text), the page is opened once more in a real browser (Chromium, through the nightly capture's renderer in `pipeline/render.mjs`) and judged on what it draws.
   At most `render` pages a run are opened this way; past that, or if the browser cannot start, the plain fetch's verdict stands.
+  A page the word or person rules already drop on what the plain fetch sees, often only its title, is never opened: 20 of the 184 dropped in the is-a.dev sample of 2026-12-24 were such pages.
 - **A freelancer is not a company.**
   A page whose title names a person and says Portfolio or Freelance is not marked a product for "clients" or "let's work together".
   A page with no person's name and company words ("our team", "we build", "agency", and the same in Spanish, Portuguese, German, French and Italian) is dropped as `not_portfolio` (`company_no_person`), and menu words in those languages are never read as a name.
@@ -139,13 +153,16 @@ Reddit, Lobsters and design showcases are left out on purpose: their terms or ro
   That is 28,018 writes (14,008 rows, as many index entries, and 2 for the cursor), 0.3% of Turso Free's 10 million a month, and 2.5 MB.
   So it is not split.
 
-**Order in the queue (proposed, not built; the owner decides).**
-Every source shares one queue, oldest first, at `found` (600) pages a run.
-The 15,800 or so already waiting take about 27 runs and stay ahead of is-a.dev, but anything another source finds after the first read would wait behind its 14,008 names too, about 23 more runs.
-About 43% of is-a.dev names pass, against 71% for GitHub topics and 46% for Hacker News comments in the pilot (measured under older rules, so only a rough comparison).
-The proposal: is-a.dev goes last, taking only the places in a run that no other source needs, and the others keep their order.
-Its cost: is-a.dev waits for as long as the others fill every run; if that lasts, keep it 100 places a run.
-Decide this before discovery runs again, since the first run reads the whole folder.
+**Order in the queue: last** (owner, 2026-12-24).
+A run checks every other source's sites first, oldest first, and is-a.dev names fill only the places left of its `found` (600) pages (`foundRows` in `run.mjs`).
+Without this, anything another source finds after the first read would wait behind 14,008 names, about 23 runs.
+About 63% of the names pass the checks, and the rule clears 43% (a sample of 500, 2026-12-24).
+In the pilot 71% of the sites from GitHub topics and 46% of those from Hacker News comments passed the checks, under older rules, so this is only a rough comparison.
+The 15,800 or so already waiting take about 27 runs, and whatever the other sources find meanwhile goes first too, so the first is-a.dev names are checked after about 27 runs at the earliest.
+The cost: is-a.dev waits for as long as the others fill every run; if that lasts, keep it 100 places a run.
+The run's summary says how many of the `found` sites are is-a.dev names.
+A site keeps the source that found it first, so an is-a.dev address that another source finds later, or that another site leads to, still waits with the is-a.dev names.
+Only the check has this order: names that passed wait for the owner's review, and for the day's listings, by the date they were found, like any other site.
 
 ## The seen-set
 
@@ -161,13 +178,13 @@ One row per normalized address, keyed by the first 64 bits of its SHA-256 (see `
 | `listed` | In `data/additions.json` | Yes, for good |
 | `held` | Held back from the list by the trial's cleanup; `--restore` clears it again | Yes |
 | `queued`, `graded` | Only in old rows of the retired grader hand-off | Yes |
-| `dropped` | Left out, with a reason | Only for `dead`, `empty`, `parked`, `blocked`, `unsure` |
+| `dropped` | Left out, with a reason | Yes since 2026-12-14, except the old address of a site that moved; before that only for `dead`, `empty`, `parked`, `blocked` and `unsure` |
 
 This is how discovery remembers what it checked: a site found again by any source, or by the free tools, is one primary-key read and is never fetched again, unless its reason is one that is rechecked.
 A rechecked reason comes back after 90 days (dead, empty, parked), 30 (blocked) or 180 (unsure), each wait longer than the last, and after its third failure it is not looked at again.
 `not_portfolio`, `owner_removed` and `excluded` are final.
 Every dropped row keeps its address (owner, 2026-12-14: "we should know we dropped it so if we see it again we don't have to waste time regrading it, unless someone wants us to manually check it"): a site seen again is skipped by its hash, and the owner can see what was dropped and reopen one by hand.
-A `duplicate` keeps no address, since the site it redirects to holds it.
+Only the old address of a site that moved keeps no address: the row at the address it led to holds the site.
 `template` and `not_english` are retired reasons: since 2026-12-13 they are notes on a kept site, `settle` refuses to write them, and rows dropped for them earlier keep only their hash.
 A kept site's notes (see "What counts") are in the row's `notes` column; its trial tag in `trial` and `trial_rules`; the page's name in `name`; who cleared it in `decided_by` (`rule:discovery-clear` or the owner); and when it was listed in `listed_at`.
 These columns are added by `lib/schema.mjs` at deploy and by `ensureDiscoveryTables` before a run, a listing or an import.
@@ -238,7 +255,8 @@ Run it twice on the same file: the second run reads the same addresses and the s
 
 ## Tests
 
-`tests/discovery.test.mjs`: normalize, the seen-check, settle and rechecks, the filter on fixtures for each field (developer, video editor, motion designer, project manager, designer, data analyst, QA, a Spanish page, a blog, a photographer), the code checks (templates as notes, a video editor with only a Vimeo, the English-version signals), the notes kept through the route and the retired reasons refused, the notes column added to an older table, the sources' planning, is-a.dev with a stand-in GitHub (first read, names added since, 300 files or more, a tree cut short, skipped names), the watermark, old screen rows staying inert, the pilot import's verdicts, and one whole run with stand-ins for every source and page.
+`tests/discovery.test.mjs`: normalize, the seen-check, settle and rechecks, the filter on fixtures for each field (developer, video editor, motion designer, project manager, designer, data analyst, QA, a Spanish page, a blog, a photographer), the code checks (templates as notes, a video editor with only a Vimeo, the English-version signals), the notes kept through the route and the retired reasons refused, the notes column added to an older table, the sources' planning, is-a.dev with a stand-in GitHub (first read, names added since, 300 files or more, a tree cut short, skipped names) and its names checked last (and counted in the run's summary), the watermark, old screen rows staying inert, the pilot import's verdicts, and one whole run with stand-ins for every source and page.
 
-`tests/discovery-listing.test.mjs`: the joining rule (each signal on its own), the trial tag (which sites get it, and that it survives the route and the listing and stays out of the public files), the route (clear, unsure with reasons, the review queue's size, the owner's decisions, `/add` rows left alone), the listing (the owner's first, the day's pace, oldest first, exclusions, a lost entry written again), the review page's words for a discovery row, the trial report, and the cleanup (dry run, removal through the review queue with Undo, held rows, restore).
+`tests/discovery-listing.test.mjs`: the joining rule (each signal on its own), the trial tag (which sites get it, and that it survives the route and the listing and stays out of the public files), the route (clear, unsure with reasons, the review queue's size, the owner's decisions, `/add` rows left alone, a clear site behind many unsure ones), the listing (the owner's first, the day's pace, oldest first, each site once, exclusions by site and the owner's word for one address, a lost entry written again), the review page's words for a discovery row, the trial report, and the cleanup (dry run, removal through the review queue with Undo, held rows, restore).
+`tests/discovery-known.test.mjs`: when an address is a site we already have, however it is spelled, and one site found under several addresses kept once: whichever is checked first, its home page before its other pages, across runs, after a run stopped halfway through a move, and when it was listed or taken off while it waited.
 `tests/owner-same-site.test.mjs` checks that the route drops a site its owner removed and waits on a held one.
