@@ -17,12 +17,14 @@ const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 const DB_URL = process.env.E2E_DB_URL ?? `file:${process.cwd()}/data/portfoliorank.db`;
 const A = "https://e2e-cp-refresh-phone-only-with-a-very-long-address-that-must-wrap.dev";
 const A2 = "https://e2e-cp-refresh-bot-check.dev";
+const A3 = "https://e2e-cp-refresh-long-word.dev";
 const U = "https://e2e-cp-unmeasured.dev";
 const B = "https://e2e-cp-first-capture.dev";
 const C = "https://e2e-cp-stored-wall.dev";
 const D = "https://e2e-cp-worse.dev";
 const M = "https://e2e-cp-measuring.dev";
 const TEXT = "Jane Doe, backend engineer. I build payment systems and developer tools. ".repeat(10);
+const LONG_WORD = "net::ERR_A_NEW_ERROR_WITH_A_VERY_LONG_NAME_NOBODY_PUT_INTO_WORDS";
 
 let cookie;
 let db;
@@ -50,9 +52,10 @@ before(async () => {
   await add(D, { ai_rubric: '{"tier":"B","is_portfolio":true}' });
   await add(M, {});
   await add(A2, { name: "Bot Check", ai_rubric: '{"tier":"B","is_portfolio":true}', health: "live" });
+  await add(A3, { name: "Long Word", health: "live" });
   // Captured before captures stored page text: not checked, counted apart under group C.
   await add(U, { page_text: null });
-  await db.execute({ sql: "DELETE FROM refresh_failures WHERE url IN (?, ?)", args: [A, A2] });
+  await db.execute({ sql: "DELETE FROM refresh_failures WHERE url IN (?, ?, ?)", args: [A, A2, A3] });
   await db.execute({ sql: "DELETE FROM status_reviews WHERE url IN (?, ?)", args: [A2, B] });
   const failure = (url, reason) =>
     db.execute({
@@ -61,6 +64,8 @@ before(async () => {
     });
   await failure(A, "error: capture blocked: a bot or security check stood in for the site (phone view)");
   await failure(A2, "error: capture blocked: a bot or security check stood in for the site");
+  // A reason with one word wider than a phone's column, which once made the whole page slide sideways.
+  await failure(A3, `error: ${LONG_WORD} at the address`);
   // On the review list means an open row on /admin/review (the needs_review flag alone is not).
   // A2's row is the one the capture job writes (lib/reviews/door.mjs), B's the never-captured bot wall's.
   assert.ok((await blockedRefreshReview(db, { url: A2, reason: "capture blocked: a bot or security check stood in for the site", now: new Date("2026-11-22T04:00:00Z") })) > 0);
@@ -121,6 +126,7 @@ test("capture problems: the four groups with counts and a row in each, at deskto
       assert.equal(await a2.locator("[data-review]").getAttribute("data-review"), "yes");
       assert.equal(await a2.locator("[data-open-review]").textContent(), "Open Review");
       assert.equal(await a2.locator("[data-phone-only]").count(), 0);
+      assert.ok((await row("A", A3).locator("[data-reason]").textContent())?.includes(LONG_WORD.slice(1)));
       const b = row("B", B);
       assert.equal(await b.locator("[data-review]").getAttribute("data-review"), "yes");
       assert.equal(await b.locator("[data-capture-date]").textContent(), "No capture");
