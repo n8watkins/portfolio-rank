@@ -132,16 +132,16 @@ export function SignInProvider({ children }: { children: React.ReactNode }) {
               <span className="h-px flex-1 bg-edge" /> or <span className="h-px flex-1 bg-edge" />
             </div>
 
-            <EmailSignIn callbackUrl={s.callbackUrl ?? pageToReturnTo()} />
+            <EmailSignIn open={state !== null} callbackUrl={s.callbackUrl ?? pageToReturnTo()} />
           </>
         )}
 
         <p className="mt-4 text-xs text-mute">
           {s.githubOnly
-            ? "GitHub shares only your public profile with us."
+            ? "GitHub shares your profile and email addresses with us, read-only."
             : EMAIL_SIGNIN_ENABLED
-            ? "GitHub shares only your public profile; email, only your address. Either way, one account counts one vote."
-            : "We only see your public profile - used to count one vote per person."}
+            ? "GitHub shares your profile and email addresses, read-only; an email link, only your address. Either way, one account counts one vote."
+            : "GitHub shares your profile and email addresses with us, read-only. One account counts one vote."}
         </p>
 
         {s.skipLabel && (

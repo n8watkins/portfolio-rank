@@ -63,6 +63,31 @@ test("Sign in opens a real modal: top layer, focus inside, Escape closes and ret
   await context.close();
 });
 
+test("a dialog taller than the screen scrolls inside: a phone held sideways reaches all of the sign-in window, with its title and Close in view", async () => {
+  const context = await browser.newContext({ viewport: { width: 844, height: 390 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await page.goto(BASE + "/?signin=1");
+  const dialog = page.locator("dialog[open]");
+  await dialog.waitFor();
+  const at = async (l) => {
+    const b = await l.boundingBox();
+    return { top: b.y, bottom: b.y + b.height };
+  };
+  const panel = await at(dialog.locator("> div"));
+  assert.ok(panel.top >= 15 && panel.bottom <= 375, `clear of both edges: ${panel.top} to ${panel.bottom}`);
+  const last = dialog.getByRole("button", { name: "Not now" });
+  await last.scrollIntoViewIfNeeded();
+  const end = await at(last);
+  assert.ok(end.top >= panel.top && end.bottom <= panel.bottom, `its last button can be reached: ${end.top} to ${end.bottom}`);
+  const title = await at(dialog.getByRole("heading", { name: "Sign in to PortfolioRank" }));
+  assert.ok(title.bottom > panel.top + 40, `the title stays in view: ${title.top} to ${title.bottom}`);
+  const close = dialog.getByRole("button", { name: "Close" });
+  assert.ok((await at(close)).top >= panel.top);
+  await close.click();
+  await dialog.waitFor({ state: "detached" });
+  await context.close();
+});
+
 test("a card's heart opens the dialog without following the card's link, at phone width", async () => {
   const { page, context } = await freshPage(390, 844);
   await page.goto(BASE + "/browse");

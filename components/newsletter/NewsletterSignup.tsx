@@ -3,12 +3,12 @@
 import { useNewsletterStatus } from "./useNewsletterOn";
 import { useBlogLive } from "@/components/shell/useBlogLive";
 import { readersLine } from "@/lib/newsletter/count.mjs";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { Mail } from "lucide-react";
 import { EmailSignupForm } from "@/components/ui/EmailSignupForm";
-import { Turnstile, prefetchTurnstile, type TurnstileHandle } from "@/components/ui/Turnstile";
 import { eyebrow } from "@/components/ui/styles";
+import { NOT_CHECKED, useHumanCheck } from "@/components/ui/useHumanCheck";
 
 /** Where the form sits; sent to Kit as the sign-up's referrer (lib/newsletter/store.mjs cleanSource). */
 export type SignupForm = "sidebar" | "after-post" | "blog" | "footer";
@@ -17,7 +17,7 @@ export type SignupForm = "sidebar" | "after-post" | "blog" | "footer";
 const ERRORS: Record<string, string> = {
   bad_email: "Enter an email address like you@example.com.",
   rate_limited: "That's a lot of sign-ups for now. Check your inbox for the last confirm email, or try again tomorrow.",
-  turnstile_failed: "We couldn't check that this is a person. Reload the page and try again.",
+  turnstile_failed: NOT_CHECKED,
   email_unavailable: "We can't send email right now. Try again later.",
 };
 
@@ -34,23 +34,29 @@ const ERRORS: Record<string, string> = {
  * has a published post it says so, and promises only the first one.
  */
 export function NewsletterSignup({ form, layout = "stack", className = "" }: { form: SignupForm; layout?: "stack" | "wide"; className?: string }) {
-  const token = useRef<string | null>(null);
-  const failed = useRef(false);
-  const widget = useRef<TurnstileHandle>(null);
-  const [armed, setArmed] = useState(false);
   const path = usePathname() ?? "";
   const { on, readers } = useNewsletterStatus();
-  // A page under /blog/ is a post or a tag of posts, whatever the check says.
-  const hasPosts = useBlogLive() || /^\/blog\/./.test(path);
   if (!on) return null;
   // The blog's pages have their own sign-up, which the footer's would repeat
   // just below; so does a profile, whose rail has one (components/profile-next/Rail.tsx);
   // the admin and the newsletter's own pages need none.
   if (form === "footer" && (/^\/(blog|admin|newsletter)(\/|$)/.test(path) || /^\/p\/[^/]+\/?$/.test(path))) return null;
-  const arm = () => {
-    if (armed) return;
-    prefetchTurnstile();
-    setArmed(true);
+  return <Signup form={form} layout={layout} className={className} path={path} readers={readers} />;
+}
+
+/**
+ * On its own, so that it goes when its page does: the footer stays in place
+ * from page to page, and a sign-up still waiting for Cloudflare's check is
+ * dropped only by the form going away.
+ */
+function Signup({ form, layout, className, path, readers }: { form: SignupForm; layout: "stack" | "wide"; className: string; path: string; readers: number | null }) {
+  const { arm, disarm, token, renew, needsTick, widget } = useHumanCheck("newsletter", "we'll email you the link to confirm");
+  const [done, setDone] = useState(false);
+  // A page under /blog/ is a post or a tag of posts, whatever the check says.
+  const hasPosts = useBlogLive() || /^\/blog\/./.test(path);
+  // Once signed up, the form is gone and needs no check.
+  const start = () => {
+    if (!done) arm();
   };
   const id = `newsletter-${form}`;
 
@@ -62,35 +68,33 @@ export function NewsletterSignup({ form, layout = "stack", className = "" }: { f
         busyLabel="Subscribing..."
         helper="We email you a link to confirm. Unsubscribe in one click from any email."
         success="Almost there: check your inbox and press Confirm. Nothing comes until you do."
+        held={needsTick}
         onSubmit={async (email) => {
           arm();
-          for (let k = 0; k < 30 && !token.current && !failed.current; k++) await new Promise((r) => setTimeout(r, 150));
+          const turnstileToken = await token();
+          // They went to another page meanwhile: nothing is sent, and this answer is shown nowhere.
+          if (turnstileToken === undefined) return { ok: false, error: "" };
           try {
             const res = await fetch("/api/newsletter/subscribe", {
               method: "POST",
               headers: { "content-type": "application/json" },
-              body: JSON.stringify({ email, source: window.location.pathname, form, ...(token.current ? { turnstileToken: token.current } : {}) }),
+              body: JSON.stringify({ email: email(), source: window.location.pathname, form, ...(turnstileToken ? { turnstileToken } : {}) }),
             });
-            token.current = null;
-            widget.current?.reset();
-            if (res.ok) return { ok: true };
+            if (res.ok) {
+              setDone(true);
+              disarm();
+              return { ok: true };
+            }
+            renew(res.status);
             const b = await res.json().catch(() => ({}));
             return { ok: false, error: ERRORS[String(b.error)] ?? "That didn't work. Try again in a moment." };
           } catch {
+            renew();
             return { ok: false, error: "We couldn't reach PortfolioRank. Check your connection; your address is still here." };
           }
         }}
       />
-      {armed && (
-        <Turnstile
-          ref={widget}
-          action="newsletter"
-          onToken={(t) => (token.current = t)}
-          onExpire={() => (token.current = null)}
-          onError={() => (failed.current = true)}
-          className="mt-2 empty:hidden"
-        />
-      )}
+      {widget}
     </>
   );
 
@@ -120,7 +124,7 @@ export function NewsletterSignup({ form, layout = "stack", className = "" }: { f
 
   if (layout === "wide") {
     const wide = (
-      <section aria-labelledby={id} onFocus={arm} onPointerEnter={arm} className={`grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] md:gap-10 ${className}`} data-newsletter={form}>
+      <section aria-labelledby={id} onFocus={start} onPointerEnter={start} className={`grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] md:gap-10 ${className}`} data-newsletter={form}>
         <div className="max-w-xl">{intro}</div>
         <div className="min-w-0">{signup}</div>
       </section>
@@ -129,7 +133,7 @@ export function NewsletterSignup({ form, layout = "stack", className = "" }: { f
     return form === "footer" ? <div className="border-b border-edge">{wide}</div> : wide;
   }
   return (
-    <section aria-labelledby={id} onFocus={arm} onPointerEnter={arm} className={`card p-5 ${className}`} data-newsletter={form}>
+    <section aria-labelledby={id} onFocus={start} onPointerEnter={start} className={`card p-5 ${className}`} data-newsletter={form}>
       {intro}
       <div className="mt-4">{signup}</div>
     </section>

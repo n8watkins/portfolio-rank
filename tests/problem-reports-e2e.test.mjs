@@ -22,6 +22,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
 import { chromium } from "playwright";
+import { PAST_THE_QUIET_WAIT, PAST_THE_TICK_WAIT, standInCheck } from "./helpers/human-check.mjs";
 import { listedSites } from "./helpers/sites.mjs";
 import { migrate } from "../lib/schema.mjs";
 import { ADMIN_ID, sessionCookie } from "./helpers/session.mjs";
@@ -225,23 +226,7 @@ test("Cloudflare's checkbox: the panel says to tick it, sends nothing without th
   try {
     const ctx = await context(browser, { viewport: { width: 390, height: 844 } });
     const p = await ctx.newPage();
-    // A stand-in for Turnstile that asks for a tick and gives its token only when the test ticks
-    // (components/ui/Turnstile.tsx uses an existing window.turnstile instead of loading Cloudflare's script).
-    await p.addInitScript(() => {
-      window.__resets = 0;
-      window.turnstile = {
-        render(el, opts) {
-          el.textContent = "Verify you are human";
-          setTimeout(() => opts["before-interactive-callback"]?.(), 50);
-          window.__tick = () => opts.callback("ticked-token");
-          return "w1";
-        },
-        reset() {
-          window.__resets++;
-        },
-        remove() {},
-      };
-    });
+    const check = await standInCheck(p);
     const posts = [];
     await p.route("**/api/problem-reports", (route) => {
       posts.push(route.request().postDataJSON());
@@ -252,16 +237,20 @@ test("Cloudflare's checkbox: the panel says to tick it, sends nothing without th
     const dialog = p.getByRole("dialog", { name: "Report a problem" });
     await dialog.getByLabel("The screenshot is wrong or broken").check();
     await dialog.locator("[data-report-send]").click();
-    await dialog.locator("[data-report-tick]").getByText(/tick the box and your report sends/).waitFor();
+    await check.started();
+    await check.ask();
+    await dialog.locator("[data-human-tick]").getByText(/tick the box and your report sends/).waitFor();
     // Past the few seconds an invisible check gets, nothing was sent, no error shown, and the challenge was left alone.
-    await p.waitForTimeout(6000);
+    await check.later(PAST_THE_QUIET_WAIT);
     assert.equal(posts.length, 0);
     assert.equal(await dialog.locator("[data-report-error]").count(), 0);
-    assert.equal(await p.evaluate(() => window.__resets), 0, "the widget is not reset mid-challenge");
-    await p.evaluate(() => window.__tick());
+    assert.equal(await check.resets(), 0, "the widget is not reset mid-challenge");
+    // The report can still be changed while the box waits: what it says at the tick is what goes out.
+    await dialog.getByLabel("This is not a portfolio").check();
+    await dialog.locator("[data-report-note]").fill("It is a shop.");
+    await check.pass("ticked-token");
     await p.getByRole("dialog", { name: "Thanks for telling us" }).waitFor();
-    assert.equal(posts.length, 1);
-    assert.equal(posts[0].turnstileToken, "ticked-token");
+    assert.deepEqual(posts, [{ url: TICK, reason: "not_portfolio", note: "It is a shop.", turnstileToken: "ticked-token" }]);
   } finally {
     await browser.close();
   }
@@ -272,19 +261,7 @@ test("closing the panel while it waits for the checkbox drops that send: nothing
   try {
     const ctx = await context(browser, { viewport: { width: 390, height: 844 } });
     const p = await ctx.newPage();
-    // The same stand-in as above: each widget asks for a tick; the test ticks the newest one.
-    await p.addInitScript(() => {
-      window.turnstile = {
-        render(el, opts) {
-          el.textContent = "Verify you are human";
-          setTimeout(() => opts["before-interactive-callback"]?.(), 50);
-          window.__tick = () => opts.callback("ticked-token");
-          return "w1";
-        },
-        reset() {},
-        remove() {},
-      };
-    });
+    const check = await standInCheck(p);
     const posts = [];
     await p.route("**/api/problem-reports", (route) => {
       posts.push(route.request().postDataJSON());
@@ -295,11 +272,17 @@ test("closing the panel while it waits for the checkbox drops that send: nothing
     let dialog = p.getByRole("dialog", { name: "Report a problem" });
     await dialog.getByLabel("The screenshot is wrong or broken").check();
     await dialog.locator("[data-report-send]").click();
-    await dialog.locator("[data-report-tick]").waitFor();
+    await check.started();
+    await check.ask();
+    await dialog.locator("[data-human-tick]").waitFor();
     // Close it mid-wait.
     await p.keyboard.press("Escape");
     await p.locator("dialog[open]").waitFor({ state: "detached" }).catch(() => {});
     assert.equal(await p.locator("dialog[open]").count(), 0);
+    // The check goes with the panel, and so does the send that waited for it.
+    await check.gone();
+    await check.later(PAST_THE_TICK_WAIT);
+    assert.equal(posts.length, 0);
 
     // Reopen: Send works, no stale error or tick message from the dropped send.
     await p.locator("[data-report-open]").click();
@@ -309,11 +292,12 @@ test("closing the panel while it waits for the checkbox drops that send: nothing
     assert.equal(await dialog.locator("[data-report-error]").count(), 0);
     assert.equal(await dialog.locator("[data-report-send]").textContent(), "Send report");
     // A tick on the new widget sends exactly one report, from the new send; the dropped one never posts.
+    await check.started();
+    await check.ask();
     await dialog.locator("[data-report-send]").click();
-    await dialog.locator("[data-report-tick]").waitFor();
-    await p.evaluate(() => window.__tick());
+    await dialog.locator("[data-human-tick]").waitFor();
+    await check.pass("ticked-token");
     await p.getByRole("dialog", { name: "Thanks for telling us" }).waitFor();
-    await p.waitForTimeout(1000);
     assert.equal(posts.length, 1, "one post, with the token");
     assert.equal(posts[0].turnstileToken, "ticked-token");
   } finally {

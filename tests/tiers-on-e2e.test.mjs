@@ -20,6 +20,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { createClient } from "@libsql/client";
 import { chromium } from "playwright";
+import { PAST_THE_QUIET_WAIT, leaveFor, standInCheck } from "./helpers/human-check.mjs";
 import { listedSites } from "./helpers/sites.mjs";
 import { migrate } from "../lib/schema.mjs";
 import { ensureRosterSchema } from "../pipeline/roster.mjs";
@@ -309,6 +310,154 @@ test("the home page's poll still shows your vote and the count after a reload", 
     assert.match(await card.innerText(), /100%/);
     // The cached card comes unvoted: the results must take the buttons' room, or the page jumps.
     assert.equal(await height(), unvoted);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("the poll's human check takes no room until Cloudflare shows its box, then stands clear of the choices and holds the vote for the tick", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const check = await standInCheck(page);
+    const sent = [];
+    await page.route("**/api/polls/*/vote", (route) => {
+      if (route.request().method() === "GET") return route.fulfill({ json: { mine: null, turnstile: true } });
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ json: { mine: 0 } });
+    });
+    await page.goto(`${base}/`);
+    const card = page.locator("section[aria-labelledby^='poll-']");
+    const height = () => card.evaluate((e) => e.offsetHeight);
+    const plain = await height();
+    await card.scrollIntoViewIfNeeded();
+    await check.started();
+    assert.equal(await height(), plain, "a check that asks nothing takes no room");
+    assert.equal(await card.locator("[data-human-tick]").count(), 0);
+
+    await check.ask();
+    await card.locator("[data-human-tick]").getByText("Cloudflare wants a quick check first: tick the box.").waitFor();
+    const last = await card.getByRole("button", { name: "Light" }).boundingBox();
+    const box = await card.locator("[data-check-box]").boundingBox();
+    assert.ok(box.y - (last.y + last.height) >= 8, `the box stands clear of the choices: ${box.y - (last.y + last.height)} px`);
+
+    await card.getByRole("button", { name: "Dark" }).click();
+    await card.locator("[data-human-tick]").getByText("tick the box and your vote counts.").waitFor();
+    await check.later(PAST_THE_QUIET_WAIT);
+    assert.deepEqual(sent, [], "nothing goes out before the tick");
+    assert.equal(await card.getByRole("alert").count(), 0);
+    assert.equal(await check.resets(), 0, "the box is left alone while it waits");
+    await check.pass("ticked-token");
+    await card.getByText("Thanks.").waitFor();
+    assert.deepEqual(sent, [{ option: 0, turnstileToken: "ticked-token" }]);
+    // The box goes with the choices.
+    await check.gone();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a vote in the card's first moment waits to hear whether it needs the check, and a refused one can be sent again", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const check = await standInCheck(page);
+    let answerFirstRead;
+    const held = new Promise((r) => (answerFirstRead = r));
+    const sent = [];
+    await page.route("**/api/polls/*/vote", async (route) => {
+      if (route.request().method() === "GET") {
+        await held;
+        return route.fulfill({ json: { mine: null, turnstile: true } });
+      }
+      sent.push(route.request().postDataJSON().turnstileToken ?? null);
+      return sent.length === 1 ? route.fulfill({ status: 403, json: { error: "turnstile_failed" } }) : route.fulfill({ json: { mine: 0 } });
+    });
+    const firstRead = page.waitForRequest((r) => /\/api\/polls\/[\d-]+\/vote$/.test(r.url()));
+    await page.goto(`${base}/`);
+    const card = page.locator("section[aria-labelledby^='poll-']");
+    const dark = card.getByRole("button", { name: "Dark" });
+    await card.scrollIntoViewIfNeeded();
+    await firstRead;
+    await dark.click();
+    await check.later(2_000);
+    assert.deepEqual(sent, [], "it isn't known yet whether the vote needs the check");
+
+    answerFirstRead();
+    await check.started();
+    await check.pass("first");
+    await card.getByRole("alert").getByText("We couldn't check that you're a person.").waitFor();
+    assert.equal(await check.resets(), 1, "that token is spent: a new one is asked for");
+    await check.pass("second");
+    await dark.click();
+    await card.getByText("Thanks.").waitFor();
+    assert.deepEqual(sent, ["first", "second"]);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a quick vote is not sent for somebody who voted before, once the poll has closed, or after they left, and waits only a few seconds to hear about it", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    /** Presses "Dark" before the card's first read has an answer; `tell` gives it one. */
+    const quickVote = async (answerVote) => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      const check = await standInCheck(page);
+      let tell;
+      const held = new Promise((r) => (tell = r));
+      const sent = [];
+      await page.route("**/api/polls/*/vote", async (route) => {
+        if (route.request().method() === "GET") return route.fulfill({ json: await held });
+        sent.push(route.request().postDataJSON().turnstileToken ?? null);
+        return route.fulfill(answerVote ?? { json: { mine: 0 } });
+      });
+      const asked = page.waitForRequest("**/api/polls/*/vote");
+      await page.goto(`${base}/`);
+      const card = page.locator("section[aria-labelledby^='poll-']");
+      await card.scrollIntoViewIfNeeded();
+      await asked;
+      await card.getByRole("button", { name: "Dark" }).click();
+      return { page, card, check, sent, tell };
+    };
+    const closedLine = /^This poll just closed, with \d+ votes?\.$/;
+
+    const voted = await quickVote();
+    voted.tell({ mine: 1, open: true, turnstile: true });
+    await voted.card.getByText("Thanks.").waitFor();
+    await voted.check.later(PAST_THE_QUIET_WAIT);
+    assert.deepEqual(voted.sent, []);
+    assert.equal(await voted.check.running(), false, "nor are they asked to show they are a person");
+
+    const closed = await quickVote();
+    closed.tell({ mine: null, open: false, turnstile: true });
+    await closed.card.getByText(closedLine).waitFor();
+    assert.equal(await closed.card.getByRole("button").count(), 0, "the choices give way to the results");
+    await closed.check.later(PAST_THE_QUIET_WAIT);
+    assert.deepEqual(closed.sent, []);
+    assert.equal(await closed.check.running(), false);
+
+    const closing = await quickVote({ status: 410, json: { error: "closed" } });
+    closing.tell({ mine: null, open: true, turnstile: true });
+    await closing.check.started();
+    await closing.check.pass("just late");
+    await closing.card.getByText(closedLine).waitFor();
+    assert.deepEqual(closing.sent, ["just late"]);
+    await closing.check.gone();
+
+    const left = await quickVote();
+    await leaveFor(left.page, "Top", "/top");
+    left.tell({ mine: null, open: true, turnstile: true });
+    await left.check.later(PAST_THE_QUIET_WAIT);
+    assert.deepEqual(left.sent, []);
+    assert.equal(await left.check.running(), false);
+
+    const slow = await quickVote();
+    await slow.check.later(6_000);
+    await slow.check.started();
+    await slow.check.pass("slow");
+    await slow.card.getByText("Thanks.").waitFor();
+    assert.deepEqual(slow.sent, ["slow"], "a read that doesn't come holds the vote up for five seconds, no longer");
   } finally {
     await browser.close();
   }

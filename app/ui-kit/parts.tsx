@@ -10,7 +10,7 @@ export function KitSignup() {
     <EmailSignupForm
       onSubmit={async (email) => {
         await new Promise((r) => setTimeout(r, 600));
-        return email.includes("fail") ? { ok: false, error: "That address bounced. Check it and try again." } : { ok: true };
+        return email().includes("fail") ? { ok: false, error: "That address bounced. Check it and try again." } : { ok: true };
       }}
     />
   );

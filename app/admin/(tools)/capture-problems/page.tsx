@@ -117,7 +117,7 @@ function ProblemRow({ r, base }: { r: Row; base: string | null }) {
             </a>
             {r.name && r.name !== domain && <span className="min-w-0 truncate text-sm text-mute">{r.name}</span>}
           </p>
-          <p className="mt-1 text-sm text-pretty" data-reason>
+          <p className="mt-1 break-words text-sm text-pretty" data-reason>
             {r.reason.text}
           </p>
           {r.reason.phoneOnly && r.group === "A" && (

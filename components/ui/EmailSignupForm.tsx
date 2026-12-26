@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { CircleAlert, CircleCheck, LoaderCircle } from "lucide-react";
 import { btnPrimary } from "@/components/ui/styles";
 
@@ -13,12 +13,13 @@ export type SignupResult = { ok: true } | { ok: false; error: string };
  * 24rem wide, stacked full width below that. It stacks by its own width (a
  * container query), so it fits a sidebar on a wide screen too.
  *
- * States: a visible focus ring on the input, the button disabled while it
- * sends ("Subscribing..."), an inline error under the field (kept input,
- * announced), and the success line in place of the form.
+ * States: a visible focus ring on the input, the button disabled and the
+ * address locked while it sends ("Subscribing..."), an inline error under the
+ * field (kept input, announced), and the success line in place of the form.
  */
 export function EmailSignupForm({
   onSubmit,
+  held = false,
   label = "Your email",
   button = "Subscribe",
   busyLabel = "Subscribing...",
@@ -26,8 +27,10 @@ export function EmailSignupForm({
   success = "Check your inbox to confirm. One email a week, unsubscribe any time.",
   className = "",
 }: {
-  /** Sends the address; resolve with ok, or an error to show under the field. */
-  onSubmit: (email: string) => Promise<SignupResult>;
+  /** Sends the address; resolve with ok, or an error to show under the field. `email()` is what the field says at that moment. */
+  onSubmit: (email: () => string) => Promise<SignupResult>;
+  /** Sending waits for the visitor (Cloudflare's box to tick), so the address can still be corrected. */
+  held?: boolean;
   label?: string;
   button?: string;
   busyLabel?: string;
@@ -36,6 +39,7 @@ export function EmailSignupForm({
   className?: string;
 }) {
   const id = useId();
+  const field = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +61,7 @@ export function EmailSignupForm({
     setError(null);
     setState("busy");
     try {
-      const res = await onSubmit(value);
+      const res = await onSubmit(() => field.current?.value.trim() ?? value);
       if (res.ok) setState("done");
       else {
         setError(res.error);
@@ -77,12 +81,14 @@ export function EmailSignupForm({
       </label>
       <div className="mt-1.5 flex flex-col gap-2 @sm:flex-row">
         <input
+          ref={field}
           id={`${id}-email`}
           type="email"
           inputMode="email"
           autoComplete="email"
           placeholder="you@example.com"
           value={email}
+          readOnly={busy && !held}
           onChange={(e) => {
             setEmail(e.target.value);
             if (error) setError(null);

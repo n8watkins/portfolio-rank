@@ -227,7 +227,7 @@ Expected sign-in volume (email sign-in, added 2026-11-12):
 
 | Scenario | Sign-ins a day | Links a month | Share of the 150 |
 | --- | ---: | ---: | ---: |
-| Today (staging walkthrough, a few testers) | 0 to 5 | under 30 | under 20% |
+| Quiet (a few people a week) | under 1 | under 30 | under 20% |
 | Modest (most people use GitHub; JWT sessions last 30 days) | about 3 | about 90 | 60% |
 | Popular | 15 or more | 450 or more | over the share |
 
