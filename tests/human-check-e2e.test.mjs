@@ -7,7 +7,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { PAST_THE_QUIET_WAIT, PAST_THE_TICK_WAIT, standInCheck } from "./helpers/human-check.mjs";
+import { PAST_THE_QUIET_WAIT, PAST_THE_TICK_WAIT, leaveFor, standInCheck } from "./helpers/human-check.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 let browser;
@@ -71,8 +71,7 @@ test("/add: the checks wait for Cloudflare's box, the address can be corrected m
   await addButton(page).click();
   await check.ask();
   await line.waitFor();
-  await page.getByRole("link", { name: /^Browse/ }).first().click();
-  await page.waitForURL(/\/browse/);
+  await leaveFor(page, "Top", "/top");
   await check.gone();
   await page.clock.runFor(PAST_THE_TICK_WAIT);
   assert.equal(sent.length, 1, "a form nobody looks at any more sends nothing");
@@ -101,8 +100,7 @@ test("/add: the seconds count from when the checks start, and somebody who went 
   const progress = page.getByRole("status").filter({ hasText: "Adding your portfolio" });
   assert.match(await progress.innerText(), /^Adding your portfolio\s+[0-5]s/, "a minute at the box is not a minute of checks");
 
-  await page.getByRole("link", { name: /^Browse/ }).first().click();
-  await page.waitForURL(/\/browse/);
+  await leaveFor(page, "Top", "/top");
   const answered = page.waitForResponse("**/api/add");
   finish();
   await answered;

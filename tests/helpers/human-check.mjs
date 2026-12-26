@@ -5,11 +5,30 @@
 // 2026-12-25): its element is never empty but takes no room until it asks for
 // a tick, a 65 px box comes just after that and stays after the tick, and a
 // reset folds it away.
+import assert from "node:assert/strict";
 
 /** Longer than a request waits for a check that asks nothing (QUIET_WAIT in components/ui/useHumanCheck.tsx). */
 export const PAST_THE_QUIET_WAIT = 20_000;
 /** Longer than a request waits for the box to be ticked (TICK_WAIT there). */
 export const PAST_THE_TICK_WAIT = 130_000;
+
+/**
+ * Leaves for another page through the site's menu (the header, or the phone's
+ * tab bar and its More). Without a page load, as a visitor does: the footer's
+ * links load the page, which drops everything by itself and proves nothing.
+ */
+export async function leaveFor(page, link, path) {
+  await page.evaluate(() => (window.__sameVisit = true));
+  const menu = page.getByRole("navigation", { name: "Main" });
+  const direct = menu.getByRole("link", { name: link, exact: true });
+  if (await direct.count()) await direct.click();
+  else {
+    await menu.getByRole("button", { name: "More" }).click();
+    await page.getByRole("dialog", { name: "More" }).getByRole("link", { name: link, exact: true }).click();
+  }
+  await page.waitForURL((url) => url.pathname === path);
+  assert.equal(await page.evaluate(() => window.__sameVisit), true, "the page was not loaded again");
+}
 
 /**
  * Puts the stand-in into every page `page` opens, with a clock the test can

@@ -571,7 +571,7 @@ function Detail({
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className={`font-semibold ${STATUS_TONE[img.status] ?? "text-mute"}`}>{STATUS_LABEL[img.status] ?? img.status}</span>
           <span className="text-mute">
-            · {img.model ?? "unknown model"} · {img.createdAt.slice(0, 10)}
+            {img.model ?? "unknown model"} · {img.createdAt.slice(0, 10)}
             {img.status === "approved" || img.status === "retired" ? ` · used in ${img.uses} post${img.uses === 1 ? "" : "s"}` : ""}
           </span>
         </p>

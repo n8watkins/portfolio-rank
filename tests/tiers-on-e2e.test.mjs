@@ -20,7 +20,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { createClient } from "@libsql/client";
 import { chromium } from "playwright";
-import { PAST_THE_QUIET_WAIT, standInCheck } from "./helpers/human-check.mjs";
+import { PAST_THE_QUIET_WAIT, leaveFor, standInCheck } from "./helpers/human-check.mjs";
 import { listedSites } from "./helpers/sites.mjs";
 import { migrate } from "../lib/schema.mjs";
 import { ensureRosterSchema } from "../pipeline/roster.mjs";
@@ -397,7 +397,7 @@ test("a vote in the card's first moment waits to hear whether it needs the check
   }
 });
 
-test("a quick vote is not sent for somebody who voted before or once the poll has closed, and waits only a few seconds to hear about it", { skip }, async () => {
+test("a quick vote is not sent for somebody who voted before, once the poll has closed, or after they left, and waits only a few seconds to hear about it", { skip }, async () => {
   const browser = await chromium.launch();
   try {
     /** Presses "Dark" before the card's first read has an answer; `tell` gives it one. */
@@ -444,6 +444,13 @@ test("a quick vote is not sent for somebody who voted before or once the poll ha
     await closing.card.getByText(closedLine).waitFor();
     assert.deepEqual(closing.sent, ["just late"]);
     await closing.check.gone();
+
+    const left = await quickVote();
+    await leaveFor(left.page, "Top", "/top");
+    left.tell({ mine: null, open: true, turnstile: true });
+    await left.page.clock.runFor(PAST_THE_QUIET_WAIT);
+    assert.deepEqual(left.sent, []);
+    assert.equal(await left.check.running(), false);
 
     const slow = await quickVote();
     await slow.page.clock.runFor(6_000);

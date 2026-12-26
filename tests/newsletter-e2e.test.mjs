@@ -16,7 +16,7 @@ import { chromium } from "playwright";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
 import { AI_LINE, storePost } from "../lib/content/store.mjs";
-import { PAST_THE_QUIET_WAIT, PAST_THE_TICK_WAIT, standInCheck } from "./helpers/human-check.mjs";
+import { PAST_THE_QUIET_WAIT, PAST_THE_TICK_WAIT, leaveFor, standInCheck } from "./helpers/human-check.mjs";
 import { ADMIN_ID, sessionCookie } from "./helpers/session.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
@@ -328,13 +328,11 @@ test("Cloudflare's box in the sign-up: the address waits for its tick, a page wi
   assert.equal(await form.getByRole("alert").count(), 0);
 
   // The blog has its own sign-up, so the footer's goes there, and what waited in it. Back on a page with it, it starts clean.
-  const footer = p.getByRole("contentinfo");
-  await footer.getByRole("link", { name: "Blog", exact: true }).click();
-  await p.waitForURL(`${BASE}/blog`);
+  await leaveFor(p, "Blog", "/blog");
   await check.gone();
   await p.clock.runFor(PAST_THE_TICK_WAIT);
   assert.deepEqual(sent, [], "a sign-up nobody looks at any more sends nothing");
-  await footer.getByRole("link", { name: "Leaderboard" }).click();
+  await leaveFor(p, "Top", "/top");
   await form.waitFor();
   assert.equal(await form.locator("[data-human-tick]").count(), 0);
 
