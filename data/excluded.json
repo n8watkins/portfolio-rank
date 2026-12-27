@@ -1053,12 +1053,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-26",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a 404 error page, not a functional portfolio.",
       "haiku": "This is a broken error page (GitHub Pages 404) with no content about a person, so an exclusion applies."
-    }
+    },
+    "last_checked": "2026-12-27"
   },
   {
     "url": "https://vikasdev-in.vercel.app",
@@ -1067,12 +1068,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-26",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a broken 404 error page.",
       "haiku": "The page is a broken error page with no content about a person, so it is excluded."
-    }
+    },
+    "last_checked": "2026-12-27"
   },
   {
     "url": "https://vivekchudasama-2004.github.io/portfolio",
@@ -1081,12 +1083,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-26",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The page is a 404 error page, not a personal portfolio.",
       "haiku": "This is a GitHub Pages error page with no name, role or work visible, so it is not a portfolio that can be judged."
-    }
+    },
+    "last_checked": "2026-12-27"
   },
   {
     "url": "https://www.arsh.dev",
@@ -1095,10 +1098,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-26",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-27"
   },
   {
     "url": "https://www.bechirlahoueg.tech",
@@ -1107,10 +1111,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-26",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-27"
   },
   {
     "url": "https://www.caiovisuals.com",
@@ -1119,12 +1124,13 @@
     "kind": "dead",
     "reason": "A broken page (a 404 or a failed deploy) on the re-check",
     "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-26",
     "evidence": {
       "prompt": "portfolio-definition-v2.1",
       "gemini31": "The site is a broken 404 error page.",
       "haiku": "The page is a broken error page (404 deployment not found), with no name, role or work link, so it is excluded."
-    }
+    },
+    "last_checked": "2026-12-27"
   },
   {
     "url": "https://www.daljeetsingh.me",
@@ -1133,10 +1139,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-26",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-27"
   },
   {
     "url": "https://www.kumar-nishant.me",
@@ -1145,10 +1152,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-26",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-27"
   },
   {
     "url": "https://www.mohsinraz.me",
@@ -1157,10 +1165,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-26",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-27"
   },
   {
     "url": "https://www.mritunjoy.online",
@@ -1169,10 +1178,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-26",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-27"
   },
   {
     "url": "https://www.nyambogahezron.dev",
@@ -1181,10 +1191,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-26",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-27"
   },
   {
     "url": "https://www.saakethj.in",
@@ -1193,24 +1204,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-26",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
-  },
-  {
-    "url": "https://www.seniordevelopermnelisi.com",
-    "name": "Mnelisi Mthuli",
-    "removed": "2026-11-13",
-    "kind": "dead",
-    "reason": "A broken page (a 404 or a failed deploy) on the re-check",
-    "decided_by": "ai:gemini-3.1+haiku-5.5",
-    "recheck_after": "2027-02-13",
-    "evidence": {
-      "prompt": "portfolio-definition-v2.1",
-      "gemini31": "The site is a broken server error page, not a personal portfolio.",
-      "haiku": "This is an HTTP 500.35 error page, not a page about a person, with no name, role or way to work."
-    }
+    },
+    "last_checked": "2026-12-27"
   },
   {
     "url": "https://xamarth.pp.ua",
@@ -1219,10 +1217,11 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-26",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
-    }
+    },
+    "last_checked": "2026-12-27"
   },
   {
     "url": "https://yogiveloper.com",
@@ -1231,9 +1230,16 @@
     "kind": "dead",
     "reason": "The domain no longer resolves",
     "decided_by": "health:dns",
-    "recheck_after": "2027-02-13",
+    "recheck_after": "2027-01-26",
     "evidence": {
       "error": "ERR_NAME_NOT_RESOLVED from GitHub Actions and from the owner's machine"
+    },
+    "last_checked": "2026-12-27",
+    "found": {
+      "day": "2026-12-27",
+      "final_url": "https://yogiveloper.com/",
+      "title": "雪中悍刀行欧美大牛上映时间表_最新热播电影剧集综艺完整排期与观看指南",
+      "why": "answers, but the page carries neither the listed person's name nor strong portfolio signals (0 of 6)"
     }
   },
   {
