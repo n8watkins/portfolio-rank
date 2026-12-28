@@ -162,7 +162,7 @@ The cost: is-a.dev waits for as long as the others fill every run; if that lasts
 The run's summary says how many of the `found` sites are is-a.dev names.
 A site keeps the source that found it first, so an is-a.dev address that another source finds later, or that another site leads to, still waits with the is-a.dev names.
 The listing has the same order (owner, 2026-12-28): the sites the rule cleared from other sources take the day's places first, oldest first, and is-a.dev names the places left.
-A site that another source's row also leads to has that row's place, and the ones the owner confirmed are listed at once, whatever their source.
+A site has another source's place only when that source's own row for it, at another address, was cleared too; the ones the owner confirmed are listed at once, whatever their source.
 Only the owner's review has no such order: names that passed wait for it by the date they were found, like any other site.
 
 ## The seen-set

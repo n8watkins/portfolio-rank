@@ -58,7 +58,7 @@ const placesOf = (urls, out = new Set()) => {
   return { pages: new Set(places.map((p) => p.page)), sites: new Set(places.map((p) => p.site)) };
 };
 
-/** One site's rows side by side, at the place of its oldest: the nearest to its home page first. */
+/** One site's rows side by side, at the place of its first: the nearest to its home page first. */
 const homeFirst = (rows) => {
   const far = (r) => depth(placeOf(r.url).page);
   return [...Map.groupBy(rows, (r) => placeOf(r.url).site).values()].flatMap((site) => site.sort((a, b) => far(a) - far(b)));
@@ -97,7 +97,7 @@ export function planDiscoveryAdditions({ approved, listed = [], listedToday = 0,
     restored.push(r);
   }
   // The owner's confirmations first, then the rule's, oldest first, inside the day's pace. LAST_SOURCE's go after all
-  // others; a site another source found too has that one's place.
+  // others; a site with a cleared row from another source too has that row's place.
   const owner = homeFirst(approved.filter((r) => r.decidedBy !== RULE_ACTOR));
   const cleared = approved.filter((r) => r.decidedBy === RULE_ACTOR);
   const rule = homeFirst([...cleared.filter((r) => r.source !== LAST_SOURCE), ...cleared.filter((r) => r.source === LAST_SOURCE)]);
