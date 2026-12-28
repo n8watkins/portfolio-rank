@@ -34,11 +34,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { LAST_SOURCE, ensureDiscoveryTables, settle } from "../../lib/discovery/sites.mjs";
+import { ensureDiscoveryTables, settle } from "../../lib/discovery/sites.mjs";
 import { listKey } from "../list-key.mjs";
 import { excludedUrl, readJson } from "../exclusions.mjs";
 import { quotaDay } from "../quota-day.mjs";
-import { AUTO_LISTING, AUTO_LIST_PER_DAY } from "./confidence.mjs";
+import { AUTO_LISTING, AUTO_LIST_PER_DAY, LAST_SOURCE } from "./confidence.mjs";
 import { depth, siteScope } from "./known.mjs";
 import { normalizeCandidate } from "./normalize.mjs";
 import { RULE_ACTOR, syncReviewDecisions } from "./route.mjs";

@@ -32,7 +32,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createClient } from "@libsql/client";
-import { LAST_SOURCE, addFound, ensureDiscoveryTables, adoptRedirects, keptUrls, queue, reopenDue, seenKey, seenMany, settle } from "../../lib/discovery/sites.mjs";
+import { addFound, ensureDiscoveryTables, adoptRedirects, keptUrls, queue, reopenDue, seenKey, seenMany, settle } from "../../lib/discovery/sites.mjs";
 import { siteKeyOf } from "../../lib/grader/url.mjs";
 import { DISCOVERY_WEEK, weekOpen } from "../../lib/discovery/trial-week.mjs";
 import { asKnown, depth, siteScope } from "./known.mjs";
@@ -42,7 +42,7 @@ import { filterPage, noteLabels } from "./filter.mjs";
 import { createHttp, mapLimit } from "./http.mjs";
 import { createRenderer } from "../render.mjs";
 import { route } from "./route.mjs";
-import { REVIEW_WAITING_MAX } from "./confidence.mjs";
+import { LAST_SOURCE, REVIEW_WAITING_MAX } from "./confidence.mjs";
 import { normalizeCandidate } from "./normalize.mjs";
 import { TOPICS, readTopic } from "./sources/github.mjs";
 import { readComments, readHired, readShare } from "./sources/hn.mjs";
