@@ -150,18 +150,18 @@ export async function listDiscovered(db, { dataDir, now = new Date(), dryRun = f
 /**
  * Reads the database and the data files, plans, and (unless dryRun) writes
  * the files and marks the rows. A site its verified owner removed, or asked
- * to remove, is not in the plan. Returns the plan's counts.
+ * to remove, is not in the plan; one on hold counts as waiting. Returns the plan's counts.
  */
 async function listCleared(db, { dataDir, now, dryRun, perDay, decisions, marks }) {
   const mayList = (r) => !marks.isRemoved(r.url) && !marks.isHeld(r.url);
   const approved = (
     await db.execute("SELECT CAST(id AS TEXT) AS k, url, name, decided_by FROM discovery_sites WHERE status = 'approved' AND url IS NOT NULL ORDER BY first_seen, id")
-  ).rows.map(rowOf).filter(mayList);
-  const listed = (await db.execute("SELECT CAST(id AS TEXT) AS k, url, name, decided_by FROM discovery_sites WHERE status = 'listed' AND url IS NOT NULL")).rows.map(rowOf).filter(mayList);
+  ).rows.map(rowOf);
+  const listed = (await db.execute("SELECT CAST(id AS TEXT) AS k, url, name, decided_by FROM discovery_sites WHERE status = 'listed' AND url IS NOT NULL")).rows.map(rowOf);
   const file = (f) => path.join(dataDir, f);
   const plan = planDiscoveryAdditions({
-    approved,
-    listed,
+    approved: approved.filter(mayList),
+    listed: listed.filter(mayList),
     listedToday: await listedToday(db, now),
     perDay,
     additions: readJson(file("additions.json"), []),
