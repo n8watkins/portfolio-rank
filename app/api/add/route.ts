@@ -22,8 +22,8 @@ import { RUBRIC_VERSION } from "@/pipeline/rubric.mjs";
 //       already "listed" (on the list) or "added" (added before, or joining
 //       the list with its next daily update): nothing runs, path is its
 //       profile. Otherwise path is the new profile. A site discovery had and
-//       nobody added is checked and added like a new one; one the owner ruled
-//       out is only checked (docs/TOOLS.md "What happens to an added site").
+//       nobody added is checked and added like a new one; one left off the
+//       list is only checked (docs/TOOLS.md "What happens to an added site").
 //   400 bad_request | <address error> { message }
 //   403 bad_origin | turnstile_failed
 //   404 not_found (TOOLS_ENABLED is off)

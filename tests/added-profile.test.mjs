@@ -93,6 +93,7 @@ test("a site nobody added has no day it was added and no capture to come; one on
     ["confirmed", { status: "review", review: "confirmed" }, "joining"],
     ["listed", { status: "listed", by: "rule:discovery-clear" }, "joining"],
     ["ruled-out", { status: "dropped", reason: "not_portfolio", review: "rejected" }, "left_off"],
+    ["same-site", { status: "dropped", reason: "duplicate" }, "left_off"],
   ]) {
     const url = `https://${name}.example/`;
     await put(url, row);

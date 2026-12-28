@@ -115,7 +115,7 @@ export const wantsFresh = (g: Gate) => g.body.fresh === true;
  * listed one is refreshed in place, any other becomes an added site in the
  * discovery seen-set (lib/discovery/sites.mjs addPending), unlisted until the
  * owner OKs it. So does one discovery had and nobody added; one on its way to
- * the list or ruled out by the owner keeps its row as it is. Owner
+ * the list or left off it keeps its row as it is. Owner
  * decision 2026-11-12: no opt-in box, said under the button and in the
  * privacy policy.
  * A site whose owner removed it (applied or held, under any spelling;

@@ -12,7 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { createClient } from "@libsql/client";
 import { ACTIVE, ensureRosterSchema } from "../pipeline/roster.mjs";
-import { DISCOVERY_TABLES, STATUSES, TRIAL, addFound, addPending, reopenDue, seenForAdd, seenId } from "../lib/discovery/sites.mjs";
+import { DISCOVERY_TABLES, STATUSES, TRIAL, addFound, addPending, adoptRedirects, reopenDue, seenForAdd, seenId, seenKey } from "../lib/discovery/sites.mjs";
 import { FRESHNESS_TABLES } from "../lib/freshness.mjs";
 import { PSI_CALL_TABLES } from "../lib/psi-calls.mjs";
 import { REVIEW_TABLES } from "../lib/reviews/schema.mjs";
@@ -81,14 +81,15 @@ const KNOWN = [
   ["applied on the review page, not read yet", { status: "review", review: "auto_applied" }, "joining"],
   ["ruled out by the owner, not read yet", { status: "review", review: "rejected" }, "left_off"],
   ["ruled out by the owner", { status: "dropped", review: "rejected" }, "left_off"],
+  ["dropped as another row's site, or one the list has", { status: "dropped", reason: "duplicate" }, "left_off"],
 ];
 const DAY_BEFORE = new Date(NOW.getTime() - DAY).toISOString();
 /** A row of KNOWN with everything a stage can leave on it, its working data and its review row. */
-async function put(db, url, { status, source = "github", by = null, review = null, batch = DISCOVERY_BATCH }) {
+async function put(db, url, { status, reason = "dead", source = "github", by = null, review = null, batch = DISCOVERY_BATCH }) {
   await db.execute({
     sql: `INSERT INTO discovery_sites (id, status, reason, source, first_seen, checked_at, recheck_at, tries, url, name, decided_by, trial, trial_rules)
-          VALUES (?, ?, 'dead', ?, ?, ?, ?, 2, ?, 'Alex Kim', ?, ?, '["field:video"]')`,
-    args: [seenId(url), status, source, DAY_BEFORE, DAY_BEFORE, DAY_BEFORE, url, by, TRIAL],
+          VALUES (?, ?, ?, ?, ?, ?, ?, 2, ?, 'Alex Kim', ?, ?, '["field:video"]')`,
+    args: [seenId(url), status, reason, source, DAY_BEFORE, DAY_BEFORE, DAY_BEFORE, url, by, TRIAL],
   });
   await db.execute({ sql: "INSERT INTO discovery_work (id, data) VALUES (?, '{}')", args: [seenId(url)] });
   if (!review) return;
@@ -127,6 +128,22 @@ test("adding a site discovery had: the checks run and tonight's capture takes it
     }
     assert.deepEqual(await tonight(db), stands === "not_added" || stands === "added" ? [url] : [], `${what}: tonight's capture`);
   }
+});
+
+test("the address a site was found at, once discovery moved it to the site's own one, is checked and never added as a second site", async () => {
+  const db = await tempDb();
+  await ensureReviewSchema(db);
+  const [typed, own] = ["https://alexkim.example/", "https://alexkim.example/en"];
+  await addFound(db, [{ url: typed, source: "github" }], { now: new Date(DAY_BEFORE) });
+  await adoptRedirects(db, [{ from: seenKey(typed), url: own }], { now: new Date(DAY_BEFORE) });
+  assert.equal(await seenForAdd(db, typed), "left_off", "its checks run");
+  assert.deepEqual(await add(db, typed), { status: "dropped", added: false });
+  assert.deepEqual(await tonight(db), []);
+  // The site itself is the other row, which nobody added yet.
+  assert.equal(await seenForAdd(db, own), "not_added");
+  assert.deepEqual(await add(db, own), { status: "pending", added: true });
+  assert.deepEqual(await add(db, typed), { status: "dropped", added: false });
+  assert.deepEqual(await tonight(db), [own], "one site");
 });
 
 test("discovery's own jobs leave an added site alone: a due recheck and the trial's cleanup", async () => {

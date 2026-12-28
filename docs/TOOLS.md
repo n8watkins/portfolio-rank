@@ -91,11 +91,12 @@ What /add does with one depends on where the site stands (`seenForAdd` in [lib/d
 | `pending` from `tools` | Answers "already added" and runs nothing | Someone added it before |
 | `listed`, `approved` by the owner, or `review` once they have confirmed it | Answers "already added" and runs nothing | It joins with the next daily list update |
 | Ruled out by the owner on the review page ("Leave it off") | Runs the checks and leaves the row as it is | The person gets their report, and the owner is not asked about the site again |
-| Any other: `found`, `pending` from discovery, `approved` by the rule, `review` still waiting, `held`, `dropped` by a rule, or an old `screen`, `queued` or `graded` | Runs the checks and makes it an added site | Nobody added it, so it gets what a new address gets; a rule's drop stands "unless someone wants us to manually check it" (owner, 2026-12-14) |
+| `dropped` as a `duplicate` | Runs the checks and leaves the row as it is | The list or another row has the site under its own address, so it would be there twice |
+| Any other: `found`, `pending` from discovery, `approved` by the rule, `review` still waiting, `held`, `dropped` for any other reason, or an old `screen`, `queued` or `graded` | Runs the checks and makes it an added site | Nobody added it, so it gets what a new address gets; a rule's drop stands "unless someone wants us to manually check it" (owner, 2026-12-14) |
 
 A row that becomes an added site starts again like a new one: the address as typed, that day as "Added on", and no recheck date or trial tag, so discovery's own jobs leave it alone.
 Its waiting row on the review page is closed, because the site comes back to the owner in step 4, with its pictures.
-The checks take about a minute, so the row is looked at again as it is written: a site listed, confirmed, ruled out or added in the meantime stays as it is.
+The checks take about a minute, so the row is looked at again as it is written: a site listed, confirmed, left off or added in the meantime stays as it is.
 A check with a free tool always runs, and does the same with the row.
 
 A site nobody added has an unlisted profile too, so its owner can claim or remove it.
