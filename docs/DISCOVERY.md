@@ -212,7 +212,8 @@ These are constants in the code, not caps.
 - **Real browser**: a page has a time limit of 60 seconds (`cappedRenderer` in `pipeline/discovery/run.mjs`) and may load 20 times (`MAX_PAGE_LOADS` in `pipeline/render.mjs`).
   A server's redirects belong to one load; the frames in a page and an address changed in place are no loads.
   A page that passes either limit is closed at once and counts as one no browser saw.
-  The health check and the AI grade use the same renderer, so the limit of loads holds for them too, and the health check calls such a page inconclusive.
+  The health check, the measuring of a page before its grade (`pipeline/evidence.mjs`) and the AI grade use the same renderer, so the limit of loads holds for them too.
+  The health check calls such a page inconclusive.
 
 ## Switches and target
 
