@@ -10,7 +10,7 @@ import http from "node:http";
 import { createClient } from "@libsql/client";
 import { listen } from "./helpers/listen.mjs";
 import { sessionCookie } from "./helpers/session.mjs";
-import { seen } from "../lib/discovery/sites.mjs";
+import { addFound, seen, seenId, seenKey, settle } from "../lib/discovery/sites.mjs";
 import excludedList from "../data/excluded.json" with { type: "json" };
 import { listedPagesSite, listedSites } from "./helpers/sites.mjs";
 
@@ -312,6 +312,49 @@ test("add: 5 a day per address signed out, 25 per account signed in", async () =
   const cookie = await sessionCookie({ id: 750000009, login: "own-e2e-h" });
   for (let i = 0; i < 25; i++) assert.equal((await add("parked2-own-e2e.dev", { cookie, ip })).status, 422, `add ${i + 1}`);
   assert.equal((await add("parked2-own-e2e.dev", { cookie, ip: "198.51.100.203" })).body.error, "add_limit", "per account, whatever the address");
+});
+
+test("add: a site discovery had only found is checked and becomes an added site, one of the day's adds; the second time it is already added", async () => {
+  const ip = "198.51.100.204";
+  // Discovery wrote both down, the first under another spelling, and nobody opened them.
+  await addFound(db, ["https://www.found-own-e2e.dev", "https://found2-own-e2e.dev"].map((url) => ({ url, source: "github" })));
+  const r = await add("found-own-e2e.dev", { ip });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([r.body.already, r.body.checks?.quick, r.body.checks?.share], [undefined, true, true], "its checks ran");
+  const row = (await db.execute({ sql: "SELECT status, source, url FROM discovery_sites WHERE id = ?", args: [seenId(r.body.url)] })).rows[0];
+  assert.deepEqual({ ...row }, { status: "pending", source: "tools", url: r.body.url }, "an added site, at the address as typed");
+  const before = asked.length;
+  assert.equal((await add("found-own-e2e.dev", { ip })).body.already, "added");
+  assert.equal(asked.length, before, "the second time runs nothing");
+  // It was the first of the day's five: after four more tries the next one is refused, and stays as discovery had it.
+  sites.set("https://parked3-own-e2e.dev/", [200, "<h1>Buy this domain</h1>"]);
+  for (let i = 0; i < 4; i++) assert.equal((await add("parked3-own-e2e.dev", { ip })).status, 422);
+  assert.equal((await add("found2-own-e2e.dev", { ip })).body.error, "add_limit");
+  assert.equal((await seen(db, "https://found2-own-e2e.dev"))?.status, "found");
+});
+
+test("add: a site the owner approved is about to be listed and runs nothing; one they ruled out is checked and stays as it is", async () => {
+  const ip = "198.51.100.205";
+  const [approved, ruledOut] = ["https://approved-own-e2e.dev", "https://ruled-out-own-e2e.dev"];
+  await addFound(db, [approved, ruledOut].map((url) => ({ url, source: "github" })));
+  await settle(db, [
+    { key: seenKey(approved), status: "approved", decidedBy: "admin:owner" },
+    { key: seenKey(ruledOut), status: "dropped", reason: "not_portfolio", decidedBy: "admin:owner" },
+  ]);
+  await db.execute({
+    sql: "INSERT INTO status_reviews (batch, url, grp, current, proposed, agreed, verdicts, status, created_at) VALUES ('discovery', ?, 'discovery_unsure', 'unlisted', 'relist', 0, '{}', 'rejected', ?)",
+    args: [ruledOut, new Date().toISOString()],
+  });
+  const rows = async () => (await db.execute({ sql: "SELECT url, status, reason, source, first_seen, checked_at FROM discovery_sites WHERE url IN (?, ?) ORDER BY url", args: [approved, ruledOut] })).rows.map((r) => ({ ...r }));
+  const were = await rows();
+  assert.deepEqual(were.map((r) => r.status), ["approved", "dropped"]);
+  const before = asked.length;
+  assert.equal((await add(approved, { ip })).body.already, "added");
+  assert.equal(asked.length, before, "nothing runs");
+  const r = await add(ruledOut, { ip });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([r.body.already, r.body.checks?.quick], [undefined, true], "its checks ran");
+  assert.deepEqual(await rows(), were);
 });
 
 test("add: a burst of real sites is added with code checks only: no grade is started and nothing calls Gemini", async () => {

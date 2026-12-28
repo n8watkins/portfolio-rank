@@ -113,7 +113,7 @@ Each task runs on its own, so one that fails is reported to Sentry and the rest 
    Running.
 3. **Alert about removals on hold** (`removal alerts`): one owner email a day for each removal still held.
    Running.
-4. **Clear cached pages** (`edge purge`, in `worker/index.ts`): in this order, profiles of sites an owner removed, the blog when a post's scheduled time came this hour, and profiles the health check hid or showed again.
+4. **Clear cached pages** (`edge purge`, in `worker/index.ts`): in this order, profiles of sites an owner removed, the blog when a post's scheduled time came this hour, profiles the health check hid or showed again, and profiles of sites added in the last two hours.
    Running.
 5. **Email caps** (`email caps`, `worker/email-alerts.ts`): an alert at 80% of any email cap.
    Right after it, `audit spend` (`worker/audit-spend.ts`) alerts at half and at all of the day's budget for presence audits.
@@ -614,7 +614,7 @@ No step calls an AI.
 2. **The nightly capture measures it** (step 5 of the run above), up to 100 a night, oldest first, never an excluded site.
    Its row is written delisted, so the roster sync and the list's jobs leave it alone, also when the run is killed mid-queue; a row left unmarked is marked at the start of the next run.
 3. **The daily speed refresh measures it** (01:00, `prewarm.yml`), without the polish lookup.
-4. **It waits for your OK** on `/admin/review` (group "Added through /add, measured"); no rule applies it.
+4. **It waits for your OK** on `/admin/review` (group "Added through /add"), without pictures when three tries to take them failed; no rule applies it.
    Confirm lists it through `data/additions.json` with the next daily list update; its code score seeds its tier and people's votes move it.
    Reject leaves it unlisted.
 
@@ -673,6 +673,7 @@ Off until the first release with #470 in it (v0.36.1 does not have it): checking
    A site found at several addresses is kept once, at the one nearest its home page.
    When that one is found in a later run, both wait and the listing takes it, unless the other is on the list already.
    "Projects", "Contact" and "Résumé" are read in the common languages; a page in Spanish, Portuguese and the other languages the word lists cover is judged like an English one, so local businesses drop, and a page in any other language with a person's name in its title goes to the owner.
+   Off until the release after v0.36.0: the browser also opens a page drawn by scripts that would drop on little more than its title, at most 200 pages a run instead of 150, and one it did not see is looked at again later.
    A company page with no person's name and a template's demo are dropped; a page behind a bot checkpoint goes to the owner.
    A page not in English, or built from a template, is kept with a note (its language and whether it links an English version; the template), not dropped.
    Every site checked is remembered in the seen-set (`discovery_sites`), so no source brings it back and it is never fetched twice, except the dead, empty, parked and blocked ones, looked at again after 30 to 180 days.

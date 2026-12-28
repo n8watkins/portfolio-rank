@@ -59,7 +59,8 @@ No tool calls Gemini.
 
 ## Adding a site: is it really there?
 
-`POST /api/add` (owner, 2026-11-13) first dedupes: an address on the list answers `{ already: "listed" }` and one added before `{ already: "added" }`, each with its profile, and nothing runs.
+`POST /api/add` (owner, 2026-11-13) first dedupes: an address on the list answers `{ already: "listed" }`, and one added before or about to join the list `{ already: "added" }`, each with its profile, and nothing runs.
+An address discovery found and nobody added is checked like a new one, and counts like one (the table in "What happens to an added site").
 Then a limit against spam: 25 adds a day per account, or 5 per address when signed out (`add_limit`); adding is otherwise welcome, so there is no tighter cap.
 Then one GET ([lib/tools/exists.mjs](../lib/tools/exists.mjs), 8 seconds, at most 3 redirects on the same site): it must answer 200 with HTML that isn't a parked, for-sale, expired or default server page, else 422 with why (`parked`, `not_ok`, `not_html`, `redirects_away`, ...) and nothing is saved.
 Only then do the checks run: the basics, the link preview, the polish check and Lighthouse on a phone and a laptop ([lib/tools/run.ts](../lib/tools/run.ts)).
@@ -75,12 +76,34 @@ The chain, in [pipeline/added.mjs](../pipeline/added.mjs) (owner, 2026-12-13):
    Its `portfolios` row is marked `added_at` and kept delisted in the capture's own write, so a run killed mid-queue never leaves it looking listed: the roster sync never counts it as a site leaving the list and the list's jobs (`ACTIVE`) leave it alone.
    A row an older capture left unmarked is marked at the start of the next run (`healAdded`), and the review rows are queued every night /add is on, so a killed run's sites still reach the owner.
    The purge deletes only our own removals, and never an added site while it waits for the owner's review.
-   A failed capture is retried on the usual backoff.
+   A failed capture is retried on the usual backoff; after the third one the site goes to the owner without pictures (step 4).
    A site PortfolioRank took off its list (`data/excluded.json`: down, gone, a duplicate, not a portfolio, an owner's request) is never added: /add refuses it with the reason (409 `excluded`), the free tools don't add it, and the nightly capture never takes it.
 3. **Measured daily for speed.** The daily Lighthouse refresh (`scripts/prewarm-metrics.mjs`) takes added rows too, without the polish lookup, which `/api/inspect` answers only for the list (the add saved it).
-4. **The owner's OK.** Each captured added site gets one row on `/admin/review` (group "Added through /add, measured", proposed "List and rank it", not pre-ticked, no model verdicts, so no rule applies it).
+4. **The owner's OK.** Each captured added site gets one row on `/admin/review` (group "Added through /add", proposed "List and rank it", not pre-ticked, no model verdicts, so no rule applies it).
+   A site the browser could not take in three tries gets its row too: it says so and asks the owner to open the site, and the pictures join it if a later try works.
    Confirm lists it the way every relist is listed (`pipeline/review-additions.mjs`: `data/additions.json`, then the roster sync), and from there its code score seeds its tier and people's votes move it.
    Reject leaves it unlisted, and its profile says so.
+
+Discovery has a row for many sites nobody added.
+What /add does with one depends on where the site stands (`seenForAdd` in [lib/discovery/sites.mjs](../lib/discovery/sites.mjs)):
+
+| The site's row | What /add does | Why |
+| --- | --- | --- |
+| `pending` from `tools` | Answers "already added" and runs nothing | Someone added it before |
+| `listed`, `approved` by the owner, or `review` once they have confirmed it | Answers "already added" and runs nothing | It joins with the next daily list update |
+| Ruled out by the owner on the review page ("Leave it off") | Runs the checks and leaves the row as it is | The person gets their report, and the owner is not asked about the site again |
+| `dropped` as a `duplicate` | Runs the checks and leaves the row as it is | The list or another row has the site under its own address, so it would be there twice |
+| Any other: `found`, `pending` from discovery, `approved` by the rule, `review` still waiting, `held`, `dropped` for any other reason, or an old `screen`, `queued` or `graded` | Runs the checks and makes it an added site | Nobody added it, so it gets what a new address gets; a rule's drop stands "unless someone wants us to manually check it" (owner, 2026-12-14) |
+
+A row that becomes an added site starts again like a new one: the address as typed, that day as "Added on", and no recheck date or trial tag, so discovery's own jobs leave it alone.
+Its waiting row on the review page is closed, because the site comes back to the owner in step 4.
+The checks take about a minute, so the row is looked at again as it is written: a site listed, confirmed, left off or added in the meantime stays as it is.
+A free tool never answers "already added": it checks the site, or reuses a result younger than a day, and then does the same with the row.
+
+A site nobody added has an unlisted profile too, so its owner can claim or remove it.
+The profile says that the site has not been added, with a link to /add (left out while a removal its owner asked for waits, because /add refuses the site then), or that it joins with the next daily list update, or that it was left off the lists or taken off them.
+It never says what discovery or a rule made of the site.
+A page opened just before the add can go on saying "Not added yet" for about an hour, because pages are cached: the hourly job has the app render the profiles of sites added in the last two hours again and drops the edge's copies (`purgeAddedProfiles` in [lib/reviews/added.mjs](../lib/reviews/added.mjs)).
 
 ## The old visitor grader (retired)
 

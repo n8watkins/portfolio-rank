@@ -61,17 +61,26 @@ export const DEFAULT_CAPS = {
   found: 600,
   recheck: 200,
   // Pages a run opens in a real browser because a plain fetch saw almost nothing (check.mjs needsBrowser):
-  // each takes 5 to 30 seconds, so the run stays well inside its 90 minutes.
-  render: 150,
+  // about 182 of 600 is-a.dev names (151 of 498 in a sample, 2026-12-24); no share is known for the other sources.
+  // Each takes 5 to 25 seconds, 60 at the very most (cappedRenderer), 8 at a time: 200 are about 6 minutes,
+  // 25 at the very most, so the run stays well inside its 90.
+  render: 200,
   // Discovery rows waiting for the owner on /admin/review at once (confidence.mjs REVIEW_WAITING_MAX).
   reviewWaiting: REVIEW_WAITING_MAX,
 };
 
+/** `promise`, or a rejection once `ms` have passed. */
+const within = (promise, ms, what) => {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`${what} took over ${ms} ms`)), ms)))]).finally(() => clearTimeout(timer));
+};
+
 /**
- * A real browser for the pages a plain fetch could not read, opened at most `cap` times a run;
- * past the cap, or with no browser installed, the plain fetch's verdict stands (renderPage answers null).
+ * A real browser for the pages a plain fetch could not read, opened at most `cap` times a run. Past the cap
+ * renderPage answers null; with no browser installed, or when the page fails in it, it throws (checkPage says what
+ * becomes of a page no browser saw). A page gets `limitMs`; the renderer's own limits end at about 43 seconds.
  */
-export function cappedRenderer(cap, make = () => createRenderer({ timeoutMs: 20000 })) {
+export function cappedRenderer(cap, make = () => createRenderer({ timeoutMs: 20000 }), limitMs = 60000) {
   let renderer = null;
   let used = 0;
   return {
@@ -79,7 +88,7 @@ export function cappedRenderer(cap, make = () => createRenderer({ timeoutMs: 200
       if (used >= cap) return null;
       used++;
       renderer ??= make();
-      return renderer.render(url);
+      return within(renderer.render(url), limitMs, "the page");
     },
     count: () => used,
     async close() {
