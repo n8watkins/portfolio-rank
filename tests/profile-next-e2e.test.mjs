@@ -66,6 +66,12 @@ const FOUND = "https://profile-next-found.example";
 const REMOVING = "https://profile-next-removing.example";
 const JOINING = "https://profile-next-joining.example";
 const LEFT_OFF = "https://profile-next-left-off.example";
+// The same with results saved: found, with checks; found, with a capture alone; ruled out, with checks. And one PortfolioRank
+// took off its lists (the last of its kind in data/excluded.json: tests/ownership-e2e.test.mjs checks the first).
+const FOUND_CHECKED = "https://profile-next-found-checked.example";
+const FOUND_CAPTURED = "https://profile-next-found-captured.example";
+const LEFT_OFF_CHECKED = "https://profile-next-left-off-checked.example";
+const TAKEN_OFF = JSON.parse(fs.readFileSync("data/excluded.json", "utf8")).findLast((e) => e.kind === "dead").url;
 const profilePath = (url) => `/p/${encodeURIComponent(url)}`;
 const hostOf = (url) => new URL(url).hostname.replace(/^www\./, "");
 // When the checks were saved: the row's `at`, as lib/cache.ts stores it.
@@ -279,17 +285,24 @@ before(async () => {
   await markAdded(db, [ADDED_APPROVED], { listed: new Set() });
   await queueAddedReviews(db);
   await db.execute({ sql: "UPDATE status_reviews SET status = 'confirmed' WHERE url = ?", args: [ADDED_APPROVED] });
-  await addFound(db, [FOUND, REMOVING, JOINING, LEFT_OFF].map((url) => ({ url, source: "github" })));
+  await addFound(db, [FOUND, REMOVING, JOINING, LEFT_OFF, FOUND_CHECKED, FOUND_CAPTURED, LEFT_OFF_CHECKED, TAKEN_OFF].map((url) => ({ url, source: "github" })));
+  for (const url of [FOUND_CHECKED, LEFT_OFF_CHECKED]) {
+    await seed(db, url);
+    await db.execute({ sql: "DELETE FROM portfolios WHERE url = ?", args: [url] });
+  }
+  await db.execute({ sql: "INSERT OR REPLACE INTO portfolios (url, name, status, shot_key, facts, delisted_at) VALUES (?, 'Dana Reyes', 'live', 'profile-next-found-captured', '{}', ?)", args: [FOUND_CAPTURED, now] });
   await db.execute({
     sql: "INSERT OR REPLACE INTO portfolio_owner (url, remove_after, removed_by, updated_at) VALUES (?, ?, 'gh:1', ?)",
     args: [REMOVING, new Date(Date.now() + 86400000).toISOString(), now],
   });
   await db.execute({ sql: "UPDATE discovery_sites SET status = 'approved', decided_by = 'admin:owner' WHERE id = ?", args: [seenId(JOINING)] });
-  await db.execute({ sql: "UPDATE discovery_sites SET status = 'dropped', decided_by = 'admin:owner' WHERE id = ?", args: [seenId(LEFT_OFF)] });
-  await db.execute({
-    sql: "INSERT OR REPLACE INTO status_reviews (batch, url, grp, current, proposed, agreed, verdicts, status, created_at) VALUES ('discovery', ?, 'discovery_unsure', 'unlisted', 'relist', 0, '{}', 'rejected', ?)",
-    args: [LEFT_OFF, now],
-  });
+  for (const url of [LEFT_OFF, LEFT_OFF_CHECKED]) {
+    await db.execute({ sql: "UPDATE discovery_sites SET status = 'dropped', decided_by = 'admin:owner' WHERE id = ?", args: [seenId(url)] });
+    await db.execute({
+      sql: "INSERT OR REPLACE INTO status_reviews (batch, url, grp, current, proposed, agreed, verdicts, status, created_at) VALUES ('discovery', ?, 'discovery_unsure', 'unlisted', 'relist', 0, '{}', 'rejected', ?)",
+      args: [url, now],
+    });
+  }
   // The tier the ranking system stored for SITE (a library member), and its place in the daily meta: 79 sites above,
   // 21 in its bucket, so place 80 of 200 (a bucket shares its first place), in the top half. WEAK_SITE is a member too,
   // a rating point lower: 50 sites between them and 50 in its bucket, so place 151 of 200, in the bottom 25%.
@@ -390,6 +403,25 @@ test("a site nobody added says so and links to /add; one on its way to the list,
     for (const text of ["Not ranked yet", "anyone with the link can open it", ...says]) assert.ok(main.includes(text), `${stage} says "${text}"`);
     for (const text of ["Added on", "Waiting to be measured", "Tonight a browser", ">Checked<", "last checks ran"]) assert.ok(!main.includes(text), `${stage} does not say "${text}"`);
     assert.equal(main.includes('href="/add?url='), url === FOUND, `${url}: the way to add it, unless /add would refuse it`);
+  }
+});
+
+test("a site nobody added, with results saved or taken off the lists: what it says of them, and that only one on its way is unlisted until it joins", { skip }, async () => {
+  const none = "No measurements of this site are saved.";
+  const off = "Unlisted: it is not on";
+  const onItsWay = ["No measurements of this site are saved yet. They are taken when the site is captured.", "Unlisted until it joins the face-offs"];
+  for (const [url, stage, says, not] of [
+    [FOUND, "not_added", [none, off], []],
+    [JOINING, "joining", onItsWay, [none, off]],
+    [FOUND_CHECKED, "not_added", ["This site has not been added to PortfolioRank. Its last checks ran on 23 Nov 2026.", off], ["or measured", none]],
+    [FOUND_CAPTURED, "not_added", ["This site has not been added to PortfolioRank. <a href=", off], ["or measured", "last checks ran"]],
+    [LEFT_OFF_CHECKED, "left_off", ["so it stays unlisted. Its checks and this page stay here.", off], [none, 'href="/add?url=']],
+    [TAKEN_OFF, "taken_off", ["It was taken off PortfolioRank&#x27;s lists.", "It is not in the face-offs.", none, off], ['href="/add?url=', "Tonight a browser"]],
+  ]) {
+    const main = mainOf((await page(BASE, url)).html);
+    assert.ok(main.includes(`data-added-stage="${stage}"`), `${url}: ${stage}`);
+    for (const text of says) assert.ok(main.includes(text), `${url} says "${text}"`);
+    for (const text of [...not, ...(stage === "joining" ? [] : onItsWay)]) assert.ok(!main.includes(text), `${url} does not say "${text}"`);
   }
 });
 

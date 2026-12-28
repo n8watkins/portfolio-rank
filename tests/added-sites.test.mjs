@@ -76,7 +76,9 @@ const KNOWN = [
   ["its review row closed by a rule", { status: "review", review: "closed" }, "not_added"],
   ["ruled out by the owner, then undone", { status: "dropped", review: "pending" }, "not_added"],
   ["added before", { status: "pending", source: "tools" }, "added"],
+  ["confirmed in another review only", { status: "review", review: "confirmed", batch: "recheck" }, "not_added"],
   ["listed", { status: "listed", by: "rule:discovery-clear" }, "joining"],
+  ["listed after the owner had ruled it out", { status: "listed", review: "rejected" }, "joining"],
   ["approved by the owner", { status: "approved", by: "admin:owner" }, "joining"],
   ["approved, no decider kept", { status: "approved" }, "joining"],
   ["confirmed by the owner, not read yet", { status: "review", review: "confirmed" }, "joining"],
@@ -130,6 +132,15 @@ test("adding a site discovery had: the checks run and tonight's capture takes it
     }
     assert.deepEqual(await tonight(db), stands === "not_added" || stands === "added" ? [url] : [], `${what}: tonight's capture`);
   }
+});
+
+test("discovery meeting a site of its own again that nobody added renews the day it was checked, and nothing else", async () => {
+  const db = await tempDb();
+  const again = (now) => addPending(db, { url: "https://alexkim.example/", source: "github", now });
+  await again(new Date(DAY_BEFORE));
+  const before = await row(db);
+  assert.deepEqual(await again(NOW), { status: "pending", added: false });
+  assert.deepEqual(await row(db), { ...before, checked_at: NOW.toISOString() });
 });
 
 test("the address a site was found at, once discovery moved it to the site's own one, is checked and never added as a second site", async () => {

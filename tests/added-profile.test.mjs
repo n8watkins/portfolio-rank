@@ -108,6 +108,15 @@ test("a site nobody added has no day it was added and no capture to come; one on
   }
 });
 
+test("a site nobody added that has a capture has its code score, not an estimate of it", async () => {
+  const url = "https://captured-once.example/";
+  await put(url, { status: "found" });
+  await check(url);
+  await db().execute({ sql: "INSERT INTO portfolios (url, name, status, shot_key, facts) VALUES (?, 'Dana Reyes', 'live', 'captured-once', '{}')", args: [url] });
+  const d = await loadNextProfile(url);
+  assert.deepEqual([d.added.stage, d.added.measured, Boolean(d.code), d.code?.estimate], ["not_added", true, true, undefined]);
+});
+
 test("what a rule or a waiting review made of a site is not in its profile", async () => {
   const page = async (name, row) => {
     const url = `https://${name}.example/`;
