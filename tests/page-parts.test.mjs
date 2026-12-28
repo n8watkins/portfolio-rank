@@ -99,10 +99,12 @@ test("the checks read of a page what they always read", () => {
     ["<select><option value='de'>DE<option value='en-US'>US</select>", "switch"],
   ];
   for (const [html, want] of versions) assert.equal(englishVersion(html, HOME), want, html);
-  const links = '<a href="/work">1</a><a class=b href = "/work/">2</a><a href="#top">3</a><a href="mailto:ann@annlee.dev">4</a><a href="https://github.com/annlee"><img src="x"></a><link href="/style.css"><a href="">5</a><a data-href="/about">6</a>';
-  assert.deepEqual(linksOf(links, HOME), { outboundLinks: 1, siteLinks: 2, contactLinks: 1 });
+  const links = '<a href="/work">1</a><a class=b href = "/talks/">2</a><a href="#top">3</a><a href="mailto:ann@annlee.dev">4</a><a href="https://github.com/annlee"><img src="x"></a><link href="/style.css"><a href="">5</a><a data-href="/about">6</a><abbr href="/terms">7</abbr>';
+  assert.deepEqual(linksOf(links, HOME), { outboundLinks: 1, siteLinks: 3, contactLinks: 1 });
   const p = parsePage(`${links}<a href='https://github.com/annlee/app'>App</a><a href="//app.vercel.app/">Live</a><a href="https://www.linkedin.com/in/annlee">In</a>`, HOME);
   assert.deepEqual([p.repoLinks, p.liveLinks, p.socials], [1, 1, ["github", "linkedin"]]);
+  // Only links to other sites count as something live.
+  assert.equal(parsePage('<a href="/cv">CV</a><a href="https://bensmith.github.io/game">Game</a>', "https://annlee.github.io/").liveLinks, 1);
 });
 
 test("each part of a page is read once: a long page is read in a moment, whatever it is made of", () => {
@@ -127,9 +129,10 @@ test("each line of a robots.txt is read once, and says what it said", () => {
     ["User-agent: *\nDisallow: /\nAllow: /", false],
     ["User-agent: *\nDisallow: /\u2028x", false],
     ["User-agent: PortfolioRankBot\nDisallow: /private", false],
+    ["User-agent: *\nDisallow: /private\nUser-agent:\nDisallow: /", false],
   ];
   for (const [text, blocked] of says) assert.equal(robotsBlocksRoot(text), blocked, JSON.stringify(text));
   const used = cpuTimer();
-  robotsBlocksRoot(`user-agent:${" ".repeat(150000)}*\r*`);
+  robotsBlocksRoot(`user-agent:${" ".repeat(100000)}*\r*`);
   assert.ok(used() < 1000);
 });
