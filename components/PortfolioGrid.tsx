@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Portfolio } from "@/app/page";
 import { SUBMIT_LINK } from "@/lib/nav";
 import { LikeButton } from "@/components/LikeButton";
@@ -34,6 +34,58 @@ function subscribeToAddress(onChange: () => void) {
   };
 }
 
+// Your place in the list (how many rows "Show more" has reached, how far down
+// you were) is kept in this history entry, not in the address: a shared link
+// opens at the top. A card opens the profile as a new page, so Back loads
+// Browse afresh, and without this the extra rows and your place would be gone.
+const PLACE = "portfoliorankPlace";
+type Place = { shown?: number; y?: number };
+const readPlace = (): Place => window.history.state?.[PLACE] ?? {};
+const withPlace = (place: Place | null) => ({ ...window.history.state, [PLACE]: place });
+
+function usePlace() {
+  const shown = useSyncExternalStore(
+    subscribeToAddress,
+    () => readPlace().shown ?? PAGE_SIZE,
+    () => PAGE_SIZE
+  );
+  const showMore = useCallback(() => {
+    window.history.replaceState(withPlace({ shown: (readPlace().shown ?? PAGE_SIZE) + PAGE_SIZE }), "");
+    window.dispatchEvent(new Event(FILTERS_CHANGED));
+  }, []);
+  // The rows loaded when a link was last followed, for a new history entry that doesn't know them yet.
+  const followed = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const y = readPlace().y;
+    // The address's filters and the extra rows are applied right after the first render, before the next frame.
+    const frame = y ? requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "instant" })) : 0;
+    // Written on the way out: a link followed (a card, the header, the tab bar), or the page put away.
+    const save = () => window.history.replaceState(withPlace({ ...readPlace(), y: window.scrollY }), "");
+    const onClick = (e: MouseEvent) => {
+      if (!(e.target as Element).closest("a[href]")) return;
+      followed.current = readPlace().shown;
+      save();
+    };
+    // A link within the page ("Skip to content") makes an entry with no state at all: carry the rows over,
+    // so the list doesn't shrink.
+    const carry = (e: PopStateEvent) => {
+      if (e.state !== null || !followed.current) return;
+      window.history.replaceState(withPlace({ shown: followed.current }), "");
+      window.dispatchEvent(new Event(FILTERS_CHANGED));
+    };
+    window.addEventListener("popstate", carry);
+    document.addEventListener("click", onClick, true);
+    window.addEventListener("pagehide", save);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("popstate", carry);
+      document.removeEventListener("click", onClick, true);
+      window.removeEventListener("pagehide", save);
+    };
+  }, []);
+  return [shown, showMore] as const;
+}
+
 function useFilters() {
   // The server (and hydration) render unfiltered; the address applies right after.
   const search = useSyncExternalStore(
@@ -56,7 +108,8 @@ function useFilters() {
     put("q", next.query);
     put("role", next.role);
     put("letter", next.letter, "All");
-    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    // A changed list starts again at its first rows.
+    window.history.replaceState(withPlace(null), "", url.pathname + url.search + url.hash);
     window.dispatchEvent(new Event(FILTERS_CHANGED));
   }, []);
   return [filters, set] as const;
@@ -72,7 +125,7 @@ function domainOf(url: string): string {
 
 export function PortfolioGrid({ portfolios }: { portfolios: Portfolio[] }) {
   const [{ query, letter, role }, setFilters] = useFilters();
-  const [visible, setVisible] = useState(PAGE_SIZE);
+  const [visible, showMore] = usePlace();
   const filtering = Boolean(query.trim()) || letter !== "All" || role !== null;
   // Hydrate the signed-in rater's liked set once so cards show a filled ♥.
   // Returns [] for anon, so the heart simply stays hollow.
@@ -115,10 +168,7 @@ export function PortfolioGrid({ portfolios }: { portfolios: Portfolio[] }) {
           id="browse-search"
           type="search"
           value={query}
-          onChange={(e) => {
-            setFilters({ query: e.target.value });
-            setVisible(PAGE_SIZE);
-          }}
+          onChange={(e) => setFilters({ query: e.target.value })}
           placeholder="Search by name, role, or domain…"
           className="w-full rounded-lg border border-edge bg-card px-4 py-2 text-base outline-none transition placeholder:text-mute focus:border-mute sm:w-80 sm:text-sm"
         />
@@ -139,10 +189,7 @@ export function PortfolioGrid({ portfolios }: { portfolios: Portfolio[] }) {
           <button
             key={r.label}
             aria-pressed={role === r.label}
-            onClick={() => {
-              setFilters({ role: role === r.label ? null : r.label });
-              setVisible(PAGE_SIZE);
-            }}
+            onClick={() => setFilters({ role: role === r.label ? null : r.label })}
             className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
               role === r.label
                 ? "border-accent bg-fill text-on-fill"
@@ -160,10 +207,7 @@ export function PortfolioGrid({ portfolios }: { portfolios: Portfolio[] }) {
             key={l}
             aria-pressed={letter === l}
             aria-label={l === "All" ? "All letters" : `Names starting with ${l}`}
-            onClick={() => {
-              setFilters({ letter: l });
-              setVisible(PAGE_SIZE);
-            }}
+            onClick={() => setFilters({ letter: l })}
             className={`rounded-md px-2 py-1 text-xs font-semibold transition ${
               letter === l
                 ? "bg-fill text-on-fill"
@@ -185,10 +229,7 @@ export function PortfolioGrid({ portfolios }: { portfolios: Portfolio[] }) {
         {filtering && (
           <button
             type="button"
-            onClick={() => {
-              setFilters({ query: "", role: null, letter: "All" });
-              setVisible(PAGE_SIZE);
-            }}
+            onClick={() => setFilters({ query: "", role: null, letter: "All" })}
             className="min-h-11 px-2 font-semibold text-accent underline underline-offset-2"
           >
             Clear filters
@@ -259,7 +300,7 @@ export function PortfolioGrid({ portfolios }: { portfolios: Portfolio[] }) {
       {visible < filtered.length && (
         <div className="mt-8 text-center">
           <button
-            onClick={() => setVisible((v) => v + PAGE_SIZE)}
+            onClick={showMore}
             className="rounded-lg border border-edge px-5 py-2.5 text-sm font-semibold transition hover:border-mute"
           >
             Show more ({(filtered.length - visible).toLocaleString()} left)

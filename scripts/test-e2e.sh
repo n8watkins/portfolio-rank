@@ -54,7 +54,7 @@ export TOOLS_ENABLED=true
 # Claims on the profile (lib/claims/flag.mjs; tests/claim-panel-e2e.test.mjs also
 # starts servers with it alone and with it off).
 export CLAIMS_ENABLED=true
-# Email sign-in (tests/signin-email.test.mjs), off in production (lib/signin/flag.ts).
+# Email sign-in (tests/signin-email.test.mjs), on as in production (lib/signin/flag.ts).
 export EMAIL_SIGNIN_ENABLED=true
 # The blog newsletter (tests/newsletter-e2e.test.mjs): on, with a local
 # stand-in for Kit's API served by that test (KIT_TEST_API, a test stand-in,

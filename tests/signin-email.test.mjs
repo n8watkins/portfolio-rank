@@ -6,6 +6,7 @@ import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { createClient } from "@libsql/client";
+import { PAST_THE_QUIET_WAIT, PAST_THE_TICK_WAIT, standInCheck } from "./helpers/human-check.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
 const DB_URL = process.env.E2E_DB_URL ?? `file:${process.cwd()}/data/portfoliorank.db`;
@@ -168,6 +169,9 @@ test("the dialog: GitHub or an email link; sent shows the address and a way back
     await p.goto(`${BASE}/?signin=1`);
     const dialog = p.getByRole("dialog");
     await dialog.getByRole("button", { name: "Continue with GitHub" }).waitFor();
+    // What each way shares, as the privacy page says it: the site also reads the account's email addresses (fetchVerifiedAddresses).
+    await dialog.getByText("GitHub shares your profile and email addresses, read-only; an email link, only your address.").waitFor();
+    assert.doesNotMatch(await dialog.innerText(), /only (your|see your) public profile/);
     const field = dialog.getByRole("textbox", { name: "Email address" });
     await dialog.getByRole("button", { name: "Email me a sign-in link" }).click();
     await dialog.getByRole("alert").filter({ hasText: "like you@example.com" }).waitFor();
@@ -181,4 +185,51 @@ test("the dialog: GitHub or an email link; sent shows the address and a way back
     assert.equal(overflow, 0);
     await context.close();
   }
+});
+
+test("Cloudflare's box in the dialog: it can be reached on a phone held sideways, the link waits for its tick, and closing the dialog drops the link", async () => {
+  const context = await browser.newContext({ viewport: { width: 844, height: 390 }, reducedMotion: "reduce" });
+  const p = await context.newPage();
+  const check = await standInCheck(p);
+  const sent = [];
+  await p.route("**/api/signin/email", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: { sent: true } });
+  });
+  await p.goto(`${BASE}/?signin=1`);
+  const dialog = p.getByRole("dialog");
+  const field = dialog.getByRole("textbox", { name: "Email address" });
+  const send = dialog.getByRole("button", { name: "Email me a sign-in link" });
+  await field.fill("tick@example.com");
+  await check.started();
+  await send.click();
+  await check.ask();
+  await dialog.getByText("Cloudflare wants a quick check first: tick the box and we'll send your link.").waitFor();
+  const box = await dialog.locator("[data-check-box]").boundingBox();
+  assert.ok(box.y >= 0 && box.y + box.height <= 390, `the box is on the screen: ${box.y} to ${box.y + box.height}`);
+  await check.later(PAST_THE_QUIET_WAIT);
+  assert.deepEqual(sent, [], "nothing goes out before the tick");
+  assert.equal(await dialog.getByRole("alert").count(), 0);
+  assert.equal(await check.resets(), 0, "the box is left alone while it waits");
+
+  await p.keyboard.press("Escape");
+  await p.locator("dialog[open]").waitFor({ state: "detached" });
+  await check.gone();
+  await check.later(PAST_THE_TICK_WAIT);
+  assert.deepEqual(sent, [], "a closed dialog sends nothing");
+
+  // Opened again: the address is still there and can be corrected while the box waits; one press and one tick send one link.
+  await p.getByRole("banner").getByRole("button", { name: "Sign in" }).click();
+  assert.equal(await field.inputValue(), "tick@example.com");
+  await send.click();
+  await check.started();
+  assert.equal(await field.isEditable(), false, "the address stays as it is while a check that asks nothing runs");
+  await check.ask();
+  await dialog.locator("[data-human-tick]").waitFor();
+  await field.fill("tock@example.com");
+  await check.pass("ticked-token");
+  await dialog.getByText("Check your email").waitFor();
+  await dialog.getByText("We sent a sign-in link to tock@example.com.").waitFor();
+  assert.deepEqual(sent, [{ email: "tock@example.com", callbackUrl: "/", turnstileToken: "ticked-token" }]);
+  await context.close();
 });

@@ -5,11 +5,10 @@ import { ClaimFlow } from "@/components/claim/ClaimFlow";
 import { VerifyFlow } from "@/components/claim/VerifyFlow";
 import { toolsEnabled } from "@/lib/tools/server";
 import { codeClaimsEnabled } from "@/lib/claims/flag.mjs";
-import { loadProfile } from "@/lib/profile";
+import { loadProfile, profilePath } from "@/lib/profile";
 import { normalizeGradeUrl } from "@/lib/grader/url.mjs";
 import { btnPrimary } from "@/components/ui/styles";
-import { gamesEnabled } from "@/lib/games/server";
-import { isKnownPortfolio } from "@/lib/roster";
+import { isGone, isKnownPortfolio } from "@/lib/roster";
 import { heroOf, shotBases } from "@/lib/shots";
 // The introduction, shared with the redesigned profile's claim card.
 import { claimIntro } from "@/lib/profile-next/claim-copy.mjs";
@@ -17,9 +16,10 @@ import { claimIntro } from "@/lib/profile-next/claim-copy.mjs";
 // Claim your portfolio: /claim?url=<a listed portfolio>, or /claim to find it
 // by its address (Settings, "Remove my portfolio"). Always on, so an owner can
 // prove a site is theirs and hide its grade or remove it whatever the feature
-// switches say; only the re-grade waits for the games (GAMES_V2). The steps
-// and the owner's actions run in the browser on /api/owner/claims and
-// /api/owner/actions; this page only finds the site on the list and draws it.
+// switches say; "Check again" comes with claims by code (lib/claims/flag.mjs).
+// The steps and the owner's actions run in the browser on /api/owner/claims,
+// /api/owner/actions and /api/recheck; this page only finds the site on the
+// list and draws it.
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Claim your portfolio - PortfolioRank", robots: { index: false, follow: false } };
 
@@ -97,8 +97,11 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
   }
   const url = site.url;
   const domain = hostOf(url) || url;
-  const shots = await shotBases([url]);
+  const [shots, gone] = await Promise.all([shotBases([url]), isGone(url)]);
+  const hero = shots.has(url) ? heroOf(shots.get(url)!) : null;
+  // A site that is not working has no page here until it works again.
+  const page = gone ? null : profilePath(url);
   // With claims by code on, ownership is proven with code the owner deploys (components/claim/VerifyFlow.tsx).
-  if (code) return <VerifyFlow url={url} name={site.name ?? domain} domain={domain} hero={shots.has(url) ? heroOf(shots.get(url)!) : null} />;
-  return <ClaimFlow url={url} name={site.name ?? domain} domain={domain} hero={shots.has(url) ? heroOf(shots.get(url)!) : null} regrade={gamesEnabled()} />;
+  if (code) return <VerifyFlow url={url} name={site.name ?? domain} domain={domain} hero={hero} page={page} />;
+  return <ClaimFlow url={url} name={site.name ?? domain} domain={domain} hero={hero} page={page} />;
 }

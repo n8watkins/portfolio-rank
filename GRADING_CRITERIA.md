@@ -1,6 +1,6 @@
 # Grading Criteria
 
-> Status (2026-11-10): gates, the weekly health check, PSI scorecards, polish/behavior checks, the Gemini rubric and human+AI ELO are live; see AUTOMATION.md for how they run.
+> Status (2026-12-24): gates, the nightly health check, PSI scorecards, polish/behavior checks, the two Gemini questions and a rank from the code checks and people's votes are live; see AUTOMATION.md for how they run.
 > Rubric v3 (section 6, since 2026-11-23): code measures the facts that rank a site; Gemini is asked two things only (is it a portfolio, with a reason, and the roles the page names), and neither is in the rank or the tier.
 > Not built yet: originality clustering (section 5) and weighting human votes above AI votes (section 7).
 > Each section says where the running system differs from the plan.
@@ -15,7 +15,7 @@ Data source: `feed.json` from github.com/n8watkins/developer-portfolios (~1,700+
 
 | Tier | Assessed by | Cost | Coverage |
 |------|------------|------|----------|
-| Gates | Playwright script (capture) + weekly health check | free | all listed sites, every week |
+| Gates | Playwright script (capture) + nightly health check | free | all listed sites, every night |
 | Engineering | PageSpeed Insights API | free (25k/day) | all sites in 1 day |
 | Polish | HTML-parse script | free | all sites in hours |
 | Behavior | Playwright (same run as screenshots) | free | all sites |
@@ -26,21 +26,22 @@ Data source: `feed.json` from github.com/n8watkins/developer-portfolios (~1,700+
 
 ## 1. Gates (pass/fail)
 
-Scripts: `pipeline/capture.mjs` before screenshots, and the weekly health check (`pipeline/health.mjs`), sharing the parking tables in `pipeline/gate.mjs` (ported from `developer-portfolios/src/check_parking_redirects.py`).
+Scripts: `pipeline/capture.mjs` before screenshots, and the nightly health check (`pipeline/health.mjs`), sharing the parking tables in `pipeline/gate.mjs` (ported from `developer-portfolios/src/check_parking_redirects.py`).
 
 - [ ] Loads (HTTP 2xx after redirects); not a parked or for-sale domain.
   A parking phrase only counts in the page title or on a page with little text, because real portfolios mention phrases like "make an offer".
 - [ ] Renders visible content (text, or a canvas or images for canvas apps such as Flutter web); not blank.
 - [ ] Is actually a portfolio: the Gemini rubric's `is_portfolio`.
   A "no" against at least 4 of the 6 code signals (name, projects, about, contact, resume, GitHub) is kept as a portfolio and flagged for review instead (`pipeline/portfolio-guard.mjs`).
-  A `false` grade keeps the site out of the AI voting pool at once and counts as a failure in the health check.
+  A `false` grade is never a failed health check: it removes a site only by the review queue's rule or the owner's decision (`lib/reviews`).
 - [ ] Not a duplicate of another entry (same normalized URL, or the same address after redirects).
 
 One failed check never removes a site.
-Capture failures are retried with backoff (1, 2, 4, 8, 16, then every 30 days), and a site is only confirmed down after 3 failed weekly health checks in a row spanning at least 13 days; a pass at any point resets it.
+Capture failures are retried with backoff (1, 2, 4, 8, 16, then every 30 days).
+A site that fails a health check is checked again about an hour later, then a day after the first failure (a week after it for weak evidence, such as a blank page), and is confirmed down (hidden from visitors) only when those fail too; a pass at any point resets it (`pipeline/not-working.mjs`).
 Bot walls (403/429 challenges) are inconclusive and don't count.
 Redirects to another domain are reported as moves, not failures.
-Confirmed-down sites leave the list through `data/excluded.json` and are shown on `/removed`.
+Confirmed-down sites leave the list after 90 days, through `data/excluded.json`, and are shown on `/removed`.
 
 ## 2. Engineering quality (PSI API)
 

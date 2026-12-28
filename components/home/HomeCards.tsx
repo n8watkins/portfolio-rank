@@ -322,14 +322,14 @@ export function PortfolioOfTheDay({ p }: { p: Potd }) {
 }
 
 /** A small card on home pointing to how it all works. */
-export function AboutCard({ total }: { total: number }) {
+export function AboutCard() {
   if (!ROUTES.about) return null;
   return (
     <a href={ROUTES.about} className="card card-hover group flex h-full flex-col justify-center p-5 sm:p-6">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/n8-icon.png" alt="" width={44} height={44} className="h-11 w-11 rounded-xl" />
       <h2 className="mt-4 text-lg font-bold tracking-tight">About PortfolioRank</h2>
-      <p className="mt-1 text-sm text-mute">A project by n8builds: how {total.toLocaleString("en-US")} portfolios get a grade and a rank.</p>
+      <p className="mt-1 text-sm text-mute">A project by n8builds: how portfolios get a grade and a rank.</p>
       <ul className="mt-4 grid gap-2.5 text-sm">
         {[
           { Icon: Users, text: "Where the list comes from" },

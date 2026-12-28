@@ -1,5 +1,7 @@
 import "./presence.css";
+import { ReportProblem } from "@/components/profile/ReportProblem";
 import { GH_PATH, SocialIcon } from "@/components/ui/social-icons";
+import { siteUrl } from "@/lib/site";
 import type { PublicPresenceScores, PublicPresenceView, SiteRank } from "@/lib/presence/profile/server";
 import { LinksRow, Portrait, RankBlock, mono, sectionEyebrow } from "./parts";
 
@@ -65,18 +67,19 @@ export function PublicProfile({ view, rank, scores, own }: { view: PublicPresenc
           <div className="min-w-0 pb-0.5">
             <p className={sectionEyebrow}>Presence profile</p>
             <h1 className="mt-2 break-words text-[34px] font-bold leading-[0.98] tracking-tight sm:text-5xl">{view.displayName}</h1>
-            <p className={`mt-2.5 flex items-center gap-1.5 ${mono} text-mute`}>
-              <SocialIcon path={GH_PATH} className="h-3.5 w-3.5 shrink-0 fill-current" />
-              <span className="truncate">{view.login}</span>
+            <p className={`mt-2.5 flex items-start gap-1.5 ${mono} text-mute`}>
+              <SocialIcon path={GH_PATH} className="mt-px h-3.5 w-3.5 shrink-0 fill-current" />
+              <span className="min-w-0 [overflow-wrap:anywhere]">{view.login}</span>
             </p>
           </div>
         </div>
         <div className="mt-6 grid grid-cols-1 gap-4">
-          {view.headline && <p className="text-[19px] leading-snug text-pretty">{view.headline}</p>}
+          {view.headline && <p className="text-[19px] leading-snug text-pretty [overflow-wrap:anywhere]">{view.headline}</p>}
           <LinksRow login={view.login} links={view.links} />
           {scores && <PublicScores scores={scores} />}
           {rank && <RankBlock rank={rank} />}
         </div>
+        {!own && <ReportProblem profilePage url={`${siteUrl()}/u/${view.handle}`} domain={view.displayName} className="mt-10 border-t border-edge pt-2" />}
       </div>
     </div>
   );

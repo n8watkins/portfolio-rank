@@ -4,7 +4,9 @@ import { PORTFOLIO_COUNT_LABEL } from "@/lib/portfolio-count";
 import { SITE_HOST } from "@/lib/site";
 
 // The share card (Open Graph and Twitter): the n8builds family layout in
-// PortfolioRank's black and amber, with the home page leaderboard on the right.
+// PortfolioRank's black and amber, with a picture of the top of the home page
+// on the right. That picture, public/og/leaderboard.jpg, shows one listed site
+// (linabrihoum.com, 2026-12-24): take a new one if that site leaves the list.
 
 export const alt = `PortfolioRank: ${PORTFOLIO_COUNT_LABEL} developer portfolios in one place. Browse, compare and vote for the best.`;
 export const size = OG_SIZE;
