@@ -72,6 +72,7 @@ The chain, in [pipeline/added.mjs](../pipeline/added.mjs) (owner, 2026-12-13):
 
 1. **Added.** Its checks are saved and its profile opens at once, unlisted, with its steps under the hero and its code score marked "Estimated" (items only a capture measures count at the listed sites' typical value).
 2. **Measured that night.** The nightly capture (`pipeline/capture.mjs`, in sync-upstream) takes up to 100 added sites a night, oldest first, after the list's own work: pictures, page text, facts, the first five seconds and the design reading, exactly as for a listed site.
+   A site the list already has under another spelling (with or without `www` or the final slash) is not taken.
    Its `portfolios` row is marked `added_at` and kept delisted in the capture's own write, so a run killed mid-queue never leaves it looking listed: the roster sync never counts it as a site leaving the list and the list's jobs (`ACTIVE`) leave it alone.
    A row an older capture left unmarked is marked at the start of the next run (`healAdded`), and the review rows are queued every night /add is on, so a killed run's sites still reach the owner.
    The purge deletes only our own removals, and never an added site while it waits for the owner's review.
@@ -80,6 +81,9 @@ The chain, in [pipeline/added.mjs](../pipeline/added.mjs) (owner, 2026-12-13):
 3. **Measured daily for speed.** The daily Lighthouse refresh (`scripts/prewarm-metrics.mjs`) takes added rows too, without the polish lookup, which `/api/inspect` answers only for the list (the add saved it).
 4. **The owner's OK.** Each captured added site gets one row on `/admin/review` (group "Added through /add, measured", proposed "List and rank it", not pre-ticked, no model verdicts, so no rule applies it).
    Confirm lists it the way every relist is listed (`pipeline/review-additions.mjs`: `data/additions.json`, then the roster sync), and from there its code score seeds its tier and people's votes move it.
+   A site its verified owner removed is not listed, whatever the answer, and its question is closed ([lib/reviews/owner-removed.mjs](../lib/reviews/owner-removed.mjs)); when the admin takes the removal back, the question is asked again.
+   While a removal is on hold (a day in which it can still be cancelled) a confirmed site waits, and is listed after a cancel.
+   A site has one open question at a time: while another review of it waits, this one is not written yet.
    Reject leaves it unlisted, and its profile says so.
 
 ## The old visitor grader (retired)

@@ -197,6 +197,7 @@ Each chain is a list of steps in the order they happen.
    Sites you confirmed as portfolios on the review page that had left the list are added to `data/additions.json`.
    Then the sites discovery cleared are added (`pipeline/discovery/list.mjs`): the ones you confirmed on the review page, and up to 150 a day that its code rule found clearly portfolios, oldest first (see "Discovery" below).
    Outside a discovery week it finds no new ones.
+   From the next release on, a site its owner removed, or asked to remove, is left out here (see "An owner removes their site" below), and the run's summary says how many.
 3. **Our list is rebuilt** (`sync-upstream.yml`, `pipeline/generate_feed.py`).
    It is the community list, minus our exclusions, plus our additions, plus every site already on our list that the community list dropped (see "The community list drops a site" below).
    Three guards refuse a list that shrinks by more than 5%, a community list that drops more than 5% of our list in one night (a README cut short or rewritten), or a list that loses more than 15% of the current addresses.
@@ -525,12 +526,15 @@ The 25 sites the community list had dropped before this rule were put back into 
 3. **You are alerted** (`removal alerts`, hourly task 3), once a day, while the removal is held.
 4. **The hourly task applies it** (`owner removals`, hourly task 2).
    The site disappears, and its cached pages are cleared by the next `edge purge`.
+   From the next release on, the open question about the site also leaves your review page then (`lib/reviews/owner-removed.mjs`), and the site is never listed, whatever you had answered.
+   While the removal is on hold, a site you confirmed waits.
 5. **The nightly health run writes it down** (`health.yml`, "Add owner removals", `pipeline/owner-removals.mjs`).
    The site goes into `data/excluded.json` through the same self-merging pull request, so the sync never brings it back.
    This is nightly, not weekly.
 6. **Undo.**
    You can undo a removal on the admin side.
    The next nightly health run takes the site out of the exclusions file, and the next sync lists it again.
+   From the next release on, a question the removal had closed is asked again with the next daily run, except about a site discovery found: the first daily run after the removal has dropped that one for good.
 
 A removal covers every spelling of the address (#268), and a site the community list respells keeps its row (#267).
 
@@ -682,6 +686,7 @@ A new week is a code change and a release, on the owner's word.
    Runs only with `DISCOVERY_HANDOFF` on, which it is.
    A site that clearly is a portfolio (a person's name, a role, work shown and a way to contact, and no product, blog, demo or thin-page signs) is cleared for the list.
    Anything unclear goes to the owner's review page with the reasons, at most 25 waiting at once; "Add to the list" clears it, "Leave it off" drops it for good.
+   From the next release on, "Leave it off" can be taken back: Undo and then "Add to the list" clear the site after all.
    A site its owner removed from PortfolioRank is dropped for good.
 5. **Listing** (`sync-upstream.yml`, `pipeline/discovery/list.mjs`, in the daily sync; see "A new site" step 2).
    Cleared sites go into `data/additions.json`: the owner's at once, the rule's at most 150 a day, oldest first.

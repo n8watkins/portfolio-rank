@@ -9,7 +9,8 @@
 //      not counted as listed and reaches the owner's review.
 //   1. addedQueue: the added sites the capture takes tonight (pipeline/capture.mjs
 //      main), oldest first, ADDED_PER_NIGHT at most: pending in the discovery
-//      seen-set with source "tools", not on the list, not removed by their
+//      seen-set with source "tools", not on the list under any spelling
+//      (./list-key.mjs), not removed by their
 //      owner, not taken off the list by us (data/excluded.json,
 //      lib/excluded-sites.mjs), not captured yet, and not waiting out a
 //      failed capture's retry.
@@ -39,6 +40,7 @@ import { ownerMarks } from "../lib/ownership/same-site.mjs";
 import { parseJsonc } from "../scripts/check-worker-exports.mjs";
 import { ADDED_BATCH, ADDED_GROUP, ADDED_SQL } from "../lib/reviews/added.mjs";
 import { exclusionIndex, exclusionOf } from "../lib/excluded-sites.mjs";
+import { listKey } from "./list-key.mjs";
 
 export { ADDED_BATCH, ADDED_GROUP, ADDED_SQL, addedReview } from "../lib/reviews/added.mjs";
 
@@ -104,10 +106,11 @@ export async function addedQueue(db, { listed, excluded = readExcluded(), now = 
     throw e;
   }
   const marks = await ownerMarks(db, { fresh: true });
+  const onList = new Set([...listed].map(listKey));
   return rows
     .map((r) => String(r.url))
     // An excluded site is never captured through /add: its row would be purged and captured again every month.
-    .filter((url) => !listed.has(url) && !marks.isRemoved(url) && !marks.isHeld(url) && !exclusionOf(ours, url))
+    .filter((url) => !onList.has(listKey(url)) && !marks.isRemoved(url) && !marks.isHeld(url) && !exclusionOf(ours, url))
     .slice(0, limit)
     .map((url) => ({ url, name: hostOf(url), added: true }));
 }
@@ -174,6 +177,7 @@ export async function queueAddedReviews(db, { now = new Date() } = {}) {
       if (!/duplicate column/i.test(String(e?.message ?? e))) throw e;
     }
   }
+  const last = Number((await db.execute("SELECT COALESCE(MAX(id), 0) AS id FROM status_reviews")).rows[0].id);
   const r = await db.execute({
     sql: `INSERT OR IGNORE INTO status_reviews (batch, url, grp, current, proposed, agreed, reason, shot_key, verdicts, signals, created_at)
           SELECT ?, p.url, ?, 'delisted', 'relist', 0, ?, p.shot_key, '{}', NULL, ?
@@ -181,5 +185,25 @@ export async function queueAddedReviews(db, { now = new Date() } = {}) {
           WHERE ${ADDED_SQL("p")} AND p.status = 'live' AND p.shot_key IS NOT NULL`,
     args: [ADDED_BATCH, ADDED_GROUP, ADDED_REASON, now.toISOString()],
   });
-  return r.rowsAffected;
+  return r.rowsAffected - (await unask(db, last));
+}
+
+/**
+ * One open question about a site, whichever batch asks it (lib/reviews/store.mjs OPEN_CASE_SQL), and none about a
+ * site its verified owner removed or asked to remove. Of the rows queueAddedReviews has just written (after id
+ * `last`; nobody saw them yet) the ones against that go again, and a later night writes them once nothing is in the
+ * way. A row that was there before is never touched. Returns how many went.
+ */
+async function unask(db, last) {
+  const open = (await db.execute("SELECT id, batch, url FROM status_reviews WHERE status = 'pending'")).rows.map((r) => ({ id: Number(r.id), batch: String(r.batch), url: String(r.url) }));
+  const isNew = (r) => r.batch === ADDED_BATCH && r.id > last;
+  if (!open.some(isNew)) return 0;
+  const asked = new Set(open.filter((r) => !isNew(r)).map((r) => listKey(r.url)));
+  const marks = await ownerMarks(db, { fresh: true });
+  let gone = 0;
+  for (const r of open) {
+    if (!isNew(r) || !(asked.has(listKey(r.url)) || marks.isRemoved(r.url) || marks.isHeld(r.url))) continue;
+    gone += (await db.execute({ sql: "DELETE FROM status_reviews WHERE id = ? AND status = 'pending'", args: [r.id] })).rowsAffected;
+  }
+  return gone;
 }
