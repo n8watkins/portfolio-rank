@@ -32,7 +32,7 @@ The grader hand-off this replaced (2026-12-13) never ran in production; its `que
 Owner, 2026-12-13: "discovery should just be automatic unless there's a question that it's a portfolio, which you can have some condition for; then it goes to me for review."
 The condition is code, in `pipeline/discovery/confidence.mjs`, with its thresholds as named constants (no AI decides).
 
-- **Clearly a portfolio** when the page has all four of: a person's name (`pageOwner` in `check.mjs`: from the title, the main heading or an introduction such as "Hi, I'm Jane"; two capitalised words found only in the page's text are usually its menu and count only when the address has them), a role or technical words (`MIN_ROLE_WORDS`), work shown (at least `MIN_WORK_LINKS` project, demo or work link, a projects or work heading, or a resume), and a way to contact (an email link, a contact page or form, LinkedIn, a booking link, or contact words).
+- **Clearly a portfolio** when the page has all four of: a person's name (see "How a name is read"), a role or technical words (`MIN_ROLE_WORDS`), work shown (at least `MIN_WORK_LINKS` project, demo or work link, a projects or work heading, or a resume), and a way to contact (an email link, a contact page or form, LinkedIn, a booking link, or contact words).
   And none of: product, company or school words, a blog title, one project's page (`/projects/<name>`), a demo or template's own page, an unclear field (`other`), or a thin page (fewer than `MIN_TEXT_CHARS` characters of text, or a page built only by scripts).
   A page the rule could not read (a bot checkpoint, or a language it cannot read) is never clear: it always goes to the owner.
   The site becomes `approved`, decided by `rule:discovery-clear`.
@@ -98,7 +98,18 @@ The owner's rules of 2026-12-13, all in code (no AI decides):
   A page with a person's name that shows work (projects, a resume) is never dropped as `docs`.
 - **A page built by JavaScript is read as a browser draws it.**
   When the plain fetch sees almost nothing (under 600 characters, an empty app shell, or a default title over little text), the page is opened once more in a real browser (Chromium, through the nightly capture's renderer in `pipeline/render.mjs`) and judged on what it draws.
-  At most `render` pages a run are opened this way; past that, or if the browser cannot start, the plain fetch's verdict stands.
+  A page the word rules would drop (`no_portfolio_words`, `no_person_signal`) is opened too when it has a script and under 200 characters of text, because the plain fetch read little more than its title.
+  What the browser draws decides: a page that is not a portfolio then is dropped for good.
+  At most `render` pages a run are opened, and one that takes longer than 60 seconds is given up on.
+  When no browser saw a page that scripts draw (the run's pages are used up, no browser, an error, a bot checkpoint the plain fetch did not meet), or it drew nothing at all, neither the word rules nor the topic filter drops it for good on its title: it is dropped as `empty` (`script_page_unread`) and looked at again.
+  Every other page no browser saw keeps the plain fetch's verdict.
+  A redirect written in the page (a refresh tag or a script) is followed the same way, and the page it ends on is judged: a site is kept at that address, a platform such as LinkedIn is dropped for good, and an address the browser cannot open is `empty` (one that only keeps it waiting counts as not seen, as above).
+  A script can also show an address the server does not have (`/home` for the page at `/`), so on the same host the browser's address counts only when the server answers at it; else the site keeps the address the plain fetch ended on.
+  On github.io a path can be a site of its own, so there the browser's address also counts when the server gives no clear answer (429, 5xx or none).
+  Not covered: a redirect page with 200 characters of text or more that the word rules drop is not opened, and one that waits longer than about 15 seconds is judged as it stands.
+  An error page at the end of a redirect is judged by its words, since the renderer gives the first page's status.
+  An address on another host is kept without asking for it first.
+  A project page on github.io whose script shows the address of its account's home page is taken for that page, if there is one.
 - **A freelancer is not a company.**
   A page whose title names a person and says Portfolio or Freelance is not marked a product for "clients" or "let's work together".
   A page with no person's name and company words ("our team", "we build", "agency", and the same in Spanish, Portuguese, German, French and Italian) is dropped as `not_portfolio` (`company_no_person`), and menu words in those languages are never read as a name.
@@ -111,6 +122,38 @@ The owner's rules of 2026-12-13, all in code (no AI decides):
 
 The notes are kept on the site's seen-set row (`notes`, JSON) while the site is waiting, cleared or listed, and cleared when it is dropped.
 They are private: nothing public shows them yet.
+
+### How a name is read
+
+The name becomes the title of the list entry when a site is approved, so a wrong name is worse than none.
+A page whose name is not sure is read as having none, and its site goes to the owner's review ("no person's name").
+`pageOwner` in `pipeline/discovery/name.mjs` reads it by code from the title, the preview title, the headings, the first words, the description, the address and the copyright line.
+
+- **What can be a name:** two to five words with a capital, such as "Mira Tanaka" or "Ana de la Cruz Rojas", with their hyphens, apostrophes, accents and initials, or two to four Chinese or Korean characters on their own.
+  A word that is a role, a subject, a technology, or part of a page or a slogan is never part of one, in English and in the common languages ("Theme Maker", "Marine Geology", "Privacy Policy", "Meine Projekte").
+  Some of those words are names as well ("Dev", "Will", "Grant") and count beside a word that is only a name.
+- **What is taken off first:** a greeting or an introduction ("Hi, I'm", "Ich bin"), "portfolio" and words like it, also in front ("Portafolio Profesional de"), what the page is to its owner ("Nilo's Corner"), the ending of an address ("Nilo.dev"), and a nickname in quotes or brackets.
+- **One place is enough** for an introduction in a heading or the first words ("Hi, I'm Mira", and the same in about twenty other languages), where the name ends with its line, and for a full name the title starts with ("Mira Tanaka | Maps").
+  When the title's name could be a product or a slogan (four words or more, one word and initials, four Chinese characters, or a word with another meaning), the title has to say a role or "portfolio" too.
+  One that starts like a phrase ("Meet Tanaka", "My Tanaka") needs an introduction, the address or the copyright line.
+- **The main heading** is enough when the title names nobody ("Portfolio", "Software Engineer in Porto", "Vite App") or only one word beside a role ("Lantern | Portfolio"), when the address has a word of the name with four letters or more, or when the description or the end of the page repeats it.
+- **Anywhere else a second place has to give the name too:** an introduction, the other one of title and heading, the address or the copyright line.
+  That goes for a later part of the title, which a description with the name backs as well when the title says a role, and for a name among other words.
+  In the page's first words only the address counts, because two capitalised words there are usually the menu.
+- **One word** ("Nilo") counts when the page introduces its owner by it, or when the title says a role, "portfolio" or whose page it is and the address has the word.
+  As the title's first word it can be in the description, the copyright line or the end of the page instead.
+  When the description starts with a full name that begins with the word, or a heading is one, that is the name.
+- **Small letters and digits** ("mira tanaka", "nilo04") count only when the address has them, and the name is kept with capitals.
+- **Two names:** a full name the page introduces its owner by beats one in the title that nothing else repeats ("Copper Lantern | Web apps").
+  If the title says a role as well, a third place decides between the two, or the page has no name.
+
+A looser reading, `namesSomeone`, only helps decide which pages are kept.
+It takes two capitalised words in the title or the main heading, one word at the start of a title with a role or "portfolio" ("Nilo | Engineer"), or one after an introduction ("Hi, I'm Nilo").
+A page where it sees a name and `pageOwner` is not sure of one (`nameUnsure`) is not dropped for having no person, and is never clear by itself.
+
+On the 443 pages of the is-a.dev sample of 2026-12-24, 21 of the 213 that passed had a wrong name before these rules.
+With them 19 of the 21 are right and two are empty, and no page lost a right name.
+A site that was checked before them keeps the name it has until it is checked again: set its row back to `found` for that (not one added through `/add`, which has its own path).
 
 ## Sources
 
@@ -186,7 +229,7 @@ A key that is not a cap (the removed `screenRequests`, for one) is ignored.
 | `backMonths` | 2 | Older GitHub months a topic reads a run |
 | `hnBackThreads`, `hnShareThreads` | 1, 1 | Older Hacker News threads a run |
 | `recheck` | 200 | Rechecks reopened a run |
-| `render` | 150 | Pages opened in a real browser a run because a plain fetch saw almost nothing |
+| `render` | 200 | Pages opened in a real browser a run because a plain fetch saw almost nothing: about 182 in a run of 600 is-a.dev names (by a sample of 2026-12-24), not known for the other sources; 200 take about 6 minutes of the job's 90, 25 at the very most |
 | `reviewWaiting` | 25 (`REVIEW_WAITING_MAX`) | Discovery rows waiting for the owner on `/admin/review` at once |
 
 The day's pace of listing, `AUTO_LIST_PER_DAY` (150), is a constant in `confidence.mjs`, not a cap: the listing runs in the daily sync, not in this job.
