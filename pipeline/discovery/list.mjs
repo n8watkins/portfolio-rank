@@ -5,8 +5,9 @@
 // its place starts from its code score.
 //
 // Pace (owner, 2026-12-13: nothing spikes): at most AUTO_LIST_PER_DAY sites
-// the rule cleared a Pacific day, oldest first. Sites the owner confirmed on
-// /admin/review are not capped, and go first. While AUTO_LISTING is off
+// the rule cleared a Pacific day, oldest first, is-a.dev names after all the
+// others (owner, 2026-12-28). Sites the owner confirmed on /admin/review are
+// not capped, and go first. While AUTO_LISTING is off
 // (confidence.mjs), only those are listed and the rule's wait.
 //
 // Every run also puts back any `listed` row whose entry is missing from
@@ -33,7 +34,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ensureDiscoveryTables, settle } from "../../lib/discovery/sites.mjs";
+import { LAST_SOURCE, ensureDiscoveryTables, settle } from "../../lib/discovery/sites.mjs";
 import { listKey } from "../list-key.mjs";
 import { excludedUrl, readJson } from "../exclusions.mjs";
 import { quotaDay } from "../quota-day.mjs";
@@ -65,7 +66,7 @@ const homeFirst = (rows) => {
 
 /**
  * Pure: which rows to list now and what the files become.
- * `approved`: [{ key, url, name, decidedBy, firstSeen }] oldest first;
+ * `approved`: [{ key, url, name, decidedBy, source }] oldest first;
  * `listed`: rows already listed ([{ key, url, name }]); `listedToday`: how
  * many the rule's pace has used today.
  * Returns { list: rows to mark listed, restored, excludedRows, duplicates: the rule's rows whose
@@ -95,9 +96,11 @@ export function planDiscoveryAdditions({ approved, listed = [], listedToday = 0,
     take(r, at);
     restored.push(r);
   }
-  // The owner's confirmations first, then the rule's, oldest first, inside the day's pace.
+  // The owner's confirmations first, then the rule's, oldest first, inside the day's pace. LAST_SOURCE's go after all
+  // others; a site another source found too has that one's place.
   const owner = homeFirst(approved.filter((r) => r.decidedBy !== RULE_ACTOR));
-  const rule = homeFirst(approved.filter((r) => r.decidedBy === RULE_ACTOR));
+  const cleared = approved.filter((r) => r.decidedBy === RULE_ACTOR);
+  const rule = homeFirst([...cleared.filter((r) => r.source !== LAST_SOURCE), ...cleared.filter((r) => r.source === LAST_SOURCE)]);
   let room = Math.max(0, perDay - listedToday);
   for (const r of [...owner, ...rule]) {
     const at = placeOf(r.url);
@@ -139,6 +142,7 @@ const rowOf = (r) => ({
   url: String(r.url),
   name: r.name == null ? null : String(r.name),
   decidedBy: r.decided_by == null ? null : String(r.decided_by),
+  source: String(r.source),
 });
 
 /**
@@ -151,9 +155,9 @@ export async function listDiscovered(db, { dataDir, now = new Date(), dryRun = f
   await ensureDiscoveryTables(db);
   const decisions = dryRun ? { approved: 0, rejected: 0 } : await syncReviewDecisions(db, { now });
   const approved = (
-    await db.execute("SELECT CAST(id AS TEXT) AS k, url, name, decided_by FROM discovery_sites WHERE status = 'approved' AND url IS NOT NULL ORDER BY first_seen, id")
+    await db.execute("SELECT CAST(id AS TEXT) AS k, url, name, decided_by, source FROM discovery_sites WHERE status = 'approved' AND url IS NOT NULL ORDER BY first_seen, id")
   ).rows.map(rowOf);
-  const listed = (await db.execute("SELECT CAST(id AS TEXT) AS k, url, name, decided_by FROM discovery_sites WHERE status = 'listed' AND url IS NOT NULL")).rows.map(rowOf);
+  const listed = (await db.execute("SELECT CAST(id AS TEXT) AS k, url, name, decided_by, source FROM discovery_sites WHERE status = 'listed' AND url IS NOT NULL")).rows.map(rowOf);
   const file = (f) => path.join(dataDir, f);
   const plan = planDiscoveryAdditions({
     approved,

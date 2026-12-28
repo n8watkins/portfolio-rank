@@ -195,7 +195,7 @@ Each chain is a list of steps in the order they happen.
    Their review is the first gate.
 2. **The owner's confirmed relists go in first** (`sync-upstream.yml`, `pipeline/review-additions.mjs`).
    Sites you confirmed as portfolios on the review page that had left the list are added to `data/additions.json`.
-   Then the sites discovery cleared are added (`pipeline/discovery/list.mjs`): the ones you confirmed on the review page, and up to 150 a day that its code rule found clearly portfolios, oldest first (that part is off now; see "Discovery" below).
+   Then the sites discovery cleared are added (`pipeline/discovery/list.mjs`): the ones you confirmed on the review page, and up to 150 a day that its code rule found clearly portfolios, oldest first with is-a.dev names last (that part is off now; see "Discovery" below).
    Outside a discovery week it finds no new ones.
 3. **Our list is rebuilt** (`sync-upstream.yml`, `pipeline/generate_feed.py`).
    It is the community list, minus our exclusions, plus our additions, plus every site already on our list that the community list dropped (see "The community list drops a site" below).
@@ -659,7 +659,7 @@ Its tables and old rows stay until you approve a cleanup (docs/TOOLS.md "The old
 Finding portfolios beyond the community list.
 It runs for one week at a time, set in `lib/discovery/trial-week.mjs`; the last was 2026-12-14 through 2026-12-20, so today it finds nothing new.
 A new week is a code change and a release, on the owner's word.
-Off until the release after v0.36.0: checking the is-a.dev names last (steps 2 and 3), keeping a site once, at the address nearest its home page, also when its addresses are found in different runs (step 3), looking at every waiting site (step 4) and comparing with the list by site (step 5).
+Off until the first release with #470 in it (v0.36.1 does not have it): checking and listing the is-a.dev names last (steps 2, 3 and 5), keeping a site once, at the address nearest its home page, also when its addresses are found in different runs (step 3), looking at every waiting site (step 4) and comparing with the list by site (step 5).
 
 1. **The daily run.**
    `discover.yml` has a daily schedule at 14:00 Pacific (22:00 UTC), but the job runs only when the repository variable `DISCOVERY_SCHEDULE` is `on`.
@@ -688,7 +688,7 @@ Off until the release after v0.36.0: checking the is-a.dev names last (steps 2 a
    Anything unclear goes to the owner's review page with the reasons, at most 25 waiting at once; "Add to the list" clears it, "Leave it off" drops it for good.
    A site its owner removed from PortfolioRank is dropped for good.
 5. **Listing** (`sync-upstream.yml`, `pipeline/discovery/list.mjs`, in the daily sync; see "A new site" step 2).
-   Cleared sites go into `data/additions.json`: the owner's at once, the rule's at most 150 a day, oldest first.
+   Cleared sites go into `data/additions.json`: the owner's at once, the rule's at most 150 a day, oldest first, with is-a.dev names last (owner, 2026-12-28).
    The rule's part is off since 2026-12-21 (`AUTO_LISTING` in `confidence.mjs`): the sites it clears wait, and only the owner's are listed.
    A site on the list is not listed again at another address: what the rule cleared is dropped, and an address the owner confirmed waits until the other one has left the list.
    A site that was taken off stays off at every address, except one the owner confirmed: that one is kept out only when it was itself taken off, or when the person whose site it is asked for that.

@@ -229,6 +229,23 @@ test("listing plan: the owner's confirmations first and uncapped, then the rule'
   assert.deepEqual(back.added.map((a) => a.url), ["https://s7.dev/"]);
 });
 
+test("listing plan: is-a.dev names go after every other source's in the day's pace, and the owner's are not held back", () => {
+  const r = (url, source, decidedBy = RULE_ACTOR) => ({ key: url, url, name: null, decidedBy, source });
+  const [jane, sam, ali] = ["https://jane.is-a.dev/", "https://sam.is-a.dev/", "https://ali.is-a.dev/"];
+  const [one, two] = ["https://one.dev/", "https://two.dev/"];
+  const rows = [r(jane, "is-a-dev"), r(one, "github"), r(sam, "is-a-dev"), r(two, "hn")];
+  assert.deepEqual(planned(rows, { perDay: 2 }), { list: [one, two], added: [one, two] });
+  assert.deepEqual(planned(rows, { perDay: 3 }), { list: [one, two, jane], added: [one, two, jane] });
+  assert.deepEqual(planned(rows, { perDay: 9 }).list, [one, two, jane, sam]);
+  // By the source, not the address: one that GitHub found has its usual place.
+  assert.deepEqual(planned([r(jane, "is-a-dev"), r(ali, "github")], { perDay: 1 }).list, [ali]);
+  // Confirmed by the owner: listed at once, also when the day has no room.
+  assert.deepEqual(planned([r(one, "github"), r(jane, "is-a-dev", OWNER)], { perDay: 0 }).list, [jane]);
+  // One site from both: it has the other source's place, and is still listed at its home page.
+  const [home, about] = ["https://alexkim.dev/", "https://alexkim.dev/about"];
+  assert.deepEqual(planned([r(home, "is-a-dev"), r(about, "github"), r(two, "hn")], { perDay: 1 }), { list: [home], added: [home], duplicates: [about] });
+});
+
 test("listing plan: a site without a person's name is called by its domain, not its whole address", () => {
   const p = planDiscoveryAdditions({ approved: [{ key: "1", url: "https://www.s1.dev/me", name: null, decidedBy: OWNER }], additions: [], excluded: [], feed: [] });
   assert.deepEqual(p.added, [{ name: "s1.dev", url: "https://www.s1.dev/me", source: DISCOVERY_SOURCE }]);
@@ -337,6 +354,21 @@ test("listing: at most the day's pace, oldest first; the next day carries on; fi
     ["https://s4.dev/", NEXT_DAY.toISOString()],
   ]);
   assert.equal((await seen(db, "https://s5.dev/")).reason, "excluded");
+});
+
+test("listing: an is-a.dev name found first waits while other sources fill the day, and is listed when a place is left", async () => {
+  const db = await freshDb();
+  const [jane, one, two] = ["https://jane.is-a.dev/", "https://one.dev/", "https://two.dev/"];
+  await pending(db, [one, two].map((url) => ({ url })));
+  await pending(db, [{ url: jane }]);
+  await db.execute({ sql: "UPDATE discovery_sites SET source = 'is-a-dev', first_seen = '2026-12-01T00:00:00.000Z' WHERE id = ?", args: [BigInt(seenKey(jane))] });
+  await route(db, { now: NOW });
+  const dir = dataDir();
+  const status = async () => Promise.all([jane, one, two].map(async (u) => (await seen(db, u)).status));
+  assert.equal((await listDiscovered(db, { dataDir: dir, now: NOW, perDay: 2 })).waiting, 1);
+  assert.deepEqual(await status(), ["approved", "listed", "listed"]);
+  assert.equal((await listDiscovered(db, { dataDir: dir, now: NEXT_DAY, perDay: 2 })).listed, 1);
+  assert.deepEqual(await status(), ["listed", "listed", "listed"]);
 });
 
 test("listing paused: the rule's sites wait as approved, and the owner's confirmations are still listed", async () => {

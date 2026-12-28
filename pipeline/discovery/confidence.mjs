@@ -4,7 +4,7 @@
 // then it goes to me for review"). No AI decides.
 //
 // A site that is clearly a portfolio is listed by itself (at most
-// AUTO_LIST_PER_DAY a day, oldest first: pipeline/discovery/list.mjs),
+// AUTO_LIST_PER_DAY a day, in the order pipeline/discovery/list.mjs says),
 // measured nightly like every listed site and starts from its code score.
 // Anything with a question goes to the owner's review queue (/admin/review)
 // with the reasons it was unsure.

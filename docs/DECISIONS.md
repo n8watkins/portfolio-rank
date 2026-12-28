@@ -165,6 +165,9 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
 - **is-a.dev names are checked last** (owner, 2026-12-24: "Yes, put them last"). Status: building (#470).
   A discovery run checks every other source's sites first, and is-a.dev names take only the places left of its 600 pages.
   Why: about 14,000 names arrive in one read, so in one shared line they would hold up everything found after them for about 23 runs.
+- **is-a.dev names are listed last too** (owner, 2026-12-28: "Put is-a.dev last"). Status: building (#470).
+  Of the sites the rule cleared, those from every other source take the day's 150 places first, and is-a.dev names only the places left.
+  It matters once automatic listing is on; the ones the owner confirms are listed at once, as before.
   Places in the review queue and in the day's 150 listings still go by the date a site was found.
 - **Discovery keeps and lists each site once** (agent, 2026-12-24). Status: building (#470).
   Addresses are compared by site (`pipeline/discovery/known.mjs`) with what discovery already keeps, with the list and with what was taken off it, when a site is checked and again when it is listed.

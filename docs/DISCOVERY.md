@@ -47,7 +47,7 @@ The condition is code, in `pipeline/discovery/confidence.mjs`, with its threshol
 - **Anything else** gets a row on the owner's review page (`status_reviews`, batch `discovery`, group "Found by discovery, not clearly a portfolio") with the reasons it was unsure, at most `REVIEW_WAITING_MAX` waiting at once; the rest stay `pending` until he has decided some.
   "Add to the list" makes it `approved`, decided by him; "Leave it off" drops it as `not_portfolio`, and discovery never suggests it again.
 - **Listing** (`list.mjs`, in `sync-upstream.yml` after the owner's relists): every `approved` site goes into `data/additions.json` as `{ name, url, source: "discovery" }` and into `feed.json`, and its row becomes `listed` with the time.
-  The sites the owner confirmed go first and are not capped; the rule's are listed oldest first, at most `AUTO_LIST_PER_DAY` (150) a Pacific day.
+  The sites the owner confirmed go first and are not capped; the rule's are listed oldest first with is-a.dev names last (owner, 2026-12-28), at most `AUTO_LIST_PER_DAY` (150) a Pacific day.
   The rule's listing is paused since 2026-12-21 (`AUTO_LISTING` in `confidence.mjs`): its sites stay `approved` and wait, and only the owner's confirmations are listed.
   From there it is like any listed site: the roster sync adds it, the nightly capture measures it, and its place starts from its code score; people's votes move it from there.
   A site an exclusion keeps out (`data/excluded.json`) is never listed and is dropped as `excluded`; one already on the list is marked `listed` without a new entry and uses no place in the day's pace.
@@ -161,7 +161,9 @@ The 15,800 or so already waiting take about 27 runs, and whatever the other sour
 The cost: is-a.dev waits for as long as the others fill every run; if that lasts, keep it 100 places a run.
 The run's summary says how many of the `found` sites are is-a.dev names.
 A site keeps the source that found it first, so an is-a.dev address that another source finds later, or that another site leads to, still waits with the is-a.dev names.
-Only the check has this order: names that passed wait for the owner's review, and for the day's listings, by the date they were found, like any other site.
+The listing has the same order (owner, 2026-12-28): the sites the rule cleared from other sources take the day's places first, oldest first, and is-a.dev names the places left.
+A site that another source's row also leads to has that row's place, and the ones the owner confirmed are listed at once, whatever their source.
+Only the owner's review has no such order: names that passed wait for it by the date they were found, like any other site.
 
 ## The seen-set
 
@@ -256,6 +258,6 @@ Run it twice on the same file: the second run reads the same addresses and the s
 
 `tests/discovery.test.mjs`: normalize, the seen-check, settle and rechecks, the filter on fixtures for each field (developer, video editor, motion designer, project manager, designer, data analyst, QA, a Spanish page, a blog, a photographer), the code checks (templates as notes, a video editor with only a Vimeo, the English-version signals), the notes kept through the route and the retired reasons refused, the notes column added to an older table, the sources' planning, is-a.dev with a stand-in GitHub (first read, names added since, 300 files or more, a tree cut short, skipped names) and its names checked last (and counted in the run's summary), the watermark, old screen rows staying inert, the pilot import's verdicts, and one whole run with stand-ins for every source and page.
 
-`tests/discovery-listing.test.mjs`: the joining rule (each signal on its own), the trial tag (which sites get it, and that it survives the route and the listing and stays out of the public files), the route (clear, unsure with reasons, the review queue's size, the owner's decisions, `/add` rows left alone, a clear site behind many unsure ones), the listing (the owner's first, the day's pace, oldest first, each site once, exclusions by site and the owner's word for one address, a lost entry written again), the review page's words for a discovery row, the trial report, and the cleanup (dry run, removal through the review queue with Undo, held rows, restore).
+`tests/discovery-listing.test.mjs`: the joining rule (each signal on its own), the trial tag (which sites get it, and that it survives the route and the listing and stays out of the public files), the route (clear, unsure with reasons, the review queue's size, the owner's decisions, `/add` rows left alone, a clear site behind many unsure ones), the listing (the owner's first, the day's pace, oldest first, is-a.dev names last, each site once, exclusions by site and the owner's word for one address, a lost entry written again), the review page's words for a discovery row, the trial report, and the cleanup (dry run, removal through the review queue with Undo, held rows, restore).
 `tests/discovery-known.test.mjs`: when an address is a site we already have, however it is spelled, and one site found under several addresses kept once: whichever is checked first, its home page before its other pages, across runs, after a run stopped halfway through a move, and when it was listed or taken off while it waited.
 `tests/owner-same-site.test.mjs` checks that the route drops a site its owner removed and waits on a held one.

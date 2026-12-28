@@ -37,7 +37,7 @@ On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it i
 3. **Tidy the waiting list.** 44 sites already marked wrong are still in it.
 4. **Refresh `OWNER-TODO.md`**, which is out of date.
 5. **is-a.dev as a source, and ideas for a subdomain of our own.**
-   - The source is built and merged (#457), and its names are checked last (owner, 2026-12-24).
+   - The source is built and merged (#457), and its names are checked last (owner, 2026-12-24) and listed last (owner, 2026-12-28).
      It has not yet run against GitHub's live API, and discovery is still off.
    - The owner has the private page of 500 names (Part B of `docs/NEXT-SUBDOMAINS.md`).
      Left: count how many of the names are already in our waiting list, which needs the production database.
@@ -55,8 +55,6 @@ On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it i
 
 - Listing the first 50 of the 597 approved sites, each one checked, then more in batches.
 - A project-quality test: AI rates the projects on about 50 portfolios, and the owner marks which are good. Give the cost first.
-- Whether is-a.dev names the rule clears also go last in the day's 150 listings.
-  Today the oldest found goes first, so they would be listed before sites found later; decide before automatic listing is turned on.
 - Our own subdomain: buying a domain, changing DNS and building any of it.
 - Turning discovery or automatic listing on, any delete, and any production switch.
 - Submissions #2, #4 and #7.

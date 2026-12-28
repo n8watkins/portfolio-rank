@@ -32,7 +32,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createClient } from "@libsql/client";
-import { addFound, ensureDiscoveryTables, adoptRedirects, keptUrls, queue, reopenDue, seenKey, seenMany, settle } from "../../lib/discovery/sites.mjs";
+import { LAST_SOURCE, addFound, ensureDiscoveryTables, adoptRedirects, keptUrls, queue, reopenDue, seenKey, seenMany, settle } from "../../lib/discovery/sites.mjs";
 import { siteKeyOf } from "../../lib/grader/url.mjs";
 import { DISCOVERY_WEEK, weekOpen } from "../../lib/discovery/trial-week.mjs";
 import { asKnown, depth, siteScope } from "./known.mjs";
@@ -208,9 +208,6 @@ export function keepOnce(passed, { known, kept, hasRow }) {
   }
   return { keep, duplicates };
 }
-
-/** The source whose rows are checked last (owner, 2026-12-24): is-a.dev's thousands of names arrive at once. */
-const LAST_SOURCE = "is-a-dev";
 
 /** Stage 3's rows, at most `limit`: every other source's, oldest first, then LAST_SOURCE's in the places left. */
 export async function foundRows(db, limit) {

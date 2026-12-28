@@ -48,7 +48,7 @@ A cloud session reads `docs/NEXT-CLOUD.md` first.
 ## Part A: add the source (done in #457)
 
 Kept for reference; `docs/DISCOVERY.md` says how it works now, including two differences from this plan.
-The order in the queue was decided later: is-a.dev names are checked last (owner, 2026-12-24).
+The order in the queue was decided later: is-a.dev names are checked last (owner, 2026-12-24) and listed last (owner, 2026-12-28).
 
 Goal: discovery reads is-a.dev names into its waiting list, and nothing is listed by this change.
 
