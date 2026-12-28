@@ -42,20 +42,14 @@ On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it i
    - The owner has the private page of 500 names (Part B of `docs/NEXT-SUBDOMAINS.md`).
      Left: count how many of the names are already in our waiting list, which needs the production database.
    - The owner has the recommendation on our own subdomain too (Part C), with three names to choose from.
-   - Before any is listed, fix how discovery reads the person's name: it was wrong on about 1 in 10 of the sites the rule cleared.
-   - Open the pages that are dropped on their title alone because scripts draw the rest: 20 of the 184 dropped in the sample.
+   - Before any is listed, merge the two fixes the sample led to: #485 (the person's name was read wrongly on about 1 in 10 of the sites the rule cleared) and #486 (35 of the 184 dropped had little more than a title to go by, because scripts draw the page).
 6. **Look for sites the old code may have lost in the trial week.**
    - A site found under two addresses in one run could be dropped under both, as `duplicate`.
    - `scripts/discovery-decisions.mjs` lists what was dropped, with the reason; a person has to look, because true duplicates look the same there.
 7. **Someone who adds a site on /add that discovery found but never checked gets no check.**
-   - `app/api/add/route.ts` answers "already added" for any site in discovery's table that is not dropped, about 15,800 unchecked ones today.
-   - The site is not captured that night either (`pipeline/added.mjs` takes only sites added through /add), although its page says so.
-   - A changed condition is not enough: `addPending` in `lib/discovery/sites.mjs` leaves such a row as it is.
-8. **Two smaller faults in discovery, found in a review on 2026-12-24.**
-   - `pipeline/discovery/check.mjs` keeps the address a page's script moved to, even when the server has no page there.
-     The health check then gets an error 404.
-   - `scripts/discovery-trial-cleanup.mjs --restore` clears every held site without saying who cleared it, so the listing takes them all as confirmed by the owner.
-     Fix this before anyone runs it.
+   #487 fixes it: review and merge it.
+8. **Fix `scripts/discovery-trial-cleanup.mjs --restore` before anyone runs it.**
+   It clears every held site without saying who cleared it, so the listing takes them all as confirmed by the owner.
 
 ### Waits for the owner's yes
 

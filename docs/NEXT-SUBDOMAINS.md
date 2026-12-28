@@ -2,7 +2,8 @@
 
 A prompt for the next agent, written 2026-12-23.
 All three parts are done.
-Left: one count, which needs the production database (see Part B), and two fixes in `pipeline/discovery` (see the end).
+Left: one count, which needs the production database (see Part B).
+The two faults the sample showed in `pipeline/discovery` have pull requests of their own, #485 and #486.
 A cloud session reads `docs/NEXT-CLOUD.md` first.
 
 ## What the owner asked for
@@ -37,9 +38,10 @@ A cloud session reads `docs/NEXT-CLOUD.md` first.
 - Claude then looked at the pictures and text one by one.
   206 of the 213 cleared sites are portfolios, and so are about 70 of the 100 unclear ones.
   About 15 of the 184 dropped were dropped wrongly.
-- 20 more of the dropped ones were never really seen: scripts draw the page, and the checks read only its title (`needsBrowser` in `pipeline/discovery/check.mjs` does not send them to the browser).
+- 35 of the 184 dropped had little more than a title to go by, because scripts draw the page.
+  #486 opens such pages in the browser.
 - About 1 in 10 of the cleared sites had its owner's name read wrongly: a job title taken as a name, or a name cut short.
-  Fix that before any of them is listed.
+  #485 fixes that, and has to be merged before any of them is listed.
 - 42 of the 14,050 names are on our list or were taken off it.
   Overlap with our own waiting list was not checked.
 
@@ -123,5 +125,4 @@ Buying a domain, changing DNS and building any of it each wait for the owner's y
 
 - Read `CLAUDE.md`, `docs/DISCOVERY.md` and `docs/DECISIONS.md` first.
 - The count writes nothing.
-- The two fixes in `pipeline/discovery` (names read wrongly, and pages drawn by scripts that are never opened) each get their own branch, worktree and pull request.
 - Load each site gently: robots.txt first, one visit per site, as discovery already does.
