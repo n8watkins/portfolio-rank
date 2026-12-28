@@ -21,8 +21,9 @@
 // request refreshes them (docs/BOTS-AND-SEO.md: a crawler visits a long-tail page once in
 // days, so a five-minute copy almost always missed and re-rendered for 300 to 400 ms of
 // CPU). They are purged by tag when their data changes (CachedPages.purgeTags in
-// worker/index.ts, lib/edge-purge.ts): a profile when its owner hides, shows or removes
-// it, every profile after the end-of-day run, the blog when a post is published,
+// worker/index.ts, lib/edge-purge.ts): a profile when /add or a free tool checks its site
+// (once more by the hourly job when that added the site) or its owner hides, shows or
+// removes it, every profile after the end-of-day run, the blog when a post is published,
 // unpublished or its scheduled time arrives. Their query string is dropped from the key,
 // so ?utm_source= and random parameters can't force a render.
 //

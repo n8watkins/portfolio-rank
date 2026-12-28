@@ -4,10 +4,12 @@ import { StatusReviewQueue, type Review } from "@/components/admin/StatusReviewQ
 import { requireAdmin } from "@/lib/admin";
 import { db, ensureSchema } from "@/lib/db";
 import { listReviews } from "@/lib/reviews/store.mjs";
+import { deletedPictureKeys } from "@/lib/deleted-pictures.mjs";
 import { phoneMissingKeys } from "@/lib/shots";
 import { reviewAutoApplyEnabled } from "@/lib/reviews/flag";
 import { ProblemReports, type ReportedSite } from "@/components/admin/ProblemReports";
 import { listReports } from "@/lib/problem-reports/store.mjs";
+import { siteUrl } from "@/lib/site";
 
 // /admin/review: status changes a re-check proposes (lib/reviews/store.mjs),
 // one row per site whose listed or ranked state would change, with its fresh
@@ -30,8 +32,11 @@ export default async function AdminReviewPage() {
   await ensureSchema();
   const lists = (await listReviews(db())) as { pending: Review[]; autoApplied: Review[]; decided: Review[] };
   // Captures with no phone view: the queue says so instead of showing a phone frame (lib/shot-url.ts withoutPhone).
-  const noPhone = await phoneMissingKeys([...lists.pending, ...lists.autoApplied, ...lists.decided].map((r) => r.shotKey ?? "")).catch(() => new Set<string>());
-  const mark = (rows: Review[]) => rows.map((r) => (r.shotKey && noPhone.has(r.shotKey) ? { ...r, phoneMissing: true } : r));
+  const keys = [...lists.pending, ...lists.autoApplied, ...lists.decided].map((r) => r.shotKey ?? "");
+  // And captures deleted because the site stayed hidden (lib/deleted-pictures.mjs): the row shows none.
+  const [noPhone, gone] = await Promise.all([phoneMissingKeys(keys).catch(() => new Set<string>()), deletedPictureKeys(db(), keys).catch(() => new Set<string>())]);
+  const mark = (rows: Review[]) =>
+    rows.map((r) => (r.shotKey && gone.has(r.shotKey) ? { ...r, shotKey: null } : r.shotKey && noPhone.has(r.shotKey) ? { ...r, phoneMissing: true } : r));
   const [pending, autoApplied, decided] = [mark(lists.pending), mark(lists.autoApplied), mark(lists.decided)];
   // Visitors' "Report a problem" notes, grouped by site (lib/problem-reports/store.mjs).
   const reports = (await listReports(db())) as { open: ReportedSite[]; handled: ReportedSite[] };
@@ -51,7 +56,7 @@ export default async function AdminReviewPage() {
           </span>
         )}
       </AdminHeader>
-      <ProblemReports open={reports.open} handled={reports.handled} />
+      <ProblemReports open={reports.open} handled={reports.handled} origin={siteUrl()} />
       <StatusReviewQueue pending={pending} autoApplied={autoApplied} decided={decided} shotsBase={process.env.SHOTS_BASE_URL ?? null} />
     </>
   );

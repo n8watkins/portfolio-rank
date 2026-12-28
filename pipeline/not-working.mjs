@@ -7,11 +7,14 @@
 // One ladder for every failed health check: a site that does not answer (the
 // name does not resolve, nothing answers, TLS fails, an HTTP error), one that
 // answers with the wrong thing (a parked or for-sale page, a blank page, a
+// gambling, adult or pill-shop page of whoever has the address now, a
 // redirect to a social profile, a blocked capture of a site that never had a
 // good one) and a duplicate of another entry. It leaves the AI's work at once,
-// and the site itself a day later if it still fails. Nothing is deleted on
-// the way: the row, the grade, the votes, the ratings and the screenshots
-// stay, so a site that passes again comes back exactly as it was. Nobody is
+// and the site itself a day later if it still fails. Nothing is deleted when
+// it is hidden: the row, the grade, the votes, the ratings and the screenshots
+// stay, so a site that passes again comes back exactly as it was. After 30
+// days hidden its pictures are due to go (./hidden-pictures.mjs; deleting is
+// off, in code), and a site back after that is captured again. Nobody is
 // emailed about it and nothing goes to the owner's review queue.
 //
 //   live --first failed check--> failing (health 'suspect', stage 1):
@@ -96,8 +99,10 @@ export const CONFIRM_WEAK_AFTER_MS = 7 * DAY;
  * server's default page, a host's placeholder, a maintenance page, an app's
  * error page: temporary by nature) and "does not load (the browser's error
  * page)" (our browser's own view). A parking lander ("parking page: ...",
- * "parking phrase: ...") and a forward to a gambling site ("redirects to X, a
- * gambling site") stay positive evidence: the next day.
+ * "parking phrase: ..."), a forward to a gambling site or a parking feed
+ * ("redirects to X, a gambling site", "..., a parking page") and somebody
+ * else's spam at the address itself ("taken over: ...", pipeline/gate.mjs
+ * takenOver) stay positive evidence: the next day.
  */
 export const WEAK_VERDICT = /^(renders blank|capture blocked: |redirects to \S+, not a portfolio|duplicate of |not the site: |does not load \(the browser's error page\))/;
 /** The wait from the first failure to the confirming re-check, for a failure with `reason`. */

@@ -70,6 +70,26 @@ test("tied ELO sites keep one order (by address), so the cached pool and /top ag
   assert.deepEqual((await eloOrder(10)).map((r) => r.url), [...sites].sort());
 });
 
+test("an equal ELO shares a place, on the board and past its last row", async () => {
+  const sites = rosterSites(6).map((p) => p.url).sort();
+  const elos = [1600, 1550, 1550, 1550, 1500, 1500];
+  await db().execute("DELETE FROM ratings");
+  for (const [i, url] of sites.entries()) await db().execute({ sql: "INSERT INTO ratings (url, elo, votes) VALUES (?, ?, 3)", args: [url, elos[i]] });
+  const rows = (await loadLeaderboard(100)).rows;
+  assert.deepEqual(rows.map((r) => [r.rank, r.tied, r.sharedBy]), [[1, false, 1], [2, true, 3], [2, true, 3], [2, true, 3], [5, true, 2], [5, true, 2]]);
+  // Cut inside a tie: the rows shown still count all of it.
+  assert.deepEqual((await eloOrder(2)).map((r) => [r.rank, r.tied, r.sharedBy]), [[1, false, 1], [2, true, 3]]);
+});
+
+test("the board's vote count is the votes that count, not every row of the vote log", async () => {
+  const [a, b] = rosterSites(2).map((p) => p.url);
+  const vote = (i, type) => db().execute({ sql: "INSERT INTO votes (winner, loser, pair_key, rater_type, rater_id) VALUES (?, ?, ?, ?, ?)", args: [a, b, `count-${i}`, type, `${type}:${i}`] });
+  for (const [i, type] of ["human", "human", "anon", "anon", "anon", "ai"].entries()) await vote(i, type);
+  // Kept an hour (lib/leaderboard.ts countedVotes): read it fresh.
+  await db().execute("DELETE FROM cache WHERE k LIKE '%counted-votes%'");
+  assert.equal((await loadLeaderboard(10)).totalVotes, 2);
+});
+
 test("the home page reads /top's order in each flag state, never hides a database error, and caches its pool", () => {
   const src = fs.readFileSync(new URL("../lib/home.ts", import.meta.url), "utf8");
   const has = (re, msg) => assert.ok(re.test(src), msg);
@@ -78,4 +98,6 @@ test("the home page reads /top's order in each flag state, never hides a databas
   assert.ok(!/rankedSites\([^)]*\)\.catch|eloOrder\([^)]*\)\.catch/.test(src), "an error is not turned into an empty board");
   assert.ok(!/gradedPool/.test(src), "never the AI grade's order");
   has(/cached<\{ sites: PoolSite\[\]; total: number \}>\("home", `pool:/, "the pool is cached");
+  // The cache is an hour old at most; the count in the hero is read now, from the row /top counts.
+  has(/ranked: tiersShown\(\) \? \(meta\?\.n \?\? ranked\) : null/, "the hero counts what /top and the Live card count");
 });

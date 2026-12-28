@@ -63,7 +63,7 @@ async function backfillSite(browser, row) {
   let desktopView;
   let phoneView;
   let pageText = "";
-  const gate = await httpGate(row.url);
+  const gate = await httpGate(row.url, { name: row.name });
   if (gate.status !== "live") {
     desktopView = phoneView = failedView(`gate: ${gate.status} (${gate.reason})`.slice(0, 200));
   } else {

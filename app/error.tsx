@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { EdgePage, primaryButton, secondaryButton } from "@/components/EdgePage";
 import { reportError } from "@/lib/error-reporting";
+import { ROUTES } from "@/lib/nav";
 
 export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => reportError(error), [error]);
@@ -17,7 +18,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
           <button type="button" onClick={reset} className={primaryButton}>
             Try again
           </button>
-          <Link href="/" className={secondaryButton}>
+          <Link href={ROUTES.browse ?? "/browse"} className={secondaryButton}>
             Browse portfolios
           </Link>
         </>

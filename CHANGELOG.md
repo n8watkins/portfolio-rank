@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.36.2 - 2026-12-28
+
+### Fixed
+
+- If we had already found your portfolio, adding it now runs its checks and puts it in line to be measured, and its page says where it stands.
+
+## 0.36.1 - 2026-12-27
+
+### Fixed
+
+- A few portfolios that never got a screenshot, because our nightly check misread them, now get one.
+- Ticking Cloudflare's box no longer loses your vote, sign-in link or newsletter sign-up, the sign-in window fits a phone held sideways, and it says that GitHub shares your email addresses too.
+
+## 0.36.0 - 2026-12-25
+
+### Fixed
+
+- The claim page now fits a phone, and My profile lists the sites you have claimed.
+- Polls keep their totals after a reload, a face-off fits a laptop screen without scrolling, and sites with equal votes share a place.
+- Buttons lead where they say, and the pages about adding a site, removals and grading say what is true today.
+- Going back from a portfolio keeps your place in Browse, and the privacy page now covers signing in with email.
+- A portfolio's page says how it got its place whatever its tier, your claim page can check your site again right away, and the privacy page covers adding a portfolio.
+
+## 0.35.0 - 2026-12-24
+
+### Fixed
+
+- A portfolio whose address now shows someone else's gambling or spam page leaves the list on its own.
+
 ## 0.34.0 - 2026-12-23
 
 ### New

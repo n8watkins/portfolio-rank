@@ -102,6 +102,10 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
   Low portfolio signals alone never pool, hide or queue a site (the orchestrator's default from the evidence, flagged to the owner as his to overrule): dustinbrett.com reads 0 of 6 and all 15 low-signal sites of 2026-11-23 load and were graded portfolios; the site stays listed, recorded as one the code could not read.
   What reaches the owner's review now is only a judgment call: a model's "not a portfolio" on a site accepted before (or one the code disputes), an address-rule hold, a visitor's report, and a first-time bot wall; rows whose reason no longer holds close by themselves.
   Why: his review queue held 46 rows on 2026-11-23 and none needed his judgment (42 low-signal rows, 27 of which measured 2 to 6 of 6 again days later and were never closed; 4 bot-wall rows, 2 stale).
+- **A hidden site keeps its pictures for 30 days, then they are deleted** (owner, 2026-12-23). Status: building; the nightly job only lists the sites, and deleting stays off in code until the owner approves that list.
+  Counted from the day the site was hidden; its address, name, reason, dates, votes and ratings stay, checks go on to day 90, and a site that comes back gets new pictures.
+  Duplicates and sites waiting for the owner's review keep the older rule: their pictures go with their row (`pipeline/hidden-pictures.mjs`).
+  Why: a dead site's pictures were kept for about 120 days, and nothing shows them after the first day.
 - **The address rule reads the address a site ends at too** (coordinator, 2026-11-23, from the 312-site benchmark). Status: building (`feat/temporary-pool-and-archive`).
   The host rule runs on the listed address and on the final address after redirects (the health check's `final_url`, else the capture's), under the same ladder, record and limits: git.id.au, which forwards to a GitHub profile, is caught; a custom domain that forwards to its own `github.io` site is not.
 - **A site that stops working leaves the AI's work at once and the site a day later** (owner, 2026-11-16: "I don't want the AI to waste a comparison if we're comparing it against something that's lost"; "if it's not working, it's not in the profile, it's not available for people to search for"; "we're not going to tell the site owner"). Status: building (this PR).
@@ -158,6 +162,19 @@ Each entry says who decided ("owner" for Nathan, "agent" for a technical choice 
 - **At most 150 found sites join the list a day, oldest first** (owner, 2026-12-13; the agent first proposed 50). Status: building (#387).
   The owner's own confirmations are not capped.
   Why: the nightly capture takes new sites before its 150 re-captures and the speed check warms 400 a day, and the whole list was re-measured in one go on 2026-12-09, so 150 a day stays inside what they do, and the pilot's clear sites (about 2,300) come in over about two and a half weeks instead of in one night.
+- **is-a.dev names are checked last** (owner, 2026-12-24: "Yes, put them last"). Status: building (#470).
+  A discovery run checks every other source's sites first, and is-a.dev names take only the places left of its 600 pages.
+  Why: about 14,000 names arrive in one read, so in one shared line they would hold up everything found after them for about 23 runs.
+- **is-a.dev names are listed last too** (owner, 2026-12-28: "Put is-a.dev last"). Status: building (#470).
+  Of the sites the rule cleared, those from every other source take the day's 150 places first, and is-a.dev names only the places left.
+  It matters once automatic listing is on; the ones the owner confirms are listed at once, as before.
+  Places in the review queue still go by the date a site was found.
+- **Discovery keeps and lists each site once** (agent, 2026-12-24). Status: building (#470).
+  Addresses are compared by site (`pipeline/discovery/known.mjs`) with what discovery already keeps, with the list and with what was taken off it, when a site is checked and again when it is listed.
+  Of a site's waiting addresses the one nearest its home page is listed, the owner's confirmation before the rule's.
+  While a site is on the list, another address that the rule cleared is dropped, and one the owner confirmed waits until the listed one has left.
+  A site that was taken off stays off at every address, except one the owner confirmed: that one is kept out only when it was itself taken off, or when the person whose site it is asked for that.
+  Why: a site found under two addresses could be dropped under both, listed twice, or come back after it was taken off.
 
 ## Grading
 

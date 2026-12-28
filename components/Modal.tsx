@@ -52,9 +52,9 @@ export function Modal({
   title: React.ReactNode;
   description?: React.ReactNode;
   children?: React.ReactNode;
-  /** Extra classes for the panel, e.g. text alignment. */
+  /** Extra classes for the panel, e.g. text alignment. Its padding is --pad. */
   className?: string;
-  /** "sm" for a short question or form; "xl" for a detail view (an image with its editor), which scrolls inside on short screens. */
+  /** "sm" for a short question or form; "xl" for a detail view (an image with its editor). Both scroll inside on a screen that is too short for them. */
   size?: "sm" | "xl";
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -105,29 +105,35 @@ export function Modal({
         if (e.target === e.currentTarget && pressedOnBackdrop.current) onCloseRef.current();
       }}
       onKeyDown={(e) => e.stopPropagation()}
-      className={`modal m-auto w-[calc(100%-2rem)] ${size === "xl" ? "max-w-6xl" : "max-w-sm"} overflow-visible bg-transparent p-0 text-ink backdrop:bg-black/60 backdrop:backdrop-blur-sm`}
+      className={`modal m-auto max-h-none w-[calc(100%-2rem)] ${size === "xl" ? "max-w-6xl" : "max-w-sm"} overflow-visible bg-transparent p-0 text-ink backdrop:bg-black/60 backdrop:backdrop-blur-sm`}
     >
-      <div className={`relative rounded-2xl border border-edge bg-card p-6 shadow-2xl ${size === "xl" ? "max-h-[calc(100dvh-2rem)] overflow-y-auto" : ""} ${className}`}>
-        {/* Clear of the close button; a centred title keeps both sides even. */}
-        <h2
-          id={titleId}
-          className={`${className.includes("text-center") ? "px-8" : "pr-10"} text-lg font-bold tracking-tight`}
-        >
-          {title}
-        </h2>
-        {description && (
-          <p id={descId} className="mt-2 text-sm text-mute">
-            {description}
-          </p>
-        )}
-        {children}
+      <div className={`relative rounded-2xl border border-edge bg-card shadow-2xl [--pad:1.5rem] ${className}`}>
+        {/* On a screen too short for all of it, this part scrolls, and the title and Close stay where they are. */}
+        <div className="max-h-[calc(100dvh-2rem-2px)] scroll-pt-14 overflow-y-auto rounded-[calc(1rem-1px)] p-(--pad)">
+          {/* Clear of the close button; a centred title keeps both sides even.
+              It sticks once 12px of its own room above have scrolled away (a sticky offset counts from inside the padding). */}
+          <h2
+            id={titleId}
+            className={`sticky top-[calc(-0.75rem-var(--pad))] z-20 -mx-(--pad) -mb-2 -mt-(--pad) bg-card pb-2 pt-(--pad) text-lg font-bold tracking-tight ${
+              className.includes("text-center") ? "px-[calc(var(--pad)+2rem)]" : "pl-(--pad) pr-[calc(var(--pad)+2.5rem)]"
+            }`}
+          >
+            {title}
+          </h2>
+          {description && (
+            <p id={descId} className="mt-2 text-sm text-mute">
+              {description}
+            </p>
+          )}
+          {children}
+        </div>
         {/* Last in the DOM, first on screen: opening focuses the dialog's own
             first control rather than Close. */}
         <button
           type="button"
           onClick={() => onCloseRef.current()}
           aria-label="Close"
-          className="absolute right-1.5 top-1.5 grid h-11 w-11 place-items-center rounded-lg text-mute transition hover:bg-raised hover:text-ink"
+          className="absolute right-1.5 top-1.5 z-20 grid h-11 w-11 place-items-center rounded-lg text-mute transition hover:bg-raised hover:text-ink"
         >
           <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden>
             <path d="M3.5 3.5l9 9m0-9l-9 9" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />

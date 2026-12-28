@@ -16,6 +16,7 @@ import { chromium } from "playwright";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
 import { AI_LINE, storePost } from "../lib/content/store.mjs";
+import { PAST_THE_QUIET_WAIT, PAST_THE_TICK_WAIT, leaveFor, standInCheck } from "./helpers/human-check.mjs";
 import { ADMIN_ID, sessionCookie } from "./helpers/session.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:7691";
@@ -303,6 +304,52 @@ test("the forms: beside a post (after it on phones), on /blog and in the footer 
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390, "no sideways scroll");
   await phone.close();
   assert.deepEqual(errors, []);
+});
+
+test("Cloudflare's box in the sign-up: the address waits for its tick, a page without the form drops it, and the box goes once it is sent", async () => {
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "cf-connecting-ip": "203.0.113.250" } });
+  const check = await standInCheck(p);
+  const sent = [];
+  p.on("request", (r) => r.url().endsWith("/api/newsletter/subscribe") && sent.push(r.postDataJSON()));
+  await p.goto(`${BASE}/top`);
+  const form = p.locator('[data-newsletter="footer"]');
+  const email = `ticked-${RUN}@example.com`;
+  const subscribe = async () => {
+    await form.getByLabel("Email for new posts").fill(email);
+    await form.getByRole("button", { name: "Subscribe" }).click();
+    await check.started();
+    await check.ask();
+    await form.getByText("Cloudflare wants a quick check first: tick the box and we'll email you the link to confirm.").waitFor();
+  };
+  await subscribe();
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 390, "no sideways scroll");
+  await check.later(PAST_THE_QUIET_WAIT);
+  assert.deepEqual(sent, [], "nothing goes out before the tick");
+  assert.equal(await form.getByRole("alert").count(), 0);
+
+  // The blog has its own sign-up, so the footer's goes there, and what waited in it. Back on a page with it, it starts clean.
+  await leaveFor(p, "Blog", "/blog");
+  await check.gone();
+  await check.later(PAST_THE_TICK_WAIT);
+  assert.deepEqual(sent, [], "a sign-up nobody looks at any more sends nothing");
+  await leaveFor(p, "Top", "/top");
+  await form.waitFor();
+  assert.equal(await form.locator("[data-human-tick]").count(), 0);
+
+  // The address can be corrected while the box waits: what the field says at the tick is what goes out.
+  await subscribe();
+  const corrected = `corrected-${RUN}@example.com`;
+  await form.getByLabel("Email for new posts").fill(corrected);
+  await check.pass();
+  await form.getByText("check your inbox and press Confirm").waitFor();
+  assert.deepEqual(sent, [{ email: corrected, source: "/top", form: "footer", turnstileToken: "a-token" }]);
+  assert.deepEqual([kitAdds(email).length, kitAdds(corrected).length > 0], [0, true]);
+  // Done: no new check starts under the thanks, even when the pointer comes back.
+  await check.gone();
+  await p.mouse.move(0, 0);
+  await form.hover();
+  assert.equal(await check.running(), false);
+  await p.close();
 });
 
 test("the count in the sign-up box: \"Join 37 readers.\" from 10 confirmed, nothing about it below; the admin's page always shows it", async () => {

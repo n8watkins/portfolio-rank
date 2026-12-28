@@ -15,7 +15,7 @@ import path from "node:path";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
 import { rateLimit } from "../lib/polls/store.mjs";
-import { NOTE_MAX, REASON_KEYS, isProblemReportAlert, cleanNote, cleanSiteUrl, listReports, markHandled, openCount, reopenReports, saveReport } from "../lib/problem-reports/store.mjs";
+import { NOTE_MAX, PROFILE_REASON_KEYS, REASON_KEYS, isProblemReportAlert, cleanNote, cleanSiteUrl, listReports, markHandled, openCount, reopenReports, saveReport } from "../lib/problem-reports/store.mjs";
 import { CAP_ALERT_KEY, LIMITS, takeReport } from "../lib/problem-reports/intake.mjs";
 
 const SITE = "https://e2e-reported.dev";
@@ -429,4 +429,16 @@ test("retention: handled reports go 180 days after handling; open ones stay", as
       [OTHER, "open"],
     ]
   );
+});
+
+test("intake: a public profile page takes its own reasons and a site keeps its own", async () => {
+  const db = await freshDb();
+  const page = "https://portfoliorank.dev/u/ada";
+  const { run } = intake(db, { known: [SITE, page] });
+  const reasonsFor = (url) => (url === page ? PROFILE_REASON_KEYS : REASON_KEYS);
+  assert.equal((await run({ url: page, reason: "impersonation" }, { reasonsFor })).status, 200);
+  assert.deepEqual(await run({ url: page, reason: "screenshot" }, { reasonsFor }), { status: 400, body: { error: "bad_reason" } });
+  assert.deepEqual(await run({ url: SITE, reason: "impersonation" }, { reasonsFor }), { status: 400, body: { error: "bad_reason" } });
+  const [group] = (await listReports(db)).open;
+  assert.deepEqual([group.url, group.reasons.map((r) => r.label)], [page, ["It pretends to be someone else"]]);
 });

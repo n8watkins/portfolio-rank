@@ -4,12 +4,12 @@ import type { ReactNode } from "react";
 // the drafts in docs/legal. Plain markup, no work beyond rendering it.
 
 /** The date the policy pages last changed; shown at the top of each. */
-export const LEGAL_UPDATED = "December 22, 2026";
+export const LEGAL_UPDATED = "December 24, 2026";
 /**
  * The date /privacy and /terms show while the presence profile is on (lib/presence/profile/flag.ts), when they
  * also carry the profile's sections. Set it to the day the switch is turned on: that is the day the pages change.
  */
-export const LEGAL_UPDATED_WITH_PROFILE = "December 22, 2026";
+export const LEGAL_UPDATED_WITH_PROFILE = "December 24, 2026";
 export const CONTACT_EMAIL = "nate@n8builds.dev";
 /** Who runs PortfolioRank, as the policy pages name it (owner decision 2026-11-13). */
 export const OPERATOR = "n8builds";

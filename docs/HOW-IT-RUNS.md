@@ -113,12 +113,12 @@ Each task runs on its own, so one that fails is reported to Sentry and the rest 
    Running.
 3. **Alert about removals on hold** (`removal alerts`): one owner email a day for each removal still held.
    Running.
-4. **Clear cached pages** (`edge purge`, in `worker/index.ts`): in this order, profiles of sites an owner removed, the blog when a post's scheduled time came this hour, and profiles the health check hid or showed again.
+4. **Clear cached pages** (`edge purge`, in `worker/index.ts`): in this order, profiles of sites an owner removed, the blog when a post's scheduled time came this hour, profiles the health check hid or showed again, and profiles of sites added in the last two hours.
    Running.
 5. **Email caps** (`email caps`, `worker/email-alerts.ts`): an alert at 80% of any email cap.
    Right after it, `audit spend` (`worker/audit-spend.ts`) alerts at half and at all of the day's budget for presence audits.
    Then `audit endings` (`worker/audit-endings.ts`) ends presence audits whose runner is gone and finishes what the end of any audit left undone: its working data, a failed one's screenshots, and the one email to an address left for it, which is erased.
-   Then `presence file deletes` (`lib/presence/profile/deletes.mjs`) tries again to delete the uploads and screenshots the bucket would not delete when a person removed them, and is reported to Sentry while the bucket still refuses.
+   Then `presence file deletes` (`lib/presence/profile/deletes.mjs`) deletes the uploads and screenshots that are still in the bucket after a person removed them or deleted their account, because the bucket refused or the request was cut off, and is reported to Sentry while the bucket still refuses.
    Running; the three after it start with the next release, and have nothing to do while the presence profile is off.
 6. **Night watch** (`night watch`, `worker/night-watch.ts`): an alert when last night's run never started, or started and died.
    Right after it, `job watch` (`worker/job-watch.ts`) emails you when a scheduled GitHub job failed or never ran, and what the nightly health check needs you for, and `limit alerts` (`worker/limit-alerts.ts`) warns well before the database reaches a Turso limit.
@@ -195,7 +195,7 @@ Each chain is a list of steps in the order they happen.
    Their review is the first gate.
 2. **The owner's confirmed relists go in first** (`sync-upstream.yml`, `pipeline/review-additions.mjs`).
    Sites you confirmed as portfolios on the review page that had left the list are added to `data/additions.json`.
-   Then the sites discovery cleared are added (`pipeline/discovery/list.mjs`): the ones you confirmed on the review page, and up to 150 a day that its code rule found clearly portfolios, oldest first (see "Discovery" below).
+   Then the sites discovery cleared are added (`pipeline/discovery/list.mjs`): the ones you confirmed on the review page, and up to 150 a day that its code rule found clearly portfolios, oldest first with is-a.dev names last (that part is off now; see "Discovery" below).
    Outside a discovery week it finds no new ones.
 3. **Our list is rebuilt** (`sync-upstream.yml`, `pipeline/generate_feed.py`).
    It is the community list, minus our exclusions, plus our additions, plus every site already on our list that the community list dropped (see "The community list drops a site" below).
@@ -268,6 +268,7 @@ Each chain is a list of steps in the order they happen.
    A capture that does not show the site is never stored or graded:
    1. An error, a parked page or a blank page is retried on later nights, after 1, 2, 4, 8 and 16 days, then every 30 days.
       A parked page is judged where the visit ends, after the page's own redirects: a parking service's address, a parking phrase on a short page, or a parking service's own lander code (the same rule as the health check's).
+      An address that now shows somebody else's gambling, adult or pill-shop page is treated the same.
       Only that kind of positive evidence counts: an address such as `/lander`, a short or empty page, or a page that could not be read never makes a site parked.
    2. A bot wall is never graded.
       A site that was never captured gets a row on your review page at the night's plan step.
@@ -337,7 +338,7 @@ Each chain is a list of steps in the order they happen.
 ### A site stops working
 
 Your rule (2026-11-23): "if something is failing a health check, it doesn't go to review by me, it gets checked, it gets put in a pool ... And after 90 days, it gets put into the archived section."
-Every kind of failed check takes these same steps: the site does not answer (paused hosting, a dead domain, an HTTP error), it is parked or for sale, it is blank, it redirects to a social profile, its capture was never anything but blocked, or it duplicates another entry.
+Every kind of failed check takes these same steps: the site does not answer (paused hosting, a dead domain, an HTTP error), it is parked or for sale, it now shows somebody else's gambling, adult or pill-shop page, it is blank, it redirects to a social profile, its capture was never anything but blocked, or it duplicates another entry.
 Never a failed check: a bot wall, a check that could not tell (a timeout, a dropped connection, a browser that did not start), a "not a portfolio" grade, and low portfolio signals (the code could not read the site; it stays listed).
 Nor a listed address that fails while the site answers at its own address with www or https, where it ended on an earlier good read (http://gianlucafiore.it has a stale server among its addresses; https://www.gianlucafiore.it serves the site): the site passes, and `/admin/health-pool` lists it as "listed address unreliable". Another domain is never tried this way.
 Nothing at any step writes a row to your review page.
@@ -363,7 +364,7 @@ Nothing at any step writes a row to your review page.
 3. **Re-check the next day: the temporary pool.**
    Still failing: the site goes into the temporary pool.
    It is hidden from browse, search, the leaderboard, the tiers, the games and the sitemap, and its profile page answers "not found" (`lib/hidden.mjs`).
-   Nothing is deleted: its rank, votes, grade and captures stay.
+   Nothing is deleted when it is hidden: its rank, votes, grade and captures stay.
    Two failures on one day never hide a site: the hiding check comes at least a day after the first failure, and a week after it for a blank page, a blocked capture, a redirect to a social profile, a duplicate, a placeholder page or the browser's error page (weak evidence the checker itself can cause).
    No more than 20 sites are hidden in any 24 hours, oldest first failure first, and no more than 5 of those weak verdicts; the rest wait their turn, still shown, and are hidden as places free (36 dead sites: 20 one day, 16 the next).
    This is the ordinary pace and sends you nothing; `/admin/health-pool` shows who is waiting.
@@ -379,6 +380,19 @@ Nothing at any step writes a row to your review page.
 4. **Keep re-checking** (hourly, when due): daily for the first 7 days, weekly to day 30, then monthly.
    Every night one plain request also goes to each hidden site; if it answers with words, its full re-check comes within the hour.
    A check that passes brings the site straight back, exactly as it was, tier included.
+   **Day 30 hidden: its pictures (deleting is OFF, in code).**
+   Your rule (2026-12-23): a site that stays hidden keeps its pictures for 30 days, then all of them are deleted; its address, name, reason, dates, grade, votes and ratings stay, and the checks go on to day 90.
+   From the next release on, the nightly job (`health.yml`, `pipeline/purge-delisted.mjs`, which calls `pipeline/hidden-pictures.mjs`) only prints the sites that are due and how many files each has, in its run summary.
+   It deletes nothing until you approve that list and a pull request sets `DELETE_HIDDEN_PICTURES` to `true` in `pipeline/hidden-pictures.mjs`; no setting or variable can turn it on.
+   Once it is on:
+   - The 30 days count from the day the site was hidden, not from its first failed check. A capture made while it was hidden gets 30 days of its own.
+   - Each site is checked again in the same database write that takes the pictures off its row, so one that has just come back is left alone. The files go after that write, so no page, share image or list names a deleted picture.
+   - At most 20 sites a run, the longest hidden first. When more than 5% of the listed sites are due, the run refuses, deletes nothing and fails the job.
+   - The first run may find that many, because sites hidden over the past 90 days are all due at once. The printed list says so when it would refuse.
+   - A delete that fails partway fails the job, and the next night finishes it first (table `picture_deletes`). It only deletes files older than its own start, so it never touches a newer capture.
+   - A site that comes back after its pictures went is captured again by the next nightly capture. It shows without its own picture until then. If only its measured signals put it in the tiers, it rejoins them after that capture; one with a grade rejoins at once.
+   - A blog post or newsletter email that shows a screenshot of the site leaves it out from then on. The files of such a site wait 14 more days, because cached blog pages may still name them.
+   - Duplicates, and sites with a row waiting on your review page, are not touched: their pictures go only with their row (step 8).
 5. **Day 90.**
    One more check is made on day 90.
    Only a check made on or after day 90 that fails sends the site to the archive.
@@ -389,12 +403,12 @@ Nothing at any step writes a row to your review page.
    It counts as back only when the page carries the listed person's whole name, together and in order, in its title or its opening text (not its address; a name in Chinese or Japanese as written; a one-word name in the title or the first heading), so a lapsed domain someone else bought does not come back under the old name; otherwise it stays archived and `/admin/health-pool` shows what was found.
    It comes back as a new site, whenever that is, because we cannot know it is the same site (your rule, 2026-11-23: "It can't keep its own votes."): captured, measured and ranked from code like a site listed for the first time, with none of the old site's votes, rating, tier, grade, face-offs, likes, claim or review decisions.
    The old site's rows are kept as history under a closed-off key, `archived:<day>:<address>`, which nothing lists (`pipeline/archive-return.mjs`); no other site's rating moves for it.
-   A site back from the temporary pool (step 4) is different: the same site after a bad spell, back exactly as it was.
+   A site back from the temporary pool (step 4) is different: the same site after a bad spell, back exactly as it was (with new pictures, if its old ones had been deleted).
    Not-a-portfolio removals, owner requests and duplicates are never checked this way.
 8. **Delisted rows are purged** (`health.yml`, `pipeline/purge-delisted.mjs`): a row off the list for 30 days is deleted with its screenshots, but only when we removed the site (it is in `data/excluded.json`) or the row is an old spelling of a listed site.
    Any other delisted row is kept and counted in the run summary.
    Votes and ratings stay.
-   The same step then sweeps old picture versions (below).
+   The same step then sweeps old picture versions, and last counts the picture sets that belong to no site (both below).
 
 **Pictures a re-capture replaces** (the nightly capture, the owner's "Re-measure", and the whole-list re-measure all run `captureSite`, so all follow this order):
 Profile pages at `/p/<address>` are cached (Next.js ISR for 5 minutes, the Worker's edge cache for a day plus a week of stale serving), and a cached page names the picture files of the version it was built with.
@@ -407,7 +421,24 @@ So the order is:
    The age is the file's own upload time, so a capture still running is never touched; a row whose version cannot be read, or a file with no upload time, is skipped.
 No cache purge is needed: a cached page keeps working because its pictures still exist, and a rebuilt page names the new ones.
 Cost: at most one extra version per site for 14 days (four AVIF files plus up to three first-five pictures).
-A delisted site's pictures still go within 30 days: the purge deletes everything under its shot key (`deleteAllShots`) and does not wait for the sweep.
+A delisted site's pictures still go within 30 days, if they did not go earlier (step 4): the purge deletes everything under its shot key (`deleteAllShots`) and does not wait for the sweep.
+
+**Picture sets that belong to no site** (off until the next release; `pipeline/unmatched-pictures.mjs`, called last by `pipeline/purge-delisted.mjs`):
+All the pictures stored under one key are one set, and an earlier count found 469 sets whose key no database row uses.
+Each night the run summary of `health.yml` says how many there are, how many files they hold, and the first 10 keys with the day of their last upload, newest first.
+**It only reports.**
+It can list the stored files and read the database, and has no way to delete anything: what happens to these sets is your decision.
+How it decides:
+1. It lists both picture buckets first and reads the database after that, so a capture that ends in between counts as in use.
+2. A key is in use when any row names it: a site's own row (also one hidden or off the list), a row on your review page, a picture delete that is not finished, or a blog post.
+   Sets that only one of those last three names get a number of their own in the summary.
+3. A set whose newest file is less than 24 hours old is not judged.
+   A capture stores its pictures first and writes its row minutes later, and no job that captures may run longer than 5.5 hours, so after a day no row is still coming.
+4. The pictures of a site we know that has none on record (a capture that stopped halfway, also the first one of a site added through `/add`) are counted apart: the site's next capture stores its pictures under that same key.
+5. Blog images, the image library and private grade reports are stored under other names and are left out.
+When the storage or the database cannot be read, or the listing needs more than 500 requests or 5 minutes, the summary says "Not counted" and why, never 0.
+That puts a warning on the run and does not fail it, because nothing is left half done.
+Cost: one request for every 1,000 stored files, so a few dozen a night, out of R2's free million a month.
 
 No one is emailed at any step.
 You see the pool, the archive and what came back in the last 30 days on `/admin/health-pool`.
@@ -420,7 +451,13 @@ A short page that loads Sedo's lander images, or whose whole title is Sedo's ("a
 So is a short page that stands where the site was (`pipeline/gate.mjs` `placeholderPage`), with the reason `not the site: <what>`: a web server's default page (nginx, Apache, IIS, Caddy, Plesk), HostGator's placeholder, an empty "Index of /", GitHub Pages' "there isn't a site here", a host's unpublished-site page, Streamlit's "Error running app", the WordPress maintenance page, or a page whose whole text is a removal notice or "not found".
 Each needs that page's own evidence: a sentence only it says (a server's default `<title>` alone is never enough), or its whole text; and a page that shows 2 or more portfolio signals is never one.
 A server's default page may come from one stale address among a domain's answers, so before failing on one the check tries the address's https and www forms once each, and passes if either shows the site.
-A listed domain that now forwards to another domain whose page carries none of the person's name, on a host without the listed address's handle, and a word only gambling sites use (togel, gacor, maxwin, nổ hũ, taruhan, sportsbook) fails with `redirects to <domain>, a gambling site` (`pipeline/health.mjs` `redirectVerdict`); any other move is only reported.
+A listed domain that now forwards to another domain whose page carries none of the person's name, on a host without the listed address's handle, and a word only gambling sites use (togel, gacor, maxwin, nổ hũ, taruhan, sportsbook) fails with `redirects to <domain>, a gambling site` (`pipeline/health.mjs` `redirectVerdict`); any other move is only reported, unless it is a parking forward or the page it ends on is taken over (the next two rules).
+A forward to another domain that only hands the listed address to a parking feed fails with `redirects to <domain>, a parking page`: a query value of the target is exactly the listed host (with or without `www.`) under `d`, `dn`, `domain`, `domainname`, `domain_name` or `brand`, the target's host has not the listed address's handle, and the page's own text has none of the person's name (the gambling reason wins when both hold).
+A listed address that shows somebody else's page, itself or where it forwards to, because the person let the domain go, fails with `taken over: the address now shows a gambling page` (or `an adult page`, or `a pill-shop page`; `pipeline/gate.mjs` `takenOver`).
+Two things must both hold: the page presents itself as spam (at least three different terms of one kind, such as togel, slot88 or "online casino", in its title, description and headings, one of them in the title), and nothing on it names the listed person (no part of the name of four or more letters in its text, title or description; the address itself does not count).
+In doubt it is the person's: a page that shows projects, a résumé or a GitHub profile, or states a role such as "game developer", is never taken over, and neither is one with a title or a heading in another alphabet, which may be the name in it.
+That the address itself says "portfolio" or "cv" shows nothing.
+Its language alone, a casino or poker game among its projects, or spam links hidden in it never count against a portfolio.
 A browser that shows only its own error page (`chrome-error://`) fails with `does not load (the browser's error page)` when the failed navigation's error code says the site is not there; a code that says nothing about the site (a reset or a timeout), or none, is a check that could not tell.
 Each of these is a failed check, counted like any other failure of its kind by the health check's ladder, whichever ladder runs; none is ever a removal by itself.
 The capture judges where its browser ended with the same `parkedPage`: a new site whose first capture is one of these pages is not stored, is retried like any failed capture, and is hidden until a health check passes it (`lib/hidden.mjs`); a re-capture of a listed site that meets one keeps its good capture and changes nothing that is shown.
@@ -577,7 +614,7 @@ No step calls an AI.
 2. **The nightly capture measures it** (step 5 of the run above), up to 100 a night, oldest first, never an excluded site.
    Its row is written delisted, so the roster sync and the list's jobs leave it alone, also when the run is killed mid-queue; a row left unmarked is marked at the start of the next run.
 3. **The daily speed refresh measures it** (01:00, `prewarm.yml`), without the polish lookup.
-4. **It waits for your OK** on `/admin/review` (group "Added through /add, measured"); no rule applies it.
+4. **It waits for your OK** on `/admin/review` (group "Added through /add"), without pictures when three tries to take them failed; no rule applies it.
    Confirm lists it through `data/additions.json` with the next daily list update; its code score seeds its tier and people's votes move it.
    Reject leaves it unlisted.
 
@@ -622,16 +659,21 @@ Its tables and old rows stay until you approve a cleanup (docs/TOOLS.md "The old
 Finding portfolios beyond the community list.
 It runs for one week at a time, set in `lib/discovery/trial-week.mjs`; the last was 2026-12-14 through 2026-12-20, so today it finds nothing new.
 A new week is a code change and a release, on the owner's word.
+Off until the first release with #470 in it (v0.36.1 does not have it): checking and listing the is-a.dev names last (steps 2, 3 and 5), keeping a site once, at the address nearest its home page, also when its addresses are found in different runs (step 3), looking at every waiting site (step 4) and comparing with the list by site (step 5).
 
 1. **The daily run.**
    `discover.yml` has a daily schedule at 14:00 Pacific (22:00 UTC), but the job runs only when the repository variable `DISCOVERY_SCHEDULE` is `on`.
    It is `on`, so a run starts every day, and outside the set week it stops before it reads or writes anything.
    Any run works only when the repository variable `DISCOVERY_TARGET` is `production`, which it is; without it the run stops at its first step.
 2. **Read the sources** (`pipeline/discovery/sources`): GitHub topics, Hacker News, two directories and the names people register at is-a.dev.
+   Step 3 checks up to 600 found sites a run, oldest first; is-a.dev names go last, only in the places the other sources leave free (owner, 2026-12-24).
 3. **Free check and filter** (`pipeline/discovery/check.mjs`, `filter.mjs`, `scope.mjs`): code drops known sites, obvious junk, blogs with no work in them and work that is not technical.
    Any technical work counts, not only software: design, product and project management, video editing, motion and 3D, data, QA, digital marketing, and AI agent work as software (the owner's rules of 2026-12-13, `docs/DISCOVERY.md` "What counts").
    A page the plain fetch sees as empty or thin (built by JavaScript) is opened once more in a real browser, at most 150 a run, and judged on what it draws.
+   A site found at several addresses is kept once, at the one nearest its home page.
+   When that one is found in a later run, both wait and the listing takes it, unless the other is on the list already.
    "Projects", "Contact" and "Résumé" are read in the common languages; a page in Spanish, Portuguese and the other languages the word lists cover is judged like an English one, so local businesses drop, and a page in any other language with a person's name in its title goes to the owner.
+   Off until the release after v0.36.0: the browser also opens a page drawn by scripts that would drop on little more than its title, at most 200 pages a run instead of 150, and one it did not see is looked at again later.
    A company page with no person's name and a template's demo are dropped; a page behind a bot checkpoint goes to the owner.
    A page not in English, or built from a template, is kept with a note (its language and whether it links an English version; the template), not dropped.
    Every site checked is remembered in the seen-set (`discovery_sites`), so no source brings it back and it is never fetched twice, except the dead, empty, parked and blocked ones, looked at again after 30 to 180 days.
@@ -642,12 +684,15 @@ A new week is a code change and a release, on the owner's word.
    There is no AI screen, and no AI decides whether a site is listed.
    Sites an earlier run left waiting for the removed screen stay where they are and are never routed (`docs/DISCOVERY.md` says how to check them again by hand).
 4. **Route** (`route.mjs`, `confidence.mjs`).
-   Runs only with `DISCOVERY_HANDOFF` on, which it is.
+   Runs only with `DISCOVERY_HANDOFF` on, which it is, and looks at every waiting site each time.
    A site that clearly is a portfolio (a person's name, a role, work shown and a way to contact, and no product, blog, demo or thin-page signs) is cleared for the list.
    Anything unclear goes to the owner's review page with the reasons, at most 25 waiting at once; "Add to the list" clears it, "Leave it off" drops it for good.
    A site its owner removed from PortfolioRank is dropped for good.
 5. **Listing** (`sync-upstream.yml`, `pipeline/discovery/list.mjs`, in the daily sync; see "A new site" step 2).
-   Cleared sites go into `data/additions.json`: the owner's at once, the rule's at most 150 a day, oldest first.
+   Cleared sites go into `data/additions.json`: the owner's at once, the rule's at most 150 a day, oldest first, with is-a.dev names last (owner, 2026-12-28).
+   The rule's part is off since 2026-12-21 (`AUTO_LISTING` in `confidence.mjs`): the sites it clears wait, and only the owner's are listed.
+   A site on the list is not listed again at another address: what the rule cleared is dropped, and an address the owner confirmed waits until the other one has left the list.
+   A site that was taken off stays off at every address, except one the owner confirmed: that one is kept out only when it was itself taken off, or when the person whose site it is asked for that.
    From there a found site is like any listed site: captured and measured that night, ranked from its code score, then moved by people's votes.
 
 ## 6. Keeping watch
@@ -723,7 +768,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `audit spend` | alerts at half and all of the day's audit budget | Off until the next release (nothing to count while the profile is off) |
 | `audit endings` | ends stopped presence audits, clears their data, sends the email that was asked for | Off until the next release (nothing to do while the profile is off) |
 | `audit switch` | every five minutes while the presence profile is off: ends any audit still running | Off until the next release |
-| `presence file deletes` | tries again to delete removed uploads and screenshots the bucket would not delete | Off until the next release (nothing to do while the profile is off) |
+| `presence file deletes` | deletes removed uploads and screenshots that are still in the bucket | Off until the next release (nothing to do while the profile is off) |
 | `night watch` | alerts when a night is missing | Running |
 | `job watch` | emails you when a scheduled GitHub job failed or never ran, and what the health check found | Off until the next release |
 | `limit alerts` | emails you well before the database reaches a Turso limit | Off until the next release |

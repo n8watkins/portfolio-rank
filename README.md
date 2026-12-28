@@ -2,7 +2,7 @@
 
 **The best developer portfolios. Ranked.**
 
-1,700+ community-curated developer portfolios - browsable, searchable, and ranked
+3,000+ community-curated developer portfolios - browsable, searchable, and ranked
 by code checks of each page and head-to-head votes instead of alphabetical order.
 
 🌐 **Live: [portfoliorank.dev](https://portfoliorank.dev)** · ☕ [Support on Ko-fi](https://ko-fi.com/n8watkins)
@@ -26,19 +26,22 @@ the dataset a real frontend and a ranking system:
 
 - **Browse** - card grid of every portfolio, searchable by name, role, or domain,
   each linking to a detail page with its screenshot, scores, and what to fix
-- **Face-off voting** - two portfolios side by side, pick the better one; ELO decides
-  the leaderboard
+- **Face-off voting** - two portfolios side by side, pick the better one; from a
+  portfolio's fifth vote on, people's votes move its place (the votes-only ELO board is
+  at `/top/votes`)
 - **Code checks score** - code measures every site out of 100 (speed, accessibility,
   a share card, project links that load, resume, GitHub, contact, own domain) and that
   score sets where it starts; people's votes refine it, and no AI model grades a page
   ([RANKING.md](RANKING.md))
 - **Objective scorecards** - real Lighthouse scores (via PageSpeed Insights) and polish
   checks for every site
-- **Its own cleanup** - every site on the list is checked weekly; sites confirmed down
-  over two weeks leave the list and are listed with the reason at `/removed`
+- **Its own cleanup** - every site on the list is checked every night; one that keeps
+  failing is hidden, a day after its first failed check at the earliest, until it works
+  again, and one still failing after 90 days leaves the list and is shown with the reason
+  at `/removed`
 
 The whole pipeline runs itself - see [AUTOMATION.md](AUTOMATION.md) for the data flow
-and the daily GitHub Actions, [PLAN.md](PLAN.md) for the roadmap, and
+and the daily GitHub Actions, [docs/ROADMAP.md](docs/ROADMAP.md) for the roadmap, and
 [GRADING_CRITERIA.md](GRADING_CRITERIA.md) for exactly how sites are graded.
 
 ## Development
@@ -55,11 +58,11 @@ Next.js (App Router) + Tailwind. Data lives in `data/feed.json`; pipeline script
 
 Vote integrity is the thing this project protects hardest - a leaderboard nobody trusts is
 worthless. Votes are atomic (a `UNIQUE` constraint + a single write transaction, so
-concurrent requests can't race past the dup-check or daily cap), official votes require a
-GitHub sign-in (one person, one vote per matchup), the URL-inspection endpoint is
-SSRF-hardened (manual redirect validation + private-address blocklist), and the usual
-defense-in-depth basics are in place (security headers, env-only secrets, parameterized
-SQL).
+concurrent requests can't race past the dup-check or daily cap), official votes require
+signing in, with GitHub or a one-time link sent by email (one person, one vote per
+matchup), the URL-inspection endpoint is SSRF-hardened (manual redirect validation +
+private-address blocklist), and the usual defense-in-depth basics are in place (security
+headers, env-only secrets, parameterized SQL).
 
 I also wrote about building it - using AI to turn a static list into something fun to
 browse, and the design (and security) decisions along the way:

@@ -38,8 +38,13 @@ const goodPage = (url) => ({ status: 200, finalUrl: `${url}/`, title: "Ann Lee |
  * A world of sites whose answers the test sets: "ok", "paused" (HTTP 402, a
  * paused Vercel project), "gone" (the name does not resolve), "unsure" (the
  * connection drops and the browser times out: the check cannot tell), "down"
- * (nothing answers anywhere: a broken runner).
+ * (nothing answers anywhere: a broken runner), or a page of `OTHER_PAGES`.
  */
+const OTHER_PAGES = {
+  parked: "<title>for-sale.example</title><p>This domain is for sale.</p>",
+  // Somebody else's gambling page, on a domain the person let go.
+  taken: `<title>EXAMPLEWIN99 | Situs Resmi SLOT88 &amp; Toto Online</title><h1>EXAMPLEWIN99</h1><p>${"Selamat datang di halaman resmi kami. ".repeat(5)}</p>`,
+};
 function world() {
   const mode = new Map();
   const of = (u) => {
@@ -51,7 +56,7 @@ function world() {
     if (m === "paused") return response(402, "This deployment is temporarily paused", u);
     if (m === "gone") throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } });
     if (m === "unsure" || m === "down") throw Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
-    return response(200, PORTFOLIO_HTML, u);
+    return response(200, OTHER_PAGES[m] ?? PORTFOLIO_HTML, u);
   };
   const render = async (u) => {
     const m = of(u);
@@ -192,6 +197,39 @@ test("a site that never answers again leaves the list at 90 days, through the we
   assert.ok(!plan.feed.some((p) => p.url === url));
   // Nothing was deleted on the way: the row and its grade are still there (the 30-day purge comes after delisting).
   assert.ok(await col(db, url, "ai_rubric"));
+});
+
+test("an address that now shows somebody else's gambling page takes a parked one's steps: hidden the next day, back when the person's own site returns", async () => {
+  const url = "https://let-go.example";
+  const both = [url, "https://for-sale.example"];
+  const { db, w, nightly, hourly } = await setup(both);
+  const stand = async (expected, when) => {
+    for (const u of both) assert.deepEqual(await standing(db, u), expected, `${u}, ${when}`);
+  };
+  await nightly(T0);
+  w.mode.set(both[0], "taken");
+  w.mode.set(both[1], "parked");
+  const F = T0 + D;
+  const first = await nightly(F);
+  assert.deepEqual(first.newlyFailing.map((x) => x.url).sort(), [...both].sort());
+  assert.equal(await col(db, url, "health_reason"), "taken over: the address now shows a gambling page");
+  // Out of the AI's work and still shown. It answers, so the free capture may still try it, and refuses the page.
+  const SUSPECT = { ...FAILING, capture: true };
+  await stand(SUSPECT, "after the first failure");
+  await hourly(F + H);
+  await stand(SUSPECT, "after the first re-check");
+  await hourly(F + D);
+  await stand(NOT_WORKING, "after the next day's re-check");
+
+  // The page loads and has plenty to say: the nightly look at the pool must not take it for the person's site.
+  await db.execute({ sql: "UPDATE health_marks SET pool_next_at = ? WHERE pool_stage = ?", args: [at(F + 30 * D).toISOString(), pool.NOT_WORKING] });
+  assert.deepEqual((await nightly(F + 10 * D)).poolNudged, []);
+  await stand(NOT_WORKING, "after the nightly look");
+  // The person has the domain again: seen that night, back within the hour.
+  for (const u of both) w.mode.set(u, "ok");
+  assert.deepEqual((await nightly(F + 11 * D)).poolNudged.sort(), [...both].sort());
+  assert.equal((await hourly(F + 11 * D + H)).returned.length, 2);
+  await stand(LIVE, "once the site is back");
 });
 
 test("a site whose re-check an hour later passes is never hidden", async () => {
@@ -1193,6 +1231,52 @@ test("review 3.9: the nightly run writes no marks row for a healthy site", async
   await nightly(T0);
   await nightly(T0 + D);
   assert.equal(Number((await db.execute("SELECT COUNT(*) AS n FROM health_marks")).rows[0].n), 0);
+});
+
+// ---------------------------------------------------------------------------
+// The capture's retry date
+
+/** A listed site whose last capture failed, waiting until `retryAt`. */
+const failedCapture = (db, url, retryAt) => db.execute({ sql: "UPDATE portfolios SET status = 'error', reason = 'capture timed out after 200s', retry_at = ? WHERE url = ?", args: [retryAt, url] });
+
+test("a passing check leaves a failed capture's retry date alone, so its backoff stands night after night", async () => {
+  const url = "https://slow-capture.example";
+  const { db, nightly } = await setup([url]);
+  const later = at(T0 + 16 * D).toISOString();
+  await failedCapture(db, url, later);
+  await nightly(T0);
+  await nightly(T0 + D);
+  assert.equal(await col(db, url, "health"), "live");
+  assert.equal(await col(db, url, "retry_at"), later);
+  assert.deepEqual(await dueForCapture(db, [{ url }], at(T0 + D)), []);
+});
+
+test("a passing check gives a failed capture with no retry date one, so it is captured again", async () => {
+  const url = "https://no-date.example";
+  const { db, nightly } = await setup([url]);
+  await failedCapture(db, url, null);
+  await nightly(T0);
+  assert.equal(await col(db, url, "retry_at"), await col(db, url, "health_checked_at"));
+});
+
+test("a site back from suspect or down is captured again at once, whatever its retry date", async () => {
+  const suspect = "https://was-suspect.example";
+  const down = "https://was-down.example";
+  const { db, w, nightly, hourly } = await setup([suspect, down]);
+  w.mode.set(suspect, "paused");
+  await nightly(T0);
+  assert.equal(await col(db, suspect, "health"), "suspect");
+  await setHealth(db, down, "down", "HTTP 402: deployment paused", T0 - 3 * D, 3);
+  const later = at(T0 + 16 * D).toISOString();
+  await failedCapture(db, suspect, later);
+  await failedCapture(db, down, later);
+  w.mode.set(suspect, "ok");
+  await hourly(T0 + D);
+  await nightly(T0 + D + H);
+  assert.deepEqual([await col(db, suspect, "health"), await col(db, down, "health")], ["live", "live"]);
+  // The date of the check that saw each come back: the hourly re-check for the one, the nightly run for the other.
+  assert.equal(await col(db, suspect, "retry_at"), at(T0 + D).toISOString());
+  assert.equal(await col(db, down, "retry_at"), at(T0 + D + H).toISOString());
 });
 
 test("review 3.10: every reader of the ladder's marks goes through VALID_MARKS", () => {

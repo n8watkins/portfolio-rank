@@ -35,7 +35,7 @@ import { migrate } from "../lib/schema.mjs";
 import { bucketOf, ensureTierSchema, readTierMeta, writeTierMeta } from "../lib/tiers-db.mjs";
 import { cautious } from "../lib/tiers.mjs";
 import { makeReading, withReading } from "../pipeline/cookie-check.mjs";
-import { addPending } from "../lib/discovery/sites.mjs";
+import { addFound, addPending, seenId } from "../lib/discovery/sites.mjs";
 import { markAdded, queueAddedReviews } from "../pipeline/added.mjs";
 import { chromium } from "playwright";
 
@@ -58,6 +58,20 @@ const ADDED_PROD = "https://profile-next-added-prod.example";
 const ADDED_EST = "https://profile-next-added-est.example";
 // Added, captured by the nightly run (pipeline/added.mjs) and waiting for the owner's OK.
 const ADDED_MEASURED = "https://profile-next-added-measured.example";
+// Added, captured and OKed by the owner: it joins with the next daily list update.
+const ADDED_APPROVED = "https://profile-next-added-approved.example";
+// Discovery has them and nobody added them: only found; found, and its maker's removal waits out its day; confirmed by
+// the owner; ruled out by the owner.
+const FOUND = "https://profile-next-found.example";
+const REMOVING = "https://profile-next-removing.example";
+const JOINING = "https://profile-next-joining.example";
+const LEFT_OFF = "https://profile-next-left-off.example";
+// The same with results saved: found, with checks; found, with a capture alone; ruled out, with checks. And one PortfolioRank
+// took off its lists (the last of its kind in data/excluded.json: tests/ownership-e2e.test.mjs checks the first).
+const FOUND_CHECKED = "https://profile-next-found-checked.example";
+const FOUND_CAPTURED = "https://profile-next-found-captured.example";
+const LEFT_OFF_CHECKED = "https://profile-next-left-off-checked.example";
+const TAKEN_OFF = JSON.parse(fs.readFileSync("data/excluded.json", "utf8")).findLast((e) => e.kind === "dead").url;
 const profilePath = (url) => `/p/${encodeURIComponent(url)}`;
 const hostOf = (url) => new URL(url).hostname.replace(/^www\./, "");
 // When the checks were saved: the row's `at`, as lib/cache.ts stores it.
@@ -252,22 +266,43 @@ before(async () => {
       },
     },
   });
-  // A site added through "Add your portfolio" (TOOLS_ENABLED, on in this run): known by its grade job, not listed.
+  // Not listed, known by its grade job.
   const now = new Date().toISOString();
-  for (const [id, added] of [["profileNextAdded000001", ADDED], ["profileNextAdded000002", ADDED_PROD]]) {
-    await db.execute({
-      sql: "INSERT OR REPLACE INTO grade_jobs (id, url, site_key, status, created_at, updated_at) VALUES (?, ?, ?, 'queued', ?, ?)",
-      args: [id, added, new URL(added).hostname, now, now],
-    });
-  }
-  // Added through /add as it is now: the seen-set row, the checks it ran while the visitor waited, and for one the
-  // nightly capture and its review row.
-  for (const url of [ADDED_EST, ADDED_MEASURED]) await addPending(db, { url, source: "tools" });
+  await db.execute({
+    sql: "INSERT OR REPLACE INTO grade_jobs (id, url, site_key, status, created_at, updated_at) VALUES ('profileNextAdded000002', ?, ?, 'queued', ?, ?)",
+    args: [ADDED_PROD, new URL(ADDED_PROD).hostname, now, now],
+  });
+  // Added through "Add your portfolio" (TOOLS_ENABLED, on in this run): the seen-set row, the checks it ran while the
+  // visitor waited, and for one the nightly capture and its review row.
+  for (const url of [ADDED, ADDED_EST, ADDED_MEASURED]) await addPending(db, { url, source: "tools" });
   await seed(db, ADDED_EST);
   await db.execute({ sql: "DELETE FROM portfolios WHERE url = ?", args: [ADDED_EST] });
   await seed(db, ADDED_MEASURED, { shotKey: "profile-next-added-measured" });
   await markAdded(db, [ADDED_MEASURED], { listed: new Set() });
   await queueAddedReviews(db);
+  await addPending(db, { url: ADDED_APPROVED, source: "tools" });
+  await seed(db, ADDED_APPROVED, { shotKey: "profile-next-added-approved" });
+  await markAdded(db, [ADDED_APPROVED], { listed: new Set() });
+  await queueAddedReviews(db);
+  await db.execute({ sql: "UPDATE status_reviews SET status = 'confirmed' WHERE url = ?", args: [ADDED_APPROVED] });
+  await addFound(db, [FOUND, REMOVING, JOINING, LEFT_OFF, FOUND_CHECKED, FOUND_CAPTURED, LEFT_OFF_CHECKED, TAKEN_OFF].map((url) => ({ url, source: "github" })));
+  for (const url of [FOUND_CHECKED, LEFT_OFF_CHECKED]) {
+    await seed(db, url);
+    await db.execute({ sql: "DELETE FROM portfolios WHERE url = ?", args: [url] });
+  }
+  await db.execute({ sql: "INSERT OR REPLACE INTO portfolios (url, name, status, shot_key, facts, delisted_at) VALUES (?, 'Dana Reyes', 'live', 'profile-next-found-captured', '{}', ?)", args: [FOUND_CAPTURED, now] });
+  await db.execute({
+    sql: "INSERT OR REPLACE INTO portfolio_owner (url, remove_after, removed_by, updated_at) VALUES (?, ?, 'gh:1', ?)",
+    args: [REMOVING, new Date(Date.now() + 86400000).toISOString(), now],
+  });
+  await db.execute({ sql: "UPDATE discovery_sites SET status = 'approved', decided_by = 'admin:owner' WHERE id = ?", args: [seenId(JOINING)] });
+  for (const url of [LEFT_OFF, LEFT_OFF_CHECKED]) {
+    await db.execute({ sql: "UPDATE discovery_sites SET status = 'dropped', decided_by = 'admin:owner' WHERE id = ?", args: [seenId(url)] });
+    await db.execute({
+      sql: "INSERT OR REPLACE INTO status_reviews (batch, url, grp, current, proposed, agreed, verdicts, status, created_at) VALUES ('discovery', ?, 'discovery_unsure', 'unlisted', 'relist', 0, '{}', 'rejected', ?)",
+      args: [url, now],
+    });
+  }
   // The tier the ranking system stored for SITE (a library member), and its place in the daily meta: 79 sites above,
   // 21 in its bucket, so place 80 of 200 (a bucket shares its first place), in the top half. WEAK_SITE is a member too,
   // a rating point lower: 50 sites between them and 50 in its bucket, so place 151 of 200, in the bottom 25%.
@@ -312,9 +347,10 @@ test("a site added through the tools and not in the face-offs shows \"?\", as to
   assert.equal(res.status, 200);
   const main = mainOf(html);
   assert.ok(main.includes("Not ranked yet"), "not ranked");
-  assert.ok(main.includes("Its code score comes with its first measure, and then it joins the face-offs."));
+  assert.ok(main.includes("Its code score comes with its first measure; a person then looks at it before it gets a rank."));
   // Its steps: checked, then tonight's capture, then the face-offs; and who can see the page.
   assert.ok(main.includes('data-added-stage="waiting"') && main.includes("Waiting to be measured"), "its capture is waiting");
+  assert.ok(main.includes("Its first checks ran when it was added."), "no result of them is saved, so none is named");
   assert.ok(main.includes("anyone with the link can open it"), "unlisted, not private");
   assert.ok(!main.includes("votes so far") && !main.includes(">ELO<"), "no ELO for a site not in the face-offs");
   // Nothing measured: no report and no table of contents, but the share cards and Claim.
@@ -328,9 +364,10 @@ test("an added site with its checks saved and no capture yet shows its code scor
   assert.equal(res.status, 200);
   const main = mainOf(html);
   assert.ok(main.includes('data-added-stage="waiting"'));
+  assert.ok(main.includes("Speed on a phone and a laptop, last on 23 Nov 2026."), "the checks that have a result, and no other");
   assert.ok(main.includes("data-code-estimate") && main.includes("Estimated code score"), "labelled an estimate");
   assert.ok(main.includes("An estimate: the checks that need the browser visit count at the typical value"));
-  assert.ok(main.includes("Once it is checked, it joins the face-offs where its code score puts it"));
+  assert.ok(main.includes("It gets a rank only after a person has looked at it, starting where its code score puts it."));
 });
 
 test("an added site the nightly run captured waits for the owner's OK, its code score no longer an estimate", { skip }, async () => {
@@ -338,9 +375,54 @@ test("an added site the nightly run captured waits for the owner's OK, its code 
   assert.equal(res.status, 200);
   const main = mainOf(html);
   assert.ok(main.includes('data-added-stage="measured"') && main.includes('data-added-review="waiting"'));
-  assert.ok(main.includes(">Measured") && main.includes("Waiting for a check"));
+  assert.ok(main.includes(">Measured") && main.includes("Waiting for a person to look"));
   assert.ok(main.includes("Code score") && !main.includes("data-code-estimate") && !main.includes("Estimated code score"));
   assert.ok(main.includes("Not ranked yet"), "not in the face-offs until it is listed");
+});
+
+test("an added site the owner OKed says a person has looked, not that one still will", { skip }, async () => {
+  const { res, html } = await page(BASE, ADDED_APPROVED);
+  assert.equal(res.status, 200);
+  const main = mainOf(html);
+  assert.ok(main.includes('data-added-review="approved"'));
+  assert.ok(main.includes("A person has looked at it. It joins the face-offs with the next daily list update"));
+  assert.ok(!main.includes("only after a person has looked at it"), "not said again as still to come");
+});
+
+test("a site nobody added says so and links to /add; one on its way to the list, or ruled out, says that; none promises a visit", { skip }, async () => {
+  for (const [url, stage, says] of [
+    [FOUND, "not_added", ["Not added yet", "This site has not been added to PortfolioRank or measured.", `href="/add?url=${encodeURIComponent(FOUND)}"`, "Added it just now? This page can take about an hour to say so.", "It is not in the face-offs."]],
+    [REMOVING, "not_added", ["Not added yet", "This site has not been added to PortfolioRank or measured.", "It is not in the face-offs."]],
+    [JOINING, "joining", ["Joining the face-offs", "It joins with the next daily list update, and a browser then measures it.", "It joins the face-offs with the next daily list update."]],
+    [LEFT_OFF, "left_off", ["Not in the face-offs", "It was not added to the lists, so it stays unlisted. This page stays here.", "It is not in the face-offs."]],
+  ]) {
+    const { res, html } = await page(BASE, url);
+    assert.equal(res.status, 200, url);
+    const main = mainOf(html);
+    assert.ok(main.includes(`data-added-stage="${stage}"`), stage);
+    for (const text of ["Not ranked yet", "anyone with the link can open it", ...says]) assert.ok(main.includes(text), `${stage} says "${text}"`);
+    for (const text of ["Added on", "Waiting to be measured", "Tonight a browser", ">Checked<", "last checks ran"]) assert.ok(!main.includes(text), `${stage} does not say "${text}"`);
+    assert.equal(main.includes('href="/add?url='), url === FOUND, `${url}: the way to add it, unless /add would refuse it`);
+  }
+});
+
+test("a site nobody added, with results saved or taken off the lists: what it says of them, and that only one on its way is unlisted until it joins", { skip }, async () => {
+  const none = "No measurements of this site are saved.";
+  const off = "Unlisted: it is not on";
+  const onItsWay = ["No measurements of this site are saved yet. They are taken when the site is captured.", "Unlisted until it joins the face-offs"];
+  for (const [url, stage, says, not] of [
+    [FOUND, "not_added", [none, off], []],
+    [JOINING, "joining", onItsWay, [none, off]],
+    [FOUND_CHECKED, "not_added", ["This site has not been added to PortfolioRank. Its last checks ran on 23 Nov 2026.", off], ["or measured", none]],
+    [FOUND_CAPTURED, "not_added", ["This site has not been added to PortfolioRank. <a href=", off], ["or measured", "last checks ran"]],
+    [LEFT_OFF_CHECKED, "left_off", ["so it stays unlisted. Its checks and this page stay here.", off], [none, 'href="/add?url=']],
+    [TAKEN_OFF, "taken_off", ["It was taken off PortfolioRank&#x27;s lists.", "It is not in the face-offs.", none, off], ['href="/add?url=', "Tonight a browser"]],
+  ]) {
+    const main = mainOf((await page(BASE, url)).html);
+    assert.ok(main.includes(`data-added-stage="${stage}"`), `${url}: ${stage}`);
+    for (const text of says) assert.ok(main.includes(text), `${url} says "${text}"`);
+    for (const text of [...not, ...(stage === "joining" ? [] : onItsWay)]) assert.ok(!main.includes(text), `${url} does not say "${text}"`);
+  }
 });
 
 test("the profile: ways to improve said once, the five sections from the saved checks, share and claim; what search engines read", { skip }, async () => {

@@ -4,7 +4,7 @@
 
 This section is the entry point for a fresh session, and it replaces everything below it that conflicts.
 This repository is public, so traffic, launch plans, security follow-ups and people waiting for review are not here.
-A cloud session, which has only this repository, takes one lane from `docs/NEXT-CLOUD.md`.
+A cloud session, which has only this repository, takes one lane from `docs/NEXT-CLOUD.md`, when one is open.
 On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it is the full version.
 
 ### Read first
@@ -16,7 +16,7 @@ On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it i
 
 ### Where things stand
 
-- The live site is v0.34.0; #453, #454 and #457 are merged and wait for the next release.
+- The live site is v0.36.0, with #453, #454 and #457 in it.
 - 3,373 sites are listed and 3,335 of them have pictures.
 - Code checks give each site its starting rank, and people's votes refine it.
 - Discovery's trial week is over: its runs write nothing, and automatic listing is off (`AUTO_LISTING` in `pipeline/discovery/confidence.mjs`).
@@ -37,15 +37,27 @@ On the owner's PC, read `~/ops/handoffs/portfolio-rank/KICKOFF.md` as well: it i
 3. **Tidy the waiting list.** 44 sites already marked wrong are still in it.
 4. **Refresh `OWNER-TODO.md`**, which is out of date.
 5. **is-a.dev as a source, and ideas for a subdomain of our own.**
-   - The source is built and merged (#457). It has not yet run against GitHub's live API, and discovery is still off.
-   - Left in `docs/NEXT-SUBDOMAINS.md`: Part B, a private page to look through the names.
-   - Our own subdomain is answered in `docs/SUBDOMAINS.md`, and the builder's new plan is `docs/BUILDER-CUSTOM.md`; each phase waits for the owner's yes.
+   - The source is built and merged (#457), and its names are checked last (owner, 2026-12-24) and listed last (owner, 2026-12-28).
+     It has not yet run against GitHub's live API, and discovery is still off.
+   - The owner has the private page of 500 names (Part B of `docs/NEXT-SUBDOMAINS.md`).
+     Left: count how many of the names are already in our waiting list, which needs the production database.
+   - The owner has the recommendation on our own subdomain too (Part C), with three names to choose from.
+     The facts and rules behind it, without any names, are in `docs/SUBDOMAINS.md`.
+     The plan for one-of-a-kind pages is `docs/BUILDER-CUSTOM.md`; `docs/NEXT.md` comes first where the two differ, and each phase waits for the owner's yes.
+   - Before any is listed, merge the two fixes the sample led to: #485 (the person's name was read wrongly on about 1 in 10 of the sites the rule cleared) and #486 (35 of the 184 dropped had little more than a title to go by, because scripts draw the page).
+6. **Look for sites the old code may have lost in the trial week.**
+   - A site found under two addresses in one run could be dropped under both, as `duplicate`.
+   - `scripts/discovery-decisions.mjs` lists what was dropped, with the reason; a person has to look, because true duplicates look the same there.
+7. **Someone who adds a site on /add that discovery found but never checked gets no check.**
+   #487 fixes it: review and merge it.
+8. **Fix `scripts/discovery-trial-cleanup.mjs --restore` before anyone runs it.**
+   It clears every held site without saying who cleared it, so the listing takes them all as confirmed by the owner.
 
 ### Waits for the owner's yes
 
 - Listing the first 50 of the 597 approved sites, each one checked, then more in batches.
 - A project-quality test: AI rates the projects on about 50 portfolios, and the owner marks which are good. Give the cost first.
-- Whether is-a.dev names go last in the discovery queue (proposed in `docs/DISCOVERY.md`); decide before discovery runs again.
+- Our own subdomain: buying a domain, changing DNS and building any of it.
 - Turning discovery or automatic listing on, any delete, and any production switch.
 - Submissions #2, #4 and #7.
 

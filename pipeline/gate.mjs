@@ -2,7 +2,7 @@
 // pipeline/health.mjs (the weekly health check): is a site up, parked or for
 // sale? Tables ported from pipeline/check_parking_redirects.py.
 import { firstTitle, removeElements, stripTags } from "./page-controls.mjs";
-import { portfolioSignals } from "./signals.mjs";
+import { metaDescription, portfolioSignals } from "./signals.mjs";
 
 // Hosts that serve only parked or for-sale domains. Not godaddysites.com:
 // that is GoDaddy's website builder, which hosts real sites.
@@ -142,6 +142,170 @@ export function placeholderPage({ html = "", text, title } = {}) {
   }
   return undefined;
 }
+
+// A page that belongs to somebody else: the person let the domain go, and
+// whoever has it now runs a gambling, adult or pill-shop page there
+// (www.adpandey.com, 2026-12-24: "HEBOHWIN99 ... SLOT88 & TOTO ONLINE ..."
+// where a portfolio was). It loads and has plenty to say, so no rule above
+// sees it. Each entry is one term, however it is written (plainWords), that
+// such a page says it is and a portfolio does not: never "casino", "poker",
+// "betting", "slot" or "jackpot" alone, which a developer's projects carry,
+// nor an everyday word of a language ("situs", "resmi", "daftar", "bonus") or
+// phrase ("real money", in the text of nine listed portfolios). Of the 3,192
+// listed pages read that day, only that one has any of these terms in its
+// title, description or headings.
+const SPAM = [
+  {
+    what: "a gambling page",
+    terms: [
+      // Indonesian and Malay.
+      "togel", "gacor", "max ?win", "taruhan", "link alternatif",
+      "slot ?(?:88|777|online)|(?:situs|agen|link|bandar|rtp) slot",
+      "toto ?(?:online|slot|macau|togel|4d)|(?:situs|agen|bandar) toto",
+      "judi ?(?:online|bola|slot)|(?:situs|agen|bandar) judi",
+      // Vietnamese: "nổ hũ" (and NOHU90), "nhà cái", "cá cược", "tài xỉu", "game bài", "bắn cá".
+      "no ?hu\\d*", "nha cai", "ca cuoc", "tai xiu", "game bai|ban ca",
+      // Turkish.
+      "deneme bonusu", "bahis (?:siteleri|sitesi)|(?:canl[iı]|kacak) bahis",
+      // English.
+      "(?:online|live) casinos?|casinos? (?:online|live|siteleri)", "sportsbooks?|betting sites?",
+      "real money (?:games?|slots?|casinos?)", "free spins?", "(?:no deposit|casino) bonus(?:es)?",
+      // Bookmakers, and a made-up brand with its lucky number (HEBOHWIN99).
+      "sbobet|1xbet|mostbet", "[a-z]{2,}(?:win|bet|slot|toto|togel|qq|mpo)\\d{2,4}",
+    ],
+  },
+  {
+    what: "an adult page",
+    terms: [
+      "porn[a-z]*", "xxx (?:videos?|movies?|tube)", "sex (?:videos?|movies?|tube|stories)", "sex (?:cams?|chat)|cam girls?",
+      "xvideos|xnxx|xhamster", "hentai|bokep", "call girls?", "escort services?", "(?:independent|female|vip) escorts?|escorts? (?:girls?|agency|bayan)",
+    ],
+  },
+  {
+    what: "a pill-shop page",
+    terms: [
+      "viagra|sildenafil", "cialis|tadalafil", "levitra|vardenafil", "kamagra", "tramadol|xanax",
+      "(?:online|canadian) pharmac(?:y|ies)|pharmacy online", "(?:without|no) (?:a )?prescription",
+    ],
+  },
+].map(({ what, terms }) => ({ what, terms: terms.map((t) => new RegExp(`(?<![a-z0-9])(?:${t})(?![a-z0-9])`)) }));
+/** Different terms of one kind that make a page present itself as that kind. */
+const SPAM_MIN_TERMS = 3;
+/** The most of a page's title, description and headings read for the terms. */
+const SAYS_MAX = 20000;
+
+/** Lower case, without accents, styled letters as plain ones. */
+export const fold = (s) =>
+  String(s ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+// Letters no accent can be taken off (fold leaves them), as people type them without: "Łukasz" is "Lukasz".
+const PLAIN_LETTERS = { ł: "l", ø: "o", đ: "d", ð: "d", ħ: "h", ı: "i", ß: "ss", æ: "ae", œ: "oe", þ: "th" };
+// Their names in HTML; an accented letter's name is the letter and its accent ("&uuml;", "&Scaron;").
+const LETTER_NAMES = new Map(Object.entries({ lstrok: "ł", oslash: "ø", dstrok: "đ", eth: "ð", hstrok: "ħ", imath: "ı", inodot: "ı", szlig: "ß", aelig: "æ", oelig: "œ", thorn: "þ" }));
+const ACCENTED = /&([a-z])(?:acute|grave|circ|uml|tilde|cedil|ring|caron|breve|macr|ogon|dot|dblac);/gi;
+/** HTML with the letters and digits written as character references ("M&uuml;ller", "N&#250;&#241;ez") as letters. Any other reference stays, so markup stays markup. */
+const withLetters = (html) =>
+  String(html ?? "")
+    .replace(/&#(?:x([\da-f]{1,6})|(\d{1,7}));/gi, (ref, hex, dec) => {
+      const code = hex ? parseInt(hex, 16) : Number(dec);
+      const c = code <= 0x10ffff ? String.fromCodePoint(code) : "";
+      return /^[\p{L}\p{M}\p{N}]$/u.test(c) ? c : ref;
+    })
+    .replace(ACCENTED, "$1")
+    .replace(/&([a-z]{3,6});/gi, (ref, name) => LETTER_NAMES.get(name.toLowerCase()) ?? ref);
+/** The words of a piece of a page, folded, in plain letters, with one space between them (a hyphen is a space). */
+const plainWords = (s) =>
+  fold(withLetters(s))
+    .replace(/[łøđðħıßæœþ]/g, (c) => PLAIN_LETTERS[c])
+    .replace(/&[a-z#0-9]+;/g, " ")
+    .replace(/[\s_-]+/g, " ");
+
+/** The words of a page's headings, in one pass: an opening tag that is never closed starts no heading. */
+function headingText(html) {
+  const h = String(html ?? "");
+  const found = [];
+  let from = -1;
+  for (const m of h.matchAll(/<(\/?)h[1-6]\b/gi)) {
+    if (m[1] && from >= 0) found.push(h.slice(from, m.index));
+    from = m[1] ? -1 : m.index;
+  }
+  return stripTags(found.join(" | "));
+}
+
+/**
+ * Whether a page's words (plainWords) name the listed person: a part of the
+ * name of four or more letters anywhere in them, or of any length in a script
+ * other than Latin (two characters are a whole Chinese name). A name with no
+ * such part ("Liz Lam") counts by any of its parts as a word of its own. The
+ * page's own address names nobody: "adpandey.com", or "Adpandey" where the
+ * page uses its address as its name, unless that is a part of the name itself.
+ * A name listed in Latin letters may stand there in another alphabet ("Иван
+ * Петров" for Ivan Petrov), so a title or a heading (`says`) with a word in
+ * one may be the name; in the text it may as well be a menu of languages.
+ */
+function namesPerson(name, says, text, finalUrl) {
+  const apart = /[^\p{L}\p{M}\p{N}]+/u;
+  const parts = plainWords(name).split(apart).filter(Boolean);
+  const otherScript = /[^\p{Script=Latin}\p{N}]/u;
+  if (!parts.some((p) => otherScript.test(p)) && /(?:(?!\p{Script=Latin})\p{L}){2}/u.test(says)) return true;
+  const words = `${says} ${text}`;
+  const telling = parts.filter((p) => [...p].length >= 4 || otherScript.test(p));
+  const names = (word) => (telling.length ? telling.some((p) => word.includes(p)) : parts.includes(word));
+  const address = plainWords(netloc(finalUrl));
+  const labels = address.split(apart);
+  return (address ? words.replaceAll(address, " ") : words).split(apart).some((word) => names(word) && (parts.includes(word) || !labels.includes(word)));
+}
+
+/**
+ * A page's HTML without the page's own address, in its links to itself and in
+ * its words: "janedoe.cv" or "/portfolio/" there says where the page is, not
+ * what it is. So does a hyphenated part of its host ("janedoe-portfolio").
+ */
+function withoutAddress(html, finalUrl) {
+  const host = netloc(finalUrl);
+  if (!host) return html;
+  const literal = (s) => s.replace(/\W/g, "\\$&");
+  const path = new URL(finalUrl).pathname.replace(/\/+$/, "");
+  // The path also as a share link carries it ("?u=https%3A%2F%2Fjane.dev%2Fmy-portfolio").
+  const own = [host, path, encodeURIComponent(path), ...host.split(".").filter((label) => label.includes("-"))].filter(Boolean);
+  return html.replace(new RegExp(`(?:${own.map(literal).join("|")})(?![\\w-])`, "gi"), " ");
+}
+
+/**
+ * The failure reason of an address that now belongs to somebody else ("taken
+ * over: the address now shows <what>", SPAM), or undefined. A wrong answer
+ * hides a real person's portfolio, so all of it must hold, and in doubt the
+ * page is the person's:
+ *   - the page presents itself as spam: SPAM_MIN_TERMS different terms of one
+ *     kind in its title, description and headings, never in its text alone,
+ *     and one of them in the title (spam headings hidden in a real portfolio
+ *     leave its title as it was);
+ *   - it is no portfolio (./signals.mjs): no projects, resume or GitHub
+ *     profile, and no role in its head ("Casino game developer"), its own
+ *     address aside (withoutAddress). A contact or an about link says nothing:
+ *     the spam pages have those too;
+ *   - nothing on it names the listed person (namesPerson). So never without a
+ *     `name`, and never on a page without words. Served HTML with only a few
+ *     may be a single-page app's before its scripts ran: the browser's page
+ *     (`text`) decides, and there a few are enough (a banner, LOGIN, DAFTAR).
+ */
+export function takenOver({ finalUrl = "", html = "", text, title, name = "" } = {}) {
+  if (!String(name ?? "").trim()) return undefined;
+  const head = plainWords(String(title ?? titleOf(html)).slice(0, SAYS_MAX));
+  const kinds = SPAM.filter(({ terms }) => terms.some((t) => t.test(head)));
+  if (!kinds.length) return undefined;
+  const says = plainWords(`${head} | ${metaDescription(html)} | ${headingText(html)}`.slice(0, SAYS_MAX));
+  const spam = kinds.find(({ terms }) => terms.filter((t) => t.test(says)).length >= SPAM_MIN_TERMS);
+  if (!spam) return undefined;
+  const own = String(text ?? bodyText(withLetters(html))).trim();
+  if (own.length < (text == null ? SHELL_TEXT : 1)) return undefined;
+  const shows = portfolioSignals(withoutAddress(String(html || own), finalUrl), "");
+  if (shows.projects || shows.resume || shows.github || shows.role) return undefined;
+  return namesPerson(name, says, plainWords(own), finalUrl) ? undefined : `taken over: the address now shows ${spam.what}`;
+}
+
 // The User-Agent of the plain requests (and of the capture's browser, which
 // imports UA). It names a current Chrome, worked out from the date, so it
 // never goes stale: a pinned "Chrome/124" was 2.5 years old by 2026-11, and
@@ -238,11 +402,14 @@ export function parkingMarker(html, text) {
  *     error page, a maintenance or removal notice (placeholderPage):
  *     "not the site: <what>" (a stable prefix other code matches on). The
  *     health check counts it as a failed check of the parked kind on
- *     whichever ladder runs; it is never a removal by itself.
+ *     whichever ladder runs; it is never a removal by itself;
+ *   - somebody else's gambling, adult or pill-shop page, which does not name
+ *     the listed person, `name` (takenOver): "taken over: the address now
+ *     shows <what>".
  * A path, a short or empty page, or a page that could not be read is never
  * evidence: a single-page app's first HTML is nearly empty too.
  */
-export function parkedPage({ finalUrl = "", html = "", text, title } = {}) {
+export function parkedPage({ finalUrl = "", html = "", text, title, name = "" } = {}) {
   if (isParkingDomain(finalUrl)) return `redirects to ${netloc(finalUrl)}`;
   const visible = String(text ?? visibleText(html)).trim();
   const phrase = parkingPhrase({ html, text: visible, title });
@@ -251,7 +418,7 @@ export function parkedPage({ finalUrl = "", html = "", text, title } = {}) {
   if (marker) return `parking page: ${marker}`;
   const placeholder = placeholderPage({ html, text, title });
   if (placeholder) return `not the site: ${placeholder}`;
-  return null;
+  return takenOver({ finalUrl, html, text, title, name }) ?? null;
 }
 
 // A home page that is nothing but a redirect made on load (a script setting
@@ -268,7 +435,7 @@ export function parkedPage({ finalUrl = "", html = "", text, title } = {}) {
 export const CLIENT_REDIRECT_MAX_HTML = 8192;
 /** A meta refresh waiting longer than this many seconds is not a redirect of the home page. */
 export const META_REFRESH_MAX_S = 5;
-/** Fewer characters of its own than this, and a page is only a redirect. */
+/** Fewer characters of its own than this, and a page is only a redirect, or shows its words once its scripts have run. */
 const SHELL_TEXT = 30;
 const ASSIGN = /^(?:(?:window|document|self|top)\.)?location(?:\.href)?\s*=\s*(["'`])([^"'`\s]+)\1$/;
 const CALL = /^(?:(?:window|document|self|top)\.)?location\.(?:replace|assign)\(\s*(["'`])([^"'`\s]+)\1\s*\)$/;
@@ -343,7 +510,7 @@ const withoutHash = (url) => String(url).replace(/#.*$/, "");
  * shows no positive evidence is no verdict: null, and the browser decides, as
  * for timeouts and bot walls everywhere else.
  */
-async function parkedAfterClientRedirect(from, to, { fetchImpl, timeoutMs, userAgent }) {
+async function parkedAfterClientRedirect(from, to, { fetchImpl, timeoutMs, userAgent, name }) {
   if (isParkingDomain(to)) return { reason: `redirects to ${netloc(to)}`, finalUrl: to };
   if (netloc(to) !== netloc(from) || withoutHash(to) === withoutHash(from)) return null;
   try {
@@ -351,7 +518,7 @@ async function parkedAfterClientRedirect(from, to, { fetchImpl, timeoutMs, userA
     const landed = res.url || to;
     if (isParkingDomain(landed)) return { reason: `redirects to ${netloc(landed)}`, finalUrl: landed };
     if (!res.ok) return null;
-    const reason = parkedPage({ finalUrl: landed, html: await readBody(res, PAGE_MAX_HTML) });
+    const reason = parkedPage({ finalUrl: landed, html: await readBody(res, PAGE_MAX_HTML), name });
     return reason ? { reason, finalUrl: landed } : null;
   } catch {
     return null;
@@ -457,7 +624,7 @@ const SERVER_DEFAULT = /^not the site: (?:nginx|Apache|IIS|Caddy|Plesk)'s defaul
  * parked or a placeholder (parkedPage): { finalUrl, httpStatus, html }.
  * Else null: the first answer stands.
  */
-async function otherForm(address, { fetchImpl, timeoutMs, userAgent }) {
+async function otherForm(address, { fetchImpl, timeoutMs, userAgent, name }) {
   let u;
   try {
     u = new URL(address);
@@ -473,7 +640,7 @@ async function otherForm(address, { fetchImpl, timeoutMs, userAgent }) {
       if (!res.ok) continue;
       const landed = res.url || form;
       const html = await readBody(res, PAGE_MAX_HTML);
-      if (isParkingDomain(landed) || parkedPage({ finalUrl: landed, html })) continue;
+      if (isParkingDomain(landed) || parkedPage({ finalUrl: landed, html, name })) continue;
       return { finalUrl: landed, httpStatus: res.status, html };
     } catch {
       // A form that cannot be reached (a certificate for another name, a refused connection) is no answer.
@@ -532,9 +699,10 @@ export function httpReason(status, page = "") {
  * as final. `transient` marks an error that says nothing about the site
  * (TRANSIENT_CODE, a timeout). An error answer (4xx, 5xx) carries the start
  * of its page in `html`, so a bot wall can be told from a broken site.
- * `userAgent` defaults to UA, worked out for the current date.
+ * `userAgent` defaults to UA, worked out for the current date. `name` is the
+ * listed person's, for a page that now belongs to somebody else (takenOver).
  */
-export async function httpGate(url, { fetchImpl = globalThis.fetch, timeoutMs = 15000, userAgent = chromeUA() } = {}) {
+export async function httpGate(url, { fetchImpl = globalThis.fetch, timeoutMs = 15000, userAgent = chromeUA(), name = "" } = {}) {
   // One deadline covers the request and the body: a slow body is a timeout, not a crash.
   const signal = AbortSignal.timeout(timeoutMs);
   let res;
@@ -558,17 +726,17 @@ export async function httpGate(url, { fetchImpl = globalThis.fetch, timeoutMs = 
   } catch (e) {
     return { ...requestFailed(e), finalUrl, httpStatus: res.status };
   }
-  const parked = parkedPage({ finalUrl, html });
+  const parked = parkedPage({ finalUrl, html, name });
   if (parked && SERVER_DEFAULT.test(parked)) {
     // A server's default page may come from one stale address among the domain's answers (gianlucafiore.it,
     // 2026-11-23: nginx on one of three addresses, the site on https://www.): the other forms decide.
-    const other = await otherForm(finalUrl, { fetchImpl, timeoutMs, userAgent });
+    const other = await otherForm(finalUrl, { fetchImpl, timeoutMs, userAgent, name });
     if (other) return { status: "live", reason: "", finalUrl: other.finalUrl, httpStatus: other.httpStatus, html: other.html };
   }
   if (parked) return { status: "parked", reason: parked, finalUrl, httpStatus: res.status };
   // A home page that is only a redirect made in the page: where it sends the browser decides (one hop).
   const to = clientRedirect(html, finalUrl);
-  const landed = to ? await parkedAfterClientRedirect(finalUrl, to, { fetchImpl, timeoutMs, userAgent }) : null;
+  const landed = to ? await parkedAfterClientRedirect(finalUrl, to, { fetchImpl, timeoutMs, userAgent, name }) : null;
   if (landed) return { status: "parked", reason: landed.reason, finalUrl: landed.finalUrl, httpStatus: res.status };
   return { status: "live", reason: "", finalUrl, httpStatus: res.status, html };
 }
