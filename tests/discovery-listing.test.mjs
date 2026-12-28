@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
-import { TRIAL, addFound, seen, seenKey, settle } from "../lib/discovery/sites.mjs";
+import { TRIAL, addFound, addPending, seen, seenKey, settle } from "../lib/discovery/sites.mjs";
 import { trialField, trialSites } from "../lib/discovery/trial.mjs";
 import { DISCOVERY_BATCH, GROUPS, confirmedRelists, decideReviews } from "../lib/reviews/store.mjs";
 import { AUTO_LISTING, AUTO_LIST_PER_DAY, MIN_TEXT_CHARS, REVIEW_WAITING_MAX, confidence, signalsOf, unsureText } from "../pipeline/discovery/confidence.mjs";
@@ -156,6 +156,25 @@ test("route: clear sites are cleared by the rule; unsure ones go to the owner wi
   assert.match(String((await db.execute("SELECT reason FROM status_reviews WHERE url = 'https://later.dev/'")).rows[0].reason), /Trial site \(work-link\)/);
   // The daily sync's relists never take discovery's rows: discovery lists its own.
   assert.deepEqual(await confirmedRelists(db), []);
+});
+
+test("route: a site someone added while the route had it in hand gets no review row of discovery's", async () => {
+  const db = await freshDb();
+  const [mine, other] = ["https://mine.dev/", "https://other.dev/"];
+  await pending(db, [mine, other].map((url) => ({ url, e: { textChars: 120 } })));
+  // The add lands after the route has read its queue, right before it writes the review rows.
+  let added = null;
+  const meanwhile = {
+    execute: (...args) => db.execute(...args),
+    batch: async (stmts, mode) => {
+      if (stmts.some((q) => /INTO status_reviews/.test(q.sql))) added ??= await addPending(db, { url: mine, source: "tools", now: NOW });
+      return db.batch(stmts, mode);
+    },
+  };
+  await route(meanwhile, { now: NOW });
+  assert.deepEqual(added, { status: "pending", added: true });
+  assert.deepEqual((await db.execute("SELECT url, status FROM status_reviews")).rows.map((r) => ({ ...r })), [{ url: other, status: "pending" }], "it comes to the owner as an added site");
+  assert.deepEqual([(await seen(db, mine)).status, (await seen(db, other)).status], ["pending", "review"]);
 });
 
 test("route: a site added through /add is never routed; an old pending row with no evidence goes through the code checks first", async () => {
