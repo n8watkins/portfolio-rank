@@ -1,6 +1,7 @@
 import type { CacheMeta } from "@/lib/cache";
 import { readCapped } from "@/lib/safefetch";
 import { publicFetcher, type Fetcher } from "@/lib/grader/quick";
+import { openTags, plainTitle } from "@/pipeline/page-controls.mjs";
 
 // The share preview checker (app/api/tools/share-preview): what LinkedIn,
 // Slack and X show when someone pastes a portfolio's link, from one capped
@@ -53,9 +54,10 @@ const decode = (s: string) =>
 /** The page's <meta> tags by property or name (first one wins), lower-cased keys. */
 export function metaTags(html: string): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const tag of html.match(/<meta\s[^>]*>/gi) ?? []) {
+  for (const tag of openTags(html, /<meta\s/gi)) {
     const attrs: Record<string, string> = {};
-    for (const m of tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? "";
+    // A name is read from its first letter on.
+    for (const m of tag.matchAll(/(?<![\w:-])([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? "";
     const key = (attrs.property ?? attrs.name)?.toLowerCase();
     if (key && attrs.content !== undefined && !(key in out)) out[key] = decode(attrs.content);
   }
@@ -63,7 +65,7 @@ export function metaTags(html: string): Record<string, string> {
 }
 
 function linkHref(html: string, rel: RegExp): string | null {
-  for (const tag of html.match(/<link\s[^>]*>/gi) ?? []) {
+  for (const tag of openTags(html, /<link\s/gi)) {
     const r = tag.match(/\brel\s*=\s*["']([^"']*)["']/i)?.[1] ?? "";
     if (!rel.test(r)) continue;
     const href = tag.match(/\bhref\s*=\s*["']([^"']*)["']/i)?.[1];
@@ -198,7 +200,7 @@ export async function checkShare(target: string, { fetcher = publicFetcher }: { 
     }
   };
   const tags: Record<string, string | null> = {
-    title: decode(html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? "") || null,
+    title: decode(plainTitle(html) ?? "") || null,
     description: meta.description ?? null,
     "og:title": meta["og:title"] ?? null,
     "og:description": meta["og:description"] ?? null,
