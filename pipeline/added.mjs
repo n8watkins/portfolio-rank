@@ -60,7 +60,7 @@ export function addOn(env = process.env, read = () => readFileSync("wrangler.jso
 export const ADDED_PER_NIGHT = 100;
 /** What the review row says. */
 export const ADDED_REASON = "Added through Add your portfolio and measured by the nightly capture. Confirm to list it and put it in the face-offs; reject if it is not a portfolio.";
-/** A capture that fails this often puts the site in front of the owner without pictures: nobody else would ever see it. */
+/** After this many failed captures the owner is asked about the site without pictures. */
 export const ADDED_TRIES = 3;
 /** What the review row says then. */
 export const NO_PICTURES_REASON = `Added through Add your portfolio. The nightly browser could not take its pictures in ${ADDED_TRIES} tries, so open the site yourself. Confirm to list it and put it in the face-offs; reject if it is not a portfolio.`;

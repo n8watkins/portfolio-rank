@@ -97,7 +97,7 @@ export type Profile = {
   forAdd: "added" | "joining" | "left_off" | "not_added" | null;
   /** When someone added it (its discovery row's first_seen, ISO), or null: nobody did, or it is listed. */
   addedAt: string | null;
-  /** Its owner asked for its removal, which still waits out its day: until then /add refuses the site if it is not listed. */
+  /** Its owner asked for its removal and the day it waits is not over: /add refuses the site, so its page offers no link there. */
   removing: boolean;
   standing: Standing;
   report: ReportCard | null;
