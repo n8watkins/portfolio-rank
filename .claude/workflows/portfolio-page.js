@@ -30,35 +30,48 @@ const LINE = { type: 'string', description: 'What you made or decided, in one pl
 const DONE = { type: 'object', additionalProperties: false, required: ['line'], properties: { line: LINE } }
 const VERDICT = { type: 'object', additionalProperties: false, required: ['line', 'back'], properties: { line: LINE, back: { type: 'boolean', description: 'True when the command said your answer sends the page back.' } } }
 
-async function makePage({ person, run }) {
-  const step = (name, phase, effort, schema = DONE) =>
-    agent(
-      `You do one step of a larger job, by yourself. Run this command:\n\n${command} ask ${name} --run ${run} --person ${person}\n\nIt names a file. Read that file to its end, open every picture it names, and do what it says. It is the whole job: do not look for other instructions, do not change the page maker itself, and commit nothing.`,
-      { label: `${name}: ${run.split('/').pop()}`, phase, effort, schema },
-    )
+const step = ({ person, run }, name, phase, effort, schema = DONE) =>
+  agent(
+    `You do one step of a larger job, by yourself. Run this command:\n\n${command} ask ${name} --run ${run} --person ${person}\n\nIt names a file. Read that file to its end, open every picture it names, and do what it says. It is the whole job: do not look for other instructions, do not change the page maker itself, and commit nothing.`,
+    { label: `${name}: ${run.split('/').pop()}`, phase, effort, schema },
+  )
 
-  let pick
-  if (from !== 'build') {
-    const ideas = await parallel(['change', 'place', 'work'].map((start) => () => step(`concepts-${start}`, 'Ideas', 'high')))
-    if (!ideas.some(Boolean)) throw new Error(`${person}: nobody had an idea`)
-    pick = (await step('pick', 'Pick', 'high'))?.line
-    if (!pick) throw new Error(`${person}: nothing was picked`)
-    log(`${person}: ${pick}`)
-    if (until === 'pick') return { person, run, pick }
-  }
-
-  const built = await step('build', 'Build', 'medium')
-  if (!built) throw new Error(`${person}: the page was not built`)
-  const critics = []
-  for (const round of [1, 2]) {
-    const verdict = await step(`critique-${round}`, 'Critic', 'high', VERDICT)
-    if (!verdict) break
-    critics.push(verdict.line)
-    log(`${person}, critic ${round}: ${verdict.back ? 'back to the builder. ' : 'good to go. '}${verdict.line}`)
-    if (!verdict.back) break
-    await step(`fix-${round}`, 'Fix', 'medium')
-  }
-  return { person, run, pick, built: built.line, critics }
+async function think(p) {
+  const ideas = await parallel(['change', 'place', 'work'].map((start) => () => step(p, `concepts-${start}`, 'Ideas', 'high')))
+  if (!ideas.some(Boolean)) throw new Error(`${p.person}: nobody had an idea`)
+  const pick = (await step(p, 'pick', 'Pick', 'high'))?.line
+  if (!pick) throw new Error(`${p.person}: nothing was picked`)
+  log(`${p.person}: ${pick}`)
+  return { ...p, pick }
 }
 
-return await parallel(people.map((p) => () => makePage(p)))
+async function make(p) {
+  const built = await step(p, 'build', 'Build', 'medium')
+  if (!built) throw new Error('the page was not built')
+  const critics = []
+  for (const round of [1, 2]) {
+    const verdict = await step(p, `critique-${round}`, 'Critic', 'high', VERDICT)
+    if (!verdict) break
+    critics.push(verdict.line)
+    log(`${p.person}, critic ${round}: ${verdict.back ? 'back to the builder. ' : 'good to go. '}${verdict.line}`)
+    if (!verdict.back) break
+    await step(p, `fix-${round}`, 'Fix', 'medium')
+  }
+  return { ...p, built: built.line, critics }
+}
+
+// Thinking needs no browser, so everybody's ideas are made at once. The pages
+// are made one after another: a step that waits more than five minutes for
+// somebody else's film has its whole conversation written to the cache again,
+// and with four people side by side that was a sixth to a third of the price.
+const plans = from === 'build' ? people : (await parallel(people.map((p) => () => think(p)))).filter(Boolean)
+if (until === 'pick') return plans
+const pages = []
+for (const p of plans) {
+  try {
+    pages.push(await make(p))
+  } catch (error) {
+    log(`${p.person}: ${error.message}`)
+  }
+}
+return pages

@@ -503,6 +503,24 @@ test("a step can be handed to somebody as a file, and their answer is checked be
   assert.match(command("answer", "concepts-place", "--run", dir).said, /can be used/);
 });
 
+// Two people who both need the browser wait for each other, and a long wait costs money.
+test("the workflow makes one page after another, and goes on when one of them fails", async () => {
+  const source = fs.readFileSync(new URL("../.claude/workflows/portfolio-page.js", import.meta.url), "utf8").replace("export const meta", "const meta");
+  const steps = [];
+  const agent = async (prompt, { label }) => {
+    steps.push(label);
+    await new Promise((r) => setTimeout(r, 1));
+    return label === "build: ana" ? null : { line: "done", back: label.startsWith("critique-1") };
+  };
+  const parallel = (thunks) => Promise.all(thunks.map((f) => f().catch(() => null)));
+  const people = ["ana", "ben", "cy"].map((name) => ({ person: name, run: `runs/${name}` }));
+  const AsyncFunction = (async () => {}).constructor;
+  const pages = await new AsyncFunction("agent", "parallel", "log", "args", source)(agent, parallel, () => {}, { people });
+  const made = (name) => ["build", "critique-1", "fix-1", "critique-2"].map((step) => `${step}: ${name}`);
+  assert.deepEqual(steps.filter((s) => !/^(concepts|pick)/.test(s)), ["build: ana", ...made("ben"), ...made("cy")]);
+  assert.deepEqual(pages.map((p) => p.person), ["ben", "cy"]);
+});
+
 test("without a key nothing starts, and a wrong name says what there is", () => {
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "custom-")), "x");
   assert.match(command("make", "--run", dir, "--person", "ines").said, /ANTHROPIC_API_KEY is not set/);

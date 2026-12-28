@@ -29,6 +29,7 @@ node scripts/builder-custom.mjs make --person ines
 
 On a Claude plan and without a key, ask Claude Code to run the workflow `portfolio-page` with `{ "people": [{ "person": "ines", "run": "builder-runs/ines" }] }`.
 It does the same steps with the same instructions (`.claude/workflows/portfolio-page.js`).
+With several people it thinks for all of them at once, and then makes one page after another.
 
 Then try the page and vote:
 
@@ -58,7 +59,42 @@ On the phone it uses a finger, and also makes sure that a swipe beside each cont
 
 ## What a page costs
 
-Being measured on four new pages.
+Four pages for invented people, made with Opus 5.6 from 2026-12-26 to 2026-12-28, at its list price of $4 in and $20 out for a million tokens:
+
+| Page | Ideas and pick | Build | Critics | Fixes | All |
+| --- | --- | --- | --- | --- | --- |
+| Marivic, folder maker | $2.29 | $8.42 | $0.94 | $7.49 | $19.14 |
+| Curtis, full stack developer | $2.39 | $4.66 | $0.93 | $6.45 | $14.42 |
+| Jerwin, database administrator | $2.35 | $3.37 | $0.86 | $5.79 | $12.37 |
+| Wren, nurse turned developer | $2.31 | $6.22 | $0.93 | $6.30 | $15.76 |
+| **Average** | $2.33 | $5.67 | $0.91 | $6.51 | $15.42 |
+
+**Expect about $12 a page.**
+$3.22 of the average was the price of waiting.
+The four pages were made side by side on one computer with one browser, and when a step waits more than five minutes for somebody else's film, its whole conversation is written to the cache again.
+The workflow now makes one page after another.
+
+About a third of the price is what the model writes, and a third is what it sees for the first time, such as pictures and code.
+A fifth was the waiting, and the rest is reading its own conversation back.
+
+One round of critic and fixes costs about $3.71, and a page has two at most.
+Both are worth it.
+Two AI judges for each of three pages, who had never seen them, compared the page as built, after one round and after two, without knowing which was which.
+All six put them in the order they were made, and said that a visitor would notice each step.
+
+**The site cannot do this for everybody.**
+The plan of 2026-12-28 (`docs/NEXT.md`, part 6) stops one AI page at $1.
+A page made this way costs about twelve times that, and the ideas and the pick alone cost $2.33.
+That plan also asks for ten pages with a cheaper model.
+Nobody has tried one here yet.
+
+These pages were made on a Claude plan, so nobody was billed these amounts.
+They come from the token counts in the logs, without what Claude Code itself adds to every step, which made it about $24 a page there.
+A run with a key will show the exact price.
+Marivic's second fix was cut off by the plan's usage limit and finished two days later by a fresh step.
+Both halves are counted.
+
+`make` stops at $20 for one command (`--cap`) and at $50 for everything in the ledger (`--total-cap`).
 
 ## Files
 
