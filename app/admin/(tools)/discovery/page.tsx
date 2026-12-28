@@ -60,7 +60,9 @@ function SiteRow({ s }: { s: Site }) {
           ? { text: "You approved", cls: tagUp }
           : s.owner === "rejected"
             ? { text: "You rejected", cls: tagDown }
-            : { text: "Waiting for you", cls: tagAccent }
+            : s.owner === "closed"
+              ? { text: "Closed without your answer", cls: tagWrap }
+              : { text: "Waiting for you", cls: tagAccent }
         : s.live
           ? { text: "On the site", cls: tagUp }
           : { text: "Not listed yet", cls: tagWrap };
@@ -154,7 +156,7 @@ export default async function AdminDiscoveryWeekPage() {
   const tiles: [string, number, string][] = [
     ["Listed on its own", t.listed, `${n(t.liveNow)} on the site now`],
     ["Dropped", t.dropped, "never checked again"],
-    ["Sent to review", t.review, `${n(t.approved)} approved · ${n(t.rejected)} rejected · ${n(t.waiting)} waiting`],
+    ["Sent to review", t.review, `${n(t.approved)} approved · ${n(t.rejected)} rejected · ${n(t.waiting)} waiting${t.closed ? ` · ${n(t.closed)} closed` : ""}`],
   ];
 
   return (
