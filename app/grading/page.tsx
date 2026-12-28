@@ -46,6 +46,10 @@ const FACT_NAMES: Record<string, string> = {
   original: "Not a template",
 };
 
+// The count on this page ("Ranked against N portfolios today") is the one /top
+// shows, so the page is drawn again as often as /top is, not only at a build.
+export const revalidate = 300;
+
 export default function GradingPage() {
   // Tiers shown (RANKING_V2): the explanation of letters and places from code checks.
   if (tiersShown()) return <EloGrading />;
@@ -78,7 +82,7 @@ export default function GradingPage() {
           </ul>
           <p className="mt-3 text-sm text-mute">
             Code measures each one from the page, Lighthouse and the share card, with no AI. Something not measured yet counts the library&apos;s
-            median, never zero. Your portfolio&apos;s page shows its own score, item by item.
+            median, never zero. Your portfolio&apos;s page shows its own score and what to fix.
           </p>
         </section>
 

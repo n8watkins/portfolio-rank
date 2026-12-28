@@ -1,16 +1,18 @@
 import { notFound } from "next/navigation";
 import { AdminHeader } from "@/components/admin/AdminHeader";
+import { AdminTakedowns } from "@/components/presence/AdminTakedowns";
 import { PresenceInvites } from "@/components/admin/PresenceInvites";
 import { requireAdmin } from "@/lib/admin";
 import { db, ensureSchema } from "@/lib/db";
 import { RESERVE_USD, spendToday } from "@/lib/presence/audit/budget.mjs";
 import { presenceProfileEnabled } from "@/lib/presence/profile/flag";
 import { listInvites, presenceOpen } from "@/lib/presence/profile/invites.mjs";
+import { listPublicPages } from "@/lib/presence/profile/takedown.mjs";
 
 // /admin/presence: who may use the presence profile while it is by
-// invitation, and what today's audits have cost against the day's limits
-// (lib/presence/audit/budget.mjs). Only the admin sees it; anyone else gets
-// a 404.
+// invitation, what today's audits have cost against the day's limits
+// (lib/presence/audit/budget.mjs), and the public profile pages, which he can
+// take down and allow again. Only the admin sees it; anyone else gets a 404.
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Presence - PortfolioRank admin", robots: { index: false, follow: false } };
 
@@ -23,7 +25,7 @@ export default async function AdminPresencePage() {
   const who = await requireAdmin();
   if ("error" in who) notFound();
   await ensureSchema();
-  const [invites, spend] = await Promise.all([listInvites(db()), spendToday(db())]);
+  const [invites, spend, pages] = await Promise.all([listInvites(db()), spendToday(db()), listPublicPages(db())]);
   return (
     <>
       <AdminHeader title="Presence">{access()}</AdminHeader>
@@ -56,6 +58,12 @@ export default async function AdminPresencePage() {
             {spend.full && "Today's limit is used up: new audits are refused until midnight UTC. "}
             An audit still running counts as at least ${RESERVE_USD} until it is done. The day ends at midnight UTC.
           </p>
+        </section>
+        <section aria-labelledby="presence-pages" className="card p-5 sm:p-6 lg:col-span-2">
+          <h2 id="presence-pages" className="mb-4 text-lg font-bold leading-tight tracking-tight">
+            Public pages
+          </h2>
+          <AdminTakedowns initial={pages} />
         </section>
       </div>
     </>

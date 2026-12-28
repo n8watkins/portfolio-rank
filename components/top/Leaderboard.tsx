@@ -1,4 +1,6 @@
+import { Fragment } from "react";
 import { Check, Sparkles, Swords, Trophy, X } from "lucide-react";
+import { SharedPlace, withTies } from "@/components/tiers/SharedPlace";
 import { BoardCard } from "@/components/top/BoardCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { RankBadge } from "@/components/ui/badges";
@@ -13,13 +15,20 @@ import type { Entry, Leaderboard as Board, Why } from "@/lib/leaderboard";
 // not shown (RANKING_V2 off), and "Votes only" at /top/votes while they are
 // (owner, 2026-12-13), beside the ranked board (components/tiers/RankedBoard.tsx).
 // Gold, silver and bronze trophies for the top 3, a big screenshot on every
-// row and the basics its code checks found as chips.
+// row and the basics its code checks found as chips. An equal ELO shares a
+// place, named once above the tie, with no trophy.
 
 const FIRST_PAGE = 50;
 
 /** `votesOnly`: shown at /top/votes beside the ranked board, so it says what it leaves out and links back. */
 export function Leaderboard({ board, votesOnly = false }: { board: Board; votesOnly?: boolean }) {
   const { rows } = board;
+  const items = withTies(rows).map(({ row, starts, shown }) => (
+    <Fragment key={row.url}>
+      {starts && <SharedPlace {...row} shown={shown} className="border-b border-edge px-3 py-2 md:px-5" />}
+      <Row r={row} />
+    </Fragment>
+  ));
   return (
     <div className="wrap py-8 sm:py-10">
       <div className="rise min-w-0">
@@ -33,8 +42,8 @@ export function Leaderboard({ board, votesOnly = false }: { board: Board; votesO
           {votesOnly
             ? "Ranked by ELO from people's face-off votes alone, with no code checks. The leaderboard starts from code checks and lets votes refine it. "
             : "Ranked by ELO from head-to-head face-off votes. "}
-          {board.totalVotes.toLocaleString("en-US")} votes cast.{" "}
-          <a href={votesOnly ? "/grading#tiers" : (ROUTES.about ?? "/how")} className="font-medium text-accent underline-offset-4 hover:underline">
+          {board.totalVotes.toLocaleString("en-US")} {board.totalVotes === 1 ? "person's vote counted" : "people's votes counted"}.{" "}
+          <a href={votesOnly ? "/grading#tiers" : (ROUTES.about ?? "/how")} className="whitespace-nowrap font-medium text-accent underline-offset-4 hover:underline">
             How it&apos;s scored
           </a>
         </p>
@@ -61,18 +70,15 @@ export function Leaderboard({ board, votesOnly = false }: { board: Board; votesO
             <li>
               <strong className="font-semibold text-ink">ELO</strong> everyone starts at {BASE_ELO}; a signed-in vote moves the two portfolios it compares
             </li>
-            <li>Practice votes don&apos;t count, and a portfolio is listed after its first counted vote.</li>
+            <li>A vote cast before signing in is practice: it counts once you sign in.</li>
+            <li>A portfolio is listed after its first counted vote.</li>
             <li>{PEOPLE_VOTES_NOTE}</li>
           </ul>
 
           <BoardCard
             head={<Head />}
-            first={rows.slice(0, FIRST_PAGE).map((r) => (
-              <Row key={r.url} r={r} />
-            ))}
-            rest={rows.slice(FIRST_PAGE).map((r) => (
-              <Row key={r.url} r={r} />
-            ))}
+            first={items.slice(0, FIRST_PAGE)}
+            rest={items.slice(FIRST_PAGE)}
             restCount={Math.max(0, rows.length - FIRST_PAGE)}
           />
           <p className="mt-4 text-xs text-mute">This is how look and first impression fared in face-off votes, not a verdict on the developer.</p>
@@ -97,8 +103,9 @@ function Row({ r }: { r: Entry }) {
   return (
     <li className="border-b border-edge last:border-b-0">
       <a href={`/p/${encodeURIComponent(r.url)}`} className="group flex items-center gap-3 px-3 py-3 transition hover:bg-raised focus-visible:-outline-offset-2 md:gap-5 md:px-5 md:py-4">
-        <span className="flex w-9 shrink-0 justify-end md:w-10">
-          <RankBadge rank={r.rank} size={r.rank <= 3 ? "lg" : "md"} />
+        {/* A shared place is named once, above the tie; a screen reader still hears it on each row. On a phone its rows use the column's width. */}
+        <span className={`flex w-9 shrink-0 justify-end md:w-10 ${r.tied ? "max-md:contents" : ""}`}>
+          {r.tied ? <span className="sr-only">Shared place {r.rank}</span> : <RankBadge rank={r.rank} size={r.rank <= 3 ? "lg" : "md"} />}
         </span>
         <span className="w-20 shrink-0 max-sm:hidden md:w-44 lg:w-52">
           <ScreenshotFrame src={r.shot} alt="" domain={r.domain} eager={r.rank <= 3} className="rounded-lg border border-edge transition group-hover:border-edge-strong" />

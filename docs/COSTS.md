@@ -221,18 +221,18 @@ Measured on 2026-11-10; the site is described in [DECISIONS.md](DECISIONS.md) ("
 
 All of PortfolioRank's email goes out through Cloudflare Email Service on the account's Workers Paid plan, which includes 3,000 sends a month.
 The shared mailroom Worker splits 2,500 of them between the owner's apps; PortfolioRank's share is 60 a day and 150 a month, 6 to one address a day (mailroom `deployments/n8builds/apps.ts`).
-Sign-in links go through the mailroom (the `MAILROOM` binding); grade reports, report links and owner alerts still use the Worker's own `send_email` binding, inside the same account allowance, and the app's gate caps all of them at 100 a day (`lib/email/gate.mjs`).
+Sign-in links go through the mailroom (the `MAILROOM` binding); report links, audit emails and owner alerts use the Worker's own `send_email` binding, inside the same account allowance, and the app's gate caps all of them at 300 a day (`lib/email/gate.mjs`).
 
 Expected sign-in volume (email sign-in, added 2026-11-12):
 
 | Scenario | Sign-ins a day | Links a month | Share of the 150 |
 | --- | ---: | ---: | ---: |
-| Today (staging walkthrough, a few testers) | 0 to 5 | under 30 | under 20% |
+| Quiet (a few people a week) | under 1 | under 30 | under 20% |
 | Modest (most people use GitHub; JWT sessions last 30 days) | about 3 | about 90 | 60% |
 | Popular | 15 or more | 450 or more | over the share |
 
 - Cost: $0 in every scenario: a send past the mailroom share is refused (the person sees "We can't send email right now" and can use GitHub), never billed.
-- Caps on the way: 3 links an hour and 6 a day per address, 10 an hour and 30 a day per network (keyed hashes in `rate_limits`), Turnstile, the gate's 40 sign-in emails a day with 10 kept for them, and the mailroom's priority share for sign-in.
+- Caps on the way: 3 links an hour and 6 a day per address, 10 an hour and 30 a day per network (keyed hashes in `rate_limits`), Turnstile, the gate's 200 sign-in emails a day with 40 of its 300 held for them, and the mailroom's priority share for sign-in.
 - Watch: if sign-ins grow past about 4 a day, PortfolioRank's mailroom month share runs out before the month does; raise it in the mailroom (taking from another app, inside the 2,500) or move reports to their own slice.
 
 ## Tavily credits

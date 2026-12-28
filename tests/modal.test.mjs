@@ -11,6 +11,7 @@ import { passModal } from "../pipeline/splash.mjs";
 
 const PAGE = `<main><h1>Ashutosh Pandey</h1><p>${"AI and automation lead shipping internal tools for operations teams. ".repeat(12)}</p></main>`;
 const close = "document.getElementById('m').remove()";
+const SCREEN_READER_TEXT = `<section style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap">${"<p><a href=/w>Project page: a thing I built</a></p>".repeat(8)}</section>`;
 const pages = {
   // about.ashutoshcodes.in's kind: "Choose a Theme", a download link, and the primary "Continue with ChatGPT".
   "/theme": `<body>${PAGE}<div id=m role=dialog aria-modal=true style="position:fixed;inset:0;background:#111;display:grid;place-items:center">
@@ -31,6 +32,11 @@ const pages = {
   // A cookie bar: too small to count.
   "/cookies": `<body>${PAGE}<div role=dialog style="position:fixed;left:0;right:0;bottom:0;height:80px;background:#eee">We use cookies <button>Accept</button></div></body>`,
   "/plain": `<body>${PAGE}</body>`,
+  // barathchander.is-a.dev's kind: a full-screen fixed first screen, and the page's text once more for
+  // screen readers only. Nothing a visitor could see is covered.
+  "/screen-reader-text": `<body style="margin:0">${SCREEN_READER_TEXT}<div style="position:fixed;inset:0;background:#000;color:#fff;z-index:1">Jane Doe, builder</div></body>`,
+  // The same hidden text under a real overlay over a real page.
+  "/overlay-and-screen-reader-text": `<body>${SCREEN_READER_TEXT}${PAGE}<div id=m style="position:fixed;inset:0;background:#000;color:#fff;z-index:9">Our new look is here<button onclick="${close}">Close</button></div></body>`,
   // shubhamgupta.dev's kind: the whole site drawn in a full-screen fixed container, with more
   // text elsewhere in the DOM, off screen. It is the page, not an overlay.
   "/canvas-site": `<body style="margin:0"><div style="position:fixed;inset:0;background:#f4f4f4;overflow:auto">${PAGE}<button>Get in touch</button></div>
@@ -100,9 +106,16 @@ test("a COME IN door and a Tap to unlock screen over a page with text: their con
 });
 
 test("a cookie bar, an ordinary page and a site drawn in a full-screen fixed container are left alone", async () => {
-  for (const p of ["/cookies", "/plain", "/canvas-site"]) {
+  for (const p of ["/cookies", "/plain", "/canvas-site", "/screen-reader-text"]) {
     const page = await open(p);
     assert.equal(await passModal(page), null, p);
     await page.close();
   }
+});
+
+test("a real overlay is still closed on a page that also has text for screen readers only", async () => {
+  const page = await open("/overlay-and-screen-reader-text");
+  const r = await passModal(page, { waitMs: 300 });
+  assert.deepEqual([r.kind, r.button, r.passed], ["overlay", "Close", true]);
+  await page.close();
 });
