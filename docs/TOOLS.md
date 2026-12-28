@@ -98,7 +98,7 @@ What /add does with one depends on where the site stands (`seenForAdd` in [lib/d
 A row that becomes an added site starts again like a new one: the address as typed, that day as "Added on", and no recheck date or trial tag, so discovery's own jobs leave it alone.
 Its waiting row on the review page is closed, because the site comes back to the owner in step 4.
 The checks take about a minute, so the row is looked at again as it is written: a site listed, confirmed, left off or added in the meantime stays as it is.
-A check with a free tool always runs, and does the same with the row.
+A free tool never answers "already added": it checks the site, or reuses a result younger than a day, and then does the same with the row.
 
 A site nobody added has an unlisted profile too, so its owner can claim or remove it.
 The profile says that the site has not been added, with a link to /add (left out while a removal its owner asked for waits, because /add refuses the site then), or that it joins with the next daily list update, or that it was left off the lists or taken off them.
