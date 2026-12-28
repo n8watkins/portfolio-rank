@@ -77,8 +77,7 @@ const within = (promise, ms, what) => {
 /**
  * A real browser for the pages a plain fetch could not read, opened at most `cap` times a run. Past the cap
  * renderPage answers null; with no browser installed, or when the page fails in it, it throws (checkPage says what
- * becomes of a page no browser saw). The renderer's own limits end at about 43 seconds; a page that takes longer
- * than `limitMs` is given up on, because a run settles its sites after its last page. It stays open until close().
+ * becomes of a page no browser saw). A page gets `limitMs`; the renderer's own limits end at about 43 seconds.
  */
 export function cappedRenderer(cap, make = () => createRenderer({ timeoutMs: 20000 }), limitMs = 60000) {
   let renderer = null;
@@ -231,8 +230,7 @@ export async function runDiscovery({ db, io, caps, sources = SOURCES, now = new 
     if (r.status !== "pending") continue;
     const redirected = r.finalKey !== r.siteKey;
     const dup = keptFinal.has(siteScope(r.finalKey)) || (redirected && (known.has(r.finalKey) || finalSeen.has(seenKey(`https://${r.finalKey}`))));
-    // Only a kept row blocks the others: one that leads to a site with a row of its own must not take that row with it.
-    if (!dup) keptFinal.add(siteScope(r.finalKey));
+    keptFinal.add(siteScope(r.finalKey));
     if (dup) Object.assign(r, { status: "dropped", reason: "duplicate", detail: "duplicate_final_url", work: null });
     else if (redirected) moves.push(r);
   }

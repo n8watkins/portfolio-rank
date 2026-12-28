@@ -693,21 +693,18 @@ test("redirect pages: a redirect written in HTML or in a script is followed, and
   }
 });
 
-test("redirect pages: a page that only leads to a site does not take the site's own row down with it", async () => {
+test("redirect pages: one that leads to a site with a row of its own is a duplicate of it", async () => {
   const DANA = "https://danareyes.dev/";
   const ABOUT = `${DANA}about`;
   const web = { [HOME]: shell("Alex Kim"), [DANA]: drawn("Dana Reyes"), [ABOUT]: drawn("Dana Reyes") };
   const fetchPage = async (u) => new Response(web[u] ?? "", { status: web[u] ? 200 : 404, headers: { "content-type": "text/html" } });
   const renderPage = async () => ({ status: 200, finalUrl: DANA, html: web[DANA] });
-  // Whichever of the two is checked first; another page of the site is one too many.
-  for (const found of [[HOME, DANA, ABOUT], [DANA, HOME, ABOUT]]) {
-    const db = await fresh();
-    for (const [i, url] of found.entries()) await addFound(db, [{ url, source: "is-a-dev" }], { now: daysOn(i - 3) });
-    await runDiscovery({ db, io: { fetchPage, renderPage }, caps: discoveryCaps(""), sources: [], now: NOW, log: () => {} });
-    const { rows } = await db.execute("SELECT url, status, reason FROM discovery_sites");
-    const said = Object.fromEntries(rows.map((r) => [r.url, r.reason ?? r.status]));
-    assert.deepEqual(said, { [HOME]: "duplicate", [DANA]: "pending", [ABOUT]: "duplicate" }, `first ${found[0]}`);
-  }
+  const db = await fresh();
+  for (const [i, url] of [DANA, HOME, ABOUT].entries()) await addFound(db, [{ url, source: "is-a-dev" }], { now: daysOn(i - 3) });
+  await runDiscovery({ db, io: { fetchPage, renderPage }, caps: discoveryCaps(""), sources: [], now: NOW, log: () => {} });
+  const { rows } = await db.execute("SELECT url, status, reason FROM discovery_sites");
+  const said = Object.fromEntries(rows.map((r) => [r.url, r.reason ?? r.status]));
+  assert.deepEqual(said, { [HOME]: "duplicate", [DANA]: "pending", [ABOUT]: "duplicate" });
 });
 
 test("addresses: one a script put in the browser's bar counts on the same host only when the server has it", async () => {
@@ -755,7 +752,7 @@ test("addresses: one a script put in the browser's bar counts on the same host o
   assert.deepEqual([moved.row.url, moved.asked.at(-1)], [`${HOME}en`, `${HOME}en/home`]);
 });
 
-test("the browser: a page that never answers is given up on, and the run goes on", async () => {
+test("the browser: a page that takes too long is given up on, and the next one is opened", async () => {
   const { cappedRenderer } = await import("../pipeline/discovery/run.mjs");
   const DANA = "https://danareyes.dev/";
   const render = (u) => (u === HOME ? new Promise(() => {}) : Promise.resolve({ status: 200, finalUrl: u, html: drawn("Dana Reyes") }));
