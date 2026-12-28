@@ -873,6 +873,7 @@ The owner's overall rule (2026-11-10): keep it simple, don't overbuild.
   They become the instant version, the text version and the fallback for the custom pages below.
 - **The builder's goal is one-of-a-kind pages, designed for each person by a top AI model from a short interview** (owner, 2026-12-24, after seeing three samples). Status: planned; each phase in [BUILDER-CUSTOM.md](BUILDER-CUSTOM.md) waits for the owner's yes.
   Why: fixed designs feel like templates people can already get.
+  The plan of 2026-12-28 ([NEXT.md](NEXT.md), part 6) sets what comes first: the free page uses no AI, and one AI page stops at $1. A page made the way the trial tool does it costs about $12.
 - **Stay on Turso for now; D1 is the reference alternative** (owner, 2026-11-10). Status: decided.
   Revisit when Turso's free limits get close; by then paying for a database may be the answer anyway.
   The limits, our projected use and the fixes that keep us under them are in [COSTS.md](COSTS.md); the D1 comparison and a backup restore test are in [ASSUMPTIONS.md](ASSUMPTIONS.md).
