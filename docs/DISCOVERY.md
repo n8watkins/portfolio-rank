@@ -14,12 +14,20 @@ To put them through this pipeline's code checks and filter by hand, set them bac
 
 1. **Sources.** Each source that is due reads from its watermark.
    Every address is normalized (`normalize.mjs`), checked against the list (`data/feed.json`, `additions.json`, `excluded.json`) and the seen-set (one primary-key read each), and new ones are written as `found`.
+   Of one site's addresses read in the same run the first is written, and a later one only when it is nearer the home page.
    Only then does the watermark move, so a crash never skips anything.
 2. **Recheck.** Dropped rows whose recheck date has come go back to `found`.
-3. **Check.** Up to `found` rows a run are fetched once (robots.txt first, private addresses refused), run through the code checks (`check.mjs`) and the topic filter (`filter.mjs`), under the rules in "What counts" below.
+3. **Check.** Up to `found` rows a run, oldest first with is-a.dev names last (see "is-a.dev" below), are fetched once (robots.txt first, private addresses refused), run through the code checks (`check.mjs`) and the topic filter (`filter.mjs`), under the rules in "What counts" below.
    Each becomes `dropped` with a reason, or `pending` with its evidence (title, description, headings, 1,200 characters of text, link counts, the person's name, a way to contact), its field of work, its notes and its trial rules.
+   Each site is kept once (`keepOnce` in `run.mjs`; `known.mjs` says what counts as one site).
+   A host that several people share counts as one site until it is in `PATH_SIGNIFICANT` there, so only the first person found on it is kept.
+   An address is dropped as `duplicate` when its site is on the list or was taken off it, when discovery already keeps the site at an address as near its home page or nearer, or when it only leads to an address that has a row of its own.
+   One that leads to a new address moves there.
+   Of one site's addresses checked in the same run, the one nearest its home page is kept.
+   An address found in a later run that is nearer the home page than the one kept is kept too, and the listing takes the nearer one.
 4. **Route** (`route.mjs`, off unless `DISCOVERY_HANDOFF=on`).
    Each `pending` row goes where "Joining the list" below says: clearly a portfolio becomes `approved`, anything unsure becomes `review` with a row on `/admin/review`.
+   A run goes through every one of them, so unsure sites that wait for room in the review never hold up a clear one found after them.
    A site its verified owner removed is dropped for good (`owner_removed`); one whose removal is only held stays `pending`, since the owner may still cancel.
    A site added through `/add` (source `tools`) is never routed: the nightly capture measures it and the owner's OK lists it ([TOOLS.md](TOOLS.md)).
    Any other `pending` row with no evidence (an old row) goes back to `found`, so the code checks look at it first.
@@ -32,18 +40,23 @@ The grader hand-off this replaced (2026-12-13) never ran in production; its `que
 Owner, 2026-12-13: "discovery should just be automatic unless there's a question that it's a portfolio, which you can have some condition for; then it goes to me for review."
 The condition is code, in `pipeline/discovery/confidence.mjs`, with its thresholds as named constants (no AI decides).
 
-- **Clearly a portfolio** when the page has all four of: a person's name (`pageOwner` in `check.mjs`: from the title, the main heading or an introduction such as "Hi, I'm Jane"; two capitalised words found only in the page's text are usually its menu and count only when the address has them), a role or technical words (`MIN_ROLE_WORDS`), work shown (at least `MIN_WORK_LINKS` project, demo or work link, a projects or work heading, or a resume), and a way to contact (an email link, a contact page or form, LinkedIn, a booking link, or contact words).
+- **Clearly a portfolio** when the page has all four of: a person's name (see "How a name is read"), a role or technical words (`MIN_ROLE_WORDS`), work shown (at least `MIN_WORK_LINKS` project, demo or work link, a projects or work heading, or a resume), and a way to contact (an email link, a contact page or form, LinkedIn, a booking link, or contact words).
   And none of: product, company or school words, a blog title, one project's page (`/projects/<name>`), a demo or template's own page, an unclear field (`other`), or a thin page (fewer than `MIN_TEXT_CHARS` characters of text, or a page built only by scripts).
   A page the rule could not read (a bot checkpoint, or a language it cannot read) is never clear: it always goes to the owner.
   The site becomes `approved`, decided by `rule:discovery-clear`.
 - **Anything else** gets a row on the owner's review page (`status_reviews`, batch `discovery`, group "Found by discovery, not clearly a portfolio") with the reasons it was unsure, at most `REVIEW_WAITING_MAX` waiting at once; the rest stay `pending` until he has decided some.
   "Add to the list" makes it `approved`, decided by him; "Leave it off" drops it as `not_portfolio`, and discovery never suggests it again.
 - **Listing** (`list.mjs`, in `sync-upstream.yml` after the owner's relists): every `approved` site goes into `data/additions.json` as `{ name, url, source: "discovery" }` and into `feed.json`, and its row becomes `listed` with the time.
-  The sites the owner confirmed go first and are not capped; the rule's are listed oldest first, at most `AUTO_LIST_PER_DAY` (150) a Pacific day.
+  The sites the owner confirmed go first and are not capped; the rule's are listed oldest first with is-a.dev names last (owner, 2026-12-28), at most `AUTO_LIST_PER_DAY` (150) a Pacific day.
   The rule's listing is paused since 2026-12-21 (`AUTO_LISTING` in `confidence.mjs`): its sites stay `approved` and wait, and only the owner's confirmations are listed.
   From there it is like any listed site: the roster sync adds it, the nightly capture measures it, and its place starts from its code score; people's votes move it from there.
   A site an exclusion keeps out (`data/excluded.json`) is never listed and is dropped as `excluded`; one already on the list is marked `listed` without a new entry and uses no place in the day's pace.
-  A `listed` site whose entry is missing from `additions.json` (a data pull request that never merged) is written again on the next run.
+  Discovery lists each site once, so both are looked up by site too: another address of it may have been listed, or taken off, while it waited.
+  One whose site is on the list at another address is dropped as `duplicate`; one the owner confirmed waits instead, until the other address has left the list.
+  Of one site's waiting addresses the nearest to its home page is listed, the owner's confirmation before the rule's.
+  The community list can still bring a second address of a site discovery listed, because the feed build (`pipeline/build-feed.mjs`) compares addresses, not sites.
+  One whose site was taken off at another address is dropped as `excluded`, unless the owner confirmed this very address and the person whose site it is did not ask for the removal.
+  A `listed` site whose entry is missing from `additions.json` (a data pull request that never merged) is written again on the next run, unless it was taken off or is on the list at another address.
 
 The pace: the nightly capture takes new sites first and re-captures 150 more, and the speed check warms 300 a day, so 150 new sites a day (owner, 2026-12-13) stays inside what they do now; the whole list was re-measured in one go on 2026-12-09.
 At 150 a day the pilot's clear sites (about 2,300 of its 4,780, see "The pilot") take about two and a half weeks to list, oldest first.
@@ -62,7 +75,7 @@ A software site the earlier rules would have kept is not a trial site.
 Not English and a template are never trial reasons: the owner made them notes outright, not part of the trial.
 Trial sites join the list by the same rule as the rest and keep their tag.
 
-The tag stays in the database for good, with the site's address, through every status (`pending`, `review`, `approved`, `listed`, `held`), so a listed trial site can always be found; only a drop clears it.
+The tag stays in the database for good, with the site's address, through every status (`pending`, `review`, `approved`, `listed`, `held`), so a listed trial site can always be found; only a drop clears it, or someone adding the site.
 It is private: never on a public page, the share card or the public data files (`additions.json` says only `source: "discovery"`).
 It shows on the owner's review page (the reason of a trial site's review row names its rules) and in the data copy for collaborators (`scripts/scrub-snapshot.mjs` keeps `trial` and `trial_rules`).
 
@@ -123,6 +136,38 @@ The owner's rules of 2026-12-13, all in code (no AI decides):
 The notes are kept on the site's seen-set row (`notes`, JSON) while the site is waiting, cleared or listed, and cleared when it is dropped.
 They are private: nothing public shows them yet.
 
+### How a name is read
+
+The name becomes the title of the list entry when a site is approved, so a wrong name is worse than none.
+A page whose name is not sure is read as having none, and its site goes to the owner's review ("no person's name").
+`pageOwner` in `pipeline/discovery/name.mjs` reads it by code from the title, the preview title, the headings, the first words, the description, the address and the copyright line.
+
+- **What can be a name:** two to five words with a capital, such as "Mira Tanaka" or "Ana de la Cruz Rojas", with their hyphens, apostrophes, accents and initials, or two to four Chinese or Korean characters on their own.
+  A word that is a role, a subject, a technology, or part of a page or a slogan is never part of one, in English and in the common languages ("Theme Maker", "Marine Geology", "Privacy Policy", "Meine Projekte").
+  Some of those words are names as well ("Dev", "Will", "Grant") and count beside a word that is only a name.
+- **What is taken off first:** a greeting or an introduction ("Hi, I'm", "Ich bin"), "portfolio" and words like it, also in front ("Portafolio Profesional de"), what the page is to its owner ("Nilo's Corner"), the ending of an address ("Nilo.dev"), and a nickname in quotes or brackets.
+- **One place is enough** for an introduction in a heading or the first words ("Hi, I'm Mira", and the same in about twenty other languages), where the name ends with its line, and for a full name the title starts with ("Mira Tanaka | Maps").
+  When the title's name could be a product or a slogan (four words or more, one word and initials, four Chinese characters, or a word with another meaning), the title has to say a role or "portfolio" too.
+  One that starts like a phrase ("Meet Tanaka", "My Tanaka") needs an introduction, the address or the copyright line.
+- **The main heading** is enough when the title names nobody ("Portfolio", "Software Engineer in Porto", "Vite App") or only one word beside a role ("Lantern | Portfolio"), when the address has a word of the name with four letters or more, or when the description or the end of the page repeats it.
+- **Anywhere else a second place has to give the name too:** an introduction, the other one of title and heading, the address or the copyright line.
+  That goes for a later part of the title, which a description with the name backs as well when the title says a role, and for a name among other words.
+  In the page's first words only the address counts, because two capitalised words there are usually the menu.
+- **One word** ("Nilo") counts when the page introduces its owner by it, or when the title says a role, "portfolio" or whose page it is and the address has the word.
+  As the title's first word it can be in the description, the copyright line or the end of the page instead.
+  When the description starts with a full name that begins with the word, or a heading is one, that is the name.
+- **Small letters and digits** ("mira tanaka", "nilo04") count only when the address has them, and the name is kept with capitals.
+- **Two names:** a full name the page introduces its owner by beats one in the title that nothing else repeats ("Copper Lantern | Web apps").
+  If the title says a role as well, a third place decides between the two, or the page has no name.
+
+A looser reading, `namesSomeone`, only helps decide which pages are kept.
+It takes two capitalised words in the title or the main heading, one word at the start of a title with a role or "portfolio" ("Nilo | Engineer"), or one after an introduction ("Hi, I'm Nilo").
+A page where it sees a name and `pageOwner` is not sure of one (`nameUnsure`) is not dropped for having no person, and is never clear by itself.
+
+On the 443 pages of the is-a.dev sample of 2026-12-24, 21 of the 213 that passed had a wrong name before these rules.
+With them 19 of the 21 are right and two are empty, and no page lost a right name.
+A site that was checked before them keeps the name it has until it is checked again: set its row back to `found` for that (not one added through `/add`, which has its own path).
+
 ## Sources
 
 | Key | What | Every | Cursor |
@@ -150,13 +195,18 @@ Reddit, Lobsters and design showcases are left out on purpose: their terms or ro
   That is 28,018 writes (14,008 rows, as many index entries, and 2 for the cursor), 0.3% of Turso Free's 10 million a month, and 2.5 MB.
   So it is not split.
 
-**Order in the queue (proposed, not built; the owner decides).**
-Every source shares one queue, oldest first, at `found` (600) pages a run.
-The 15,800 or so already waiting take about 27 runs and stay ahead of is-a.dev, but anything another source finds after the first read would wait behind its 14,008 names too, about 23 more runs.
-About 43% of is-a.dev names pass, against 71% for GitHub topics and 46% for Hacker News comments in the pilot (measured under older rules, so only a rough comparison).
-The proposal: is-a.dev goes last, taking only the places in a run that no other source needs, and the others keep their order.
-Its cost: is-a.dev waits for as long as the others fill every run; if that lasts, keep it 100 places a run.
-Decide this before discovery runs again, since the first run reads the whole folder.
+**Order in the queue: last** (owner, 2026-12-24).
+A run checks every other source's sites first, oldest first, and is-a.dev names fill only the places left of its `found` (600) pages (`foundRows` in `run.mjs`).
+Without this, anything another source finds after the first read would wait behind 14,008 names, about 23 runs.
+About 63% of the names pass the checks, and the rule clears 43% (a sample of 500, 2026-12-24).
+In the pilot 71% of the sites from GitHub topics and 46% of those from Hacker News comments passed the checks, under older rules, so this is only a rough comparison.
+The 15,800 or so already waiting take about 27 runs, and whatever the other sources find meanwhile goes first too, so the first is-a.dev names are checked after about 27 runs at the earliest.
+The cost: is-a.dev waits for as long as the others fill every run; if that lasts, keep it 100 places a run.
+The run's summary says how many of the `found` sites are is-a.dev names.
+A site keeps the source that found it first, so an is-a.dev address that another source finds later, or that another site leads to, still waits with the is-a.dev names.
+The listing has the same order (owner, 2026-12-28): the sites the rule cleared from other sources take the day's places first, oldest first, and is-a.dev names the places left.
+A site has another source's place only when that source's own row for it, at another address, was cleared too; the ones the owner confirmed are listed at once, whatever their source.
+Only the owner's review has no such order: names that passed wait for it by the date they were found, like any other site.
 
 ## The seen-set
 
@@ -172,13 +222,13 @@ One row per normalized address, keyed by the first 64 bits of its SHA-256 (see `
 | `listed` | In `data/additions.json` | Yes, for good |
 | `held` | Held back from the list by the trial's cleanup; `--restore` clears it again | Yes |
 | `queued`, `graded` | Only in old rows of the retired grader hand-off | Yes |
-| `dropped` | Left out, with a reason | Only for `dead`, `empty`, `parked`, `blocked`, `unsure` |
+| `dropped` | Left out, with a reason | Yes since 2026-12-14, except the old address of a site that moved; before that only for `dead`, `empty`, `parked`, `blocked` and `unsure` |
 
-This is how discovery remembers what it checked: a site found again by any source, or by the free tools, is one primary-key read and is never fetched again, unless its reason is one that is rechecked.
+This is how discovery remembers what it checked: a site found again by any source is one primary-key read and is never fetched again, unless its reason is one that is rechecked or someone adds the site ([TOOLS.md](TOOLS.md) "What happens to an added site").
 A rechecked reason comes back after 90 days (dead, empty, parked), 30 (blocked) or 180 (unsure), each wait longer than the last, and after its third failure it is not looked at again.
-`not_portfolio`, `owner_removed` and `excluded` are final.
+`not_portfolio`, `owner_removed` and `excluded` are final for discovery; a site a rule dropped as `not_portfolio` still becomes an added site when someone adds it.
 Every dropped row keeps its address (owner, 2026-12-14: "we should know we dropped it so if we see it again we don't have to waste time regrading it, unless someone wants us to manually check it"): a site seen again is skipped by its hash, and the owner can see what was dropped and reopen one by hand.
-A `duplicate` keeps no address, since the site it redirects to holds it.
+Only the old address of a site that moved keeps no address: the row at the address it led to holds the site.
 `template` and `not_english` are retired reasons: since 2026-12-13 they are notes on a kept site, `settle` refuses to write them, and rows dropped for them earlier keep only their hash.
 A kept site's notes (see "What counts") are in the row's `notes` column; its trial tag in `trial` and `trial_rules`; the page's name in `name`; who cleared it in `decided_by` (`rule:discovery-clear` or the owner); and when it was listed in `listed_at`.
 These columns are added by `lib/schema.mjs` at deploy and by `ensureDiscoveryTables` before a run, a listing or an import.
@@ -229,13 +279,13 @@ A run still starts every day, but it has written nothing since the week in `lib/
 ### The decision log
 
 Every decision discovery makes on its own is kept in `discovery_decisions` (owner, 2026-12-14: "keeping track of all things we put through discovering whether it passes or not or goes to review"): a site a rule cleared for the list (`listed`), dropped (`dropped`, with its reason) or sent to the owner's review (`review`, with the rule's reasons), with its address and the time.
-The owner's own review decisions are not logged there; `lib/discovery/decisions.mjs` reads them from `status_reviews` (approved, rejected or still waiting).
+The owner's own review decisions are not logged there; `lib/discovery/decisions.mjs` reads them from `status_reviews` (approved, rejected, still waiting, or closed without an answer because somebody added the site or the trial's cleanup held it back).
 
 ### The trial week
 
 Discovery runs for one week at a time, set in `lib/discovery/trial-week.mjs` (`DISCOVERY_WEEK`, the one place the dates live): the first was 2026-12-14 through 2026-12-20, seven daily runs.
 After its last day a production run writes nothing (`pipeline/discovery/run.mjs`), whatever the switches say.
-From 00:00 UTC on the second day after it, the hourly Worker task "discovery week end" (`worker/discovery-trial.ts`, `pipeline/discovery/trial-end.mjs`) emails the owner once that discovery is switched off, with every site of the week in four lists (added: listed on its own or approved by him; removed: rejected by him; dropped, by reason; still waiting for his review) and the same as a CSV attachment; `discovery_week_reports` records that it went out.
+From 00:00 UTC on the second day after it, the hourly Worker task "discovery week end" (`worker/discovery-trial.ts`, `pipeline/discovery/trial-end.mjs`) emails the owner once that discovery is switched off, with every site of the week in four lists (added: listed on its own or approved by the owner; removed: rejected by the owner; dropped, by reason; still waiting for the owner's review; and one more, only when there is any, for those closed without an answer) and the same as a CSV attachment; `discovery_week_reports` records that it went out.
 To run discovery again, set a new week there and release.
 The owner follows the week day by day at `/admin/discovery` (`lib/discovery/week-days.mjs`): each run's sites, listed, dropped or sent to review, with his answers and whether each listed site is on the site yet.
 `scripts/discovery-decisions.mjs` lists them for a window (`--since`, `--until`, `--json FILE`), the latest decision per site, so the owner can check them after the trial week (owner, 2026-12-14); `confirmed` holds his later verdict.
@@ -261,9 +311,10 @@ Run it twice on the same file: the second run reads the same addresses and the s
 
 ## Tests
 
-`tests/discovery.test.mjs`: normalize, the seen-check, settle and rechecks, the filter on fixtures for each field (developer, video editor, motion designer, project manager, designer, data analyst, QA, a Spanish page, a blog, a photographer), the code checks (templates as notes, a video editor with only a Vimeo, the English-version signals), the notes kept through the route and the retired reasons refused, the notes column added to an older table, the sources' planning, is-a.dev with a stand-in GitHub (first read, names added since, 300 files or more, a tree cut short, skipped names), the watermark, old screen rows staying inert, the pilot import's verdicts, and one whole run with stand-ins for every source and page.
+`tests/discovery.test.mjs`: normalize, the seen-check, settle and rechecks, the filter on fixtures for each field (developer, video editor, motion designer, project manager, designer, data analyst, QA, a Spanish page, a blog, a photographer), the code checks (templates as notes, a video editor with only a Vimeo, the English-version signals), the notes kept through the route and the retired reasons refused, the notes column added to an older table, the sources' planning, is-a.dev with a stand-in GitHub (first read, names added since, 300 files or more, a tree cut short, skipped names) and its names checked last (and counted in the run's summary), the watermark, old screen rows staying inert, the pilot import's verdicts, and one whole run with stand-ins for every source and page.
 
-`tests/discovery-listing.test.mjs`: the joining rule (each signal on its own), the trial tag (which sites get it, and that it survives the route and the listing and stays out of the public files), the route (clear, unsure with reasons, the review queue's size, the owner's decisions, `/add` rows left alone), the listing (the owner's first, the day's pace, oldest first, exclusions, a lost entry written again), the review page's words for a discovery row, the trial report, and the cleanup (dry run, removal through the review queue with Undo, held rows, restore).
+`tests/discovery-listing.test.mjs`: the joining rule (each signal on its own), the trial tag (which sites get it, and that it survives the route and the listing and stays out of the public files), the route (clear, unsure with reasons, the review queue's size, the owner's decisions, `/add` rows left alone, a clear site behind many unsure ones), the listing (the owner's first, the day's pace, oldest first, is-a.dev names last, each site once, exclusions by site and the owner's word for one address, a lost entry written again), the review page's words for a discovery row, the trial report, and the cleanup (dry run, removal through the review queue with Undo, held rows, restore).
+`tests/discovery-known.test.mjs`: when an address is a site we already have, however it is spelled, and one site found under several addresses kept once: whichever is checked first, its home page before its other pages, across runs, after a run stopped halfway through a move, and when it was listed or taken off while it waited.
 `tests/owner-same-site.test.mjs` checks that the route drops a site its owner removed and waits on a held one.
 
 The limits for one page: `tests/page-parts.test.mjs` checks that each part of a page is found where its pattern finds it, on pages put together at random, that the checks read what they always read, and that each part is read once.

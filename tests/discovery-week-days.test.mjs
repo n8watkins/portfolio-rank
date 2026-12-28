@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
-import { DISCOVERY_TABLES, addFound, seenKey, settle } from "../lib/discovery/sites.mjs";
+import { DISCOVERY_TABLES, addFound, addPending, seenKey, settle } from "../lib/discovery/sites.mjs";
 import { DISCOVERY_BATCH, ensureReviewSchema } from "../lib/reviews/store.mjs";
 import { RULE_ACTOR } from "../pipeline/discovery/route.mjs";
 import { runDay, weekByDay, weekDates } from "../lib/discovery/week-days.mjs";
@@ -61,10 +61,28 @@ test("the week day by day: counts, lists, the owner's answers, what is on the si
   assert.deepEqual(d1.byReason, { unsure: 1, not_portfolio: 1 });
   assert.deepEqual(d1.review.map((s) => [s.url, s.reason, s.owner]), [[urls[2], "work,contact", "rejected"]]);
   assert.deepEqual(d2.listed.map((s) => [s.url, s.live]), [[urls[1], true], [urls[4], false]]);
-  assert.deepEqual(w.totals, { listed: 3, dropped: 2, review: 1, liveNow: 2, approved: 0, rejected: 1, waiting: 0 });
+  assert.deepEqual(w.totals, { listed: 3, dropped: 2, review: 1, liveNow: 2, approved: 0, rejected: 1, waiting: 0, closed: 0 });
   assert.equal(w.ended, false);
 
   const after = await weekByDay(db, { week: WEEK, now: new Date("2026-12-21T12:00:00Z") });
   assert.equal(after.ended, true);
   assert.equal(after.days[6].state, "no_run");
+});
+
+test("a site somebody added while it waited for the owner's answer is closed there, not waiting", async () => {
+  const db = await fresh();
+  const urls = ["https://alexkim.dev/", "https://danareyes.dev/"];
+  const now = new Date("2026-12-14T22:10:00Z");
+  await addFound(db, urls.map((url) => ({ url, source: "hn" })), { now });
+  await settle(db, urls.map((url) => ({ key: seenKey(url), status: "review", reason: "work" })), { now });
+  for (const url of urls) {
+    await db.execute({
+      sql: "INSERT INTO status_reviews (batch, url, grp, current, proposed, agreed, verdicts, created_at) VALUES (?, ?, 'discovery_unsure', 'unlisted', 'relist', 0, '{}', ?)",
+      args: [DISCOVERY_BATCH, url, now.toISOString()],
+    });
+  }
+  await addPending(db, { url: urls[0], source: "tools", now: new Date("2026-12-15T09:00:00Z") });
+  const w = await weekByDay(db, { week: WEEK, now: new Date("2026-12-17T12:00:00Z") });
+  assert.deepEqual(w.days[0].review.map((s) => [s.url, s.owner]), [[urls[0], "closed"], [urls[1], "waiting"]]);
+  assert.deepEqual([w.totals.review, w.totals.waiting, w.totals.closed], [2, 1, 1]);
 });

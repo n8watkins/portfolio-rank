@@ -4,7 +4,7 @@ import { geminiAnswered, keptOutputs, versionOf } from "@/pipeline/rubric.mjs";
 import { ownerState } from "@/lib/games/claims.mjs";
 import { BASE_ELO } from "@/lib/elo";
 import { siteKeyOf } from "@/lib/grader/url.mjs";
-import { seen } from "@/lib/discovery/sites.mjs";
+import { seen, seenForAdd } from "@/lib/discovery/sites.mjs";
 import { GONE_WHERE, HIDDEN_WHERE } from "@/lib/hidden.mjs";
 import { indexable, profilePageLd, socialsFrom, type SeoFacts } from "@/lib/profile-seo";
 import { breadcrumbList, graph } from "@/lib/json-ld";
@@ -88,10 +88,17 @@ export type Profile = {
   name: string;
   tagline: string | null;
   domain: string;
-  /** "listed", or how far an added site is: waiting to be graded, being graded, graded. */
+  /** "listed", or what the old visitor grader made of a site that is not: nothing yet, being graded, graded. */
   stage: "listed" | "pending" | "grading" | "graded" | "not_portfolio";
-  /** When a site that is not listed was added (its discovery row's first_seen, ISO), or null. */
+  /**
+   * Whether someone added a site that is not listed ("added"), or where it stands without that
+   * (lib/discovery/sites.mjs seenForAdd); null for a listed one.
+   */
+  forAdd: "added" | "joining" | "left_off" | "not_added" | null;
+  /** When someone added it (its discovery row's first_seen, ISO), or null: nobody did, or it is listed. */
   addedAt: string | null;
+  /** Its owner asked for its removal and the day it waits is not over: /add refuses the site, so its page offers no link there. */
+  removing: boolean;
   standing: Standing;
   report: ReportCard | null;
   /** The newest grade job for this site, while it isn't finished or it explains why. */
@@ -152,6 +159,10 @@ export async function loadProfile(url: string): Promise<Profile | null> {
     listed ? client.execute({ sql: "SELECT elo, votes FROM ratings WHERE url = ?", args: [url] }).then((r) => r.rows[0]) : null,
   ]);
   if (!listed && !seenRow && !jobRow) return null;
+  // An added site's row says so by itself; any other needs one more read, of who decided it. An address known only by
+  // an old grade job was never added.
+  const added = seenRow?.status === "pending" && seenRow.source === "tools";
+  const forAdd: Profile["forAdd"] = listed ? null : added ? "added" : ((await seenForAdd(client, url)) ?? "not_added");
 
   const rows = new Map(cacheRows.map((r) => [String(r.k), r]));
   const read = <T,>(k: string): Saved<T> => {
@@ -189,7 +200,9 @@ export async function loadProfile(url: string): Promise<Profile | null> {
     tagline: listed?.tagline ?? (share?.ok ? share.card?.description ?? null : null),
     domain: domainOf(url),
     stage,
-    addedAt: seenRow?.firstSeen ?? null,
+    forAdd,
+    addedAt: added ? seenRow.firstSeen : null,
+    removing: owner.removeAfter != null,
     standing,
     report,
     job: jobRow && jobRow.status !== "done" ? { id: String(jobRow.id), status: String(jobRow.status), reason: jobRow.reason == null ? null : String(jobRow.reason) } : null,
