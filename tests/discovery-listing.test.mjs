@@ -18,6 +18,7 @@ import { AUTO_LISTING, AUTO_LIST_PER_DAY, MIN_TEXT_CHARS, REVIEW_WAITING_MAX, co
 import { filterPage, trialRules } from "../pipeline/discovery/filter.mjs";
 import { RULE_ACTOR, route } from "../pipeline/discovery/route.mjs";
 import { DISCOVERY_SOURCE, listDiscovered, planDiscoveryAdditions } from "../pipeline/discovery/list.mjs";
+import { planReviewAdditions } from "../pipeline/review-additions.mjs";
 import { compare, isGone, listedSites, markdown, spread } from "../scripts/discovery-trial-report.mjs";
 import { CLEANUP_BATCH, cleanupTrial, planCleanup } from "../scripts/discovery-trial-cleanup.mjs";
 import { bulkWords, declineOf, hintOf, outcomeOf } from "../components/admin/review-labels.ts";
@@ -256,6 +257,24 @@ test("listing paused: the rule's sites wait as approved, and the owner's confirm
   assert.deepEqual([r.listed, r.waiting], [1, 1]);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, "additions.json"), "utf8")).map((a) => a.url), ["https://s2.dev/"]);
   assert.equal((await seen(db, "https://s1.dev/")).status, "approved");
+});
+
+test("a site listed as an added one stays listed when the owner answers discovery's older row on it later", async () => {
+  const db = await freshDb();
+  const url = "https://danareyes.dev/";
+  const ask = async (batch) => {
+    const args = [batch, url, NOW.toISOString()];
+    return (await db.execute({ sql: "INSERT INTO status_reviews (batch, url, grp, current, proposed, agreed, verdicts, created_at) VALUES (?, ?, 'x', 'unlisted', 'relist', 0, '{}', ?) RETURNING id", args })).rows[0].id;
+  };
+  const say = async (id, now) => assert.equal((await decideReviews(db, { ids: [Number(id)], action: "confirm", actor: "admin:owner", onFeed: () => true, now }))[0].ok, true);
+  const listed = { url, name: "Dana Reyes" };
+  await db.execute({ sql: "INSERT INTO portfolios (url, name, status, added_at) VALUES (?, ?, 'live', ?)", args: [url, listed.name, NOW.toISOString()] });
+  const takenOff = async () => planReviewAdditions({ relists: await confirmedRelists(db), additions: [{ ...listed, source: "review" }], excluded: [], feed: [listed] }).withdrawn;
+  const [found, added] = [await ask(DISCOVERY_BATCH), await ask("added")];
+  await say(added, NOW);
+  assert.deepEqual(await takenOff(), [], "listed");
+  await say(found, NEXT_DAY);
+  assert.deepEqual(await takenOff(), [], "still listed");
 });
 
 test("the review page's words for a discovery row: Add to the list, or Leave it off", () => {
