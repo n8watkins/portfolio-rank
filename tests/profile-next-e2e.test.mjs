@@ -58,7 +58,7 @@ const ADDED_PROD = "https://profile-next-added-prod.example";
 const ADDED_EST = "https://profile-next-added-est.example";
 // Added, captured by the nightly run (pipeline/added.mjs) and waiting for the owner's OK.
 const ADDED_MEASURED = "https://profile-next-added-measured.example";
-// Discovery has them and nobody added them: only found; confirmed by the owner; ruled out by him.
+// Discovery has them and nobody added them: only found; confirmed by the owner; ruled out by the owner.
 const FOUND = "https://profile-next-found.example";
 const JOINING = "https://profile-next-joining.example";
 const LEFT_OFF = "https://profile-next-left-off.example";

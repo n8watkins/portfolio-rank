@@ -110,7 +110,7 @@ test("a site discovery had is added at the address as typed, on the day it was a
   assert.equal(await seenForAdd(db, "https://nobody.dev/"), null, "an address never seen");
 });
 
-test("adding a site that waits on the owner's review page closes that row: it comes back to him as an added site", async () => {
+test("adding a site that waits on the owner's review page closes that row: it comes back to them as an added site", async () => {
   const db = await fresh();
   await unsure(db, "https://alexkim.dev/");
   await addPending(db, { url: "https://www.alexkim.dev/", source: "tools", now: ADDED_AT });

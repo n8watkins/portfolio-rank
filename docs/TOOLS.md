@@ -89,7 +89,7 @@ What /add does with one depends on where the site stands (`seenForAdd` in [lib/d
 | The site's row | What /add does | Why |
 | --- | --- | --- |
 | `pending` from `tools` | Answers "already added" and runs nothing | Someone added it before |
-| `listed`, `approved` by the owner, or `review` once he has confirmed it | Answers "already added" and runs nothing | It joins with the next daily list update |
+| `listed`, `approved` by the owner, or `review` once they have confirmed it | Answers "already added" and runs nothing | It joins with the next daily list update |
 | Ruled out by the owner on the review page ("Leave it off") | Runs the checks and leaves the row as it is | The person gets their report, and the owner is not asked about the site again |
 | Any other: `found`, `pending` from discovery, `approved` by the rule, `review` still waiting, `held`, `dropped` by a rule, or an old `screen`, `queued` or `graded` | Runs the checks and makes it an added site | Nobody added it, so it gets what a new address gets; a rule's drop stands "unless someone wants us to manually check it" (owner, 2026-12-14) |
 

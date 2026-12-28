@@ -333,7 +333,7 @@ test("add: a site discovery had only found is checked and becomes an added site,
   assert.equal((await seen(db, "https://found2-own-e2e.dev"))?.status, "found");
 });
 
-test("add: a site the owner approved is about to be listed and runs nothing; one he ruled out is checked and stays as it is", async () => {
+test("add: a site the owner approved is about to be listed and runs nothing; one they ruled out is checked and stays as it is", async () => {
   const ip = "198.51.100.205";
   const [approved, ruledOut] = ["https://approved-own-e2e.dev", "https://ruled-out-own-e2e.dev"];
   await addFound(db, [approved, ruledOut].map((url) => ({ url, source: "github" })));
