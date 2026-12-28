@@ -1,6 +1,7 @@
 # Roadmap
 
 What gets built, in what order, and what each step waits on.
+What comes next is in [NEXT.md](NEXT.md), the plan of 2026-12-28; where they differ, that one wins.
 The decisions behind each step, with dates and reasons, are in [DECISIONS.md](DECISIONS.md).
 [PLAN.md](../PLAN.md) is the original June 2026 plan and is kept for history; where they differ, this file wins.
 
