@@ -139,6 +139,8 @@ test("discovery: a site its verified owner removed is never listed, whatever the
   // The day after, the page still had both; the owner confirmed one of them.
   await presses(db, "confirm", ["https://gone.example/", "https://stays.example/"], DISCOVERY_BATCH, hours(27));
   const dir = dataDir();
+  await listDiscovered(db, { dataDir: dir, now: hours(30), dryRun: true });
+  assert.deepEqual([urls(dir, "additions"), await asked(db), (await seen(db, "https://silent.example/")).status], [[], ["https://silent.example/"], "review"], "a dry run writes nothing");
   const r = await listDiscovered(db, { dataDir: dir, now: hours(30) });
   assert.deepEqual(urls(dir, "additions"), ["https://stays.example/"]);
   assert.deepEqual(urls(dir, "feed"), ["https://stays.example/"]);
@@ -217,6 +219,8 @@ test("added sites: a confirm does not list a site its verified owner removed, no
 
   // The step itself, from the database and the data files.
   const dir = dataDir({ excluded });
+  assert.equal((await relist(db, dir, hours(28), { dryRun: true })).added.length, 1);
+  assert.deepEqual([urls(dir, "additions"), urls(dir, "feed")], [[], []], "a dry run writes no file");
   const r = await relist(db, dir, hours(28));
   assert.deepEqual([urls(dir, "additions"), urls(dir, "feed"), read(dir, "excluded")], [[stays], [stays], excluded]);
   assert.deepEqual([r.added.length, r.ownerRemoved.length, r.ownerHeld.length], [1, 2, 1]);
@@ -303,6 +307,17 @@ test("a question about a removed site comes back only where an answer still does
   await db.execute("UPDATE status_reviews SET status = 'rejected' WHERE batch = 'door'");
   assert.deepEqual(await closeRemovedReviews(db, { now: hours(59) }), { closed: 0, reopened: 2 });
   assert.equal((await review(db, "https://purged.example", ADDED_BATCH)).shotKey, "shots/again");
+  // Nor while the person has asked for the removal once more: it may take effect within the day.
+  const again = "https://again.example";
+  await added(db, [again]);
+  const owner = await asksRemoval(db, again, hours(60));
+  await applyDueRemovals(db, { now: hours(85) });
+  assert.deepEqual(await closeRemovedReviews(db, { now: hours(85) }), { closed: 1, reopened: 0 });
+  await undoRemoval(db, { url: again, actor: ADMIN, now: hours(86) });
+  assert.ok((await ownerAction(db, { url: again, owner, action: "remove", now: hours(87) })).state.removeAfter);
+  assert.deepEqual(await closeRemovedReviews(db, { now: hours(88) }), { closed: 0, reopened: 0 });
+  assert.ok((await ownerAction(db, { url: again, owner, action: "cancel_remove", now: hours(89) })).ok);
+  assert.deepEqual(await closeRemovedReviews(db, { now: hours(90) }), { closed: 0, reopened: 1 });
   // A database without the tables yet has nothing to close.
   assert.deepEqual(await closeRemovedReviews(createClient({ url: `file:${path.join(tmp(), "empty.sqlite")}` })), { closed: 0, reopened: 0 });
 });
