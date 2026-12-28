@@ -22,6 +22,7 @@ import { recordCaptureFailure } from "../pipeline/capture.mjs";
 import { cleanupTrial } from "../scripts/discovery-trial-cleanup.mjs";
 import { prewarmQueue } from "../scripts/lib/prewarm.mjs";
 import { addedState } from "../lib/profile-next/added.mjs";
+import { purgeAddedProfiles } from "../lib/reviews/added.mjs";
 
 const NOW = new Date(Date.UTC(2026, 11, 13, 6, 0, 0));
 const DAY = 86400000;
@@ -311,4 +312,36 @@ test("the profile of a site nobody added: no day it was added, no capture to com
     assert.deepEqual(addedState({ ...base, forAdd, captured: true, checkedAt: Date.UTC(2026, 11, 12, 9, 1) }), { ...none, checkedOn: "12 Dec 2026", measured: true });
   }
   assert.equal(addedState({ ...base, listed: true, forAdd: "joining" }), null, "on the list");
+});
+
+test("the profiles of sites added in the last two hours: each hour the app is asked for them, then the edge drops its copies", async () => {
+  const db = await tempDb();
+  await ensureReviewSchema(db);
+  const url = (name) => `https://${name}.example/`;
+  let calls = [];
+  const hourly = (o = {}) => purgeAddedProfiles(db, { now: NOW, origin: async (u) => void calls.push(["ask", u]), purge: async (urls) => (calls.push(["drop", ...urls]), true), ...o });
+  // Added before, found by discovery, and left off the list: none of them was added in the last two hours.
+  await add(db, url("yesterday"), 121);
+  await addPending(db, { url: url("discovery"), source: "github", now: new Date(NOW.getTime() - 10 * 60000) });
+  await put(db, url("left-off"), { status: "dropped", reason: "duplicate" });
+  await add(db, url("left-off"), 10);
+  assert.deepEqual([await hourly(), calls], [{ purged: [], failed: [] }, []], "nothing to do");
+  // Added within the two hours, one of them a site discovery had.
+  await add(db, url("alexkim"), 119);
+  await addFound(db, [{ url: url("danareyes"), source: "github" }], { now: new Date(NOW.getTime() - 5 * DAY) });
+  await add(db, url("danareyes"), 1);
+  const both = [url("danareyes"), url("alexkim")];
+  const inOrder = [["ask", both[0]], ["ask", both[1]], ["drop", ...both]];
+  assert.deepEqual([await hourly(), calls], [{ purged: both, failed: [] }, inOrder], "asked first: that is what renders an old page again");
+  // A page the app fails to answer is dropped all the same, and a purge that is refused is told.
+  calls = [];
+  const down = async () => {
+    throw new Error("no answer");
+  };
+  assert.deepEqual([await hourly({ origin: down }), calls], [{ purged: both, failed: [] }, [["drop", ...both]]]);
+  assert.deepEqual(await hourly({ purge: async () => false }), { purged: [], failed: both });
+  // The Worker's hourly purge calls it (worker/index.ts).
+  const worker = fs.readFileSync(path.join(import.meta.dirname, "..", "worker", "index.ts"), "utf8");
+  assert.match(worker, /await purgeAddedSites\(purgeTags, env, ctx, scheduledTime\);/);
+  assert.match(worker, /purgeAddedProfiles\(database\(\), \{ now: new Date\(scheduledTime\), origin/);
 });

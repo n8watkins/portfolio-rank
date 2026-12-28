@@ -103,6 +103,7 @@ A check with a free tool always runs, and does the same with the row.
 A site nobody added has an unlisted profile too, so its owner can claim or remove it.
 The profile says that the site has not been added, with a link to /add, or that it joins with the next daily list update, or that it was left off the lists or taken off them.
 It never says what discovery or a rule made of the site.
+A page opened just before the add can go on saying "Not added yet" for about an hour, because pages are cached: the hourly job has the app render the profiles of sites added in the last two hours again and drops the edge's copies (`purgeAddedProfiles` in [lib/reviews/added.mjs](../lib/reviews/added.mjs)).
 
 ## The old visitor grader (retired)
 

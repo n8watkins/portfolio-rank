@@ -370,7 +370,7 @@ test("an added site the owner OKed says a person has looked, not that one still 
 
 test("a site nobody added says so and links to /add; one on its way to the list, or ruled out, says that; none promises a visit", { skip }, async () => {
   for (const [url, stage, says] of [
-    [FOUND, "not_added", ["Not added yet", "This site has not been added to PortfolioRank or measured.", `href="/add?url=${encodeURIComponent(FOUND)}"`, "It is not in the face-offs."]],
+    [FOUND, "not_added", ["Not added yet", "This site has not been added to PortfolioRank or measured.", `href="/add?url=${encodeURIComponent(FOUND)}"`, "Added it just now? This page can take about an hour to say so.", "It is not in the face-offs."]],
     [JOINING, "joining", ["Joining the face-offs", "It joins with the next daily list update, and a browser then measures it.", "It joins the face-offs with the next daily list update."]],
     [LEFT_OFF, "left_off", ["Not in the face-offs", "It was not added to the lists, so it stays unlisted. This page stays here.", "It is not in the face-offs."]],
   ]) {

@@ -6,9 +6,9 @@ import a from "./added.module.css";
 // Under the hero of a site that is not listed (lib/profile-next/added.mjs):
 // how far one added through "Add your portfolio" (/add) is, in three steps; of
 // one nobody added, what is true of it instead, with the way to add it; and
-// who can see the page. Server-rendered; the page is re-rendered within 5
-// minutes of a change (app/p/[slug] revalidate), so it moves on by itself on a
-// reload.
+// who can see the page. Server-rendered and cached (worker/edge-cache.ts), so
+// it moves on by itself: within about an hour of an add (lib/reviews/added.mjs
+// purgeAddedProfiles), and each night.
 
 type Step = { title: string; text: string; state: "done" | "now" | "next" };
 
@@ -87,7 +87,7 @@ export function AddedSteps({ added, url }: { added: AddedState; url: string }) {
           {added.stage === "not_added" && ROUTES.add && (
             <>
               {" "}
-              <a href={`${ROUTES.add}?url=${encodeURIComponent(url)}`}>Add it</a>, and its checks run while you wait. Added it just now? This page says so within a few minutes.
+              <a href={`${ROUTES.add}?url=${encodeURIComponent(url)}`}>Add it</a>, and its checks run while you wait. Added it just now? This page can take about an hour to say so.
             </>
           )}
         </p>
