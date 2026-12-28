@@ -1,4 +1,4 @@
-import { mono, sectionEyebrow, type Surface } from "./parts";
+import { ledgerHead, ledgerSrc, mono, sectionEyebrow, type Surface } from "./parts";
 
 // The presence score's place on the profile.
 //
@@ -54,9 +54,9 @@ export function ScoreSection({ surfaces, audited = null, start = null, className
       <ul aria-label="What the audit will read" className="mt-6 border-t border-ink">
         {surfaces.map((s) => (
           <li key={s.key} className="border-b border-edge py-3.5">
-            <div className="flex items-baseline gap-2.5">
+            <div className={ledgerHead}>
               <span className="text-base font-semibold tracking-tight">{s.name}</span>
-              <span className={`min-w-0 flex-1 truncate ${mono} text-[11.5px] text-mute`}>{s.src}</span>
+              <span className={`${ledgerSrc} ${mono} text-[11.5px] text-mute`}>{s.src}</span>
               <span className={`ml-auto whitespace-nowrap font-mono text-[11px] font-medium uppercase tracking-[0.1em] ${s.state === "ready" ? "text-up" : s.state === "needs" ? "text-accent" : "text-mute"}`}>
                 {STATE[s.state]}
               </span>

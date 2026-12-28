@@ -38,6 +38,7 @@ import {
   X_PATH,
 } from "@/components/ui/social-icons";
 import type { NextProfile } from "@/lib/profile-next/load";
+import { noWaysWords } from "@/lib/profile-next/report.mjs";
 import { SITE_HOST, SITE_URL } from "@/lib/site";
 import { BASE_ELO } from "@/lib/elo";
 import { PROVISIONAL_BELOW, isProvisional } from "@/lib/tiers-copy";
@@ -346,9 +347,15 @@ function Tier({ d }: { d: NextProfile }) {
         <p className={s.tierP}>
           {d.added?.review === "declined"
             ? "It was not added to the face-offs."
-            : d.code
-              ? "Once it is checked, it joins the face-offs where its code score puts it; people's votes move it from there."
-              : "Its code score comes with its first measure, and then it joins the face-offs."}
+            : d.added?.review === "approved"
+              ? "A person has looked at it. It joins the face-offs with the next daily list update, where its code score puts it."
+              : d.added
+              ? d.code
+                ? "It gets a rank only after a person has looked at it, starting where its code score puts it."
+                : "Its code score comes with its first measure; a person then looks at it before it gets a rank."
+              : d.code
+                ? "Once it is checked, it joins the face-offs where its code score puts it; people's votes move it from there."
+                : "Its code score comes with its first measure, and then it joins the face-offs."}
         </p>
         <CodeScore code={d.code} />
       </div>
@@ -357,25 +364,29 @@ function Tier({ d }: { d: NextProfile }) {
   const code = <CodeScore code={d.code} letterAbove={Boolean(t.tier)} />;
   const votes = t.votes.toLocaleString("en-US");
   // With tiers shown (RANKING_V2) the letter, as designed; otherwise what today's profile shows: the ELO, printed
-  // as it prints it, and its votes.
+  // as it prints it, and its votes. A ranked site whose letter is below the ones shown in public has its ELO here
+  // and its tier beside the code score. One whose owner hid the grade shows neither: the ELO says where it stands too.
+  const hidden = t.tiersShown && d.p.hideGrade;
   // A place with fewer than PROVISIONAL_BELOW counted votes says so, as the leaderboard explains it (lib/tiers-copy.ts).
-  const provisional = t.tier && isProvisional(t.votes) ? ` Provisional: placed by its code checks until ${PROVISIONAL_BELOW} people's votes have counted.` : "";
+  const provisional = isProvisional(t.votes) ? ` Provisional: placed by its code checks until ${PROVISIONAL_BELOW} people's votes have counted.` : "";
   // Its place and the pool it is ranked in, as /top and the portfolio of the day state them.
   const place = t.tier && t.topPct != null && t.of ? `Top ${t.topPct}% of ${t.of.toLocaleString("en-US")} ranked portfolios. ` : "";
-  const text = t.tier
-    ? place +
-      (t.seeded
-        ? "Started here from the code measurements; people's votes move it from here."
-        : "Placed by people's votes in face-offs; they move it from here.") + provisional
-    : t.tiersShown
-      ? `Not ranked yet, so no tier. Every site starts at an ELO of ${BASE_ELO}; it moves as people vote in face-offs.`
-      : `Every site starts at an ELO of ${BASE_ELO}; it moves as people vote in face-offs.`;
+  const text = hidden
+    ? "Its owner chose not to show where it stands. It stays listed and in the face-offs."
+    : t.ranked
+      ? place +
+        (t.seeded
+          ? "Started here from the code measurements; people's votes move it from here."
+          : "Placed by people's votes in face-offs; they move it from here.") + provisional
+      : t.tiersShown
+        ? "Not ranked yet. Its place will come from the code checks of its page; people's votes move it from there."
+        : `Every site starts at an ELO of ${BASE_ELO}; it moves as people vote in face-offs.`;
   return (
     <div className={`${s.tierx} ${t.tier ? "" : s.tierElo}`}>
       {t.tier && <EloTierBadge tier={t.tier} size="hero" />}
       <div>
-        <p className={s.tierK}>{t.tier ? "Tier" : "ELO"}</p>
-        <p className={s.tierV}>{t.tier ? t.word : t.elo}</p>
+        <p className={s.tierK}>{t.tier || hidden ? "Tier" : "ELO"}</p>
+        <p className={s.tierV}>{t.tier ? t.word : hidden ? "Hidden by its owner" : t.elo}</p>
       </div>
       <div className={s.tierVotes}>
         <b>{votes}</b>
@@ -1042,6 +1053,7 @@ function ReportSections({ d, report }: { d: NextProfile; report: Report }) {
           url={report.url}
           checkedOn={checkedOn}
           method={method}
+          none={noWaysWords(sections)}
         />
         {/* Phones: a button per section. Wide screens have the table of contents instead. */}
         <nav className={r.jump} aria-label="Sections">

@@ -36,7 +36,10 @@ const ERRORS: Record<string, string> = {
   bad_request: "That request wasn't understood. Reload and try again.",
 };
 
-const domainOf = (url: string) => {
+/** A public profile page of this site (/u/<login>), as against a portfolio's address. */
+const isProfilePage = (url: string, origin: string) => url.startsWith(`${origin}/u/`);
+const domainOf = (url: string, origin: string) => {
+  if (isProfilePage(url, origin)) return url.slice(origin.length);
   try {
     return new URL(url).hostname.replace(/^www\./, "");
   } catch {
@@ -49,7 +52,19 @@ const profileOf = (url: string) => `/p/${encodeURIComponent(url)}`;
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const linkCls = "inline-flex min-h-9 items-center gap-1 text-sm font-semibold text-accent underline-offset-4 hover:underline";
 
-function SiteLinks({ url }: { url: string }) {
+function SiteLinks({ url, origin }: { url: string; origin: string }) {
+  if (isProfilePage(url, origin)) {
+    return (
+      <span className="flex flex-wrap items-center gap-x-4">
+        <a href={url} target="_blank" rel="noopener noreferrer" className={linkCls} data-problem-site-link>
+          Open the page <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+        </a>
+        <a href="/admin/presence" className={linkCls} data-problem-takedown-link>
+          Take down
+        </a>
+      </span>
+    );
+  }
   return (
     <span className="flex flex-wrap items-center gap-x-4">
       <a href={url} target="_blank" rel="noopener noreferrer" className={linkCls} data-problem-site-link>
@@ -62,7 +77,7 @@ function SiteLinks({ url }: { url: string }) {
   );
 }
 
-export function ProblemReports({ open, handled }: { open: ReportedSite[]; handled: ReportedSite[] }) {
+export function ProblemReports({ open, handled, origin }: { open: ReportedSite[]; handled: ReportedSite[]; /** This site's own address. */ origin: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -121,13 +136,13 @@ export function ProblemReports({ open, handled }: { open: ReportedSite[]; handle
         Visitor reports
         {openShown.length > 0 && (
           <span className="text-base font-semibold text-mute">
-            ({plural(total, "report")} on {plural(openShown.length, "site")})
+            ({plural(total, "report")} on {plural(openShown.length, openShown.some((s) => isProfilePage(s.url, origin)) ? "page" : "site")})
           </span>
         )}
       </h2>
       <p className="mt-1 max-w-3xl text-sm text-mute text-pretty">
-        Sent from &ldquo;Report a problem&rdquo; under a profile&rsquo;s screenshot. A report changes nothing about the site&rsquo;s rank, tier, score or listing; it
-        tells you where to look.
+        Sent from &ldquo;Report a problem&rdquo; under a profile&rsquo;s screenshot, or &ldquo;Report this page&rdquo; on a public profile. A report changes nothing
+        by itself; it tells you where to look.
       </p>
 
       {openShown.length === 0 ? (
@@ -137,7 +152,7 @@ export function ProblemReports({ open, handled }: { open: ReportedSite[]; handle
       ) : (
         <ul className="mt-3 grid gap-3">
           {openShown.map((s) => {
-            const domain = domainOf(s.url);
+            const domain = domainOf(s.url, origin);
             const key = `handle:${s.key}`;
             const notes = s.reports.filter((r) => r.note);
             return (
@@ -182,7 +197,7 @@ export function ProblemReports({ open, handled }: { open: ReportedSite[]; handle
                     <Check className="h-4 w-4" aria-hidden />
                     {busy === key ? "Saving..." : "Mark handled"}
                   </button>
-                  <SiteLinks url={s.url} />
+                  <SiteLinks url={s.url} origin={origin} />
                   {errors[key] && (
                     <p className="text-sm text-down" role="alert">
                       {errors[key]}
@@ -202,7 +217,7 @@ export function ProblemReports({ open, handled }: { open: ReportedSite[]; handle
           </summary>
           <ul className="card mt-2 divide-y divide-edge">
             {handledShown.map((s) => {
-              const domain = domainOf(s.url);
+              const domain = domainOf(s.url, origin);
               const key = `reopen:${s.key}`;
               return (
                 <li key={s.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm" data-problem-handled-site={s.url}>

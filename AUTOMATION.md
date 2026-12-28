@@ -94,7 +94,7 @@ PortfolioRank runs its own cleanup instead of relying on the community list bein
   A site in the pool is re-checked daily for its first 7 days, weekly to day 30, then monthly, with one check on day 90 itself; it goes to the archive through the weekly export (kind `down`, or `duplicate` for a duplicate) only once a check made on or after day 90 has failed, never on an older one.
   The numbers are constants at the top of `pipeline/not-working.mjs`.
   A check counts as a stage's re-check only when that re-check is due, so two failures on one bad day never skip a stage, and one bad night never hides a site.
-  Weak verdicts wait a week (`CONFIRM_WEAK_AFTER_MS`, the #292 review): a blank render, a blocked capture, a redirect to a social profile, a duplicate, "not the site: ..." (a server's default page, a host's placeholder, a maintenance page) and "does not load (the browser's error page)" are confirmed 7 days after the first failure, since the checker itself can cause them (a browser update, a CDN outage); nothing answering, an HTTP error, a parked or for-sale page and a forward to a gambling site are positive evidence and keep the next day.
+  Weak verdicts wait a week (`CONFIRM_WEAK_AFTER_MS`, the #292 review): a blank render, a blocked capture, a redirect to a social profile, a duplicate, "not the site: ..." (a server's default page, a host's placeholder, a maintenance page) and "does not load (the browser's error page)" are confirmed 7 days after the first failure, since the checker itself can cause them (a browser update, a CDN outage); nothing answering, an HTTP error, a parked or for-sale page and a forward to a gambling site or a parking feed are positive evidence and keep the next day.
   The drain (`HIDE_PER_DAY`, 20, about 1% of the list; second review of #292): at most 20 sites are hidden in any 24 hours, oldest first failure first, and of weak verdicts at most `HIDE_WEAK_PER_DAY`, 5 (third review), since a real blank page or duplicate is rare.
   The rest of a day's confirmations wait at stage 2, still shown (`health_marks.pool_held = 'drain'`, "Waiting its turn" on `/admin/health-pool`), and are hidden as places free, so 36 dead sites are hidden over two days.
   No alert: it is the ordinary pace. Each hourly batch reads what is left of the day's allowance, so two batches never pass it between them.
@@ -171,7 +171,9 @@ PortfolioRank runs its own cleanup instead of relying on the community list bein
 - **Site visibility** (`lib/roster.ts hiddenUrls`): a roster site is hidden when it is not working or confirmed down, or when its capture failed and the health check hasn't passed it since.
   Hidden sites are left out of browse and search, the boards, face-offs and games, the sitemap, public lists, polls (an existing poll keeps the option and its votes, without the screenshot or link) and the home page; the boards' shown ranks are renumbered by the run that hid or showed a site (any change of the hidden rule), and the run drops the cached games and grader pools in the same write.
   The hourly Cron Trigger brings the cached copies of every profile the check hid or showed in line (`health_marks.purge_pending`, set when the write happens): it asks the app to revalidate its own copy (`/api/internal/revalidate-profiles`, the Worker's token only), asks the app for the page, and purges the edge 100 at a time; the mark is cleared only once the app answers as it should (not found, or the page), so a stale copy the edge took in between is purged again the next hour.
-  Captures that fail are retried with backoff (1, 2, 4, 8, 16, then 30 days), and a passing health check schedules a recapture at once, so one transient error never hides a site for good.
+  Captures that fail are retried with backoff (1, 2, 4, 8, 16, then 30 days).
+  A passing health check schedules a recapture at once only when the site was failing that check until then, or has no retry date; otherwise the backoff's date stands.
+  So one transient error never hides a site for good.
 - **Owner review queue** ([lib/reviews/store.mjs](lib/reviews/store.mjs), `/admin/review`): a re-check (the first is "recheck-543") writes one `status_reviews` row per site whose listed or ranked state it would change, with fresh screenshots, each grader's verdict, the code's signals, the group and the reason.
   Rows where the graders agree come ticked; disagreements are flagged and unticked; nothing changes until the owner confirms.
   Confirm goes through the paths above: a "not a portfolio" grade with a tier is kept and flipped (the AI's answer in `ai_is_portfolio`, the owner's decision in `review`, re-ranked with `rankForWrite`), one without a tier is cleared for the nightly grade queue, a site held out only for its grade gets its health back, a broken one gets a recapture, and a delisted one goes into `data/additions.json` through the daily upstream sync (and the health workflow's pull request, [pipeline/review-additions.mjs](pipeline/review-additions.mjs)).
@@ -352,7 +354,7 @@ These alerts set `everyDays`: the same one is not emailed again until that many 
 ### Polls
 
 Owner decision of 2026-11-10 ([docs/DECISIONS.md](docs/DECISIONS.md#polls)): one poll a week that people vote on, written from PortfolioRank's data.
-The back end is built; the poll card on home and the `/polls` page come with the redesign.
+The back end, the poll card on home and the `/polls` page are built.
 
 - **Weeks:** each poll owns one Pacific week, Monday 00:00 to the next Monday 00:00 ([lib/polls/week.mjs](lib/polls/week.mjs)); its id is that Monday's date.
 - **Kinds:** `hero` (two real screenshots side by side, "Which hero section is better?", options Left and Right with the portfolio's URL) and `text` (2 to 4 written options).
@@ -386,9 +388,9 @@ A poll is `{ id, kind, question, detail, opensAt, closesAt, status, total, optio
 
 ### Content engine
 
-The automatic blog's back end ([docs/CONTENT-ENGINE.md](docs/CONTENT-ENGINE.md), [pipeline/content/engine.mjs](pipeline/content/engine.mjs)), built and off.
+The automatic blog's back end ([docs/CONTENT-ENGINE.md](docs/CONTENT-ENGINE.md), [pipeline/content/engine.mjs](pipeline/content/engine.mjs)), built and in draft mode.
 
-- **The switch:** the Worker variable `CONTENT_MODE`: "off" (the default in both environments; the stage does no post work), "dry-run" (drafts stay private, status `draft`) or "publish" (posts go live at the next 08:00 Pacific); only the owner sets "publish".
+- **The switch:** the Worker variable `CONTENT_MODE`: "off" (what an unset value means; the stage does no post work), "dry-run" (what `wrangler.jsonc` sets: drafts stay private, status `draft`) or "publish" (posts go live at the next 08:00 Pacific); only the owner sets "publish".
   It is the ceiling for the owner's Automation panel on `/admin/blog` (on or off, nights, drafts a week up to `CONTENT_DRAFTS_PER_WEEK`, review or publish, a topic queue), saved in the database and read by every night; unreadable settings mean no drafts ([docs/CONTENT-ENGINE.md](docs/CONTENT-ENGINE.md#automation)).
 - **Schedule:** Sunday night picks the week's 2 ideas and a reserve (one request, or none when there is only one idea); Monday and Wednesday nights each draft one post for Tuesday and Thursday; a dropped or deferred draft is made up on a later night of the week.
 - **A draft:** facts from code, then the write request, the claim judgement (only with Tavily results; the final review lists the outside claims) and the final review; at most two revisions, then it is stored as `dropped` with its failed checks; about 3 to 9 requests when it passes, never more than its batch has left.
@@ -401,7 +403,7 @@ The automatic blog's back end ([docs/CONTENT-ENGINE.md](docs/CONTENT-ENGINE.md),
 ## Games, badges, claims, live stats and reports (built, on)
 
 Owner decisions of 2026-11-10 ([docs/DECISIONS.md](docs/DECISIONS.md#games-badges-and-claims)).
-The back end is built in [lib/games](lib/games); the screens come with the redesign (branch `preview/redesign`).
+The back end is built in [lib/games](lib/games); the games are played at `/play`.
 Every route below answers 404 unless the Worker variable `GAMES_V2` is `"true"` (`wrangler.jsonc`, `"true"` since 2026-12-14); the end-to-end tests run with it on.
 
 - **Who plays:** the signed-in account (`gh:<id>`), else the guest's signed `pr_anon` cookie (issued on a guest's first write).

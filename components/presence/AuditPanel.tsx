@@ -7,7 +7,7 @@ import { btnPrimary, btnSecondary } from "@/components/ui/styles";
 import { auditMinutes, auditProgress } from "@/lib/presence/audit/estimate.mjs";
 import type { PresenceView } from "@/lib/presence/profile/server";
 import { shotUrl, useTicks, type AuditFix, type AuditStatus, type AuditStep, type AuditSurface, type AuditView, type RunningAudit } from "./audit-client";
-import { mono, sectionEyebrow, sectionTitle, type Surface } from "./parts";
+import { ledgerHead, ledgerSrc, mono, sectionEyebrow, sectionTitle, type Surface } from "./parts";
 
 // An account's presence audit on its own profile (docs/PRESENCE-AUDIT.md
 // "Running an audit for an account"), in the approved preview's three states:
@@ -293,9 +293,9 @@ export function AuditLive({ running, steps, surfaces, p, onEmail }: { running: R
             const state = live ? live.state : "needs";
             return (
               <li key={s.key} className="border-b border-edge py-3.5" data-surface={s.key} data-state={state}>
-                <div className="flex items-baseline gap-2.5">
+                <div className={ledgerHead}>
                   <span className="text-base font-semibold tracking-tight">{s.name}</span>
-                  <span className={`min-w-0 flex-1 truncate ${mono} text-[11.5px] text-mute`}>{s.src}</span>
+                  <span className={`${ledgerSrc} ${mono} text-[11.5px] text-mute`}>{s.src}</span>
                   {live?.state === "read" && live.score != null ? (
                     <span className="ml-auto text-[28px] font-bold leading-none tabular-nums tracking-tight">{live.score}</span>
                   ) : (
@@ -504,9 +504,9 @@ export function AuditScore({ result, changes, history, surfaces, failed }: { res
           const potential = r?.potentialScore ?? null;
           return (
             <li key={s.key} className="border-b border-edge py-3.5 lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-x-7" data-surface={s.key} data-status={r?.status ?? "missing"}>
-              <div className="flex items-baseline gap-2.5 lg:flex-col lg:gap-0.5">
+              <div className={`${ledgerHead} lg:flex-col lg:gap-0.5`}>
                 <span className="text-base font-semibold tracking-tight">{s.name}</span>
-                <span className={`min-w-0 flex-1 truncate ${mono} text-[11.5px] text-mute lg:max-w-full lg:flex-none`}>{r?.status === "read" ? r.source : s.src}</span>
+                <span className={`${ledgerSrc} ${mono} text-[11.5px] text-mute lg:max-w-full lg:flex-none lg:basis-auto`}>{r?.status === "read" ? r.source : s.src}</span>
                 {score != null ? (
                   <span className="ml-auto inline-flex items-center gap-2 whitespace-nowrap text-[32px] font-bold leading-[0.8] tabular-nums tracking-tight lg:ml-0 lg:mt-2 lg:text-[44px]">
                     {before != null && <Delta by={score - before} />}
@@ -812,7 +812,7 @@ export function AuditFixes({
             <details key={s.id} className="pp-fold border-b border-edge" data-checks={s.id}>
               <summary className="flex min-h-12 items-center gap-2 text-[15px] font-semibold">
                 <ChevronRight className="h-4 w-4 flex-none text-accent" aria-hidden />
-                <span className="min-w-0 truncate">Every check: {NAME[s.id]}</span>
+                <span className="min-w-0">Every check: {NAME[s.id]}</span>
                 <span className={`ml-auto flex-none ${mono} text-[11px] text-mute`}>{countLine(s.counts)}</span>
               </summary>
               <ul className="grid gap-3 pb-4">

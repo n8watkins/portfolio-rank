@@ -97,7 +97,7 @@
     // APIs answer 404 until this is "true". On since 2026-12-13 (the owner's word).
     "TOOLS_ENABLED": "true",
     // The portfolio builder (lib/builder, docs/BUILDER.md): résumé and GitHub
-    // import and the three page designs. Every builder route answers 404
+    // import and the four page designs. Every builder route answers 404
     // until this is "true"; the fixture preview (/build) also needs a local
     // or test build.
     "BUILDER_ENABLED": "false",

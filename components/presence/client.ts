@@ -12,6 +12,7 @@ const SAY: Record<string, string> = {
   too_many_links: "That's more links than a profile holds. Keep it to eight.",
   bad_roles: "Keep it to two roles.",
   no_photo: "Upload a photo first.",
+  taken_down: "Your public page was taken down. It can't be made public until it is allowed again.",
   daily_limit: "That is enough uploads for today. Try again tomorrow.",
   too_large: "The file is too large.",
 };

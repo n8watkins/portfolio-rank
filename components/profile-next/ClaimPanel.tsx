@@ -10,6 +10,7 @@ import s from "./profile-next.module.css";
 import r from "./report.module.css";
 import c from "./claim.module.css";
 import { eventHeaders } from "@/lib/events/client";
+import { EMAIL_CLAIM_NOTE } from "@/components/claim/email-note";
 
 // The claim on the profile itself (CLAIMS_ENABLED, lib/claims/flag.mjs), in
 // place of the link to /claim: sign in with GitHub, prove the site is yours
@@ -209,7 +210,7 @@ export function ClaimPanel({ url, domain, can, steps, recheck }: { url: string; 
       <Intro title="Is this your portfolio?" can={can} steps={steps}>
         {emailAccount && (
           <p className={c.callout} role="note">
-            You&apos;re signed in with email. Claims are tied to a GitHub account: continuing signs you in with GitHub instead, and your email account keeps its votes, likes and lists.
+            {EMAIL_CLAIM_NOTE}
           </p>
         )}
         <button type="button" className={`${s.ctaClaim} ${c.cta}`} onClick={signInHere}>
@@ -324,7 +325,11 @@ export function ClaimPanel({ url, domain, can, steps, recheck }: { url: string; 
             {claim.state.hideGrade ? <EyeOff aria-hidden className={c.toolIc} /> : <Eye aria-hidden className={c.toolIc} />}
             <span>
               <b id="pn-claim-hide">Hide the report</b>
-              <small>{claim.state.hideGrade ? "Hidden: others see that you chose to hide it. The site stays listed." : "The site stays listed and in face-offs; the report is hidden from others."}</small>
+              <small>
+                {claim.state.hideGrade
+                  ? "Hidden: this page says you chose to hide it, with no score or tier. The site stays listed."
+                  : "The site stays listed and in face-offs; this page stops showing the report, score and tier."}
+              </small>
             </span>
             <button
               type="button"

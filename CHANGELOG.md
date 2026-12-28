@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.36.0 - 2026-12-25
+
+### Fixed
+
+- The claim page now fits a phone, and My profile lists the sites you have claimed.
+- Polls keep their totals after a reload, a face-off fits a laptop screen without scrolling, and sites with equal votes share a place.
+- Buttons lead where they say, and the pages about adding a site, removals and grading say what is true today.
+- Going back from a portfolio keeps your place in Browse, and the privacy page now covers signing in with email.
+- A portfolio's page says how it got its place whatever its tier, your claim page can check your site again right away, and the privacy page covers adding a portfolio.
+
 ## 0.35.0 - 2026-12-24
 
 ### Fixed

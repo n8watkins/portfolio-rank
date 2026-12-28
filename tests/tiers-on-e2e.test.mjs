@@ -19,10 +19,15 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { createClient } from "@libsql/client";
+import { chromium } from "playwright";
+import { PAST_THE_QUIET_WAIT, leaveFor, standInCheck } from "./helpers/human-check.mjs";
 import { listedSites } from "./helpers/sites.mjs";
 import { migrate } from "../lib/schema.mjs";
 import { ensureRosterSchema } from "../pipeline/roster.mjs";
 import { ensureGamesSchema } from "../lib/games/schema.mjs";
+import { ensurePollsSchema } from "../lib/polls/schema.mjs";
+import { pollWeek } from "../lib/polls/week.mjs";
+import { insertPoll } from "../pipeline/polls.mjs";
 import { refreshTiers } from "../lib/tiers-store.mjs";
 import { applyFaceoff, readTierMeta, standingOf, topRows } from "../lib/tiers-db.mjs";
 import { formatPoints } from "../lib/check-points.mjs";
@@ -105,6 +110,12 @@ before(async () => {
   await db.execute({ sql: "INSERT INTO portfolio_owner (url, hide_grade, updated_at) VALUES (?, 1, datetime('now'))", args: [expected[1].url] });
   // A practice vote, which is not counted.
   await db.execute({ sql: "INSERT INTO votes (winner, loser, rater_type, rater_id) VALUES (?, ?, 'anon', 'practice')", args: [expected[2].url, expected[0].url] });
+
+  // Ratings for the votes-only board, with two ties: one leader, three equal, two equal.
+  await db.batch([1600, 1550, 1550, 1550, 1500, 1500].map((elo, i) => ({ sql: "INSERT INTO ratings (url, elo, votes) VALUES (?, ?, 2)", args: [SITES[i].url, elo] })), "write");
+  // This week's poll, built into the home page with no votes.
+  await ensurePollsSchema(db);
+  await insertPoll(db, { week: pollWeek(new Date()), kind: "text", question: "Dark or light portfolio?", options: [{ label: "Dark" }, { label: "Light" }], source: "code", now: Date.now() });
 
   const port = await freePort();
   const env = { ...process.env, RANKING_V2: "true", NEXT_DIST_DIR: DIST, LOCAL_DB_FILE: file, PORT: String(port) };
@@ -211,6 +222,30 @@ test("/top is the ranked board in the code checks order, with letters, and says 
   assert.match(top.html, /<meta name="description" content="Developer portfolios ranked from code checks of each page, refined by people(&#x27;|')s face-off votes\."/);
 });
 
+test("a ranked site's own page never says it is not ranked, whatever its tier; a hidden grade says who hid it", { skip }, async () => {
+  const pageOf = async (url) => {
+    const { status, html } = await get(`/p/${encodeURIComponent(url)}`);
+    assert.equal(status, 200, url);
+    return { html, text: mainOf(html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
+  };
+  const placed = "Started here from the code measurements; people's votes move it from here. Provisional: placed by its code checks until 5 people's votes have counted.";
+  const unranked = /Not ranked yet|Every site starts at an ELO/;
+  // The last site has a C: its place is told in words, and the letter stands beside its code score.
+  const last = await pageOf(WORST.url);
+  assert.ok(last.text.includes(placed), last.text.slice(0, 1500));
+  assert.doesNotMatch(last.text, unranked);
+  assert.match(last.html, /data-code-tier="C/);
+  // The first has a letter shown everywhere: the same words.
+  const first = await pageOf(BEST.url);
+  assert.ok(first.text.includes(placed));
+  assert.doesNotMatch(first.text, unranked);
+  // The one whose owner hid its grade: nothing of where it stands, the ELO included.
+  const hidden = await pageOf(expected[1].url);
+  assert.ok(hidden.text.includes("Hidden by its owner") && hidden.text.includes("Its owner chose not to show where it stands. It stays listed and in the face-offs."), hidden.text.slice(0, 1500));
+  assert.doesNotMatch(hidden.text, unranked);
+  assert.doesNotMatch(hidden.html, /data-code-tier=|>ELO</);
+});
+
 test("the leaderboard API serves the same ranked board; the old comparison views are gone", { skip }, async () => {
   const res = await fetch(`${base}/api/leaderboard?limit=5`);
   assert.equal(res.status, 200);
@@ -243,6 +278,189 @@ test("the board of people's votes alone stays at /top/votes, labelled Votes only
   assert.match(main, /<h1[^>]*>Votes only<\/h1>/);
   assert.ok(main.includes("Ranked by ELO from people's face-off votes alone, with no code checks."));
   assert.match(main, /<a href="\/top"[^>]*>/);
+  // The same count as /top: the votes that count, not the practice vote in the log.
+  const text = main.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/\s+([.,])/g, "$1");
+  assert.ok(text.includes("0 people's votes counted."), text.slice(0, 400));
+  assert.ok(!text.includes("votes cast."));
+  // An equal ELO shares a place, named once above the tie, and only a place one site holds has a trophy.
+  assert.deepEqual([...main.matchAll(/data-shared-place="(\d+)"/g)].map((m) => Number(m[1])), [2, 5]);
+  assert.ok(text.includes("2nd place shared by 3, in no order") && text.includes("5th place shared by 2, in no order"), text);
+  assert.deepEqual([...main.matchAll(/aria-label="(\w+) trophy, rank/g)].map((m) => m[1]), ["Gold"]);
+});
+
+test("the home page's poll still shows your vote and the count after a reload", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const card = page.locator("section[aria-labelledby^='poll-']");
+    /** Loads the home page and waits for the card's own read, which starts as it scrolls into view. */
+    const read = async (load) => {
+      const answered = page.waitForResponse((r) => /\/api\/polls\/[\d-]+\/vote$/.test(r.url()) && r.request().method() === "GET");
+      await load();
+      await card.scrollIntoViewIfNeeded();
+      await answered;
+    };
+    await read(() => page.goto(`${base}/`));
+    const height = () => card.evaluate((e) => e.offsetHeight);
+    const unvoted = await height();
+    await card.getByRole("button", { name: "Dark" }).click();
+    await card.getByText("Thanks. 1 vote so far.").waitFor();
+    await read(() => page.reload());
+    await card.getByText("Thanks. 1 vote so far.").waitFor({ timeout: 10000 });
+    assert.match(await card.innerText(), /100%/);
+    // The cached card comes unvoted: the results must take the buttons' room, or the page jumps.
+    assert.equal(await height(), unvoted);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("the poll's human check takes no room until Cloudflare shows its box, then stands clear of the choices and holds the vote for the tick", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const check = await standInCheck(page);
+    const sent = [];
+    await page.route("**/api/polls/*/vote", (route) => {
+      if (route.request().method() === "GET") return route.fulfill({ json: { mine: null, turnstile: true } });
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ json: { mine: 0 } });
+    });
+    await page.goto(`${base}/`);
+    const card = page.locator("section[aria-labelledby^='poll-']");
+    const height = () => card.evaluate((e) => e.offsetHeight);
+    const plain = await height();
+    await card.scrollIntoViewIfNeeded();
+    await check.started();
+    assert.equal(await height(), plain, "a check that asks nothing takes no room");
+    assert.equal(await card.locator("[data-human-tick]").count(), 0);
+
+    await check.ask();
+    await card.locator("[data-human-tick]").getByText("Cloudflare wants a quick check first: tick the box.").waitFor();
+    const last = await card.getByRole("button", { name: "Light" }).boundingBox();
+    const box = await card.locator("[data-check-box]").boundingBox();
+    assert.ok(box.y - (last.y + last.height) >= 8, `the box stands clear of the choices: ${box.y - (last.y + last.height)} px`);
+
+    await card.getByRole("button", { name: "Dark" }).click();
+    await card.locator("[data-human-tick]").getByText("tick the box and your vote counts.").waitFor();
+    await check.later(PAST_THE_QUIET_WAIT);
+    assert.deepEqual(sent, [], "nothing goes out before the tick");
+    assert.equal(await card.getByRole("alert").count(), 0);
+    assert.equal(await check.resets(), 0, "the box is left alone while it waits");
+    await check.pass("ticked-token");
+    await card.getByText("Thanks.").waitFor();
+    assert.deepEqual(sent, [{ option: 0, turnstileToken: "ticked-token" }]);
+    // The box goes with the choices.
+    await check.gone();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a vote in the card's first moment waits to hear whether it needs the check, and a refused one can be sent again", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const check = await standInCheck(page);
+    let answerFirstRead;
+    const held = new Promise((r) => (answerFirstRead = r));
+    const sent = [];
+    await page.route("**/api/polls/*/vote", async (route) => {
+      if (route.request().method() === "GET") {
+        await held;
+        return route.fulfill({ json: { mine: null, turnstile: true } });
+      }
+      sent.push(route.request().postDataJSON().turnstileToken ?? null);
+      return sent.length === 1 ? route.fulfill({ status: 403, json: { error: "turnstile_failed" } }) : route.fulfill({ json: { mine: 0 } });
+    });
+    const firstRead = page.waitForRequest((r) => /\/api\/polls\/[\d-]+\/vote$/.test(r.url()));
+    await page.goto(`${base}/`);
+    const card = page.locator("section[aria-labelledby^='poll-']");
+    const dark = card.getByRole("button", { name: "Dark" });
+    await card.scrollIntoViewIfNeeded();
+    await firstRead;
+    await dark.click();
+    await check.later(2_000);
+    assert.deepEqual(sent, [], "it isn't known yet whether the vote needs the check");
+
+    answerFirstRead();
+    await check.started();
+    await check.pass("first");
+    await card.getByRole("alert").getByText("We couldn't check that you're a person.").waitFor();
+    assert.equal(await check.resets(), 1, "that token is spent: a new one is asked for");
+    await check.pass("second");
+    await dark.click();
+    await card.getByText("Thanks.").waitFor();
+    assert.deepEqual(sent, ["first", "second"]);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a quick vote is not sent for somebody who voted before, once the poll has closed, or after they left, and waits only a few seconds to hear about it", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    /** Presses "Dark" before the card's first read has an answer; `tell` gives it one. */
+    const quickVote = async (answerVote) => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      const check = await standInCheck(page);
+      let tell;
+      const held = new Promise((r) => (tell = r));
+      const sent = [];
+      await page.route("**/api/polls/*/vote", async (route) => {
+        if (route.request().method() === "GET") return route.fulfill({ json: await held });
+        sent.push(route.request().postDataJSON().turnstileToken ?? null);
+        return route.fulfill(answerVote ?? { json: { mine: 0 } });
+      });
+      const asked = page.waitForRequest("**/api/polls/*/vote");
+      await page.goto(`${base}/`);
+      const card = page.locator("section[aria-labelledby^='poll-']");
+      await card.scrollIntoViewIfNeeded();
+      await asked;
+      await card.getByRole("button", { name: "Dark" }).click();
+      return { page, card, check, sent, tell };
+    };
+    const closedLine = /^This poll just closed, with \d+ votes?\.$/;
+
+    const voted = await quickVote();
+    voted.tell({ mine: 1, open: true, turnstile: true });
+    await voted.card.getByText("Thanks.").waitFor();
+    await voted.check.later(PAST_THE_QUIET_WAIT);
+    assert.deepEqual(voted.sent, []);
+    assert.equal(await voted.check.running(), false, "nor are they asked to show they are a person");
+
+    const closed = await quickVote();
+    closed.tell({ mine: null, open: false, turnstile: true });
+    await closed.card.getByText(closedLine).waitFor();
+    assert.equal(await closed.card.getByRole("button").count(), 0, "the choices give way to the results");
+    await closed.check.later(PAST_THE_QUIET_WAIT);
+    assert.deepEqual(closed.sent, []);
+    assert.equal(await closed.check.running(), false);
+
+    const closing = await quickVote({ status: 410, json: { error: "closed" } });
+    closing.tell({ mine: null, open: true, turnstile: true });
+    await closing.check.started();
+    await closing.check.pass("just late");
+    await closing.card.getByText(closedLine).waitFor();
+    assert.deepEqual(closing.sent, ["just late"]);
+    await closing.check.gone();
+
+    const left = await quickVote();
+    await leaveFor(left.page, "Top", "/top");
+    left.tell({ mine: null, open: true, turnstile: true });
+    await left.check.later(PAST_THE_QUIET_WAIT);
+    assert.deepEqual(left.sent, []);
+    assert.equal(await left.check.running(), false);
+
+    const slow = await quickVote();
+    await slow.check.later(6_000);
+    await slow.check.started();
+    await slow.check.pass("slow");
+    await slow.card.getByText("Thanks.").waitFor();
+    assert.deepEqual(slow.sent, ["slow"], "a read that doesn't come holds the vote up for five seconds, no longer");
+  } finally {
+    await browser.close();
+  }
 });
 
 test("How grading works and the home page say a tier starts from code checks and people's votes refine it", { skip }, async () => {
@@ -269,6 +487,35 @@ test("How grading works and the home page say a tier starts from code checks and
     assert.ok(main.replace(/\s+/g, " ").includes(text), `/grading says "${text}"`);
   }
   for (const old of OLD_PROMISES) assert.doesNotMatch(main, old);
+  // Sentences that stopped being true: no page says that wording for a C or D, no page breaks the score down
+  // item by item, and nobody can ask for a re-grade by AI any more (the owner checks a page again instead).
+  const said = main.replace(/\s+/g, " ");
+  for (const gone of [/only the owner sees the letter/, /Graded, below the top tiers/, /own breakdown/, /quickest points to gain/, /worth the most points first/, /share your page so people vote/, /in your own design/, /Re-grade/, /On a grade report/]) {
+    assert.doesNotMatch(said, gone);
+  }
+  for (const text of [
+    "A site added through Add your portfolio also waits until a person has looked at it.",
+    "Lists and share cards show tiers SSS to B−. A C or D letter is shown only on the portfolio's own page and report, beside its code score.",
+    "Your portfolio's page shows its Code checks score out of 100 and what to fix.",
+    "Face-offs show listed portfolios in pairs.",
+    "claim your page and press “Check again” (at most once an hour)",
+    "A portfolio's page and its report card show the same place.",
+  ]) {
+    assert.ok(said.replaceAll("&ldquo;", "“").replaceAll("&rdquo;", "”").includes(text), `/grading says "${text}"`);
+  }
+
+  // The FAQ on Browse: sign-in is not only GitHub, stars need an account, the speed test does not run when a page opens.
+  const browse = (await get("/browse")).html.replaceAll("<!-- -->", "");
+  for (const text of [
+    "sign in with GitHub or a link sent to your email",
+    "Signed in, you earn one ⭐ every 5 votes and can keep up to 5.",
+    "Why are face-offs screenshots, not the live site?",
+    "24 hours later it leaves the list, voting and the leaderboard for good; until then you can cancel.",
+    "it gets a rank and joins the face-offs after a person has looked at it.",
+  ]) {
+    assert.ok(mainOf(browse).includes(text), `the FAQ says "${text}"`);
+  }
+  assert.doesNotMatch(mainOf(browse), /run live and are cached|is what makes a crowd ranking trustworthy|judge screenshots/);
 
   const home = await get("/");
   assert.equal(home.status, 200);
@@ -283,6 +530,13 @@ test("How grading works and the home page say a tier starts from code checks and
   // Its numbers roll in on the client (an odometer), so read the value the page hands the card.
   assert.match(home.html, new RegExp(`Ranked by code checks[^}]{0,40}value[^}]{0,8}"${SITES.length}\\\\?"`), "the Live card counts the ranked portfolios");
   assert.ok(!homeText.includes("Graded by AI"));
+  // Two counts, named: what is ranked (the same number as /top) and what is listed. No other count stands for either.
+  const plain = homeText.replaceAll("<!-- -->", "");
+  assert.ok(home.html.replaceAll("<!-- -->", "").includes(`${SITES.length} portfolios ranked by code checks and votes`), "the hero names the ranked count");
+  assert.match(plain, /[\d,]+ community-curated portfolios listed\./);
+  assert.doesNotMatch(plain, /how [\d,]+ portfolios get a grade and a rank/);
+  // The only vote in the log is a practice one, so no vote count shows, this week's included.
+  assert.ok(!home.html.includes("Votes this week"), "practice votes are not counted as this week's votes");
   // No Gemini label or promise is left on the home page.
   // (The About card sits beside the portfolio of the day, so it shows only when there is one.)
   assert.ok(!homeText.includes("What Gemini judges"));

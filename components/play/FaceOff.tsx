@@ -24,6 +24,11 @@ type Rater = { signedIn: boolean; login: string | null; anonVotesUsed: number | 
 type Side = "a" | "b";
 
 const ROUND = 10;
+// From md up the two screenshots are no taller than what the window leaves once
+// everything else is on it: the page above, each card's name row and the row
+// with Skip or Next pair. The practice note takes its own lines while it shows.
+const AROUND = { plain: "430px", intro: "500px" };
+const SHOT_FIT = "md:aspect-[16/10] md:max-h-[max(12rem,calc(100svh_-_var(--around)))]";
 const SCORES_KEY = "pr-show-scores";
 
 const domainOf = (url: string) => {
@@ -36,11 +41,14 @@ const domainOf = (url: string) => {
 
 /**
  * How the crowd leans: the chance the face-off's ratings give each side
- * (ELO's expected score), as a share of people who'd pick it. Pairs rarely
- * repeat among thousands of sites, so a count of votes on this exact pair
- * would almost never say anything.
+ * (ELO's expected score), and shown as that, not as a count of people. Pairs
+ * rarely repeat among thousands of sites, so a count of votes on this exact
+ * pair would almost never say anything.
  */
 const shareOf = (mine: number, theirs: number) => Math.round(100 / (1 + Math.pow(10, (theirs - mine) / 400)));
+
+/** What the percentage on a card is, in the words a visitor reads. */
+const CHANCE = "chance of being picked, based on past votes";
 
 const leanOf = (share: number) => (share > 50 ? "with" : share < 50 ? "under" : "even");
 const LEAN = { with: "With the crowd.", under: "You picked the underdog.", even: "A dead heat for the crowd." } as const;
@@ -82,7 +90,7 @@ function Share({ pct, mine, k }: { pct: number; mine: boolean; k: string }) {
         </Burst>
       )}
       <span className="block text-3xl font-bold tabular-nums sm:text-4xl">{n}%</span>
-      <span className="block text-xs text-white/80">of people would pick this</span>
+      <span className="block text-xs text-white/80">{CHANCE}</span>
       <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-white/20" aria-hidden>
         <span className={`bar-fill block h-full rounded-full ${mine ? "bg-fill" : "bg-white/70"}`} style={{ width: `${pct}%` }} />
       </span>
@@ -301,6 +309,8 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
 
   const shares = pair ? { a: shareOf(pair.a.elo, pair.b.elo), b: shareOf(pair.b.elo, pair.a.elo) } : null;
   const canStar = Boolean(rater?.signedIn && rater.stars > 0);
+  const introShows = intro && !rater?.signedIn && !gated;
+  const around = { "--around": introShows ? AROUND.intro : AROUND.plain } as React.CSSProperties;
 
   return (
     <div>
@@ -317,7 +327,7 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
           </ol>
         </div>
         <span className="flex items-center gap-4 text-sm text-mute">
-          <span className="flex items-center gap-1.5" title="Picked the side most people would">
+          <span className="flex items-center gap-1.5" title="Picked the side with the higher vote rating">
             <Users className="h-4 w-4" aria-hidden /> <span className="font-semibold text-ink tabular-nums">{agreed}</span> with the crowd
           </span>
           <span className="flex items-center gap-1.5">
@@ -329,7 +339,7 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
         </span>
       </div>
 
-      {intro && !rater?.signedIn && !gated && (
+      {introShows && (
         <div className="mb-4 flex items-start gap-3 rounded-xl border border-accent/40 bg-accent-soft p-3.5 text-sm">
           <p className="min-w-0 flex-1">
             <strong>Pick the portfolio you&apos;d rather hire from.</strong> Your first {rater?.anonVoteLimit ?? 10} votes are practice: you see how others lean, and they count once you{" "}
@@ -388,7 +398,7 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
           </button>
         </div>
       ) : pair && shares ? (
-        <div className="grid grid-cols-2 gap-3 sm:gap-5">
+        <div className="grid grid-cols-2 gap-3 sm:gap-5" style={around}>
           {(["a", "b"] as const).map((side) => {
             const e = pair[side];
             const mine = pick === side;
@@ -406,7 +416,7 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
                   aria-label={`Pick ${e.name}`}
                   aria-keyshortcuts={side === "a" ? "ArrowLeft" : "ArrowRight"}
                   aria-pressed={pick === null ? undefined : mine}
-                  className="relative block aspect-[390/560] w-full text-left focus-visible:-outline-offset-4 disabled:cursor-default md:aspect-[16/10]"
+                  className={`relative block aspect-[390/560] w-full text-left focus-visible:-outline-offset-4 disabled:cursor-default ${SHOT_FIT}`}
                 >
                   <Frame e={e} />
                   {pick === null && (
@@ -431,12 +441,13 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-2 p-2.5 sm:flex-nowrap sm:p-4">
                   <span className="w-full min-w-0 sm:w-auto sm:flex-1">
                     <span className="block truncate font-semibold">{e.name}</span>
-                    <span className="block truncate text-xs text-mute sm:text-sm">
-                      {domainOf(e.url)}
+                    {/* On a phone the rating has its own line: beside the domain it would cut one of them off. */}
+                    <span className="block text-xs text-mute sm:truncate sm:text-sm">
+                      <span className="block truncate sm:inline">{domainOf(e.url)}</span>
                       {(showScores || pick !== null) && (
-                        <span className="tabular-nums">
-                          {" "}
-                          · ELO {Math.round(e.elo)}
+                        <span className="block tabular-nums sm:inline">
+                          <span className="max-sm:hidden"> · </span>
+                          {e.votes > 0 ? `Vote rating ${Math.round(e.elo)}` : "No votes yet"}
                         </span>
                       )}
                     </span>
@@ -452,10 +463,10 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
         </div>
       ) : (
         // Skeleton in the cards' own shape, so nothing jumps when the pair arrives.
-        <div className="grid grid-cols-2 gap-3 sm:gap-5" aria-busy="true">
+        <div className="grid grid-cols-2 gap-3 sm:gap-5" style={around} aria-busy="true">
           {[0, 1].map((k) => (
             <div key={k} aria-hidden className="card overflow-hidden">
-              <div className="aspect-[390/560] w-full animate-pulse bg-raised md:aspect-[16/10]" />
+              <div className={`aspect-[390/560] w-full animate-pulse bg-raised ${SHOT_FIT}`} />
               <div className="p-2.5 sm:p-4">
                 <div className="h-6 py-1">
                   <div className="h-full w-2/5 animate-pulse rounded bg-raised" />
@@ -472,7 +483,7 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
 
       {/* Results, errors and loading, announced without moving focus. */}
       <p role="status" aria-live="polite" className="sr-only">
-        {busy && !pair ? "Loading a pair" : pick && pair && shares ? `You picked ${pair[pick].name}. ${shares[pick]}% of people would pick it. ${LEAN[leanOf(shares[pick])]}` : (note ?? "")}
+        {busy && !pair ? "Loading a pair" : pick && pair && shares ? `You picked ${pair[pick].name}. ${shares[pick]}% ${CHANCE}. ${LEAN[leanOf(shares[pick])]}` : (note ?? "")}
       </p>
 
       {!finished && !gated && (pair || loadError) && (
@@ -515,7 +526,8 @@ export function FaceOff({ games, intro: introAtFirst, onBadgeCheck }: { games: b
                 <button type="button" onClick={undo} disabled={busy} className={`${btnGhost} px-3`}>
                   <Undo2 className="h-4 w-4" aria-hidden /> Undo
                 </button>
-                <button ref={nextRef} type="button" onClick={next} disabled={busy} className={btnPrimary}>
+                {/* The margin keeps it above a phone's "Badge earned" pop-up when focus scrolls to it (BadgeToasts.tsx). */}
+                <button ref={nextRef} type="button" onClick={next} disabled={busy} className={`${btnPrimary} max-sm:scroll-mb-16`}>
                   {done >= ROUND ? "See results" : "Next pair"} <ArrowRight className="nudge h-4 w-4" aria-hidden />
                 </button>
               </div>

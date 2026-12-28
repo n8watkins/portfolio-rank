@@ -15,8 +15,8 @@ import { HIT } from "@/lib/games/pool.mjs";
 // public shape of a quiz.
 
 /**
- * Everything here is behind GAMES_V2 (wrangler.jsonc vars, "false") until the
- * redesign ships: off, every route answers 404 as if it didn't exist.
+ * Everything here is behind GAMES_V2 (wrangler.jsonc vars): off, every route
+ * answers 404 as if it didn't exist.
  */
 export function gamesEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.GAMES_V2 === "true";

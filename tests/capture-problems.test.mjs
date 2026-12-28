@@ -211,8 +211,24 @@ test("plainReason: every kind of failure the re-capture saw, in plain words", ()
   assert.equal(plainReason(`error: ${MEDIA_REVIEW_REASON}`).kind, "media");
   assert.equal(plainReason("dead: renders blank").kind, "blank");
   assert.equal(plainReason("error: capture timed out after 300s").text, "Our capture timed out after 5 minutes.");
-  assert.equal(plainReason("error: fetch failed: ECONNREFUSED").text, "Fetch failed: ECONNREFUSED.");
+  assert.equal(plainReason(`error: ${BLOCKED_PREFIX}1 words and no outbound links`).text, "Only 1 word on the page and no links to other sites.");
+  assert.equal(plainReason("dead: DNS resolution failed").text, "The address no longer leads anywhere (DNS resolution failed).");
+  assert.equal(plainReason("error: connect timeout (nothing answers at the address)").text, "Nothing answers at the address (connect timeout).");
+  for (const raw of ["error: ECONNREFUSED", "error: fetch failed: ECONNREFUSED"]) assert.equal(plainReason(raw).text, "The address refuses the connection (ECONNREFUSED).");
+  assert.equal(plainReason("error: redirect count exceeded").text, "The address keeps redirecting and never shows a page.");
+  // A reason nobody put into words yet is shown as it is.
+  assert.equal(plainReason("error: something new").text, "Something new.");
   assert.equal(plainReason(null).text, "No reason recorded.");
+});
+
+test("plainReason: the browser's own error becomes one short sentence, without its address or call log", () => {
+  const log = (what) => `error: page.goto: ${what}\nCall log:\n  - navigating to "https://jane.dev/", waiting until "load"\n`;
+  assert.equal(plainReason(log("net::ERR_SSL_UNRECOGNIZED_NAME_ALERT at https://jane.dev/")).text, "The site's secure connection (https) fails (SSL_UNRECOGNIZED_NAME_ALERT).");
+  assert.equal(plainReason(log("net::ERR_CERT_AUTHORITY_INVALID at https://jane.dev/")).text, "The site's secure connection (https) fails (CERT_AUTHORITY_INVALID).");
+  assert.equal(plainReason(log("net::ERR_CONNECTION_RESET at https://jane.dev/")).text, "The site does not load (CONNECTION_RESET).");
+  assert.equal(plainReason(log("Timeout 30000ms exceeded.")).text, "The page had not finished loading after 30 seconds.");
+  const shot = plainReason("error: page.screenshot: Timeout 30000ms exceeded.\nCall log:\n  - taking page screenshot\n");
+  assert.deepEqual([shot.text, shot.kind], ["The page loaded, but our browser could not take its picture.", "ours"]);
 });
 
 // The phone view never fails a capture any more (pipeline/capture.mjs narrowView), so none of its verdicts reaches here.

@@ -160,6 +160,25 @@ test("the tier and its place: shown with tiers on, provisional under the thresho
   assert.ok(draw(profile(), { place: { top: 12, of: 2086 } }).includes("Top 12% of 2,086 ranked portfolios"));
 });
 
+test("a ranked site whose letter is not shown in public reads as ranked: its ELO here, its tier beside the code score", () => {
+  const below = { letter: null, tier: null, word: null, votes: 0, elo: 1079, seeded: true, tiersShown: true, ranked: true, inFaceoffs: true };
+  const code = { points: "31", max: 100, tier: { tier: "C", letter: "C", band: { id: "bottom25", label: "Bottom 25%" }, of: 2086 } };
+  /** The report card, and its tier box alone. */
+  const card = (tier) => {
+    const html = draw(profile({ tier, code }), { place: { top: 90, of: 2086 } });
+    return { html, box: html.slice(html.indexOf('data-stat="tier"'), html.indexOf('data-stat="code"')) };
+  };
+  const ranked = card(below);
+  assert.ok(ranked.box.includes('<p class="k">ELO</p><p class="v">1079</p>') && ranked.box.includes("data-provisional"), ranked.box);
+  assert.ok(ranked.box.includes("Started here from the code measurements; people&#39;s votes move it from here."), ranked.box);
+  assert.doesNotMatch(ranked.box, /Not ranked yet|No tier yet|Every site starts at|Top 90%/);
+  assert.ok(ranked.html.includes('class="badge badge-sm badge-c"') && ranked.html.includes("Bottom 25%"), "the tier and its band, beside the code score");
+  // A listed site with no place yet still says so.
+  const waiting = card({ ...below, elo: 1500, ranked: false });
+  assert.ok(waiting.box.includes('<p class="k">Tier</p><p class="v">No tier yet</p>') && waiting.box.includes("Not ranked yet. Its place will come from the code checks of its page;"), waiting.box);
+  assert.ok(!waiting.box.includes("data-provisional"));
+});
+
 test("a hidden grade shows no report, and nothing unsafe reaches the page", () => {
   const hidden = draw(profile({ p: { ...profile().p, hideGrade: true }, report: null, code: null }));
   assert.ok(hidden.includes("The owner of this portfolio chose to hide its report.") && !hidden.includes("ways to improve") && !hidden.includes('data-stat="code"'));
@@ -179,4 +198,29 @@ test("every section kind the profile draws has a body here; an unknown kind stil
   report.ways = [...report.ways, { id: "writing-long", section: "writing", title: "Shorten the paragraphs", detail: "Long paragraphs are skipped.", prompt: "Shorten them." }];
   const html = draw(profile({ report }));
   assert.ok(html.includes('data-section="writing"') && html.includes("Shorten the paragraphs: Long paragraphs are skipped."));
+});
+
+test("a card with no ways to improve and savings under Speed says both without contradicting itself", () => {
+  const good = { performance: 97, accessibility: 100, seo: 100, "best-practices": 100 };
+  const scan = (fixes) => profileReport({ url: URL_, now: NOW, psi: { ok: true, strategy: "mobile", scores: good, metrics: [], fixes, weight: { bytes: 900_000, requests: 30 } }, psiAt: AT });
+  const plain = draw(profile({ report: scan([]) }));
+  assert.ok(plain.includes('class="none">Nothing to improve</h2>'));
+  const html = draw(profile({ report: scan([{ id: "image-delivery-insight", title: "Images", tip: "Resize them.", category: "performance", savings: "Est savings of 499 KiB" }]) }));
+  assert.ok(html.includes("What slows it down"), "the savings are listed");
+  assert.ok(html.includes('class="none">Nothing you need to fix</h2>') && !html.includes("Nothing to improve"));
+  assert.ok(html.includes("Speed, below, lists extra things you could do if you like."));
+});
+
+test("a card for a site not ranked yet says a person looks first, not that it will be graded", () => {
+  const card = (added) => draw(profile({ tier: { inFaceoffs: false, tiersShown: true }, added }));
+  for (const [added, says] of [
+    [null, "It gets a rank only after a person has looked at it."],
+    [{ review: "waiting" }, "It gets a rank only after a person has looked at it."],
+    [{ review: "approved" }, "A person has looked at it. It joins the face-offs with the next daily list update."],
+    [{ review: "declined" }, "It was not added to the face-offs."],
+  ]) {
+    const html = card(added);
+    assert.ok(html.includes("Not ranked yet") && html.includes(says), says);
+    assert.doesNotMatch(html, /graded\.<\/p>/);
+  }
 });
