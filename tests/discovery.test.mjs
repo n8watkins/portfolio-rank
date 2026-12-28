@@ -11,7 +11,8 @@ import { extractLinks, normalizeCandidate } from "../pipeline/discovery/normaliz
 import { filterPage, noteLabels, notesOf, pageLanguage } from "../pipeline/discovery/filter.mjs";
 import { fieldOf, techHits } from "../pipeline/discovery/scope.mjs";
 import { isDue, moveWatermark, readWatermark } from "../pipeline/discovery/watermark.mjs";
-import { englishVersion, judgePage, readmeTemplate, robotsBlocksRoot } from "../pipeline/discovery/check.mjs";
+import { checkPage, englishVersion, evidenceOf, judgePage, parsePage, readmeTemplate, robotsBlocksRoot } from "../pipeline/discovery/check.mjs";
+import { confidence, signalsOf } from "../pipeline/discovery/confidence.mjs";
 import { route } from "../pipeline/discovery/route.mjs";
 import { plan } from "../pipeline/discovery/sources/github.mjs";
 import { postLinks } from "../pipeline/discovery/sources/hn.mjs";
@@ -229,6 +230,8 @@ test("code checks: a video editor with a Vimeo and no GitHub is a portfolio", ()
   assert.equal(r.reason, null);
   assert.deepEqual(r.page.workLinks, ["vimeo"]);
   assert.equal(filterPage({ ...r.page, template: r.template }).field, "video");
+  // Behance has another ending than the rest.
+  assert.deepEqual(parsePage('<a href="https://www.behance.net/samortiz">Behance</a>', "https://sam.film/").workLinks, ["behance"]);
   // Without the work link or any work words it is not a portfolio.
   const bare = page("I'm Sam Ortiz. I like long walks and good coffee in the city. ".repeat(6), "<title>Sam Ortiz</title>");
   assert.equal(judgePage({ status: 200, type: "text/html", html: bare, url: "https://sam.film/", finalUrl: "https://sam.film/" }).detail, "no_portfolio_words");
@@ -252,6 +255,348 @@ test("code checks: robots.txt blocks only a disallow-all for us or for everyone"
   assert.equal(robotsBlocksRoot("User-agent: *\nDisallow: /admin"), false);
   assert.equal(robotsBlocksRoot("User-agent: PortfolioRankBot\nAllow: /\n\nUser-agent: *\nDisallow: /"), false);
   assert.equal(robotsBlocksRoot(""), false);
+});
+
+// ---------------------------------------------------------------- the owner's name (docs/DISCOVERY.md, "How a name is read")
+
+/** What the checks make of one made-up page: its verdict, and the name they read on it. */
+const judged = (title, { url = "https://example-site.dev/", ...o } = {}) => judgePage({ status: 200, type: "text/html", html: madeUp(title, o), url, finalUrl: url });
+const madeUp = (title, { h1 = "", text = "", head = "", foot = "", more = 40, links = '<a href="https://github.com/someone">GitHub</a>' }) =>
+  page(`${h1 && `<h1>${h1}</h1>`}<p>${text} Projects, experience and a way to get in touch are below. ${"This page shows some work. ".repeat(more)}</p>${links}<footer>${foot}</footer>`, `<title>${title}</title>${head}`);
+/** The address has the one-word name in it. */
+const nilo = { url: "https://nilo.dev/" };
+/** Enough words that what stands before them is not at the end of the page, or after them not in its first words. */
+const maps = "Maps of old harbours. ".repeat(27);
+/** Each row: the name to read (null for none), the title, and what else the page has. */
+const reads = (rows) => {
+  for (const [name, title, o] of rows) assert.equal(judged(title, o).person, name, `${title} ${JSON.stringify(o ?? {})}`);
+};
+
+test("names: a job title or a topic beside the name is not the name", () => {
+  reads([
+    ["Nilo", "Nilo | Signal Systems & Map Projects", { h1: "Hi, I'm Nilo!" }],
+    ["Nilo", "Nilo \u2014 Developer & Theme Maker", { h1: "NILO", ...nilo }],
+    ["Nilo", "Nilo \u2014 Gardener. Runner. Compiler Builder. Student.", nilo],
+    ["Mira Tanaka", "Tanaka | Soil Sensor Researcher, Engineer & Map Enthusiast", { h1: "Mira Tanaka" }],
+    ["Nilo04", "nilo04 Level Design Specialist", { h1: "Hi, I'm nilo04", url: "https://nilo04.dev/" }],
+    // Nothing on the page says whose it is: no name, and the owner looks at it.
+    [null, "Portfolio", { h1: "Theme Maker" }],
+    [null, "Marine Geology | Portfolio"],
+    [null, "Kubernetes | Portfolio"],
+    [null, "Terraform | Portfolio", { url: "https://terraform-lab.dev/" }],
+    [null, "Co-Founder | Portfolio"],
+    [null, "Nilo \u2014 Harbour Cranes & Tide Tables", { h1: "Nilo", ...nilo }],
+    [null, "Web Developer | San Francisco"],
+    [null, "B.Arch | Portfolio", { url: "https://b-arch.dev/" }],
+    [null, "Soil Researcher | Portfolio"],
+    [null, "Skip Ahead | Portfolio"],
+    // The title is a role and a place, or still the build tool's own: the heading has the name.
+    ["Mira Tanaka", "Software Engineer in Porto", { h1: "Mira Tanaka" }],
+    ["Mira Tanaka", "Vite + React", { h1: "Mira Tanaka" }],
+    ["Mira Tanaka", "Document", { h1: "Mira Tanaka" }],
+    // In other languages: a computer engineer, a programmer, my projects, about me.
+    [null, "Ingeniera Informática | Portafolio"],
+    [null, "Lập Trình Viên | Portfolio"],
+    [null, "Portfolio", { h1: "Meine Projekte" }],
+    [null, "Обо Мне | Портфолио"],
+    [null, "Freie Webentwicklerin | Portfolio"],
+    [null, "Arquitecta de Software | Portfolio"],
+    ["Nilo", "Nilo | Ingeniera Informática", nilo],
+    ["Mira Tanaka", "Ingeniera Informática | Mira Tanaka", { h1: "Mira Tanaka" }],
+  ]);
+});
+
+test("names: a slogan, a product and an error page have no name", () => {
+  reads([
+    [null, "report-deck - Turn Any Report Into Slides", { h1: "report-deck", url: "https://report-deck.dev/" }],
+    [null, "Orion QX \u2014 Components for web apps", { h1: "Orion QX", url: "https://orion-qx.dev/", foot: "© 2026 Orion QX" }],
+    [null, "The Quiet Foxes | Winter League", { h1: "Onward Through The Snow", url: "https://quiet-foxes.dev/" }],
+    [null, "Portfolio", { h1: "Making Colours Sing" }],
+    [null, "Host Not Found", { h1: "Error 404" }],
+    [null, "My Canvas", { h1: "My Canvas" }],
+    [null, "Privacy Policy | Portfolio"],
+    [null, "Access Denied"],
+    [null, "Do More | Portfolio"],
+    [null, "DO MORE | Portfolio"],
+    [null, "Explore | Portfolio"],
+    [null, "QX | Portfolio"],
+    [null, "Merlin's Harbour"],
+    [null, "Merlin's Harbour", { url: "https://merlin.dev/" }],
+    [null, "Orion Vega Lyra Cygnus Draco Aquila | Portfolio"],
+    [null, "Portfolio", { text: "I'm Keen on maps." }],
+    [null, "Portfolio", { h1: "I'm Obsessed With Maps" }],
+    [null, "Portfolio", { h1: "I'm Super Excited To Share My Maps" }],
+    [null, "Portfolio", { h1: "I'm Enamoured With Maps" }],
+    [null, "Portfolio", { h1: "I'm A Harbour Wrangler" }],
+    [null, "Portfolio", { h1: "I'm Mira's Assistant" }],
+    // "Nilo" in the title and after "I'm": the heading is a slogan, not the name in full.
+    ["Nilo", "Nilo | Developer", { h1: "Bold Moves", text: "Hi, I'm Nilo.", ...nilo }],
+    ["Mira Tanaka", "Lantern | Developer", { h1: "Mira Tanaka", url: "https://lantern.dev/" }],
+    [null, "Portfolio", { h1: "Soy Una Persona Curiosa" }],
+    // The title and the introduction name two different things: a third place decides, or the owner.
+    [null, "Copper Lantern | Web developer", { h1: "Hi, I'm Mira Tanaka" }],
+    ["Mira Tanaka", "Copper Lantern | Web developer", { h1: "Hi, I'm Mira Tanaka", foot: `© 2026 Mira Tanaka. ${maps}` }],
+    ["Mira Tanaka", "Copper Lantern | Web developer", { h1: "Hi, I'm Mira Tanaka", url: "https://miratanaka.dev/" }],
+    // Works, front end; "between mountains and sea"; "hello, I'm a student".
+    [null, "作品 | 前端"],
+    [null, "山海之间"],
+    [null, "Portfolio", { h1: "你好，我是一名学生" }],
+  ]);
+});
+
+test("names: a greeting, the site's ending and \"portfolio\" are not part of the name", () => {
+  reads([
+    ["Nilo", "Nilo \u2014 Web Developer", { h1: "I’m Nilo, a maker of maps." }],
+    ["Nilo", "Home", { h1: "Hey Friends! I am Nilo and I draw maps" }],
+    ["Nilo", "NILO | Portfolio", { h1: "Hi, I'm Nilo" }],
+    ["Nilo", "Nilo.gg", { h1: "Hey, I'm Nilo" }],
+    ["Nilo", "Nilo.dev | Software Engineer", nilo],
+    ["Nilo", "Nilo's Porfolio", nilo],
+    ["Nilo", "It's Nilo's Website", nilo],
+    ["Nilo", "Nilo's Little Corner", nilo],
+    ["Nilo", "Nilo's Site", { head: `<meta name="description" content="Maps and tools by Nilo">` }],
+    ["Nilos", "Nilos' Portfolio", { url: "https://nilos.dev/" }],
+    ["Nilo", "Nilo | Portofolio", nilo],
+    ["Mira Tanaka", "Portfolio of Mira Tanaka"],
+    ["Mira Tanaka", "The Personal Website of Mira Tanaka"],
+    ["Mira Tanaka", "The Official Mira Tanaka Website"],
+    ["Mira Tanaka", "Mira Tanaka Portfolio v2.0"],
+    ["Mira Tanaka", "Mira Tanaka-Portfolio"],
+    ["Mira Tanaka", "Mira Tanaka портфолио"],
+    ["Mira Tanaka", "Portafolio Profesional de Mira Tanaka"],
+    ["Mira Tanaka", "Mira Tanakas Portfolio", { h1: "Mira Tanaka" }],
+    ["Mira Tanaka", "miratanaka.dev | Mira Tanaka"],
+    ["Mira Tanaka", "Portfolio", { text: "Hi, I'm Mira Tanaka. I build things." }],
+    ["Mira Tanaka", "Portfolio", { text: "Hi, I'm Mira Tanaka with ten years of map drawing." }],
+    ["Kiran B", "Portfolio", { text: "Hi, I'm Kiran B. I build things." }],
+    ["Mira Tanaka", "Portfolio", { h1: "Mira Tanaka Mira Tanaka" }],
+    [null, "Portfolio", { h1: "NILO NILO NILO", ...nilo }],
+    ["Mira Tanaka", "Portfolio", { h1: "Hallo! Ich bin Mira Tanaka" }],
+    ["Mira Tanaka", "Portfolio", { h1: "Hej, jag heter Mira Tanaka" }],
+    ["Mira Tanaka", "Portfolio", { h1: "Hoi! Ik ben Mira Tanaka" }],
+    ["Мира Танака", "Портфолио", { h1: "Привет! Я Мира Танака" }],
+    ["Nilo", "Portfolio", { h1: "Merhaba, ben Nilo" }],
+    ["Mira Tanaka", "Portafolio", { h1: "Hola<br>Soy Mira Tanaka" }],
+    ["Nilo", "Portafolio", { h1: "¡Hola! Soy Nilo" }],
+    ["Nilo", "Portfólio", { h1: "Olá! Sou o Nilo" }],
+    ["Sou Tanaka", "Sou Tanaka | Developer"],
+    // The name ends where its line does.
+    ["Mira Tanaka", "Portfolio", { h1: "Hi, I'm Mira Tanaka<br>Berlin" }],
+    ["Mira Tanaka", "Portfolio", { text: "Hi, I'm Mira Tanaka</p><p>Quiet maps of old harbours." }],
+    ["Mira Tanaka", "Portfolio", { h1: "Hi, I'm Mira<br>Tanaka" }],
+    ["Mira Tanaka", "Copper Lantern | Web apps", { h1: "Hi, I'm Mira Tanaka<br>Berlin" }],
+    ["Mira Tanaka", "Portfolio", { text: "Hi, I'm Mira Tanaka A maker of quiet maps." }],
+    ["Nilo", "Home", { h1: "Hi, I`m Nilo" }],
+    // Only an introduction in the page's first words is its owner's.
+    ["Mira Tanaka", "Portfolio", { text: `${maps.slice(0, 590)} Hi, I'm Mira Tanaka.` }],
+    [null, "Portfolio", { text: `${maps} Maps by a friend. Hi, I'm Mira Tanaka.` }],
+    // An emoji, a mark or a typed cursor beside it.
+    ["Mira Tanaka", "⚡️ Mira Tanaka | Developer"],
+    ["Mira Tanaka", "Portfolio", { h1: "# Mira Tanaka" }],
+    ["Mira Tanaka", "Portfolio", { h1: "Hi, I'm Mira Tanaka_" }],
+    ["Mira Tanaka", "Portfolio", { h1: "Hi, I'm Mira Tanaka..." }],
+    ["Mira Tanaka", "Meet Mira Tanaka | Developer"],
+    // "Meet" is also a first name: which of the two it is, another place has to say.
+    [null, "Meet Nilo | Developer"],
+    ["Nilo", "Meet Nilo | Developer", { h1: "Hi, I'm Nilo" }],
+    ["Meet Tanaka", "Meet Tanaka | Developer", { foot: "© 2026 Meet Tanaka" }],
+    // A nickname, inside the name or in place of it.
+    ["Mira Tanaka", "Mira “Mimi” Tanaka: Software Engineer"],
+    ["Mira Tanaka", "Mira (Mimi) Tanaka: Software Engineer"],
+    ["Mira Tanaka", "Mira 'Mimi' Tanaka: Software Engineer"],
+    ["Mira Tanaka", "Mira's Portfolio", { h1: "Mira Tanaka" }],
+    ["Mira Aiko Tanaka", "Mira Mochi's Website", { h1: "Mira Aiko Tanaka" }],
+    ["Mira Mochi", "Mira Mochi's Website", { h1: "Mira Builds Quiet Maps" }],
+    ["Mira Mochi", "Mira Mochi's Website", { h1: "Harbour Cranes" }],
+    ["Mira", "Mira's Portfolio", { h1: "Quiet Harbour Maps", url: "https://mira.dev/" }],
+    ["Mira Tanaka", "Mira Tanaka (Mochi) | Developer"],
+    ["Mira Aiko Tanaka", "Mira Aiko Tanaka | Developer", { h1: "Hi, I'm Aiko Tanaka" }],
+  ]);
+});
+
+test("names: every part of a name is read, whatever its length and letters", () => {
+  reads([
+    ["Jean-Luc Moreau-Petit", "Jean-Luc Moreau-Petit | Engineer"],
+    ["Linh Mai Anh Thu", "Linh Mai Anh Thu - Software Engineer"],
+    ["Linh Mai Anh Thu Tanaka", "Linh Mai Anh Thu Tanaka - Software Engineer"],
+    ["Maximiliana Konstantinopolska-Tanaka", "Portfolio", { h1: "Hi, I'm Maximiliana Konstantinopolska-Tanaka" }],
+    ["Đặng Thị Mai Thu", "Portfolio", { h1: "Xin chào, mình là Đặng Thị Mai Thu" }],
+    ["Ana de la Cruz Rojas", "Ana de la Cruz Rojas | Developer"],
+    ["Nour al-Amin", "Nour al-Amin | Developer"],
+    ["Eva deGroot", "Eva deGroot | Developer"],
+    ["Kiran Bhat R V", "Kiran Bhat R V | Developer"],
+    ["S. Mira Tanaka", "S.Mira Tanaka | Developer"],
+    ["Mira Tanaka K", "Mira Tanaka.K | Developer"],
+    ["Muh. Kiran Bhat", "Muh. Kiran Bhat | Developer"],
+    ["Mira Tanaka", "Eng. Mira Tanaka | Developer"],
+    ["Mira Tanaka", "MT Mira Tanaka | Developer"],
+    ["Mira KT", "Mira KT | Developer"],
+    ["Mira J. Tanaka", "Mira J. Tanaka | Developer"],
+    ["Srećko Tanaka", "Srećko Tanaka | Developer"],
+    ["Min-seo Tanaka", "Min-seo Tanaka | Developer"],
+    ["Tomasz Żółć", "Tomasz Żółć | Developer"],
+    ["Zoé Muñoz", "Zoe\u0301 Mun\u0303oz | Developer"],
+    ["Zoé Åkeß", "Zo&eacute; &Aring;ke&szlig; | Developer"],
+    ["Mira O'Tanaka", "Mira O&rsquo;Tanaka | Developer"],
+    ["Mira Tanaka", "Mira\u200b Tanaka | Developer"],
+    ["Rory McKay-O'Neil", "Rory McKay-O’Neil | Developer"],
+    ["Nilo", "Portfolio", { h1: "Olá, eu sou Nilo Eu desenho mapas" }],
+    ["김하늘", "김하늘 | 포트폴리오"],
+    ["林晓雨", "林晓雨 | Maps"],
+    ["Mira Tanaka", "Mira Tanakaのポートフォリオ"],
+    ["林晓雨", "Portfolio", { h1: "你好，我是林晓雨" }],
+    ["林晓雨", "Portfolio", { h1: "Hi, I'm 林晓雨" }],
+    // "Hello everyone, I am ...".
+    ["林晓雨", "Portfolio", { h1: "大家好，我是林晓雨" }],
+    // Set in capitals.
+    ["Jean-Luc Moreau", "JEAN-LUC MOREAU | Portfolio"],
+    ["Kiran G.C Rao III", "KIRAN G.C RAO III | Portfolio"],
+    ["Mira Tanaka II", "MIRA TANAKA II | Portfolio"],
+    ["Mira Tanaka IV", "MIRA TANAKA IV | Portfolio"],
+    ["Rory O'Neil", "RORY O'NEIL | Portfolio"],
+    ["Mira Tanaka", "Mira TANAKA | Portfolio"],
+    ["Derya İnci", "DERYA İNCİ | Portfolio"],
+    ["Mira Ng", "MIRA NG | Portfolio"],
+    ["NILO", "NILO | Portfolio", nilo],
+    // A word that is also a name counts beside one that is only a name.
+    ["Dev Tanaka", "Dev Tanaka | Software Engineer"],
+    ["Will Tanaka", "Will Tanaka | Software Engineer"],
+    ["Mira Young", "Portfolio", { h1: "Hi, I'm Mira Young and I draw maps" }],
+    ["Mira Young", "Mira Young | Developer"],
+    ["Olive Tanaka", "Olive Tanaka | Software Engineer"],
+  ]);
+  // Whatever stands between the name and the rest.
+  for (const mark of [" | ", "… ", " - ", " \u2013 ", " \u2014 ", ": ", ", ", " · ", " • ", " / ", " // ", "; ", " (", " [", " “", "! ", "- ", " -", " > ", " ~ "]) {
+    assert.equal(judged(`Mira Tanaka${mark}Soil maps`).person, "Mira Tanaka", mark);
+  }
+  // A very long heading or description is read as fast as a short one.
+  const long = `Mira${"\u0301".repeat(60000)}${"\u0316".repeat(60000)}`;
+  const start = performance.now();
+  judged("Portfolio", { h1: long, head: `<meta name="description" content="${long}">` });
+  assert.ok(performance.now() - start < 1000);
+  // The preview title is read whole, too: an apostrophe does not end it.
+  assert.equal(judged("Home", { head: `<meta property="og:title" content="Dana O'Reyes | Developer">` }).person, "Dana O'Reyes");
+});
+
+test("names: small letters, one word and a later part of the title need a second place", () => {
+  const byMira = { head: `<meta name="description" content="Maps and tools by Mira Tanaka">` };
+  reads([
+    ["Mira Tanaka", "mira tanaka | software engineer", { url: "https://miratanaka.dev/" }],
+    [null, "mira tanaka | software engineer"],
+    ["Nilo", "nilo - homepage", nilo],
+    ["Nilo Tanaka", "nilo_tanaka | developer", { url: "https://nilo-tanaka.dev/" }],
+    ["Nilo", "nilo's corner", nilo],
+    ["Nilo", "nilo", { h1: "nilo", text: "hello, i'm drawing maps.", ...nilo }],
+    [null, "nilo", { h1: "nilo", text: "hello, i'm drawing maps." }],
+    [null, "harbour", { h1: "harbour", text: "a map of the old port.", url: "https://harbour.dev/" }],
+    ["Nilo", "start | @nilomakes", { h1: "I'm nilo", ...nilo }],
+    [null, "qx | developer", { url: "https://qx.dev/" }],
+    ["Kai", "kai | developer", { url: "https://kai.dev/" }],
+    ["Jean-Luc", "jean-luc | developer", { url: "https://jean-luc.dev/" }],
+    [null, "map tools | developer", { url: "https://maptools.dev/" }],
+    [null, "Portfolio", { text: "Hi, I'm building things for the web." }],
+    [null, "Portfolio", { text: "I'm here with Mira Tanaka." }],
+    // One word in the title is as often a page or a product as a person.
+    [null, "Lantern | Portfolio", { h1: "Lantern" }],
+    [null, "Lantern's Portfolio"],
+    ["Nilo", "Nilo | Portfolio", nilo],
+    ["Nilo", "Nilo | Portfolio", { foot: "© 2026 Nilo" }],
+    ["Nilo", "Nilo | Portfolio", { foot: `© 2026 Nilo. ${maps}` }],
+    ["Nilo", "Nilo | Portfolio", { foot: `Copyright 2026 Nilo. ${maps}` }],
+    // The address: any part of it but the ending.
+    ["Nilo", "Nilo | Portfolio", { url: "https://www.nilo.dev/" }],
+    ["Nilo", "Nilo | Portfolio", { url: "https://example-site.dev/nilo/" }],
+    [null, "Kim | Portfolio", { url: "https://harbour.kim/" }],
+    [null, "Bo | Portfolio", { url: "https://bo.dev/" }],
+    ["Nilo", "Nilo", { head: `<meta property="og:title" content="Nilo | Developer">`, ...nilo }],
+    ["Nilo", "Nilo's Portfolio", { head: `<meta name="description" content="Maps and tools by Nilo">` }],
+    ["Nilo", "Portfolio | Nilo", nilo],
+    // The full name, where the description starts with it or a heading is it.
+    ["Nilo Tanaka", "Nilo | Portfolio", { head: `<meta name="description" content="Nilo Tanaka draws maps">`, ...nilo }],
+    ["Nilo Tanaka", "Nilo | Portfolio", { text: "</p><h2>Nilo Tanaka</h2><p>", ...nilo }],
+    // The repository's name in the title, and in the preview title the name of the template's author.
+    ["Mira Tanaka", "Lantern Portfolio", { h1: "Mira Tanaka", url: "https://lantern-portfolio.dev/" }],
+    ["Nilo", "Nilo | Developer", { head: `<meta property="og:title" content="Vera Quist | Portfolio">`, ...nilo }],
+    [null, "Portfolio | Nilo"],
+    ["Nilo", "Software Engineer | Nilo", nilo],
+    [null, "Software Engineer | Nilo", { foot: "© 2026 Nilo" }],
+    [null, "Software Engineer | Mira Tanaka"],
+    ["Mira Tanaka", "Software Engineer | Mira Tanaka", byMira],
+    [null, "Lantern | Mira Tanaka", byMira],
+    ["Mira Tanaka", "@mirabuilds | Mira Tanaka"],
+    ["Mira Tanaka", "Software Engineer | Mira Tanaka", { foot: `© 2019 - 2026 All rights reserved by Mira Tanaka. ${maps}` }],
+    [null, "Software Engineer | Mira Tanaka", { foot: `© 2026 Copper Lantern. Thanks to Mira Tanaka. ${maps}` }],
+    // Four words can be a slogan: the address counts for them on a page that speaks of a person.
+    ["Linh Mai Anh Thu", "Maps | Linh Mai Anh Thu", { head: `<meta name="description" content="A developer who draws maps">`, url: "https://linhmaianhthu.dev/" }],
+    [null, "Dev Tanaka | Maps"],
+    ["Mira Tanaka", "Software Engineer | Mira Tanaka", { h1: "Mira Tanaka" }],
+    ["Mira Tanaka", "Software Engineer | Mira Tanaka", { h1: "Hi, I'm Mira" }],
+    [null, "Software Engineer | Mira Tanaka", { h1: "Mira Kiran" }],
+    ["Tomasz Żółć", "Software Engineer | Tomasz Żółć", { url: "https://tomasz-zolc.dev/" }],
+    ["Mira Tanaka", "Software Engineer | Mira Tanaka", { foot: "© 2026 Mira Tanaka. All rights reserved." }],
+    ["Mira Tanaka", "Mira Tanaka Junior Developer", { url: "https://miratanaka.dev/" }],
+    ["Mira Tanaka", "Mira Tanaka Developer", { url: "https://miratanakadeveloper.dev/" }],
+    ["Mira Tanaka", "Mira Tanaka del norte", { url: "https://miratanaka.dev/" }],
+    // The heading counts by itself only when the title names nothing else.
+    ["Mira Tanaka", "Portfolio", { h1: "Mira Tanaka" }],
+    ["Mira Tanaka", "Software Engineer", { h1: "Mira Tanaka" }],
+    ["Mira Tanaka", "hello from the harbour", { h1: "Mira Tanaka" }],
+    [null, "Pixelwork | Web apps", { h1: "Quiet Harbour" }],
+    [null, "Pixelwork | Web apps", { h1: "Quiet Harbour", more: 6 }],
+    ["Mira Tanaka", "Pixelwork | Web apps", { h1: "Mira Tanaka", url: "https://mira-draws.dev/" }],
+    [null, "Pixelwork | Web apps", { h1: "Ian Tanaka", url: "https://ian-draws.dev/" }],
+    ["Mira Tanaka", "Pixelwork | Web apps", { h1: "Mira Tanaka", ...byMira }],
+    ["Mira Tanaka", "Pixelwork | Web apps", { h1: "Mira Tanaka", foot: "Drawn by Mira Tanaka" }],
+    ["Mira Tanaka", "Copper Lantern | Web apps", { h1: "Hi, I'm Mira Tanaka" }],
+  ]);
+});
+
+test("names: a page whose name is not sure is kept, and goes to the owner without one", async () => {
+  const url = "https://example-site.dev/";
+  const asked = (title, o) => {
+    const j = judged(title, o);
+    assert.deepEqual([j.reason, j.person], [null, null], title);
+    const e = evidenceOf(j.page, { url, finalUrl: url, person: j.person, admittedBy: j.admittedBy });
+    const f = filterPage(e);
+    return f.keep ? confidence(signalsOf(e, f)).why : f.detail;
+  };
+  assert.deepEqual(asked("Nilo | Harbour Cranes"), ["person"]);
+  // Also where the name is one word, and it is all that says the page is a person's.
+  for (const [title, h1] of [["Nilo | Software Engineer"], ["Nilo's Portfolio"], ["Portfolio | Nilo"], ["Web developer portfolio", "Hi, I'm Will"]]) {
+    assert.deepEqual(asked(title, { h1, text: "Web apps in TypeScript.", links: "" }), ["person"], title);
+  }
+  assert.deepEqual(asked("Nilo | Software Engineer", { text: "Web apps with React and TypeScript that customers like." }), ["person", "product"]);
+  // The rules for companies, documentation and products spare it as well.
+  const maps = (text) => asked("Nilo | Harbour Cranes in React", { text, links: "" });
+  assert.deepEqual(maps("React, TypeScript, Node.js, Python and Docker for our clients."), ["person", "product"]);
+  assert.deepEqual(maps("Documentation of my projects. A developer."), ["person"]);
+  assert.deepEqual(maps("Used by thousands of developers. React, TypeScript, Node.js, Python and Docker."), ["person"]);
+  assert.equal(judged("Harbour", { text: "React developer.", links: "" }).detail, "no_person_signal");
+  // Let in by a work link alone, a page that names nobody is a trial site, and this one is not.
+  const links = '<a href="https://www.behance.net/someone">Behance</a>';
+  assert.deepEqual(["Harbour cranes", "Nilo | Engineer"].map((title) => judged(title, { links }).admittedBy), [["work-link"], []]);
+
+  // And where scripts draw the page: the browser opens it, and may find the whole name.
+  const drawn = [];
+  const c = await checkPage({ url }, {
+    fetchPage: async (u) => ({ status: /robots/.test(u) ? 404 : 200, url: u, headers: { get: () => "text/html" }, text: async () => '<title>Nilo | Software Engineer</title><div id="root"></div><script src="/app.js"></script>' }),
+    renderPage: async (u) => (drawn.push(u), { status: 200, html: madeUp("Nilo | Software Engineer", { h1: "Hi, I'm Nilo Tanaka" }), finalUrl: u }),
+  });
+  assert.deepEqual([drawn, c.status, c.evidence?.person], [[url], "passed", "Nilo Tanaka"]);
+});
+
+test("names: a site read again without a name loses the one it had; its later steps and a bot check leave it alone", async () => {
+  const db = await fresh();
+  const key = seenKey("https://example-site.dev/");
+  const name = async () => (await db.execute("SELECT name FROM discovery_sites")).rows[0].name;
+  await addFound(db, [{ url: "https://example-site.dev/", source: "hn" }], { now: NOW });
+  await settle(db, [{ key, status: "pending", work: { evidence: { person: "Signal Systems" } } }], { now: NOW });
+  await settle(db, [{ key, status: "review", reason: "contact" }], { now: NOW });
+  assert.equal(await name(), "Signal Systems");
+  await settle(db, [{ key, status: "pending", work: { evidence: { person: null, unreadable: "bot_checkpoint" } } }], { now: NOW });
+  assert.equal(await name(), "Signal Systems");
+  await settle(db, [{ key, status: "pending", work: { evidence: { person: null } } }], { now: NOW });
+  assert.equal(await name(), null);
 });
 
 // ---------------------------------------------------------------- sources
