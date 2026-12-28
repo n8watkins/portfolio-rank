@@ -18,7 +18,7 @@
 // confirmed row is approved (decided by him), a rejected one dropped as not
 // a portfolio. Trial sites (filter.mjs trialRules) follow the same rule and
 // keep their tag. The grader hand-off this replaces never ran in production.
-import { queue, settle } from "../../lib/discovery/sites.mjs";
+import { NOT_ADDED, queue, settle } from "../../lib/discovery/sites.mjs";
 import { DISCOVERY_BATCH, ensureReviewSchema } from "../../lib/reviews/store.mjs";
 import { ownerMarks } from "../../lib/ownership/same-site.mjs";
 import { REVIEW_WAITING_MAX, confidence, signalsOf, unsureText } from "./confidence.mjs";
@@ -54,22 +54,22 @@ export async function syncReviewDecisions(db, { now = new Date() } = {}) {
   return out;
 }
 
-/** The status_reviews row for a site discovery was unsure about. */
+/** The status_reviews row for a site discovery was unsure about; none for one someone added since the queue was read. */
 export function reviewRow(row, why, { now = new Date() } = {}) {
   const e = row.work?.evidence ?? {};
   const trial = row.work?.trialRules?.length ? row.work.trialRules : null;
   return {
     sql: `INSERT INTO status_reviews (batch, url, grp, current, proposed, agreed, reason, off_list, shot_key, verdicts, signals, created_at)
-          VALUES (?, ?, 'discovery_unsure', 'unlisted', 'relist', 0, ?, 1, NULL, '{}', ?, ?)
+          SELECT ?, url, 'discovery_unsure', 'unlisted', 'relist', 0, ?, 1, NULL, '{}', ?, ? FROM discovery_sites WHERE id = ? AND ${NOT_ADDED}
           ON CONFLICT (batch, url) DO NOTHING`,
     args: [
       DISCOVERY_BATCH,
-      row.url,
       `Not clearly a portfolio: ${unsureText(why)}.${trial ? ` Trial site (${trial.join(", ")}).` : ""}`,
       JSON.stringify({
         discovery: { why, field: row.work?.field ?? null, notes: row.work?.notes ?? {}, trial, title: e.title ?? null, person: e.person ?? null, source: row.source },
       }),
       now.toISOString(),
+      BigInt(row.key),
     ],
   };
 }

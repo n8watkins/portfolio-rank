@@ -62,7 +62,7 @@ A software site the earlier rules would have kept is not a trial site.
 Not English and a template are never trial reasons: the owner made them notes outright, not part of the trial.
 Trial sites join the list by the same rule as the rest and keep their tag.
 
-The tag stays in the database for good, with the site's address, through every status (`pending`, `review`, `approved`, `listed`, `held`), so a listed trial site can always be found; only a drop clears it.
+The tag stays in the database for good, with the site's address, through every status (`pending`, `review`, `approved`, `listed`, `held`), so a listed trial site can always be found; only a drop clears it, or someone adding the site.
 It is private: never on a public page, the share card or the public data files (`additions.json` says only `source: "discovery"`).
 It shows on the owner's review page (the reason of a trial site's review row names its rules) and in the data copy for collaborators (`scripts/scrub-snapshot.mjs` keeps `trial` and `trial_rules`).
 
@@ -206,9 +206,9 @@ One row per normalized address, keyed by the first 64 bits of its SHA-256 (see `
 | `queued`, `graded` | Only in old rows of the retired grader hand-off | Yes |
 | `dropped` | Left out, with a reason | Only for `dead`, `empty`, `parked`, `blocked`, `unsure` |
 
-This is how discovery remembers what it checked: a site found again by any source, or by the free tools, is one primary-key read and is never fetched again, unless its reason is one that is rechecked.
+This is how discovery remembers what it checked: a site found again by any source is one primary-key read and is never fetched again, unless its reason is one that is rechecked or someone adds the site ([TOOLS.md](TOOLS.md) "What happens to an added site").
 A rechecked reason comes back after 90 days (dead, empty, parked), 30 (blocked) or 180 (unsure), each wait longer than the last, and after its third failure it is not looked at again.
-`not_portfolio`, `owner_removed` and `excluded` are final.
+`not_portfolio`, `owner_removed` and `excluded` are final for discovery; a site a rule dropped as `not_portfolio` still becomes an added site when someone adds it.
 Every dropped row keeps its address (owner, 2026-12-14: "we should know we dropped it so if we see it again we don't have to waste time regrading it, unless someone wants us to manually check it"): a site seen again is skipped by its hash, and the owner can see what was dropped and reopen one by hand.
 A `duplicate` keeps no address, since the site it redirects to holds it.
 `template` and `not_english` are retired reasons: since 2026-12-13 they are notes on a kept site, `settle` refuses to write them, and rows dropped for them earlier keep only their hash.
@@ -249,13 +249,13 @@ A run still starts every day, but it has written nothing since the week in `lib/
 ### The decision log
 
 Every decision discovery makes on its own is kept in `discovery_decisions` (owner, 2026-12-14: "keeping track of all things we put through discovering whether it passes or not or goes to review"): a site a rule cleared for the list (`listed`), dropped (`dropped`, with its reason) or sent to the owner's review (`review`, with the rule's reasons), with its address and the time.
-The owner's own review decisions are not logged there; `lib/discovery/decisions.mjs` reads them from `status_reviews` (approved, rejected or still waiting).
+The owner's own review decisions are not logged there; `lib/discovery/decisions.mjs` reads them from `status_reviews` (approved, rejected, still waiting, or closed without an answer because somebody added the site or the trial's cleanup held it back).
 
 ### The trial week
 
 Discovery runs for one week at a time, set in `lib/discovery/trial-week.mjs` (`DISCOVERY_WEEK`, the one place the dates live): the first was 2026-12-14 through 2026-12-20, seven daily runs.
 After its last day a production run writes nothing (`pipeline/discovery/run.mjs`), whatever the switches say.
-From 00:00 UTC on the second day after it, the hourly Worker task "discovery week end" (`worker/discovery-trial.ts`, `pipeline/discovery/trial-end.mjs`) emails the owner once that discovery is switched off, with every site of the week in four lists (added: listed on its own or approved by him; removed: rejected by him; dropped, by reason; still waiting for his review) and the same as a CSV attachment; `discovery_week_reports` records that it went out.
+From 00:00 UTC on the second day after it, the hourly Worker task "discovery week end" (`worker/discovery-trial.ts`, `pipeline/discovery/trial-end.mjs`) emails the owner once that discovery is switched off, with every site of the week in four lists (added: listed on its own or approved by the owner; removed: rejected by the owner; dropped, by reason; still waiting for the owner's review; and one more, only when there is any, for those closed without an answer) and the same as a CSV attachment; `discovery_week_reports` records that it went out.
 To run discovery again, set a new week there and release.
 The owner follows the week day by day at `/admin/discovery` (`lib/discovery/week-days.mjs`): each run's sites, listed, dropped or sent to review, with his answers and whether each listed site is on the site yet.
 `scripts/discovery-decisions.mjs` lists them for a window (`--since`, `--until`, `--json FILE`), the latest decision per site, so the owner can check them after the trial week (owner, 2026-12-14); `confirmed` holds his later verdict.

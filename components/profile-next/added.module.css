@@ -1,5 +1,6 @@
-/* An added site's steps under the hero (./AddedSteps.tsx), in the report's
-   panel look (report.module.css .panel); colours from the page root
+/* The box of a site that is not listed, under the hero (./AddedSteps.tsx): an
+   added site's steps, or a line on one nobody added. In the report's panel
+   look (report.module.css .panel); colours from the page root
    (profile-next.module.css .root). */
 
 .box {
@@ -66,6 +67,15 @@
   color: var(--color-mute);
   font-size: 13px;
   line-height: 1.45;
+}
+.h + .x {
+  margin-top: 6px;
+}
+.x a {
+  color: var(--color-accent) !important;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .note {
   margin-top: 16px;

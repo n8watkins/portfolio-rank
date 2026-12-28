@@ -113,7 +113,7 @@ Each task runs on its own, so one that fails is reported to Sentry and the rest 
    Running.
 3. **Alert about removals on hold** (`removal alerts`): one owner email a day for each removal still held.
    Running.
-4. **Clear cached pages** (`edge purge`, in `worker/index.ts`): in this order, profiles of sites an owner removed, the blog when a post's scheduled time came this hour, and profiles the health check hid or showed again.
+4. **Clear cached pages** (`edge purge`, in `worker/index.ts`): in this order, profiles of sites an owner removed, the blog when a post's scheduled time came this hour, profiles the health check hid or showed again, and profiles of sites added in the last two hours.
    Running.
 5. **Email caps** (`email caps`, `worker/email-alerts.ts`): an alert at 80% of any email cap.
    Right after it, `audit spend` (`worker/audit-spend.ts`) alerts at half and at all of the day's budget for presence audits.
@@ -614,7 +614,7 @@ No step calls an AI.
 2. **The nightly capture measures it** (step 5 of the run above), up to 100 a night, oldest first, never an excluded site.
    Its row is written delisted, so the roster sync and the list's jobs leave it alone, also when the run is killed mid-queue; a row left unmarked is marked at the start of the next run.
 3. **The daily speed refresh measures it** (01:00, `prewarm.yml`), without the polish lookup.
-4. **It waits for your OK** on `/admin/review` (group "Added through /add, measured"); no rule applies it.
+4. **It waits for your OK** on `/admin/review` (group "Added through /add"), without pictures when three tries to take them failed; no rule applies it.
    Confirm lists it through `data/additions.json` with the next daily list update; its code score seeds its tier and people's votes move it.
    Reject leaves it unlisted.
 

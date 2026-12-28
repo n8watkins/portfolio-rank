@@ -11,13 +11,14 @@ import os from "node:os";
 import path from "node:path";
 import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
-import { TRIAL, addFound, seen, seenKey, settle } from "../lib/discovery/sites.mjs";
+import { TRIAL, addFound, addPending, seen, seenKey, settle } from "../lib/discovery/sites.mjs";
 import { trialField, trialSites } from "../lib/discovery/trial.mjs";
 import { DISCOVERY_BATCH, GROUPS, confirmedRelists, decideReviews } from "../lib/reviews/store.mjs";
 import { AUTO_LISTING, AUTO_LIST_PER_DAY, MIN_TEXT_CHARS, REVIEW_WAITING_MAX, confidence, signalsOf, unsureText } from "../pipeline/discovery/confidence.mjs";
 import { filterPage, trialRules } from "../pipeline/discovery/filter.mjs";
 import { RULE_ACTOR, route } from "../pipeline/discovery/route.mjs";
 import { DISCOVERY_SOURCE, listDiscovered, planDiscoveryAdditions } from "../pipeline/discovery/list.mjs";
+import { planReviewAdditions } from "../pipeline/review-additions.mjs";
 import { compare, isGone, listedSites, markdown, spread } from "../scripts/discovery-trial-report.mjs";
 import { CLEANUP_BATCH, cleanupTrial, planCleanup } from "../scripts/discovery-trial-cleanup.mjs";
 import { bulkWords, declineOf, hintOf, outcomeOf } from "../components/admin/review-labels.ts";
@@ -168,6 +169,25 @@ test("route: a site added through /add is never routed; an old pending row with 
   assert.equal((await seen(db, "https://old.dev/")).status, "found");
 });
 
+test("route: a site someone added while the route had it in hand gets no review row of discovery's", async () => {
+  const db = await freshDb();
+  const [mine, other] = ["https://mine.dev/", "https://other.dev/"];
+  await pending(db, [mine, other].map((url) => ({ url, e: { textChars: 120 } })));
+  // The add lands after the route has read its queue, right before it writes the review rows.
+  let added = null;
+  const meanwhile = {
+    execute: (...args) => db.execute(...args),
+    batch: async (stmts, mode) => {
+      if (stmts.some((q) => /INTO status_reviews/.test(q.sql))) added ??= await addPending(db, { url: mine, source: "tools", now: NOW });
+      return db.batch(stmts, mode);
+    },
+  };
+  await route(meanwhile, { now: NOW });
+  assert.deepEqual(added, { status: "pending", added: true });
+  assert.deepEqual((await db.execute("SELECT url, status FROM status_reviews")).rows.map((r) => ({ ...r })), [{ url: other, status: "pending" }], "it comes to the owner as an added site");
+  assert.deepEqual([(await seen(db, mine)).status, (await seen(db, other)).status], ["pending", "review"]);
+});
+
 // ---------------------------------------------------------------- the listing
 
 function dataDir({ feed = [{ name: "Old", url: "https://old.dev/" }], additions = [], excluded = [] } = {}) {
@@ -237,6 +257,24 @@ test("listing paused: the rule's sites wait as approved, and the owner's confirm
   assert.deepEqual([r.listed, r.waiting], [1, 1]);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, "additions.json"), "utf8")).map((a) => a.url), ["https://s2.dev/"]);
   assert.equal((await seen(db, "https://s1.dev/")).status, "approved");
+});
+
+test("a site listed as an added one stays listed when the owner answers discovery's older row on it later", async () => {
+  const db = await freshDb();
+  const url = "https://danareyes.dev/";
+  const ask = async (batch) => {
+    const args = [batch, url, NOW.toISOString()];
+    return (await db.execute({ sql: "INSERT INTO status_reviews (batch, url, grp, current, proposed, agreed, verdicts, created_at) VALUES (?, ?, 'x', 'unlisted', 'relist', 0, '{}', ?) RETURNING id", args })).rows[0].id;
+  };
+  const say = async (id, now) => assert.equal((await decideReviews(db, { ids: [Number(id)], action: "confirm", actor: "admin:owner", onFeed: () => true, now }))[0].ok, true);
+  const listed = { url, name: "Dana Reyes" };
+  await db.execute({ sql: "INSERT INTO portfolios (url, name, status, added_at) VALUES (?, ?, 'live', ?)", args: [url, listed.name, NOW.toISOString()] });
+  const takenOff = async () => planReviewAdditions({ relists: await confirmedRelists(db), additions: [{ ...listed, source: "review" }], excluded: [], feed: [listed] }).withdrawn;
+  const [found, added] = [await ask(DISCOVERY_BATCH), await ask("added")];
+  await say(added, NOW);
+  assert.deepEqual(await takenOff(), [], "listed");
+  await say(found, NEXT_DAY);
+  assert.deepEqual(await takenOff(), [], "still listed");
 });
 
 test("the review page's words for a discovery row: Add to the list, or Leave it off", () => {

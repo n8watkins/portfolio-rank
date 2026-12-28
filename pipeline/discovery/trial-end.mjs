@@ -6,6 +6,8 @@
 //   removed    he rejected it in review
 //   dropped    the rule dropped it, by reason
 //   waiting    still on his review page
+//   closed     off it without an answer: somebody added the site, or the trial's cleanup
+//              held it back (named only when there is one)
 // The full lists are in the email and in a CSV attachment. Run by the hourly Worker task
 // (worker/discovery-trial.ts); a send that failed is tried the next hour, and once it went
 // out the week never emails again (discovery_week_reports).
@@ -29,12 +31,15 @@ const DROP_WORDS = {
   excluded: "excluded",
 };
 
-/** The week's sites, sorted into the owner's four lists. */
+const CLOSED_WHY = "somebody added the site, or the trial's cleanup held it back";
+
+/** The week's sites, sorted into the owner's four lists, and the ones that left the review page unanswered. */
 export function weekLists(d) {
   const added = [...d.listed.map((r) => ({ ...r, how: "listed on its own" })), ...d.review.filter((r) => r.owner === "approved").map((r) => ({ ...r, how: "you approved it" }))];
   const removed = d.review.filter((r) => r.owner === "rejected");
   const waiting = d.review.filter((r) => r.owner === "waiting");
-  return { added, removed, dropped: d.dropped, waiting };
+  const closed = d.review.filter((r) => r.owner === "closed");
+  return { added, removed, dropped: d.dropped, waiting, closed };
 }
 
 const csvCell = (v) => (/[",\n]/.test(String(v ?? "")) ? `"${String(v ?? "").replace(/"/g, '""')}"` : String(v ?? ""));
@@ -46,13 +51,14 @@ export function weekCsv(lists) {
   for (const r of lists.removed) rows.push(["removed", r.url, `you rejected it (unsure: ${r.reason ?? ""})`, r.at]);
   for (const r of lists.dropped) rows.push(["dropped", r.url, DROP_WORDS[r.reason ?? ""] ?? r.reason ?? "", r.at]);
   for (const r of lists.waiting) rows.push(["waiting for your review", r.url, r.reason ?? "", r.at]);
+  for (const r of lists.closed) rows.push(["closed", r.url, CLOSED_WHY, r.at]);
   return `${rows.map((r) => r.map(csvCell).join(",")).join("\n")}\n`;
 }
 
 /** The email: what happened, then every list in full. */
 export function weekEmail(lists, { week = DISCOVERY_WEEK, siteUrl = "" } = {}) {
   const n = (a) => a.length;
-  const total = n(lists.added) + n(lists.removed) + n(lists.dropped) + n(lists.waiting);
+  const total = n(lists.added) + n(lists.removed) + n(lists.dropped) + n(lists.waiting) + n(lists.closed);
   const byReason = {};
   for (const r of lists.dropped) byReason[r.reason ?? "unknown"] = (byReason[r.reason ?? "unknown"] ?? 0) + 1;
   const section = (title, items, line) => (items.length ? [``, `${title} (${items.length})`, ...items.map(line)] : [``, `${title}: none`]);
@@ -65,12 +71,14 @@ export function weekEmail(lists, { week = DISCOVERY_WEEK, siteUrl = "" } = {}) {
     `- removed (you rejected them in review): ${n(lists.removed)}`,
     `- dropped: ${n(lists.dropped)}${Object.keys(byReason).length ? ` (${Object.entries(byReason).map(([k, v]) => `${DROP_WORDS[k] ?? k} ${v}`).join(", ")})` : ""}`,
     `- still waiting for your review: ${n(lists.waiting)}${n(lists.waiting) && siteUrl ? ` (${siteUrl.replace(/\/$/, "")}/admin/review)` : ""}`,
+    ...(n(lists.closed) ? [`- closed without your answer: ${n(lists.closed)} (${CLOSED_WHY})`] : []),
     ``,
     `Every site is listed below and in the attached CSV.`,
     ...section("Added", lists.added, (r) => `- ${r.url} (${r.how})`),
     ...section("Removed", lists.removed, (r) => `- ${r.url}`),
     ...section("Dropped", lists.dropped, (r) => `- ${r.url} (${DROP_WORDS[r.reason ?? ""] ?? r.reason ?? ""})`),
     ...section("Still waiting for your review", lists.waiting, (r) => `- ${r.url}${r.reason ? ` (unsure: ${r.reason.replace(/,/g, ", ")})` : ""}`),
+    ...(n(lists.closed) ? section("Closed without your answer", lists.closed, (r) => `- ${r.url}`) : []),
   ].join("\n");
   return {
     subject: `Discovery's trial week is over: switched off (${n(lists.added)} added, ${n(lists.dropped)} dropped)`,
