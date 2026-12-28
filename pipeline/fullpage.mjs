@@ -515,7 +515,9 @@ export function unchanged(prev, next) {
  *     its `phone` the reason, counted as a try (the backfill tries the phone
  *     view again, FULL_PAGE_MAX_TRIES at most).
  *   the desktop view failed: the stored version, if any, stays with
- *     `lastError`; without one, the errors are recorded (the backfill tries again).
+ *     `lastError`, and one without both images counts a try, dated `at`; without
+ *     a version, the errors are recorded, counted as a try (the backfill tries
+ *     again, FULL_PAGE_MAX_TRIES at most).
  * The old frames (hero.jpg, mobile.jpg) go up unless nothing changed.
  */
 export function nextFullPage(prev, { desktopView, phoneView, pageText, at }) {
@@ -530,7 +532,12 @@ export function nextFullPage(prev, { desktopView, phoneView, pageText, at }) {
   if (desktopView.ok && !fullPageComplete(prev)) {
     return { fullPage: { v: versionOf(at), at: iso, textHash: th, desktop: desktopView.meta, phone: phoneView.meta, tries: nextTries(prev) }, uploadImages: true, uploadLegacy: true };
   }
-  if (prev?.v) return { fullPage: { ...prev, lastError: errors }, uploadImages: false, uploadLegacy: true };
+  if (prev?.v) {
+    // A set still missing a picture is due again (fullPageDue): this try counts, and `at`, which only that
+    // reads, moves to it. A complete set is left as it was.
+    const counted = fullPageComplete(prev) ? {} : { at: iso, tries: nextTries(prev) };
+    return { fullPage: { ...prev, ...counted, lastError: errors }, uploadImages: false, uploadLegacy: true };
+  }
   return { fullPage: { ...errors, tries: nextTries(prev) }, uploadImages: false, uploadLegacy: true };
 }
 

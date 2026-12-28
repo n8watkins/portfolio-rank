@@ -16,7 +16,7 @@ import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { PARKING_DOMAINS, clientRedirect, httpGate, isParkingDomain, parkedPage, parkingPhrase } from "../pipeline/gate.mjs";
-import { checkSite } from "../pipeline/health.mjs";
+import { checkSite, redirectVerdict } from "../pipeline/health.mjs";
 import { plainReason } from "../lib/capture-problems.mjs";
 
 const fixture = (f) => fs.readFileSync(new URL(`./fixtures/parked/${f}`, import.meta.url), "utf8");
@@ -212,6 +212,61 @@ test("checkSite: the parked redirect fails as 'answers with the wrong thing'; re
 test("the Capture problems page says the new reason in plain words", () => {
   const p = plainReason("parked: parking page: GoDaddy parking lander");
   assert.deepEqual([p.kind, p.text], ["noanswer", "The page is a parked domain (GoDaddy parking lander)."]);
+});
+
+// aayush-mishra.xyz (2026-12): a parking rotator that some nights forwards to
+// another domain with the listed host in the address's query, which reads as
+// the person's name being "found" there.
+const aayush = { url: "https://aayush-mishra.xyz", name: "Aayush Mishra" };
+const ROTATED = "https://headlinelogic.com/?d=aayush-mishra.xyz&src=park&brand=aayush-mishra.xyz";
+const NEWS = "Today's top stories. Markets, weather and sport from around the world, updated every hour.";
+const forwardedTo = (to, text) =>
+  checkSite(aayush, {
+    fetchImpl: fakeFetch({ [aayush.url]: { url: to, body: `<!doctype html><title>Home</title><p>${text}</p>` } }).fetchImpl,
+  });
+
+test("a forward that only hands the listed domain to a parking feed fails as a parking page", async () => {
+  const r = await forwardedTo(ROTATED, NEWS);
+  assert.deepEqual([r.ok, r.reason], [false, "redirects to headlinelogic.com, a parking page"]);
+  for (const key of ["d", "dn", "domain", "domainname", "domain_name", "brand", "Domain"]) {
+    const to = `https://headlinelogic.com/lp?${key}=www.aayush-mishra.xyz`;
+    assert.equal(redirectVerdict(aayush.url, to, aayush.name, NEWS)?.fail, "redirects to headlinelogic.com, a parking page", key);
+    assert.equal(redirectVerdict("https://www.aayush-mishra.xyz/", `https://headlinelogic.com/?${key}=aayush-mishra.xyz`, "", NEWS)?.fail, "redirects to headlinelogic.com, a parking page", key);
+  }
+  // A parking page prints the address it was parked from. That is not the person's name on the page.
+  for (const text of ["Related searches for Aayush-Mishra.xyz", "Web hosting, online courses, credit cards. 2026 Copyright www.aayush-mishra.xyz. All rights reserved."]) {
+    const printed = await forwardedTo(ROTATED, text);
+    assert.deepEqual([printed.ok, printed.reason], [false, "redirects to headlinelogic.com, a parking page"], text);
+  }
+  // With a gambling page there, the reason stays the gambling one.
+  assert.equal(redirectVerdict(aayush.url, ROTATED, aayush.name, "Situs togel gacor maxwin.")?.fail, "redirects to headlinelogic.com, a gambling site");
+});
+
+test("a person's own forward that names the old address is still a move", async () => {
+  for (const to of [
+    "https://studio-nine.dev/?ref=aayush-mishra.xyz",
+    "https://studio-nine.dev/?from=aayush-mishra.xyz",
+    "https://studio-nine.dev/?utm_source=aayush-mishra.xyz",
+    // A parking feed's key, but not holding exactly the listed host.
+    "https://studio-nine.dev/?d=old.aayush-mishra.xyz",
+    "https://studio-nine.dev/?domain=https://aayush-mishra.xyz",
+  ]) {
+    const r = await forwardedTo(to, NEWS);
+    assert.deepEqual([r.ok, r.moved], [true, true], `${to}: ${r.reason}`);
+  }
+  // The person's handle in the new host, or their name on the page, settles it whatever the query holds.
+  const handle = await forwardedTo("https://aayush-mishra.dev/?d=aayush-mishra.xyz", NEWS);
+  assert.deepEqual([handle.ok, handle.moved, handle.hijack], [true, true, false]);
+  for (const text of ["Aayush Mishra, software engineer. Projects and contact.", "Aayush Mishra, before at aayush-mishra.xyz. Projects and contact."]) {
+    const named = await forwardedTo("https://studio-nine.dev/?d=aayush-mishra.xyz", text);
+    assert.deepEqual([named.ok, named.moved, named.hijack], [true, true, false], text);
+  }
+});
+
+test("the parking forward is said in plain words", () => {
+  const p = plainReason("parked: redirects to headlinelogic.com, a parking page");
+  assert.deepEqual([p.kind, p.text], ["noanswer", "It redirects to headlinelogic.com, a parking page."]);
+  assert.equal(plainReason("parked: redirects to sedo.com").text, "It redirects to sedo.com, a parked domain.");
 });
 
 // godaddysites.com is GoDaddy's website builder: it hosts real sites, so an

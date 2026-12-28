@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { INTRO_COOKIE } from "@/components/play/intro";
 import { Award, Swords, Target } from "lucide-react";
 import { PlayGames } from "@/components/play/PlayGames";
+import { BadgeArt } from "@/components/ui/BadgeArt";
 import { db, ensureSchema } from "@/lib/db";
 import { BADGES } from "@/lib/games/badges.mjs";
 import { gamesEnabled } from "@/lib/games/server";
@@ -40,6 +41,25 @@ async function cardShots(): Promise<(string | null)[]> {
   }
 }
 
+/** The Badges card has no screenshot: three of the badge drawings (components/me/Badges.tsx shows them all). */
+const CARD_BADGES = [
+  { id: "votes10", size: 36 },
+  { id: "vote", size: 48 },
+  { id: "perfect", size: 36 },
+];
+
+function BadgeDrawings() {
+  return (
+    <span className="hidden w-28 shrink-0 items-center justify-center -space-x-2 border-r border-edge bg-raised lg:flex xl:w-40" aria-hidden data-card-badges>
+      {CARD_BADGES.map(({ id, size }) => (
+        <span key={id} className={size > 40 ? "relative z-10" : ""}>
+          <BadgeArt id={id} hue={(BADGES as { id: string; hue: number }[]).find((b) => b.id === id)!.hue} size={size} idPrefix="card" />
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export default async function PlayPage({ searchParams }: { searchParams: Promise<{ mode?: string; quiz?: string }> }) {
   const sp = await searchParams;
   const games = gamesEnabled();
@@ -50,10 +70,10 @@ export default async function PlayPage({ searchParams }: { searchParams: Promise
   const intro = !(await auth())?.user && (await cookies()).get(INTRO_COOKIE)?.value !== "1";
 
   return (
-    <div className="wrap py-4 sm:py-8">
+    <div className="wrap py-4 sm:py-8 md:[@media(max-height:960px)]:py-4">
       <h1 className="sr-only">{games ? "Play" : "Face-off"}</h1>
       {games && (
-        <nav aria-label="Game mode" className="rise mb-5 grid grid-cols-3 gap-2 sm:mb-7 sm:gap-4">
+        <nav aria-label="Game mode" className="rise mb-5 grid grid-cols-3 gap-2 sm:mb-7 sm:gap-4 md:[@media(max-height:960px)]:mb-4">
           {MODES.map(({ key, href, label, short, hint, Icon, icon }, k) => (
             <a
               key={key}
@@ -61,7 +81,9 @@ export default async function PlayPage({ searchParams }: { searchParams: Promise
               aria-current={mode === key ? "page" : undefined}
               className="card card-hover group relative flex items-stretch overflow-hidden aria-[current=page]:ring-2 aria-[current=page]:ring-accent"
             >
-              {shots[k] ? (
+              {key === "badges" ? (
+                <BadgeDrawings />
+              ) : shots[k] ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={shots[k]!} alt="" className="hidden w-28 shrink-0 border-r border-edge bg-raised object-cover object-top lg:block xl:w-40" />
               ) : (
@@ -76,7 +98,7 @@ export default async function PlayPage({ searchParams }: { searchParams: Promise
                     <Icon className="h-4 w-4 shrink-0 text-accent sm:hidden" aria-hidden /> <span className="sm:hidden">{short}</span>
                     <span className="hidden sm:inline">{label}</span>
                   </span>
-                  <span className="mt-0.5 hidden text-xs text-mute sm:block sm:text-sm">{hint}</span>
+                  <span className="mt-0.5 hidden text-xs text-mute sm:block sm:text-sm md:[@media(max-height:960px)]:hidden">{hint}</span>
                 </span>
               </span>
             </a>

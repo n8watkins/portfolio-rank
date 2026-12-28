@@ -58,6 +58,8 @@ const ADDED_PROD = "https://profile-next-added-prod.example";
 const ADDED_EST = "https://profile-next-added-est.example";
 // Added, captured by the nightly run (pipeline/added.mjs) and waiting for the owner's OK.
 const ADDED_MEASURED = "https://profile-next-added-measured.example";
+// Added, captured and OKed by the owner: it joins with the next daily list update.
+const ADDED_APPROVED = "https://profile-next-added-approved.example";
 // Discovery has them and nobody added them: only found; confirmed by the owner; ruled out by the owner.
 const FOUND = "https://profile-next-found.example";
 const JOINING = "https://profile-next-joining.example";
@@ -270,6 +272,11 @@ before(async () => {
   await seed(db, ADDED_MEASURED, { shotKey: "profile-next-added-measured" });
   await markAdded(db, [ADDED_MEASURED], { listed: new Set() });
   await queueAddedReviews(db);
+  await addPending(db, { url: ADDED_APPROVED, source: "tools" });
+  await seed(db, ADDED_APPROVED, { shotKey: "profile-next-added-approved" });
+  await markAdded(db, [ADDED_APPROVED], { listed: new Set() });
+  await queueAddedReviews(db);
+  await db.execute({ sql: "UPDATE status_reviews SET status = 'confirmed' WHERE url = ?", args: [ADDED_APPROVED] });
   await addFound(db, [FOUND, JOINING, LEFT_OFF].map((url) => ({ url, source: "github" })));
   await db.execute({ sql: "UPDATE discovery_sites SET status = 'approved', decided_by = 'admin:owner' WHERE id = ?", args: [seenId(JOINING)] });
   await db.execute({ sql: "UPDATE discovery_sites SET status = 'dropped', decided_by = 'admin:owner' WHERE id = ?", args: [seenId(LEFT_OFF)] });
@@ -321,7 +328,7 @@ test("a site added through the tools and not in the face-offs shows \"?\", as to
   assert.equal(res.status, 200);
   const main = mainOf(html);
   assert.ok(main.includes("Not ranked yet"), "not ranked");
-  assert.ok(main.includes("Its code score comes with its first measure, and then it joins the face-offs."));
+  assert.ok(main.includes("Its code score comes with its first measure; a person then looks at it before it gets a rank."));
   // Its steps: checked, then tonight's capture, then the face-offs; and who can see the page.
   assert.ok(main.includes('data-added-stage="waiting"') && main.includes("Waiting to be measured"), "its capture is waiting");
   assert.ok(main.includes("anyone with the link can open it"), "unlisted, not private");
@@ -339,7 +346,7 @@ test("an added site with its checks saved and no capture yet shows its code scor
   assert.ok(main.includes('data-added-stage="waiting"'));
   assert.ok(main.includes("data-code-estimate") && main.includes("Estimated code score"), "labelled an estimate");
   assert.ok(main.includes("An estimate: the checks that need the browser visit count at the typical value"));
-  assert.ok(main.includes("Once it is checked, it joins the face-offs where its code score puts it"));
+  assert.ok(main.includes("It gets a rank only after a person has looked at it, starting where its code score puts it."));
 });
 
 test("an added site the nightly run captured waits for the owner's OK, its code score no longer an estimate", { skip }, async () => {
@@ -347,9 +354,18 @@ test("an added site the nightly run captured waits for the owner's OK, its code 
   assert.equal(res.status, 200);
   const main = mainOf(html);
   assert.ok(main.includes('data-added-stage="measured"') && main.includes('data-added-review="waiting"'));
-  assert.ok(main.includes(">Measured") && main.includes("Waiting for a check"));
+  assert.ok(main.includes(">Measured") && main.includes("Waiting for a person to look"));
   assert.ok(main.includes("Code score") && !main.includes("data-code-estimate") && !main.includes("Estimated code score"));
   assert.ok(main.includes("Not ranked yet"), "not in the face-offs until it is listed");
+});
+
+test("an added site the owner OKed says a person has looked, not that one still will", { skip }, async () => {
+  const { res, html } = await page(BASE, ADDED_APPROVED);
+  assert.equal(res.status, 200);
+  const main = mainOf(html);
+  assert.ok(main.includes('data-added-review="approved"'));
+  assert.ok(main.includes("A person has looked at it. It joins the face-offs with the next daily list update"));
+  assert.ok(!main.includes("only after a person has looked at it"), "not said again as still to come");
 });
 
 test("a site nobody added says so and links to /add; one on its way to the list, or ruled out, says that; none promises a visit", { skip }, async () => {

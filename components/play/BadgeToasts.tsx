@@ -19,8 +19,9 @@ const SHOW_MS = 8_000;
  * Returns `check()`, to call after something that may have earned a badge
  * (`now` skips the wait: the server just said a badge was earned), and the
  * toast element to render. Off (no requests) unless `enabled` (GAMES_V2).
+ * `faceoff`: on a phone the toast sits low, clear of the face-off's top.
  */
-export function useBadgeToasts(enabled: boolean, guest: boolean) {
+export function useBadgeToasts(enabled: boolean, guest: boolean, faceoff = false) {
   const [queue, setQueue] = useState<Badge[]>([]);
   const last = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -49,16 +50,17 @@ export function useBadgeToasts(enabled: boolean, guest: boolean) {
   );
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const toast = queue[0] ? <BadgeToast key={queue[0].id} badge={queue[0]} guest={guest} onDone={() => setQueue((q) => q.slice(1))} /> : null;
+  const toast = queue[0] ? <BadgeToast key={queue[0].id} badge={queue[0]} guest={guest} low={faceoff} onDone={() => setQueue((q) => q.slice(1))} /> : null;
   return { check, toast };
 }
 
 /**
  * "Badge earned" for 8 seconds, top right under the header: at the bottom
- * (the preview's place) it covered Next pair on phones and the end card's
- * buttons on short screens.
+ * (the preview's place) it covered the end card's buttons on short screens.
+ * On a phone's face-off the top is the game's tabs, its question and the pick
+ * buttons, so there it sits low, just above the tab bar (`low`).
  */
-function BadgeToast({ badge, guest, onDone }: { badge: Badge; guest: boolean; onDone: () => void }) {
+function BadgeToast({ badge, guest, low, onDone }: { badge: Badge; guest: boolean; low: boolean; onDone: () => void }) {
   const done = useRef(onDone);
   useEffect(() => {
     done.current = onDone;
@@ -71,7 +73,9 @@ function BadgeToast({ badge, guest, onDone }: { badge: Badge; guest: boolean; on
   return createPortal(
     <div
       role="status"
-      className="pop-in fixed top-[4.75rem] right-4 z-30 flex w-[min(22rem,calc(100vw-2rem))] items-center gap-3 rounded-2xl border border-edge bg-card p-3 pr-2 shadow-2xl shadow-black/30"
+      className={`pop-in fixed top-[4.75rem] right-4 z-30 flex w-[min(22rem,calc(100vw-2rem))] items-center gap-3 rounded-2xl border border-edge bg-card p-3 pr-2 shadow-2xl shadow-black/30 ${
+        low ? "max-sm:top-auto max-sm:bottom-[calc(4rem+env(safe-area-inset-bottom))] max-sm:py-1.5" : ""
+      }`}
     >
       <BadgeArt id={badge.id} hue={badge.hue} size={48} />
       <span className="min-w-0 flex-1">

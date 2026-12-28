@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Bullets, LEGAL_UPDATED, LEGAL_UPDATED_WITH_PROFILE, LegalPage, LegalSection, LegalSubheading, LegalTable, Mail, XLink, linkClass } from "@/components/legal/Legal";
 import { presenceProfileEnabled } from "@/lib/presence/profile/flag";
+import { EMAIL_SIGNIN_ENABLED } from "@/lib/signin/flag";
 
 // The privacy policy, from docs/legal/privacy.md (keep the two in step).
 // In the owner's voice: plain, first person, run by n8builds.
@@ -78,6 +79,58 @@ function ProfileSection() {
   );
 }
 
+/** Sign-in by email link, shown while EMAIL_SIGNIN_ENABLED is on (lib/signin; the mail service's own times are the mailroom Worker's). */
+function EmailSection() {
+  return (
+    <LegalSection id="email" title="If you sign in with an email link">
+      <p>You type your address, I email you a link, and the button on the page it opens signs you in.</p>
+      <LegalSubheading>What I store</LegalSubheading>
+      <Bullets
+        items={[
+          <>
+            <strong>When you ask for a link:</strong> your address, the page to take you back to, the time and a one-way hash of the link, never the link
+            itself. The link works once, for 15 minutes. The nightly clean-up deletes this once the link has been used, or a day after it runs out. It is
+            not copied into the backups.
+          </>,
+          <>
+            <strong>Your account,</strong> made the first time a link signs you in: your address, a one-way hash of it, a random account id, and when the
+            account was made and last signed in. Your votes, likes and lists are stored under that random id.
+          </>,
+          <>
+            <strong>Your session</strong> lives in a signed, encrypted cookie in your browser, with your address in it. It runs out after 30 days without a
+            visit.
+          </>,
+          <>
+            <strong>To stop abuse,</strong> I count link requests per network and per address, and the emails sent to an address. These counts use keyed
+            one-way hashes, never the network or the address itself. The nightly clean-up clears request counts once they&apos;re a day old, and email
+            counts after 35 days.
+          </>,
+          <>
+            <strong>Same address as your GitHub account?</strong> If GitHub has confirmed it for that account, the two become one, your GitHub account, and
+            what you did by email moves to it. The address stays stored with it.
+          </>,
+        ]}
+      />
+      <LegalSubheading>Who sends the email</LegalSubheading>
+      <Bullets
+        items={[
+          "My own mail service, mailroom, which runs on Cloudflare and sends with Cloudflare Email Service. It gets your address and the email with your link.",
+          "It keeps a log of each email, with your address, the kind of email and the time, for 400 days, and records of what happened to it, such as a bounce, for 180 days. Neither holds the message or your link.",
+          "If an email to you bounces for good or is marked as spam, your address goes on its do-not-send list and stays there until it's taken off. Email me to have it taken off.",
+        ]}
+      />
+      <LegalSubheading>Deleting it</LegalSubheading>
+      <Bullets
+        items={[
+          "Use Delete my account on the Settings page and type your email address to confirm, or your GitHub username if the two became one. Your account, your address and any waiting links are deleted together.",
+          "Copies can stay in the nightly backups for up to 35 days.",
+          "The mail service's log is not deleted with your account. It runs out on the times above.",
+        ]}
+      />
+    </LegalSection>
+  );
+}
+
 export default function PrivacyPage() {
   const profileOn = presenceProfileEnabled();
   /** Text that is only true, or only needed, while the profile is on. */
@@ -119,7 +172,7 @@ export default function PrivacyPage() {
             <>
               <strong>Hosting logs.</strong> The site runs on Cloudflare, which sees your IP address and browser details to serve the page, as any host does. I
               don&apos;t store your IP address in PortfolioRank&apos;s database. Where the site limits how often a network can do something, it stores only a
-              one-way hash of the address, never the address itself, and deletes those counters within a day.
+              one-way hash of the address, never the address itself. The nightly clean-up deletes those counters once they&apos;re a day old.
             </>,
             <>
               <strong>Usage counts.</strong> To learn whether the site helps people, it counts a few steps: a home page view, which way in you followed, a
@@ -145,7 +198,8 @@ export default function PrivacyPage() {
         <Bullets
           items={[
             <>
-              <strong>Sign-in session:</strong> keeps you signed in, only after you sign in with GitHub, plus two short-lived helpers used during sign-in.
+              <strong>Sign-in session:</strong> keeps you signed in, only after you sign in with GitHub{EMAIL_SIGNIN_ENABLED ? " or an email link" : ""}, plus two short-lived helpers used
+              during sign-in.
             </>,
             <>
               <strong>Browser id:</strong> a random, signed id so a vote, poll answer or quiz counts once, set the first time you vote or play.
@@ -177,6 +231,7 @@ export default function PrivacyPage() {
       <LegalSection id="github" title="If you sign in with GitHub">
         <p>
           GitHub tells PortfolioRank your GitHub id number, username, display name, email, avatar and the date your GitHub account was created.
+          {EMAIL_SIGNIN_ENABLED && " The site also asks GitHub for your email addresses, and only uses the ones GitHub has confirmed."}
         </p>
         <Bullets
           items={[
@@ -201,12 +256,30 @@ export default function PrivacyPage() {
               Your <strong>lists</strong> can be shared by link; a list marked public can be opened by anyone who has the link.
             </>,
             <>
-              I don&apos;t store {profileOn ? "the email or display name GitHub gives me when you sign in" : "your GitHub email or display name in the database"}.
-              {also(" A profile stores your GitHub username and the name you type, and an audit keeps what it read on your public GitHub profile.")}
+              I don&apos;t store{" "}
+              {EMAIL_SIGNIN_ENABLED
+                ? "the display name GitHub gives me, or your GitHub email addresses as they are"
+                : profileOn
+                  ? "the email or display name GitHub gives me when you sign in"
+                  : "your GitHub email or display name in the database"}
+              .{also(" A profile stores your GitHub username and the name you type, and an audit keeps what it read on your public GitHub profile.")}
             </>,
+            ...(EMAIL_SIGNIN_ENABLED
+              ? [
+                  <>
+                    <strong>For email sign-in,</strong> I keep a one-way hash of each address GitHub has confirmed for you, with your id number, username,
+                    the date your account was created and the time, so a link emailed to that address signs you in to this account. If you sign in that
+                    way, the address itself is stored (see{" "}
+                    <a href="#email" className={linkClass}>
+                      If you sign in with an email link
+                    </a>
+                    ).
+                  </>,
+                ]
+              : []),
             <>
-              The account creation date is used only to tell whether a vote counts, or whether you can claim or manage a portfolio{also(" or run an audit")},
-              when a minimum account age is set.
+              The date your GitHub account was created is used only to tell whether a claim is approved on its own or waits for me to check it, and whether
+              you can manage a portfolio{also(" or run an audit")}, when a minimum account age is set. It doesn&apos;t affect your votes.
             </>,
           ]}
         />
@@ -216,6 +289,8 @@ export default function PrivacyPage() {
           vote (a person or the AI), never who.
         </p>
       </LegalSection>
+
+      {EMAIL_SIGNIN_ENABLED && <EmailSection />}
 
       <LegalSection id="listed" title="If your portfolio is listed">
         <p>
@@ -262,8 +337,8 @@ export default function PrivacyPage() {
               public GitHub profile (for your current username).
             </>,
             <>
-              Every claim and owner action (removing the site, hiding its grade, asking for a re-grade) goes into an audit log with your GitHub id number and the
-              time, so a removal can always be traced to whoever asked for it.
+              Every claim and owner action (such as removing the site or hiding its grade) goes into an audit log with your GitHub id number and the time, so a
+              removal can always be traced to whoever asked for it.
             </>,
             <>
               If you remove your portfolio, it disappears from the site 24 hours later (you can cancel until then, and I&apos;m told about it, so a removal by
@@ -299,7 +374,7 @@ export default function PrivacyPage() {
           items={[
             "I store the site, the reason you picked, your note if you wrote one, and when.",
             "So one person keeps one open report per site and can't flood the list, I store with the report a hash, keyed with a secret only the server holds, of your browser id, or of your account when you're signed in. That hash is cleared once I've handled the report.",
-            "To stop abuse, I also count reports per person (the same keyed hash) and per network (a hash of your network address, keyed the same way). Those counters are kept at most a day.",
+            "To stop abuse, I also count reports per person (the same keyed hash) and per network (a hash of your network address, keyed the same way). The nightly clean-up deletes those counters once they're a day old.",
             "Only I see reports. A handled report is deleted 180 days later.",
           ]}
         />
@@ -317,17 +392,18 @@ export default function PrivacyPage() {
       </LegalSection>
 
       <LegalSection id="checking" title="If you check or add a site">
-        <p>Checking and adding a site are opening soon; this is how they work.</p>
         <p>
-          <strong>Checking a site adds it to PortfolioRank; you can ask for removal at any time.</strong> A site that is already listed gets its results
-          refreshed. Any other site waits, privately, to be graded: it&apos;s shown on PortfolioRank only once it&apos;s graded, and never if it turns out not
-          to be a portfolio.
+          <strong>Checking a site adds it to PortfolioRank; you can ask for removal at any time.</strong> The checks run right away, and the site gets its own
+          page here. If it&apos;s already on PortfolioRank, nothing runs and you&apos;re taken to its page.
+        </p>
+        <p>
+          Anyone with the link can open a new site&apos;s page. It&apos;s on none of the lists here, and search engines are asked not to show it. The site
+          joins the list and the face-offs only after I&apos;ve looked at it and said yes.
         </p>
         <Bullets
           items={[
-            "I store the address you submit, its screenshots, page text, measured facts and the report.",
-            "To stop abuse, I count requests per browser and per network. Both are stored only as one-way hashes, in counters kept at most a day.",
-            "If you ask for a report by email, your address is used only to send it and is not stored. The link in that email works once, within 24 hours.",
+            "I store the site's name and address, the day it was added, its screenshots, up to 4,000 characters of its visible text, the facts a script measures, how its link looks when shared, and its speed and accessibility scores.",
+            "To stop abuse, I count requests per browser or account and per network. Both are stored only as one-way hashes, and the nightly clean-up clears them once they're a day old.",
             "Reports made by the earlier grader, which is retired, are kept until they are cleaned up, and are deleted with your account if you asked for them while signed in.",
           ]}
         />
@@ -344,7 +420,7 @@ export default function PrivacyPage() {
             "Kit sends one confirm email, and nothing else comes until you confirm.",
             "The address is used for the newsletter alone, never shared or sold.",
             "Every email has an Unsubscribe link that works in one click. Kit counts opens and clicks of the emails.",
-            "To stop abuse, I count sign-ups per network and per address. Both are stored only as keyed hashes, for at most a day.",
+            "To stop abuse, I count sign-ups per network and per address. Both are stored only as keyed hashes, and the nightly clean-up deletes them once they're a day old.",
             <>
               Unsubscribing stops the emails at once. To have your address erased from Kit as well, email <Mail />.
             </>,
@@ -378,7 +454,7 @@ export default function PrivacyPage() {
               "Cloudflare",
               `Hosting, the bot check, screenshot and backup storage (R2), page-view counts and sending email${also(". Also stores your uploads and audit screenshots, privately")}`,
             ],
-            ["Turso", `The database (votes, likes, lists, grades)${also(". Also stores your profile, the text of your uploads and your audit results")}`],
+            ["Turso", `The database (votes, likes, lists, grades${EMAIL_SIGNIN_ENABLED ? ", email sign-in accounts" : ""})${also(". Also stores your profile, the text of your uploads and your audit results")}`],
             ["GitHub", `Sign-in, and the scheduled jobs that update the site${also(". Also runs the browser that takes the screenshots of your site")}`],
             ...(profileOn ? ([["Anthropic", "Claude, the AI that writes the audits"]] as [string, string][]) : []),
             ["Google", "Gemini (grades, writing) and PageSpeed Insights (speed scores)"],
@@ -397,6 +473,15 @@ export default function PrivacyPage() {
             ["Individual poll votes", "30 days after the poll closes; the totals stay"],
             ["Likes and lists", "Until you delete them, or your account"],
             ["Quiz answers and badges", "Until you delete your account"],
+            ...(EMAIL_SIGNIN_ENABLED
+              ? ([
+                  ["Your email sign-in account and address", "Until you delete your account"],
+                  ["A sign-in link and the address it was sent to", "Works for 15 minutes; deleted by the nightly clean-up once used, or a day after it runs out"],
+                  ["A hash of each address GitHub has confirmed for you", "Until you delete your account"],
+                  ["The mail service's log of sign-in emails", "400 days, and 180 days for what happened to each email"],
+                  ["An address on the mail service's do-not-send list", "Until it's taken off"],
+                ] as [string, string][])
+              : []),
             ...(profileOn
               ? ([
                   ["Your profile and uploads", "Until you remove them or delete your account"],
@@ -409,7 +494,7 @@ export default function PrivacyPage() {
               : []),
             ["Claims and the claims audit log", "As long as the site runs; deleting your account removes your name from it"],
             ["Listed site data", "While listed, then deleted 30 days after it leaves the list"],
-            ["Hashed network counters (rate limits)", "At most a day"],
+            ["Hashed network counters (rate limits)", "Deleted by the nightly clean-up once they're a day old"],
             ["Usage counts (hashed ids, no addresses)", "365 days, or until you delete your account"],
             ["Problem reports about a profile", "Until handled, then 180 days"],
             ["Reports from the retired grader and their screenshots", "Until they are cleaned up, or until you delete your account"],
@@ -422,6 +507,8 @@ export default function PrivacyPage() {
         <p>
           The nightly backup is a copy of the database in private storage. Anything deleted from the database can stay in a backup until that backup
           expires, so every deletion on this page is complete within 35 days{also(", apart from what Anthropic keeps (see \"What the AI gets\")")}.
+          {EMAIL_SIGNIN_ENABLED &&
+            " The mail service's log of sign-in emails and its do-not-send list are not part of that: they run on the times in the table above."}
         </p>
       </LegalSection>
 
@@ -437,18 +524,20 @@ export default function PrivacyPage() {
           items={[
             <>
               <strong>Download my data:</strong> signed in, one click gives you a JSON file of everything stored against your account: votes, likes, lists,
-              badges, quiz plays, poll votes, claims, the portfolio actions you took, the grades you asked for while signed in and the usage counts recorded
+              badges, quiz plays, poll votes, {EMAIL_SIGNIN_ENABLED ? "your email sign-in details, " : ""}claims, the portfolio actions you took, the grades you asked for while signed in and the usage counts recorded
               while you were signed in.
               {also(
                 " With a profile, the file also has your profile, the text read out of your uploads, your audits and your invitation, and the uploads themselves and your audit screenshots download beside it."
               )}
             </>,
             <>
-              <strong>Delete my account:</strong> signed in, type your GitHub username to confirm. Your votes, likes, lists, badges, quiz plays, poll votes,
-              claims, {also("profile, uploads, audits, ")}the grades you asked for while signed in and the usage counts recorded while you were signed in are
+              <strong>Delete my account:</strong> signed in, type your GitHub username
+              {EMAIL_SIGNIN_ENABLED ? " (or your email address, for an email account)" : ""} to confirm. Your votes, likes, lists, badges, quiz plays, poll
+              votes, {EMAIL_SIGNIN_ENABLED ? "email sign-in details, " : ""}claims, {also("profile, uploads, audits, ")}the grades you asked for while signed in and the usage counts recorded while you were signed in are
               deleted together in one step, and you are signed out. The leaderboard drops your votes at
               its next recompute. Kept, because they name no one: anonymous counts, {also("what each audit cost to run, ")}and a portfolio&apos;s own state, so a removal or a hidden grade you made
-              stays in force with your account struck from the record of who made it.
+              stays in force with your account struck from the record of who made it. One more line is kept: your account id and the time you deleted it, so
+              devices still signed in get signed out.
             </>,
             <>
               <strong>Remove my portfolio:</strong> on the{" "}
@@ -456,7 +545,7 @@ export default function PrivacyPage() {
                 claim page
               </a>
               , prove the site is yours with a code you put on the page (or a claim I&apos;ve reviewed), then hide its grade or remove it. A removal takes
-              effect a day later and can be cancelled until then. For a site that isn&apos;t listed yet, including one still waiting to be graded, email me
+              effect a day later and can be cancelled until then. For a site that isn&apos;t listed yet, including one still waiting for me to look at it, email me
               (see{" "}
               <a href="/removal" className={linkClass}>
                 Remove or don&apos;t name me
