@@ -197,8 +197,9 @@ test("redirect: when the site itself fails its check, the address that leads to 
   assert.deepEqual(again.rows.map((r) => [r.url, r.reason]), [[own, "dead"]]);
 });
 
-test("redirect: a run stopped between the two writes of a move keeps the site the next time", async () => {
+test("redirect: a run stopped in the middle of a move keeps the site the next time", async () => {
   const [old, own] = ["https://jane.dev/", "https://janedoe.com/"];
+  const kept = { "jane.dev": ["dropped", "duplicate"], "janedoe.com": ["pending", null] };
   const db = await fresh();
   await addFound(db, src(old), { now: NOW });
   const batch = db.batch.bind(db);
@@ -209,10 +210,14 @@ test("redirect: a run stopped between the two writes of a move keeps the site th
   };
   await assert.rejects(run(db, [], web({ [old]: own })), /stopped/);
   db.batch = batch;
-  // Both addresses wait now, found at the same moment, and the one that only leads to the site comes first.
-  assert.deepEqual((await queue(db, "found", 9)).map((r) => r.url), [old, own]);
   await run(db, [], web({ [old]: own }), new Set(), TOMORROW);
-  assert.deepEqual(await left(db, old, own), { "jane.dev": ["dropped", "duplicate"], "janedoe.com": ["pending", null] });
+  assert.deepEqual(await left(db, old, own), kept);
+  // The hardest case it can leave: both addresses wait, found at the same moment, and the one that only leads to the site comes first.
+  const both = await fresh();
+  await addFound(both, src(old, own), { now: NOW });
+  assert.deepEqual((await queue(both, "found", 9)).map((r) => r.url), [old, own]);
+  await run(both, [], web({ [old]: own }), new Set(), TOMORROW);
+  assert.deepEqual(await left(both, old, own), kept);
 });
 
 test("redirect: a site that answers at /index.html is at its own address", async () => {
