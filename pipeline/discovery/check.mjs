@@ -17,7 +17,7 @@
 // 2026-12-13: "not that big of a deal ... not necessarily reliable"): the
 // template found is kept in the evidence as `template`.
 import { PLATFORM_HOST } from "./normalize.mjs";
-import { pageOwner, personName } from "./name.mjs";
+import { namesSomeone, pageOwner, personName } from "./name.mjs";
 import { WORK_PLATFORMS, WORK_WORDS } from "./scope.mjs";
 import { pageLanguage } from "./filter.mjs";
 import { siteKeyOf } from "../../lib/grader/url.mjs";
@@ -69,10 +69,17 @@ export function robotsBlocksRoot(text) {
   return use.some((g) => g.rules.some(([k, v]) => k === "disallow" && v === "/") && !g.rules.some(([k, v]) => k === "allow" && v === "/"));
 }
 
-const NAMED = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", middot: "·", mdash: "-", ndash: "-" };
+const NAMED = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", laquo: "«", raquo: "»", middot: "·", bull: "•", hellip: "…", mdash: "-", ndash: "-", copy: "©", szlig: "ß", oslash: "ø", aelig: "æ", lstrok: "ł" };
+/** Any other letter is named by its accent: "&eacute;", "&Uuml;". */
+const ACCENTS = { acute: "\u0301", grave: "\u0300", circ: "\u0302", uml: "\u0308", tilde: "\u0303", cedil: "\u0327", ring: "\u030a", caron: "\u030c" };
+const named = (e) => {
+  const accent = ACCENTS[e.slice(1)];
+  const sign = accent ? (e[0] + accent).normalize("NFC") : NAMED[e.toLowerCase()] ?? " ";
+  return /^[A-Z]/.test(e) ? sign.toUpperCase() : sign;
+};
 const ent = (s) =>
   s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
-    if (e[0] !== "#") return NAMED[e.toLowerCase()] ?? " ";
+    if (e[0] !== "#") return named(e);
     try {
       return String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1)));
     } catch {
@@ -138,6 +145,9 @@ export function parsePage(html, base) {
   const h1 = clean(body.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "");
   const headings = [...new Set([...body.matchAll(/<h([1-3])[^>]*>([\s\S]*?)<\/h\1>/gi)].map((m) => clean(m[2])).filter((h) => h && h.length < 120))].slice(0, 15);
   const text = clean(body);
+  // The first words, with a bar where a line or a block ends: a name that is introduced ends there too (name.mjs).
+  const lines = body.slice(0, 60000).replace(/<(?:br|\/(?:p|div|h[1-6]|li|a|button|section|header|nav))\b[^<>]*>/gi, " | ");
+  const opening = clean(lines).replace(/(?:\| ?)+/g, "| ").slice(0, 720);
   const hrefs = [...html.matchAll(/href=["']([^"'#]+)["']/gi)].map((m) => m[1]);
   let host = "";
   try {
@@ -156,7 +166,7 @@ export function parsePage(html, base) {
     .filter((u) => u && /^https?:$/.test(u.protocol) && u.hostname !== host);
   const repoLinks = new Set(ext.filter((u) => u.hostname === "github.com" && u.pathname.split("/").filter(Boolean).length >= 2).map((u) => u.pathname.toLowerCase())).size;
   const liveLinks = new Set(ext.filter((u) => /(vercel\.app|netlify\.app|github\.io|herokuapp\.com|onrender\.com|pages\.dev|fly\.dev|railway\.app)$/.test(u.hostname) || /apps\.apple\.com|play\.google\.com/.test(u.hostname)).map((u) => u.href)).size;
-  const socials = [...new Set(ext.map((u) => u.hostname.replace(/^www\./, "").match(/^(linkedin|github|twitter|x|dribbble|behance|medium|youtube|kaggle|leetcode|stackoverflow|vimeo|artstation|sketchfab|imdb|figma)\.com$/)?.[1]).filter(Boolean))];
+  const socials = [...new Set(ext.map((u) => u.hostname.replace(/^www\./, "").match(/^(linkedin|github|twitter|x|dribbble|behance|medium|youtube|kaggle|leetcode|stackoverflow|vimeo|artstation|sketchfab|imdb|figma)(?:\.com|(?<=behance)\.net)$/)?.[1]).filter(Boolean))];
   const workLinks = socials.filter((s) => WORK_PLATFORMS.includes(s));
   const resume = hrefs.some((h) => /resume|\bcv\b|curriculum|curr[ií]culo|lebenslauf/i.test(h)) || /\b(resume|résumé|cv|curriculum vitae)\b/i.test(text) || RESUME_FOREIGN.test(text);
   return {
@@ -169,6 +179,7 @@ export function parsePage(html, base) {
     h1,
     headings,
     text,
+    opening,
     linksGithub: hrefs.some((h) => /github\.com\/[^/\s"']+/i.test(h)),
     linksLinkedin: hrefs.some((h) => /linkedin\.com\/in\//i.test(h)),
     // A way to reach the person: an email link, a contact page or form, a LinkedIn, or contact words.
@@ -311,7 +322,7 @@ export function judgePage({ status, type, html, url, finalUrl, context = null, r
   if (!oldWords && !WORK_WORDS.test(shown) && !(titlePerson && workLink) && !unreadLanguage) return { reason: "not_portfolio", detail: "no_portfolio_words" };
   // The page names someone, whether or not it is sure who its owner is (name.mjs has the two readings).
   const person = pageOwner(p, finalUrl);
-  const someone = Boolean(person || titlePerson);
+  const someone = Boolean(person) || namesSomeone(p);
   if (!someone && !workLink) return { reason: "not_portfolio", detail: "no_person_signal" };
   // Which of the rules of 2026-12-13 let the page through, when the rules before them would not have
   // (the trial, docs/DISCOVERY.md): the wider work words, or a work link that is not GitHub or LinkedIn.
@@ -355,7 +366,7 @@ export function evidenceOf(p, { url, finalUrl, context = null, jsShell = false, 
     ...(rendered ? { rendered: true } : {}),
     ...(unreadLanguage ? { unreadLanguage: true } : {}),
     // The title or heading names someone, but not surely the owner: the page is read as a person's, and goes to the review without a name.
-    ...(!person && personName(p.title, p.ogTitle, p.h1) ? { nameUnsure: true } : {}),
+    ...(!person && namesSomeone(p) ? { nameUnsure: true } : {}),
     url,
     finalUrl,
     person,
