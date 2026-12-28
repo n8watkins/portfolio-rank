@@ -159,6 +159,16 @@ test("route: clear sites are cleared by the rule; unsure ones go to the owner wi
   assert.deepEqual(await confirmedRelists(db), []);
 });
 
+test("route: a site added through /add is never routed; an old pending row with no evidence goes through the code checks first", async () => {
+  const db = await freshDb();
+  await addFound(db, [{ url: "https://tool.dev/", source: "tools" }, { url: "https://old.dev/", source: "github" }], { now: NOW });
+  await settle(db, ["https://tool.dev/", "https://old.dev/"].map((u) => ({ key: seenKey(u), status: "pending" })), { now: NOW });
+  const out = await route(db, { now: NOW });
+  assert.deepEqual([out.rechecked, out.approved, out.review], [1, 0, 0]);
+  assert.equal((await seen(db, "https://tool.dev/")).status, "pending", "pipeline/added.mjs measures it and the owner's OK lists it");
+  assert.equal((await seen(db, "https://old.dev/")).status, "found");
+});
+
 test("route: a site someone added while the route had it in hand gets no review row of discovery's", async () => {
   const db = await freshDb();
   const [mine, other] = ["https://mine.dev/", "https://other.dev/"];
@@ -176,16 +186,6 @@ test("route: a site someone added while the route had it in hand gets no review 
   assert.deepEqual(added, { status: "pending", added: true });
   assert.deepEqual((await db.execute("SELECT url, status FROM status_reviews")).rows.map((r) => ({ ...r })), [{ url: other, status: "pending" }], "it comes to the owner as an added site");
   assert.deepEqual([(await seen(db, mine)).status, (await seen(db, other)).status], ["pending", "review"]);
-});
-
-test("route: a site added through /add is never routed; an old pending row with no evidence goes through the code checks first", async () => {
-  const db = await freshDb();
-  await addFound(db, [{ url: "https://tool.dev/", source: "tools" }, { url: "https://old.dev/", source: "github" }], { now: NOW });
-  await settle(db, ["https://tool.dev/", "https://old.dev/"].map((u) => ({ key: seenKey(u), status: "pending" })), { now: NOW });
-  const out = await route(db, { now: NOW });
-  assert.deepEqual([out.rechecked, out.approved, out.review], [1, 0, 0]);
-  assert.equal((await seen(db, "https://tool.dev/")).status, "pending", "pipeline/added.mjs measures it and the owner's OK lists it");
-  assert.equal((await seen(db, "https://old.dev/")).status, "found");
 });
 
 // ---------------------------------------------------------------- the listing
