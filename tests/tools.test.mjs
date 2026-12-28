@@ -169,19 +169,28 @@ test("a discovery run that still had the site in hand when it was added leaves i
   }
 });
 
-test("a site added between the two writes that move a redirected one is not dropped as its duplicate", async () => {
-  const url = "https://alexkim.dev/";
+test("a redirected site moves in one write, so an add meanwhile never leaves it in under both addresses", async () => {
+  const [url, own] = ["https://alexkim.dev/", "https://alexkim.example/"];
+  const live = async (db) => (await db.execute("SELECT url FROM discovery_sites WHERE status != 'dropped'")).rows.map((r) => String(r.url));
   const db = await fresh();
   await addFound(db, [{ url, source: "github" }], { now: FOUND_AT });
+  // The person's write lands right after the move's first one.
   let writes = 0;
   const run = {
     batch: async (...args) => {
       const res = await db.batch(...args);
-      if (++writes === 1) await addPending(db, { url, source: "tools", now: ADDED_AT });
+      if (++writes === 1) assert.deepEqual(await addPending(db, { url, source: "tools", now: ADDED_AT }), { status: "dropped", added: false }, "the site is at its own address already");
       return res;
     },
   };
-  await adoptRedirects(run, [{ from: seenKey(url), url: "https://alexkim.example/" }], { now: LATER });
-  assert.equal(writes, 2);
-  assert.deepEqual({ ...(await rowOf(db, url)) }, { status: "pending", source: "tools", url, first_seen: ADDED_AT.toISOString(), checked_at: ADDED_AT.toISOString() });
+  assert.deepEqual([...(await adoptRedirects(run, [{ from: seenKey(url), url: own }], { now: LATER }))], [[seenKey(url), seenKey(own)]]);
+  assert.deepEqual(await live(db), [own]);
+  // A site whose own address has a row already does not move, and its working data stays.
+  const both = await fresh();
+  await addFound(both, [{ url, source: "github" }, { url: own, source: "github" }], { now: FOUND_AT });
+  await both.execute({ sql: "INSERT INTO discovery_work (id, data) VALUES (?, '{}')", args: [seenId(url)] });
+  const row = await rowOf(both, url);
+  assert.equal((await adoptRedirects(both, [{ from: seenKey(url), url: own }], { now: LATER })).size, 0);
+  assert.deepEqual({ ...(await rowOf(both, url)) }, { ...row });
+  assert.equal(Number((await both.execute("SELECT COUNT(*) AS n FROM discovery_work")).rows[0].n), 1);
 });
