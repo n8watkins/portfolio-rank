@@ -100,14 +100,16 @@ The owner's rules of 2026-12-13, all in code (no AI decides):
   When the plain fetch sees almost nothing (under 600 characters, an empty app shell, or a default title over little text), the page is opened once more in a real browser (Chromium, through the nightly capture's renderer in `pipeline/render.mjs`) and judged on what it draws.
   A page the word rules would drop (`no_portfolio_words`, `no_person_signal`) is opened too when it has a script and under 200 characters of text, because the plain fetch read little more than its title.
   What the browser draws decides: a page that is not a portfolio then is dropped for good.
-  At most `render` pages a run are opened, each for 60 seconds at most.
-  When no browser saw a page that scripts draw (the run's pages are used up, no browser, an error, a bot checkpoint), neither the word rules nor the topic filter drops it for good on its title: it is dropped as `empty` (`script_page_unread`) and looked at again.
+  At most `render` pages a run are opened, and each is given up on after 60 seconds.
+  When no browser saw a page that scripts draw (the run's pages are used up, no browser, an error, a bot checkpoint the plain fetch did not meet), or it drew nothing at all, neither the word rules nor the topic filter drops it for good on its title: it is dropped as `empty` (`script_page_unread`) and looked at again.
   Every other page no browser saw keeps the plain fetch's verdict.
-  A redirect written in the page (a refresh tag or a script) is followed the same way, and the page it ends on is judged: a site is kept at that address, a platform such as LinkedIn is dropped for good, and an address that does not answer is `empty`.
+  A redirect written in the page (a refresh tag or a script) is followed the same way, and the page it ends on is judged: a site is kept at that address, a platform such as LinkedIn is dropped for good, and an address the browser cannot open is `empty` (one that only keeps it waiting counts as not seen, as above).
   A script can also show an address the server does not have (`/home` for the page at `/`), so on the same host the browser's address counts only when the server answers at it; else the site keeps the address the plain fetch ended on.
+  On github.io a path can be a site of its own, so there the browser's address also counts when the server gives no clear answer (429, 5xx or none).
   Not covered: a redirect page with 200 characters of text or more that the word rules drop is not opened, and one that waits longer than about 15 seconds is judged as it stands.
   An error page at the end of a redirect is judged by its words, since the renderer gives the first page's status.
   An address on another host is kept without asking for it first.
+  A project page on github.io whose script shows the address of its account's home page is taken for that page, if there is one.
 - **A freelancer is not a company.**
   A page whose title names a person and says Portfolio or Freelance is not marked a product for "clients" or "let's work together".
   A page with no person's name and company words ("our team", "we build", "agency", and the same in Spanish, Portuguese, German, French and Italian) is dropped as `not_portfolio` (`company_no_person`), and menu words in those languages are never read as a name.
