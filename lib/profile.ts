@@ -97,6 +97,8 @@ export type Profile = {
   forAdd: "added" | "joining" | "left_off" | "not_added" | null;
   /** When someone added it (its discovery row's first_seen, ISO), or null: nobody did, or it is listed. */
   addedAt: string | null;
+  /** Its owner asked for its removal, which still waits out its day: until then /add refuses the site if it is not listed. */
+  removing: boolean;
   standing: Standing;
   report: ReportCard | null;
   /** The newest grade job for this site, while it isn't finished or it explains why. */
@@ -200,6 +202,7 @@ export async function loadProfile(url: string): Promise<Profile | null> {
     stage,
     forAdd,
     addedAt: added ? seenRow.firstSeen : null,
+    removing: owner.removeAfter != null,
     standing,
     report,
     job: jobRow && jobRow.status !== "done" ? { id: String(jobRow.id), status: String(jobRow.status), reason: jobRow.reason == null ? null : String(jobRow.reason) } : null,

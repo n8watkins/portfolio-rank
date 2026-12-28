@@ -74,7 +74,8 @@ function notAdded(s: AddedState): { title: string; text: string } | null {
   }
 }
 
-export function AddedSteps({ added, url }: { added: AddedState; url: string }) {
+/** `url`: the address the "Add it" link takes to /add, or null when /add would refuse it. */
+export function AddedSteps({ added, url }: { added: AddedState; url: string | null }) {
   const none = notAdded(added);
   return (
     <section className={a.box} aria-labelledby="added-h" data-added-stage={added.stage} data-added-review={added.review ?? undefined}>
@@ -84,7 +85,7 @@ export function AddedSteps({ added, url }: { added: AddedState; url: string }) {
       {none ? (
         <p className={a.x}>
           {none.text}
-          {added.stage === "not_added" && ROUTES.add && (
+          {added.stage === "not_added" && url && ROUTES.add && (
             <>
               {" "}
               <a href={`${ROUTES.add}?url=${encodeURIComponent(url)}`}>Add it</a>, and its checks run while you wait. Added it just now? This page can take about an hour to say so.

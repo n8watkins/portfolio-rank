@@ -60,8 +60,10 @@ const ADDED_EST = "https://profile-next-added-est.example";
 const ADDED_MEASURED = "https://profile-next-added-measured.example";
 // Added, captured and OKed by the owner: it joins with the next daily list update.
 const ADDED_APPROVED = "https://profile-next-added-approved.example";
-// Discovery has them and nobody added them: only found; confirmed by the owner; ruled out by the owner.
+// Discovery has them and nobody added them: only found; found, and its maker's removal waits out its day; confirmed by
+// the owner; ruled out by the owner.
 const FOUND = "https://profile-next-found.example";
+const REMOVING = "https://profile-next-removing.example";
 const JOINING = "https://profile-next-joining.example";
 const LEFT_OFF = "https://profile-next-left-off.example";
 const profilePath = (url) => `/p/${encodeURIComponent(url)}`;
@@ -277,7 +279,11 @@ before(async () => {
   await markAdded(db, [ADDED_APPROVED], { listed: new Set() });
   await queueAddedReviews(db);
   await db.execute({ sql: "UPDATE status_reviews SET status = 'confirmed' WHERE url = ?", args: [ADDED_APPROVED] });
-  await addFound(db, [FOUND, JOINING, LEFT_OFF].map((url) => ({ url, source: "github" })));
+  await addFound(db, [FOUND, REMOVING, JOINING, LEFT_OFF].map((url) => ({ url, source: "github" })));
+  await db.execute({
+    sql: "INSERT OR REPLACE INTO portfolio_owner (url, remove_after, removed_by, updated_at) VALUES (?, ?, 'gh:1', ?)",
+    args: [REMOVING, new Date(Date.now() + 86400000).toISOString(), now],
+  });
   await db.execute({ sql: "UPDATE discovery_sites SET status = 'approved', decided_by = 'admin:owner' WHERE id = ?", args: [seenId(JOINING)] });
   await db.execute({ sql: "UPDATE discovery_sites SET status = 'dropped', decided_by = 'admin:owner' WHERE id = ?", args: [seenId(LEFT_OFF)] });
   await db.execute({
@@ -371,6 +377,7 @@ test("an added site the owner OKed says a person has looked, not that one still 
 test("a site nobody added says so and links to /add; one on its way to the list, or ruled out, says that; none promises a visit", { skip }, async () => {
   for (const [url, stage, says] of [
     [FOUND, "not_added", ["Not added yet", "This site has not been added to PortfolioRank or measured.", `href="/add?url=${encodeURIComponent(FOUND)}"`, "Added it just now? This page can take about an hour to say so.", "It is not in the face-offs."]],
+    [REMOVING, "not_added", ["Not added yet", "This site has not been added to PortfolioRank or measured.", "It is not in the face-offs."]],
     [JOINING, "joining", ["Joining the face-offs", "It joins with the next daily list update, and a browser then measures it.", "It joins the face-offs with the next daily list update."]],
     [LEFT_OFF, "left_off", ["Not in the face-offs", "It was not added to the lists, so it stays unlisted. This page stays here.", "It is not in the face-offs."]],
   ]) {
@@ -380,7 +387,7 @@ test("a site nobody added says so and links to /add; one on its way to the list,
     assert.ok(main.includes(`data-added-stage="${stage}"`), stage);
     for (const text of ["Not ranked yet", "anyone with the link can open it", ...says]) assert.ok(main.includes(text), `${stage} says "${text}"`);
     for (const text of ["Added on", "Waiting to be measured", "Tonight a browser", ">Checked<", "last checks ran"]) assert.ok(!main.includes(text), `${stage} does not say "${text}"`);
-    assert.equal(main.includes('href="/add?url='), stage === "not_added", `${stage}: the way to add it`);
+    assert.equal(main.includes('href="/add?url='), url === FOUND, `${url}: the way to add it, unless /add would refuse it`);
   }
 });
 

@@ -1327,7 +1327,7 @@ export function ProfileNext({
                 />
               </div>
             </section>
-            {d.added && <AddedSteps added={d.added} url={p.url} />}
+            {d.added && <AddedSteps added={d.added} url={p.removing ? null : p.url} />}
             {shown ? (
               <ReportSections d={d} report={shown} />
             ) : (

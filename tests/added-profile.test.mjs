@@ -141,6 +141,18 @@ test("a site taken off the lists is not offered to be added; one known only by a
   assert.deepEqual([(await loadNextProfile(LISTED)).added, (await loadNextProfile(LISTED)).p.forAdd], [null, null]);
 });
 
+test("while the owner's removal waits out its day the profile knows, so it does not offer the add that /add refuses", async () => {
+  const url = "https://asked-off.example/";
+  await put(url, { status: "found" });
+  const removing = async () => (await loadNextProfile(url)).p.removing;
+  assert.equal(await removing(), false);
+  await db().execute({ sql: "INSERT INTO portfolio_owner (url, remove_after, removed_by, updated_at) VALUES (?, ?, 'gh:1', ?)", args: [url, new Date(Date.now() + 3600000).toISOString(), SEEN] });
+  assert.equal(await removing(), true);
+  // The page leaves the link out then (components/profile-next/ProfileNext.tsx).
+  const page = fs.readFileSync(path.join(import.meta.dirname, "..", "components", "profile-next", "ProfileNext.tsx"), "utf8");
+  assert.match(page, /<AddedSteps added=\{d\.added\} url=\{p\.removing \? null : p\.url\} \/>/);
+});
+
 test("a check that loaded drops the site's cached profile, at its own address, whatever became of its row; one that did not leaves it", async () => {
   const { remember } = await import("../lib/tools/server.ts");
   /** One check of `url`: what it did to the row, and which profiles it dropped. A purge that fails (the stub's answer) changes nothing. */
