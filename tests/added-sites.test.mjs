@@ -16,8 +16,9 @@ import { DISCOVERY_TABLES, STATUSES, TRIAL, addFound, addPending, adoptRedirects
 import { FRESHNESS_TABLES } from "../lib/freshness.mjs";
 import { PSI_CALL_TABLES } from "../lib/psi-calls.mjs";
 import { REVIEW_TABLES } from "../lib/reviews/schema.mjs";
-import { DISCOVERY_BATCH, ensureReviewSchema, listReviews, passesRule } from "../lib/reviews/store.mjs";
-import { ADDED_BATCH, ADDED_PER_NIGHT, addOn, addedQueue, addedReview, markAdded, queueAddedReviews } from "../pipeline/added.mjs";
+import { DISCOVERY_BATCH, confirmedRelists, decideReviews, ensureReviewSchema, listReviews, passesRule } from "../lib/reviews/store.mjs";
+import { ADDED_BATCH, ADDED_PER_NIGHT, ADDED_REASON, addOn, addedQueue, addedReview, markAdded, queueAddedReviews } from "../pipeline/added.mjs";
+import { recordCaptureFailure } from "../pipeline/capture.mjs";
 import { cleanupTrial } from "../scripts/discovery-trial-cleanup.mjs";
 import { prewarmQueue } from "../scripts/lib/prewarm.mjs";
 import { addedState } from "../lib/profile-next/added.mjs";
@@ -241,6 +242,41 @@ test("a captured added site waits once for the owner's OK, and no rule applies i
   assert.equal(await addedReview(db, "https://other.example"), null);
 });
 
+test("an added site the nightly browser cannot take goes to the owner after its third try, without pictures, and gets them once a try works", async () => {
+  const db = await tempDb();
+  const [url, second] = ["https://blank.example", "https://covered.example"];
+  const fail = (u) => recordCaptureFailure(db, u, u, "error", "renders blank", { added: true });
+  for (const n of [1, 2]) {
+    await fail(url);
+    await fail(second);
+    assert.equal(await queueAddedReviews(db, { now: NOW }), 0, `try ${n}`);
+  }
+  await fail(url);
+  assert.equal(await queueAddedReviews(db, { now: NOW }), 1);
+  await fail(url);
+  assert.equal(await queueAddedReviews(db, { now: NOW }), 0, "asked once");
+  const [r] = (await listReviews(db)).pending;
+  assert.deepEqual([r.url, r.batch, r.proposed, r.agreed, r.shotKey], [url, ADDED_BATCH, "relist", false, null]);
+  assert.match(r.reason, /could not take its pictures.*open the site yourself/);
+  // A later try that works puts the pictures on the same row.
+  await captured(db, url);
+  assert.equal(await queueAddedReviews(db, { now: NOW }), 1);
+  assert.equal(await queueAddedReviews(db, { now: NOW }), 0);
+  const [same, ...others] = (await listReviews(db)).pending;
+  assert.deepEqual([same.id, same.shotKey, same.reason, others.length], [r.id, `shots/${encodeURIComponent(url)}`, ADDED_REASON, 0]);
+
+  // Confirmed without pictures it is listed like any other; its pictures never open the answered row again.
+  await fail(second);
+  await queueAddedReviews(db, { now: NOW });
+  const { id } = (await listReviews(db)).pending.find((x) => x.url === second);
+  assert.equal((await decideReviews(db, { ids: [id], action: "confirm", actor: "admin:owner", onFeed: () => false, now: NOW }))[0].ok, true);
+  assert.deepEqual((await confirmedRelists(db)).map((x) => x.url), [second]);
+  assert.equal(await addedReview(db, second), "approved");
+  await captured(db, second);
+  assert.equal(await queueAddedReviews(db, { now: NOW }), 0);
+  assert.equal(await addedReview(db, second), "approved");
+});
+
 test("the daily Lighthouse refresh measures added sites (without the list-only polish lookup), not declined ones", async () => {
   const db = await tempDb();
   for (const sql of REVIEW_TABLES) await db.execute(sql);
@@ -260,6 +296,10 @@ test("the profile's steps: waiting, a failed capture with its retry date, then m
   assert.equal(addedState({ ...base, captured: false, failedUntil: "2026-12-14 03:00:00" }).retryOn, "14 Dec 2026");
   assert.equal(addedState({ ...base, captured: true }).review, "waiting");
   assert.equal(addedState({ ...base, captured: true, review: "declined" }).review, "declined");
+  // Without pictures the owner's answer counts all the same; that they were asked is not said, the browser tries again.
+  const retrying = { ...base, captured: false, failedUntil: "2026-12-14 03:00:00" };
+  assert.deepEqual(["waiting", "approved", "declined"].map((review) => addedState({ ...retrying, review }).review), [null, "approved", "declined"]);
+  assert.equal(addedState({ ...retrying, review: "approved" }).stage, "retrying");
 });
 
 test("the profile of a site nobody added: no day it was added, no capture to come, checked only when checks are saved", () => {

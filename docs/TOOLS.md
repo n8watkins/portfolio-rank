@@ -76,10 +76,11 @@ The chain, in [pipeline/added.mjs](../pipeline/added.mjs) (owner, 2026-12-13):
    Its `portfolios` row is marked `added_at` and kept delisted in the capture's own write, so a run killed mid-queue never leaves it looking listed: the roster sync never counts it as a site leaving the list and the list's jobs (`ACTIVE`) leave it alone.
    A row an older capture left unmarked is marked at the start of the next run (`healAdded`), and the review rows are queued every night /add is on, so a killed run's sites still reach the owner.
    The purge deletes only our own removals, and never an added site while it waits for the owner's review.
-   A failed capture is retried on the usual backoff.
+   A failed capture is retried on the usual backoff; after the third one the site goes to the owner without pictures (step 4).
    A site PortfolioRank took off its list (`data/excluded.json`: down, gone, a duplicate, not a portfolio, an owner's request) is never added: /add refuses it with the reason (409 `excluded`), the free tools don't add it, and the nightly capture never takes it.
 3. **Measured daily for speed.** The daily Lighthouse refresh (`scripts/prewarm-metrics.mjs`) takes added rows too, without the polish lookup, which `/api/inspect` answers only for the list (the add saved it).
-4. **The owner's OK.** Each captured added site gets one row on `/admin/review` (group "Added through /add, measured", proposed "List and rank it", not pre-ticked, no model verdicts, so no rule applies it).
+4. **The owner's OK.** Each captured added site gets one row on `/admin/review` (group "Added through /add", proposed "List and rank it", not pre-ticked, no model verdicts, so no rule applies it).
+   A site the browser could not take in three tries gets its row too: it says so and asks the owner to open the site, and the pictures join it if a later try works.
    Confirm lists it the way every relist is listed (`pipeline/review-additions.mjs`: `data/additions.json`, then the roster sync), and from there its code score seeds its tier and people's votes move it.
    Reject leaves it unlisted, and its profile says so.
 
@@ -95,7 +96,7 @@ What /add does with one depends on where the site stands (`seenForAdd` in [lib/d
 | Any other: `found`, `pending` from discovery, `approved` by the rule, `review` still waiting, `held`, `dropped` for any other reason, or an old `screen`, `queued` or `graded` | Runs the checks and makes it an added site | Nobody added it, so it gets what a new address gets; a rule's drop stands "unless someone wants us to manually check it" (owner, 2026-12-14) |
 
 A row that becomes an added site starts again like a new one: the address as typed, that day as "Added on", and no recheck date or trial tag, so discovery's own jobs leave it alone.
-Its waiting row on the review page is closed, because the site comes back to the owner in step 4, with its pictures.
+Its waiting row on the review page is closed, because the site comes back to the owner in step 4.
 The checks take about a minute, so the row is looked at again as it is written: a site listed, confirmed, left off or added in the meantime stays as it is.
 A check with a free tool always runs, and does the same with the row.
 
