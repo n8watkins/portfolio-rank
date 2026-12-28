@@ -20,6 +20,9 @@
 //   node pipeline/discovery/list.mjs [--dry-run]
 // The trial tag stays in the database only (discovery_sites.trial): the
 // additions file is public, the tag is not.
+//
+// Before it lists anything, the script takes back the owner's confirmations
+// that were undone, off the list included (taken-back.mjs).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -149,7 +152,12 @@ export async function listDiscovered(db, { dataDir, now = new Date(), dryRun = f
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { pipelineDb } = await import("../roster.mjs");
+  const { takeBackUndone } = await import("./taken-back.mjs");
   const ROOT = path.join(import.meta.dirname, "..", "..");
+  const back = await takeBackUndone(pipelineDb(ROOT), { dataDir: path.join(ROOT, "data"), dryRun: process.argv.includes("--dry-run") });
+  const undone = `Discovery, confirmations taken back: ${back.waiting} back in review, ${back.dropped} left off, ${back.unlisted} list entries taken out`;
+  console.log(undone);
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Discovery, taken back\n\n${undone}.\n\n`);
   const r = await listDiscovered(pipelineDb(ROOT), { dataDir: path.join(ROOT, "data"), dryRun: process.argv.includes("--dry-run") });
   const line = `Discovery: ${r.listed} listed (${r.added} new list entries, ${r.restored} put back), ${r.waiting} cleared and waiting for a later day, ${r.excluded} kept out by an exclusion; owner decisions: ${r.decisions.approved} confirmed, ${r.decisions.rejected} rejected`;
   console.log(line);

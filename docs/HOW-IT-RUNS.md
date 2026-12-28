@@ -686,6 +686,7 @@ A new week is a code change and a release, on the owner's word.
 5. **Listing** (`sync-upstream.yml`, `pipeline/discovery/list.mjs`, in the daily sync; see "A new site" step 2).
    Cleared sites go into `data/additions.json`: the owner's at once, the rule's at most 150 a day, oldest first.
    From there a found site is like any listed site: captured and measured that night, ranked from its code score, then moved by people's votes.
+   From the next release on you can take "Add to the list" back with Undo at any time: the next daily sync takes the site off the list, and it waits for your answer again.
 
 ## 6. Keeping watch
 
