@@ -16,8 +16,8 @@
 //
 // The owner's decisions come back here too (syncReviewDecisions): a
 // confirmed row is approved (decided by him), a rejected one dropped as not
-// a portfolio, and a site left off first and confirmed on a later day is
-// approved after all. Trial sites (filter.mjs trialRules) follow the same rule and
+// a portfolio, and a site left off first and confirmed later is approved
+// after all. Trial sites (filter.mjs trialRules) follow the same rule and
 // keep their tag. The grader hand-off this replaces never ran in production.
 import { queue, settle } from "../../lib/discovery/sites.mjs";
 import { DISCOVERY_BATCH, ensureReviewSchema } from "../../lib/reviews/store.mjs";

@@ -10,10 +10,9 @@
 //   1. addedQueue: the added sites the capture takes tonight (pipeline/capture.mjs
 //      main), oldest first, ADDED_PER_NIGHT at most: pending in the discovery
 //      seen-set with source "tools", not on the list under any spelling
-//      (./list-key.mjs), not removed by their
-//      owner, not taken off the list by us (data/excluded.json,
-//      lib/excluded-sites.mjs), not captured yet, and not waiting out a
-//      failed capture's retry.
+//      (./list-key.mjs), not removed by their owner, not taken off the list by
+//      us (data/excluded.json, lib/excluded-sites.mjs), not captured yet, and
+//      not waiting out a failed capture's retry.
 //   2. The capture itself is the listed sites' (captureSite): pictures, page
 //      text, facts, the first five seconds and the design reading. Each row
 //      it writes for an added site is marked added_at and kept delisted in the

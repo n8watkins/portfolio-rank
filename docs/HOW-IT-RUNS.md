@@ -522,12 +522,12 @@ The 25 sites the community list had dropped before this rule were put back into 
    A proof from a GitHub account younger than 30 days, or from an account that already manages 3 sites, waits for your review on `/admin`.
 2. **Ask for removal** (`app/api/owner/actions`, `lib/games/claims.mjs`).
    The request is held for 24 hours.
+   From the next release on, a site you had confirmed on the review page and that is not on the list yet waits during that time; after a cancel the next daily run lists it.
    Removing is always on, whatever the other switches say.
 3. **You are alerted** (`removal alerts`, hourly task 3), once a day, while the removal is held.
 4. **The hourly task applies it** (`owner removals`, hourly task 2).
    The site disappears, and its cached pages are cleared by the next `edge purge`.
-   From the next release on, the open question about the site also leaves your review page then (`lib/reviews/owner-removed.mjs`), and the site is never listed, whatever you had answered.
-   While the removal is on hold, a site you confirmed waits.
+   From the next release on, an open question whether to list the site leaves your review page at the same time (`lib/reviews/owner-removed.mjs`), and the site is never listed, whatever you had answered.
 5. **The nightly health run writes it down** (`health.yml`, "Add owner removals", `pipeline/owner-removals.mjs`).
    The site goes into `data/excluded.json` through the same self-merging pull request, so the sync never brings it back.
    This is nightly, not weekly.
