@@ -139,10 +139,28 @@ export class BrowserUnavailableError extends Error {
 }
 
 /**
+ * How many times a page may load in one render. A server's redirects belong to one load; the frames in a page and an
+ * address changed in place (a router, a #section) are not loads.
+ */
+export const MAX_PAGE_LOADS = 20;
+
+/** A page left at the limit of loads: it was not read, which says nothing about the site (health.mjs BROWSER_TRANSIENT). */
+export class PageLoadsError extends Error {
+  /** @param {number} max */
+  constructor(max) {
+    super(`the page loaded more than ${max} times`);
+    this.name = "PageLoadsError";
+  }
+}
+
+/**
  * A lazy renderer. render(url) resolves to { status, finalUrl, title, text,
  * media, html, navError? } (navError: the error of the page's last failed
  * navigation, "net::ERR_..."), or throws; close() shuts the browser if one
  * was started.
+ * render(url, { signal }): once the signal is aborted the page is closed and
+ * the render ends with the signal's reason. A page that loads more than
+ * `maxLoads` times is closed too, and ends with a PageLoadsError.
  * A failed launch throws BrowserUnavailableError and is not kept: the next
  * render tries to launch again.
  * The page counts as loaded once its HTML has arrived and parsed
@@ -155,6 +173,7 @@ export class BrowserUnavailableError extends Error {
 export function createRenderer({
   viewport = { width: 1280, height: 800 },
   timeoutMs = 30000,
+  maxLoads = MAX_PAGE_LOADS,
   launch = () => import("playwright").then(({ chromium }) => chromium.launch()),
 } = {}) {
   let browser = null;
@@ -173,17 +192,35 @@ export function createRenderer({
     return browser;
   };
   return {
-    async render(url) {
+    /** @param {string} url @param {{ signal?: AbortSignal }} [opts] */
+    async render(url, { signal } = {}) {
       const b = await start();
       // Certificate errors stay errors: a visitor would see a warning page.
       const ctx = await b.newContext({ userAgent, viewport });
+      let closing = null;
+      const close = () => (closing ??= ctx.close().catch(() => {}));
+      // Why the page was left before it was read. Closing it ends whatever the render is waiting for.
+      let left = null;
+      const leave = (why) => {
+        left ??= why;
+        close();
+      };
+      const givenUp = () => leave(signal.reason);
       try {
+        signal?.throwIfAborted();
+        signal?.addEventListener("abort", givenUp, { once: true });
         const page = await ctx.newPage();
+        // A request for the page itself, not for a frame in it.
+        const own = (r) => r.isNavigationRequest() && r.frame() === page.mainFrame();
+        let loads = 0;
+        page.on?.("request", (r) => {
+          if (own(r) && !r.redirectedFrom() && ++loads > maxLoads) leave(new PageLoadsError(maxLoads));
+        });
         // The last navigation of the page's own frame that failed (a script's redirect to an address that does
         // not answer): its error ("net::ERR_NAME_NOT_RESOLVED"), since the browser's error page shows no text.
         let navError = "";
         page.on?.("requestfailed", (r) => {
-          if (r.isNavigationRequest() && r.frame() === page.mainFrame()) navError = r.failure()?.errorText ?? navError;
+          if (own(r)) navError = r.failure()?.errorText ?? navError;
         });
         const began = Date.now();
         const res = await page.goto(url, { waitUntil: "domcontentloaded", timeout: timeoutMs });
@@ -194,15 +231,21 @@ export function createRenderer({
         // Read first: with a redirect still under way this waits for the page it leads to, and the address and the
         // title have to be that page's.
         const read = await page.evaluate(readRenderedPage).catch(() => ({ text: "", media: false, html: "" }));
-        return {
+        const seen = {
           status: res?.status() ?? 0,
           finalUrl: page.url(),
           title: await page.title().catch(() => ""),
           ...read,
           ...(navError ? { navError } : {}),
         };
+        // Left while it was being read: what was read of it is not the page.
+        if (left) throw left;
+        return seen;
+      } catch (e) {
+        throw left ?? e;
       } finally {
-        await ctx.close().catch(() => {});
+        signal?.removeEventListener("abort", givenUp);
+        await close();
       }
     },
     async close() {

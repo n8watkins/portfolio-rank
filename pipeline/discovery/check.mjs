@@ -26,6 +26,8 @@ import { filterPage } from "./filter.mjs";
 import { siteScope } from "./known.mjs";
 import { isBotWallPage } from "../capture-blocked.mjs";
 import { linksOf } from "../health.mjs";
+import { stripTags } from "../page-controls.mjs";
+import { elements, tagMatch, tagMatches, withoutComments, withoutElements } from "../page-parts.mjs";
 
 const TIMEOUT = 10000;
 const MAX_BYTES = 1_500_000;
@@ -55,10 +57,10 @@ export function robotsBlocksRoot(text) {
   let cur = null;
   let lastWasAgent = false;
   for (const raw of String(text ?? "").split(/\r?\n/)) {
-    const m = raw.replace(/#.*/, "").trim().match(/^([a-z-]+)\s*:\s*(.*)$/i);
+    const m = raw.replace(/#.*/, "").trim().match(/^([a-z-]+)\s*:\s*(\S.*)?$/i);
     if (!m) continue;
     const k = m[1].toLowerCase();
-    const v = m[2].trim();
+    const v = m[2]?.trim() ?? "";
     if (k === "user-agent") {
       if (!lastWasAgent || !cur) groups.push((cur = { agents: [], rules: [] }));
       cur.agents.push(v.toLowerCase());
@@ -83,7 +85,10 @@ const ent = (s) =>
       return "";
     }
   });
-const clean = (s) => ent(s.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+const clean = (s) => ent(stripTags(s)).replace(/\s+/g, " ").trim();
+
+/** Elements a language switch is built from. */
+const SWITCHES = ["a", "button", "option", "li", "span"];
 
 /**
  * Whether a page offers an English version, and how: "hreflang" (a
@@ -97,14 +102,14 @@ const clean = (s) => ent(s.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim()
  */
 export function englishVersion(html, base) {
   const h = String(html ?? "");
-  if (/<link\b[^>]*\bhreflang=["']?en(-[a-z]{2,4})?["'\s>/]/i.test(h.slice(0, 200000))) return "hreflang";
+  if (tagMatch(h.slice(0, 200000), /<link\b[^>]*\bhreflang=["']?en(-[a-z]{2,4})?["'\s>/]/i)) return "hreflang";
   let host = "";
   try {
     host = new URL(base).hostname.replace(/^www\./, "");
   } catch {
     /* no base */
   }
-  for (const m of h.matchAll(/<a\b[^>]*\bhref=["']([^"'#]+)["']/gi)) {
+  for (const m of tagMatches(h, /<a\b[^>]*\bhref=["']([^"'#]+)["']/gi)) {
     let u;
     try {
       u = new URL(m[1], base);
@@ -117,7 +122,8 @@ export function englishVersion(html, base) {
     if (uh !== host) continue;
     if (/^\/en(-[a-z]{2,4})?(\/|\.html?$|$)/i.test(u.pathname) || /[?&](lang|locale|hl|language)=en\b/i.test(u.search)) return "link";
   }
-  if (/<(a|button|option|li|span)\b[^>]*>\s*(english|eng|en|🇬🇧|🇺🇸)\s*<\/\1>/i.test(h) || /<option\b[^>]*\bvalue=["']en(-[a-z]{2,4})?["']/i.test(h)) return "switch";
+  const readsEnglish = (name) => tagMatch(h, new RegExp(String.raw`<${name}\b[^>]*>\s*(english|eng|en|🇬🇧|🇺🇸)\s*</${name}>`, "i"));
+  if (SWITCHES.some(readsEnglish) || tagMatch(h, /<option\b[^>]*\bvalue=["']en(-[a-z]{2,4})?["']/i)) return "switch";
   return null;
 }
 
@@ -126,28 +132,35 @@ const RESUME_FOREIGN = /(\b(curr[ií]culo|curr[ií]culum|lebenslauf|özgeçmiş|
 /** "Contact" in the common languages other than English. */
 const CONTACT_FOREIGN = /(\b(contato|contacto|cont[aá]ctame|kontakt|contatti|iletişim|liên hệ|kontak|hubungi|связаться|контакты)\b|联系|聯繫|聊聊|お問い合わせ|連絡|연락|문의|تواصل|ارتباط|تماس)/i;
 
+/** Elements whose content is not shown as text on the page. */
+const NOT_SHOWN = ["script", "style", "noscript", "svg", "template", "head"];
 /** The page bodyOf read last: the checks on one page ask for it more than once. */
 let lastRead = { html: "", body: "" };
 /** The part of a page's HTML there is something to read in: no comments, scripts, styles or head. */
 const bodyOf = (html) => {
-  if (lastRead.html !== html) lastRead = { html, body: html.replace(/<!--[\s\S]*?-->/g, " ").replace(/<(script|style|noscript|svg|template|head)[^>]*>[\s\S]*?<\/\1>/gi, " ") };
+  if (lastRead.html !== html) lastRead = { html, body: withoutElements(withoutComments(html), NOT_SHOWN) };
   return lastRead.body;
 };
+
+/** What the first element of a name holds, or "". */
+const firstOf = (html, name) => elements(html, [name]).next().value?.inner ?? "";
 
 /** What the checks and the screen read from one page's HTML. */
 export function parsePage(html, base) {
   const head = html.slice(0, 200000);
-  const lang = (head.match(/<html[^>]*\blang=["']?([a-z]{2,3})/i)?.[1] ?? "").toLowerCase() || null;
-  const title = clean(head.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "");
+  const lang = (tagMatch(head, /<html[^>]*\blang=["']?([a-z]{2,3})/i)?.[1] ?? "").toLowerCase() || null;
+  const title = clean(firstOf(head, "title"));
   const meta = (name) => {
-    const tag = head.match(new RegExp(`<meta[^>]+(?:name|property)=["']${name}["'][^>]*>`, "i"))?.[0];
+    const m = tagMatch(head, new RegExp(`<meta[^>]+(?:name|property)=["']${name}["']`, "i"));
+    // The whole tag, up to its ">"; nothing of a tag that has none.
+    const tag = m && head.slice(m.index, head.indexOf(">", m.index) + 1);
     return tag ? clean(tag.match(/content=["']([^"']*)["']/i)?.[1] ?? "") : "";
   };
   const description = meta("description") || meta("og:description");
   const ogTitle = meta("og:title");
   const body = bodyOf(html);
-  const h1 = clean(body.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "");
-  const headings = [...new Set([...body.matchAll(/<h([1-3])[^>]*>([\s\S]*?)<\/h\1>/gi)].map((m) => clean(m[2])).filter((h) => h && h.length < 120))].slice(0, 15);
+  const h1 = clean(firstOf(body, "h1"));
+  const headings = [...new Set([...elements(body, ["h1", "h2", "h3"])].map((e) => clean(e.inner)).filter((h) => h && h.length < 120))].slice(0, 15);
   const text = clean(body);
   const hrefs = [...html.matchAll(/href=["']([^"'#]+)["']/gi)].map((m) => m[1]);
   let host = "";
@@ -156,15 +169,16 @@ export function parsePage(html, base) {
   } catch {
     /* no base */
   }
-  const ext = hrefs
-    .map((h) => {
-      try {
-        return new URL(h, base);
-      } catch {
-        return null;
-      }
-    })
-    .filter((u) => u && /^https?:$/.test(u.protocol) && u.hostname !== host);
+  // The links to other sites.
+  const ext = [];
+  for (const h of hrefs) {
+    try {
+      const u = new URL(h, base);
+      if (/^https?:$/.test(u.protocol) && u.hostname !== host) ext.push(u);
+    } catch {
+      /* not an address */
+    }
+  }
   const repoLinks = new Set(ext.filter((u) => u.hostname === "github.com" && u.pathname.split("/").filter(Boolean).length >= 2).map((u) => u.pathname.toLowerCase())).size;
   const liveLinks = new Set(ext.filter((u) => /(vercel\.app|netlify\.app|github\.io|herokuapp\.com|onrender\.com|pages\.dev|fly\.dev|railway\.app)$/.test(u.hostname) || /apps\.apple\.com|play\.google\.com/.test(u.hostname)).map((u) => u.href)).size;
   const socials = [...new Set(ext.map((u) => u.hostname.replace(/^www\./, "").match(/^(linkedin|github|twitter|x|dribbble|behance|medium|youtube|kaggle|leetcode|stackoverflow|vimeo|artstation|sketchfab|imdb|figma)\.com$/)?.[1]).filter(Boolean))];
