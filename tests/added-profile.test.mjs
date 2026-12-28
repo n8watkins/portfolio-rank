@@ -48,6 +48,8 @@ export async function resolve(specifier, context, next) {
 export async function load(url, context, next) {
   const own = Object.keys(DATA).find((f) => url.endsWith(f));
   if (own) return { format: "module", source: "export default " + DATA[own], shortCircuit: true };
+  // The edge's purge (lib/edge-purge.ts): which profiles it was asked for, in place of Cloudflare.
+  if (url.endsWith("/lib/edge-purge.ts")) return { format: "module", source: "export const purgeProfile = async (url) => (globalThis.purged.push(url), false);", shortCircuit: true };
   if (!url.endsWith(".json")) return next(url, context);
   const r = await next(url, { ...context, format: "json", importAttributes: { type: "json" } });
   return { format: "module", source: "export default " + String(r.source), shortCircuit: true };
@@ -137,4 +139,23 @@ test("a site taken off the lists is not offered to be added; one known only by a
   });
   assert.deepEqual((await loadNextProfile("https://old-grade.example/")).added, nobody("not_added"));
   assert.deepEqual([(await loadNextProfile(LISTED)).added, (await loadNextProfile(LISTED)).p.forAdd], [null, null]);
+});
+
+test("a check that loaded drops the site's cached profile, at its own address, whatever became of its row; one that did not leaves it", async () => {
+  const { remember } = await import("../lib/tools/server.ts");
+  /** One check of `url`: what it did to the row, and which profiles it dropped. A purge that fails (the stub's answer) changes nothing. */
+  const checked = async (url, { loaded = true, listed = null } = {}) => {
+    globalThis.purged = [];
+    const row = await remember({ url, listed, body: { url: "typed text" } }, loaded);
+    return [row, globalThis.purged];
+  };
+  const [found, ruledOut] = ["https://purge-me.example/", "https://purge-ruled-out.example/"];
+  await put(found, { status: "found" });
+  await put(ruledOut, { status: "dropped", reason: "not_portfolio", review: "rejected" });
+  assert.deepEqual(await checked(found, { loaded: false }), [null, []], "it did not load: nothing is saved");
+  assert.deepEqual(await checked(found), [{ status: "pending", added: true }, [found]], "it says somebody added it");
+  assert.deepEqual(await checked(found), [{ status: "pending", added: false }, [found]], "added before: its new results");
+  assert.deepEqual(await checked(ruledOut), [{ status: "dropped", added: false }, [ruledOut]], "left off the list: its new results");
+  assert.deepEqual(await checked(TAKEN_OFF), [null, [TAKEN_OFF]], "taken off the lists: its new results");
+  assert.deepEqual(await checked(LISTED, { listed: LISTED }), [null, [LISTED]], "listed: its new results");
 });

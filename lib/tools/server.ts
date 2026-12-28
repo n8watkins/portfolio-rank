@@ -122,14 +122,14 @@ export const wantsFresh = (g: Gate) => g.body.fresh === true;
  * lib/ownership/same-site.mjs) is never added again, and neither is one
  * PortfolioRank took off its list (data/excluded.json: down, gone, a
  * duplicate, not a portfolio; lib/excluded-sites.mjs).
+ * Whatever became of the row, the site's profile shows the results just
+ * saved, so the edge's copy of it, kept for a day, is dropped.
  */
 export async function remember(g: Gate, loaded: boolean): Promise<{ status: string; added: boolean } | null> {
-  if (g.listed || !loaded) return null;
-  if (exclusionFor(g.url)) return null;
-  if (await addRefusal(db(), [g.url])) return null;
-  const row = await addPending(db(), { url: g.url, source: "tools" });
-  // Until now its profile, if it had one, said nobody added it, and the edge keeps a profile for a day.
-  if (row.added) await purgeProfile(g.url);
+  if (!loaded) return null;
+  const never = g.listed || exclusionFor(g.url) || (await addRefusal(db(), [g.url]));
+  const row = never ? null : await addPending(db(), { url: g.url, source: "tools" });
+  await purgeProfile(g.url);
   return row;
 }
 
