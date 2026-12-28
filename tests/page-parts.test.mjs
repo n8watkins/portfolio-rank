@@ -104,7 +104,7 @@ test("the checks read of a page what they always read", () => {
   const p = parsePage(`${links}<a href='https://github.com/annlee/app'>App</a><a href="//app.vercel.app/">Live</a><a href="https://www.linkedin.com/in/annlee">In</a>`, HOME);
   assert.deepEqual([p.repoLinks, p.liveLinks, p.socials], [1, 1, ["github", "linkedin"]]);
   // Only links to other sites count as something live.
-  assert.equal(parsePage('<a href="/cv">CV</a><a href="https://bensmith.github.io/game">Game</a>', "https://annlee.github.io/").liveLinks, 1);
+  assert.equal(parsePage('<a href="/cv">CV</a><a href="https://tool.github.io/game">Game</a>', "https://annlee.github.io/").liveLinks, 1);
 });
 
 test("each part of a page is read once: a long page is read in a moment, whatever it is made of", () => {
