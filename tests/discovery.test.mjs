@@ -514,8 +514,292 @@ test("a whole run: sources, seen-check, fetch once, checks, filter, straight to 
   assert.deepEqual([week.sources.fake.read, week.sources.fake.added], [5, 1]);
 });
 
+// ---------------------------------------------------------------- pages drawn by scripts
+
+/** What a plain fetch gets of a page its scripts draw: a title and nothing to read. */
+const shell = (title) => page('<div id="root"></div><script src="/app.js"></script>', `<title>${title}</title>`);
+/** What a browser draws there: a portfolio. */
+const drawn = (name) => page(`<h1>${name}</h1><h2>Projects</h2>${"I build web apps with React and TypeScript. ".repeat(20)}<a href="https://github.com/alexkim/app">App</a>`, `<title>${name}</title>`);
+/** A bot checkpoint in a page's place. */
+const WALL = page('Verifying you are human. This may take a few seconds.<script src="/check.js"></script>', "<title>Just a moment...</title>");
+/** What the renderer says of a page: its HTML, its title and the text a visitor sees. */
+const seen = (html) => ({ html, title: html.match(/<title>(.*?)<\/title>/)?.[1] ?? "", text: html.replace(/<head>.*?<\/head>|<script.*?<\/script>|<[^>]+>/g, " ").trim() });
+const HOME = "https://alexkim.dev/";
+const daysOn = (n) => new Date(NOW.getTime() + n * 86400000);
+
+/**
+ * One run on one site. `web`: what the server answers a plain request at each address: a page, a status (404 where it
+ * says nothing), an error, or { from, html } for a redirect that ends at `from`. `draw`: the real browser, given the
+ * address it opens; what it answers goes over { status: 200, finalUrl: that address } and the page as the server has
+ * it. `readme`: that of the site's repository, when a repository led to it. Returns what became of the site in the
+ * run's words, the row that holds its address, and every plain request and every page opened, in order.
+ */
+async function runOn(web, draw, { db, url = HOME, now = NOW, readme = null } = {}) {
+  db ??= await fresh();
+  const [asked, inits, opened] = [[], [], []];
+  const fetchPage = async (u, init) => {
+    asked.push(u);
+    inits.push(init);
+    const a = web[u] ?? 404;
+    if (a instanceof Error) throw a;
+    if (typeof a === "number") return new Response("", { status: a });
+    const res = new Response(a.html ?? a, { status: 200, headers: { "content-type": "text/html" } });
+    return a.from ? Object.defineProperty(res, "url", { value: a.from }) : res;
+  };
+  const renderPage = draw && (async (u) => {
+    opened.push(u);
+    const r = await draw(u);
+    return r && { status: 200, finalUrl: u, ...seen(r.html ?? web[u]), ...r };
+  });
+  await addFound(db, [{ url, source: "is-a-dev", context: readme && { repo: "alexkim/site" } }], { now });
+  const summary = await runDiscovery({ db, io: { fetchPage, fetchText: async () => readme, renderPage }, caps: discoveryCaps(""), sources: [], now, log: () => {} });
+  const { rows } = await db.execute("SELECT status, reason, url, recheck_at FROM discovery_sites WHERE url IS NOT NULL");
+  assert.equal(rows.length, 1);
+  const said = [...Object.keys(summary.check.outcomes), ...Object.keys(summary.check.details)].join(" ");
+  return { said, row: { ...rows[0] }, evidence: (await queue(db, "pending", 1))[0]?.work.evidence, asked, inits, opened, summary, db };
+}
+
+test("script pages: one that would drop on its title is opened in a browser, and what that draws decides for good", async () => {
+  // The word rules drop the first two, the topic filter the third.
+  for (const [title, detail] of [["Alex Kim", "no_portfolio_words"], ["Full stack developer", "no_person_signal"], ["Alex Kim - Portfolio", "no_tech_signal"]]) {
+    const kept = await runOn({ [HOME]: shell(title) }, () => ({ html: drawn("Alex Kim") }));
+    assert.deepEqual([kept.said, kept.opened, kept.row.url], ["pending", [HOME], HOME], title);
+    assert.deepEqual([kept.evidence.rendered, kept.evidence.person], [true, "Alex Kim"]);
+    // A script in the page and the line for visitors without scripts are nothing to read.
+    const inline = await runOn({ [HOME]: shell(title).replace("</body>", `<script>${"x();".repeat(60)}</script><noscript>${"You need to enable JavaScript to run this app. ".repeat(6)}</noscript></body>`) }, () => ({ html: drawn("Alex Kim") }));
+    assert.deepEqual([inline.said, inline.opened], ["pending", [HOME]], title);
+    // Drawn, it is a shop, or there is still next to nothing to read.
+    const shop = await runOn({ [HOME]: shell(title) }, () => ({ html: page("We sell shoes to customers. ".repeat(20), "<title>Shoe Shop</title>") }));
+    const bare = await runOn({ [HOME]: shell(title) }, () => ({ html: shell(title).replace("</div>", "Loading</div>") }));
+    for (const [r, why] of [[shop, "no_portfolio_words"], [bare, detail]]) {
+      assert.deepEqual([r.said, r.opened, r.row.status, r.row.recheck_at], [`not_portfolio ${why}`, [HOME], "dropped", null], title);
+    }
+  }
+  // The template its repository names is noted on a drawn page too.
+  const forked = await runOn({ [HOME]: shell("Alex Kim") }, () => ({ html: drawn("Alex Kim") }), { readme: "Built with a React portfolio template" });
+  assert.equal(forked.evidence.template, "readme");
+});
+
+test("script pages: a page with no script, or with something to read, is dropped by the word rules unopened", async () => {
+  const shoes = (chars) => `${"shoes ".repeat(40).slice(0, chars - 1)}.`;
+  const SCRIPT = '<script src="/app.js"></script>';
+  for (const [title, body] of [["Alex Kim", shoes(200)], ["Alex Kim", shoes(200) + SCRIPT], ["Full stack developer", shoes(200) + SCRIPT]]) {
+    const r = await runOn({ [HOME]: page(body, `<title>${title}</title>`) }, () => assert.fail("opened"));
+    assert.match(r.said, /^not_portfolio (no_portfolio_words|no_person_signal)$/);
+    assert.deepEqual([r.opened, r.row.recheck_at], [[], null]);
+  }
+  // Nor is one the server itself sends to a platform.
+  const profile = await runOn({ [HOME]: { from: "https://www.linkedin.com/in/alexkim/", html: shell("Alex Kim") } }, () => assert.fail("opened"));
+  assert.deepEqual([profile.said, profile.opened], ["not_portfolio redirects_to_platform", []]);
+  // One character less to read, and it is opened.
+  const less = await runOn({ [HOME]: page(shoes(199) + SCRIPT, "<title>Alex Kim</title>") }, () => ({ html: drawn("Alex Kim") }));
+  assert.deepEqual([less.said, less.opened], ["pending", [HOME]]);
+  // Only the page's HTML can tell: asked with the verdict alone, the answer is no.
+  const { needsBrowser } = await import("../pipeline/discovery/check.mjs");
+  const j = judgePage({ status: 200, type: "text/html", html: shell("Alex Kim"), url: HOME, finalUrl: HOME });
+  assert.deepEqual([j.detail, needsBrowser(j, shell("Alex Kim")), needsBrowser(j)], ["no_portfolio_words", true, false]);
+});
+
+test("script pages: one the browser did not see is looked at again, never dropped as not a portfolio", async () => {
+  const { cappedRenderer } = await import("../pipeline/discovery/run.mjs");
+  const { createRenderer } = await import("../pipeline/render.mjs");
+  const blind = {
+    "the run's pages are used up": cappedRenderer(0, () => assert.fail("a browser was started")).renderPage,
+    "there is no browser": undefined,
+    "the browser does not start": cappedRenderer(5, () => createRenderer({ launch: () => Promise.reject(new Error("Executable doesn't exist")) })).renderPage,
+    "the page fails in it": () => Promise.reject(new Error("page.goto: Timeout 20000ms exceeded.")),
+    "the page answers it with an error": () => ({ status: 500, html: "<h1>Internal error</h1>" }),
+    "it cannot read the page": () => ({ html: "" }),
+    "it draws nothing, since the page's script or its data failed": () => ({}),
+    "it is refused": () => ({ status: 403, html: page("Forbidden", "<title>Forbidden</title>") }),
+    "it meets a bot checkpoint": () => ({ status: 403, html: WALL }),
+    "it meets one that answers like a page": () => ({ html: WALL }),
+    "it meets one known by its title": () => ({ html: page('<script src="/check.js"></script>', "<title>Just a moment...</title>") }),
+    "it meets one known by its text": () => ({ html: WALL.replace("Just a moment...", "alexkim.dev") }),
+    "a script leads it to a bot checkpoint": () => ({ finalUrl: "https://danareyes.dev/", html: WALL }),
+  };
+  for (const [how, draw] of Object.entries(blind)) {
+    // The last title passes the word rules, but not the topic filter: it has no technical word.
+    for (const title of ["Alex Kim", "Full stack developer", "Alex Kim - Portfolio"]) {
+      const r = await runOn({ [HOME]: shell(title) }, draw);
+      assert.equal(r.said, "empty script_page_unread", `${how}: ${title}`);
+      assert.deepEqual(r.row, { status: "dropped", reason: "empty", url: HOME, recheck_at: daysOn(90).toISOString() }, `${how}: ${title}`);
+    }
+    // Any other page keeps the plain fetch's verdict.
+    assert.equal((await runOn({ [HOME]: shell("Alex Kim | Web developer") }, draw)).said, "pending", how);
+    assert.equal((await runOn({ [HOME]: shell("Vite App") }, draw)).said, "empty default_title_js_shell", how);
+    assert.equal((await runOn({ [HOME]: page("We walk in the hills. ".repeat(12), "<title>Alex Kim - Portfolio</title>") }, draw)).said, "not_portfolio no_tech_signal", how);
+  }
+});
+
+test("script pages: a captcha in a contact form, or a loader the page has hidden, is no bot checkpoint", async () => {
+  const site = (body) => shell("Alex Kim | Web developer").replace("</div>", `<h1>Alex Kim</h1><p>I build web apps with React.</p>${body}</div>`);
+  const FORM = "<form><label>Enter the captcha</label><input></form>";
+  const draws = {
+    "a captcha beside an email link": { html: site(`<a href="mailto:alex@alexkim.dev">Email</a>${FORM}`) },
+    "a captcha under a menu": { html: site(`<a href="/work">Work</a> <a href="/about">About</a> <a href="/contact">Contact</a>${FORM}`) },
+    "a hidden loader": { html: site("<div hidden>Just a moment...</div>"), text: "Alex Kim I build web apps with React." },
+  };
+  for (const [what, draw] of Object.entries(draws)) {
+    const r = await runOn({ [HOME]: shell("Alex Kim") }, () => draw);
+    assert.deepEqual([r.said, r.evidence?.rendered], ["pending", true], what);
+  }
+  // A page that asks for a captcha and has neither is one.
+  assert.equal((await runOn({ [HOME]: shell("Alex Kim") }, () => ({ html: site(FORM) }))).said, "empty script_page_unread");
+});
+
+test("script pages: one not seen comes back on its recheck date, three checks in all", async () => {
+  const web = { [HOME]: shell("Alex Kim") };
+  const { db, summary } = await runOn(web);
+  assert.match(markdownSummary(summary), /\| empty \| 1 \|[^]*\| script_page_unread \| 1 \|/);
+  assert.equal((await runOn(web, undefined, { db, now: daysOn(89) })).summary.check.rows, 0);
+  const second = await runOn(web, undefined, { db, now: daysOn(90) });
+  assert.deepEqual([second.said, second.row.recheck_at], ["empty script_page_unread", daysOn(270).toISOString()]);
+  const third = await runOn(web, undefined, { db, now: daysOn(270) });
+  assert.deepEqual([third.said, third.row.reason, third.row.recheck_at], ["empty script_page_unread", "empty", null]);
+  // A browser that does see it on one of those days settles it.
+  const other = await runOn(web);
+  assert.equal((await runOn(web, () => ({ html: drawn("Alex Kim") }), { db: other.db, now: daysOn(90) })).said, "pending");
+});
+
+test("redirect pages: a redirect written in HTML or in a script is followed, and the site it leads to is judged", async () => {
+  const kinds = (to) => ({
+    "a refresh tag": `<title>Redirecting</title><meta http-equiv="refresh" content="0; url=${to}">`,
+    "a refresh tag and a script": `<title>Redirecting...</title><meta http-equiv="refresh" content="0; url=${to}"><script>location = "${to}"</script>`,
+    "a refresh tag, a script and a default title": `<title>Document</title><script src="/x.js"></script><meta http-equiv="refresh" content="0; url=${to}">`,
+    "a script": `<title>Redirecting</title><script>location.replace("${to}")</script>`,
+    "a script and no title": `<script>location.replace("${to}")</script>`,
+  });
+  const OTHER = "https://danareyes.dev/";
+  const LINKEDIN = "https://www.linkedin.com/in/alexkim/";
+  for (const kind of Object.keys(kinds(OTHER))) {
+    const lead = (to, answer, web) => runOn({ [HOME]: page("", kinds(to)[kind]), ...web }, answer);
+    // To another host: the site is kept there, and that address is not asked for first.
+    const other = await lead(OTHER, () => ({ finalUrl: OTHER, html: drawn("Dana Reyes") }));
+    assert.deepEqual([other.said, other.row.url, other.asked.length], ["pending", OTHER, 2], kind);
+    // To another page of the same host.
+    const same = await lead(`${HOME}en/`, () => ({ finalUrl: `${HOME}en/`, html: drawn("Alex Kim") }), { [`${HOME}en`]: drawn("Alex Kim") });
+    assert.deepEqual([same.said, same.row.url, same.asked.length], ["pending", `${HOME}en`, 3], kind);
+    // To a platform: not a site of the person's own, for good, whatever stands there.
+    const platform = await lead(LINKEDIN, () => ({ finalUrl: LINKEDIN, html: WALL }));
+    assert.deepEqual([platform.said, platform.row.recheck_at], ["not_portfolio redirects_to_platform", null], kind);
+    // To an error page: judged by its words, since the renderer gives the first page's status.
+    const error = await lead(OTHER, () => ({ finalUrl: OTHER, html: page("404 There isn't a GitHub Pages site here.", "<title>Site not found</title>") }));
+    assert.equal(error.said, "parked parked_or_error_page", kind);
+    // To an address that does not answer (the browser's own error page), or no browser to follow it: looked at again.
+    const gone = await lead(OTHER, () => ({ finalUrl: "chrome-error://chromewebdata/", html: "<html><head></head><body></body></html>", navError: "net::ERR_NAME_NOT_RESOLVED" }));
+    const unread = await lead(OTHER);
+    for (const r of [gone, unread]) assert.deepEqual([r.said.split(" ")[0], r.row.url, r.row.recheck_at], ["empty", HOME, daysOn(90).toISOString()], kind);
+  }
+});
+
+test("redirect pages: one that leads to a site with a row of its own is a duplicate of it", async () => {
+  const DANA = "https://danareyes.dev/";
+  const ABOUT = `${DANA}about`;
+  const web = { [HOME]: shell("Alex Kim"), [DANA]: drawn("Dana Reyes"), [ABOUT]: drawn("Dana Reyes") };
+  const fetchPage = async (u) => new Response(web[u] ?? "", { status: web[u] ? 200 : 404, headers: { "content-type": "text/html" } });
+  const renderPage = async () => ({ status: 200, finalUrl: DANA, html: web[DANA] });
+  const db = await fresh();
+  for (const [i, url] of [DANA, HOME, ABOUT].entries()) await addFound(db, [{ url, source: "is-a-dev" }], { now: daysOn(i - 3) });
+  await runDiscovery({ db, io: { fetchPage, renderPage }, caps: discoveryCaps(""), sources: [], now: NOW, log: () => {} });
+  const { rows } = await db.execute("SELECT url, status, reason FROM discovery_sites");
+  const said = Object.fromEntries(rows.map((r) => [r.url, r.reason ?? r.status]));
+  assert.deepEqual(said, { [HOME]: "duplicate", [DANA]: "pending", [ABOUT]: "duplicate" });
+});
+
+test("addresses: one a script put in the browser's bar counts on the same host only when the server has it", async () => {
+  const SHELL = shell("Alex Kim | Web developer");
+  const PAGES = "https://alexkim.github.io/";
+  // The browser's address, what the server says there, the address kept, and the plain requests: robots.txt, the page and, at most, that address.
+  const cases = {
+    "a router's address the server does not have": [`${HOME}home`, 404, HOME, 3],
+    "an address it refuses": [`${HOME}home`, 403, HOME, 3],
+    "an address it fails on": [`${HOME}home`, 500, HOME, 3],
+    "an address it does not answer": [`${HOME}home`, new Error("fetch failed"), HOME, 3],
+    "a router's address with www": ["https://www.alexkim.dev/home", 404, HOME, 3],
+    "an address it sends back to the home page": [`${HOME}home`, { from: HOME, html: SHELL }, HOME, 3],
+    "a page it has": [`${HOME}en`, SHELL, `${HOME}en`, 3],
+    "a page it has, asked for as a row spells it": [`${HOME}en/?from=home#top`, { from: `${HOME}en/`, html: SHELL }, `${HOME}en`, 3],
+    "a page it has, answered as index.html": [`${HOME}en/`, { from: `${HOME}en/index.html`, html: SHELL }, `${HOME}en`, 3],
+    // A project page is a site of its own (known.mjs), so it takes a clear no to say that it is not the one shown.
+    "a project page": [`${PAGES}portfolio/`, { from: `${PAGES}portfolio/`, html: SHELL }, `${PAGES}portfolio`, 3],
+    "a project page it is too busy to show": [`${PAGES}portfolio/`, 429, `${PAGES}portfolio`, 3],
+    "a project page it fails on": [`${PAGES}portfolio/`, 503, `${PAGES}portfolio`, 3],
+    "a project page it does not answer": [`${PAGES}portfolio/`, new Error("fetch failed"), `${PAGES}portfolio`, 3],
+    "a project page it does not have": [`${PAGES}home`, 404, PAGES, 3],
+    "the same page with a hash": [`${HOME}#/home`, 404, HOME, 2],
+    "the same page with a query": [`${HOME}?lang=en`, 404, HOME, 2],
+    "the same page as index.html": [`${HOME}index.html`, 404, HOME, 2],
+    "the same page with www": ["https://www.alexkim.dev/", 404, HOME, 2],
+    "another host": ["https://danareyes.dev/home", 404, "https://danareyes.dev/home", 2],
+  };
+  for (const [what, [address, says, kept, requests]] of Object.entries(cases)) {
+    const url = address.startsWith(PAGES) ? PAGES : HOME;
+    const asks = normalizeCandidate(address).url;
+    const r = await runOn({ [asks]: says, [url]: SHELL }, () => ({ finalUrl: address, html: drawn("Alex Kim") }), { url });
+    assert.deepEqual([r.said, r.row.url], ["pending", kept], what);
+    assert.deepEqual(r.asked, [`${url}robots.txt`, url, asks].slice(0, requests), what);
+    // Asked as the page was: the same headers, and a time limit.
+    assert.deepEqual(r.inits[requests - 1].headers, r.inits[1].headers, what);
+    assert.ok(r.inits[requests - 1].signal instanceof AbortSignal, what);
+    // A limit of its own: the page's own is over before the browser is done.
+    if (requests === 3) assert.notEqual(r.inits[2].signal, r.inits[1].signal, what);
+    // The listing rule reads the address too (confidence.mjs): the evidence names the one kept.
+    assert.equal(normalizeCandidate(r.evidence.finalUrl).url, kept, what);
+  }
+  // Where the server's own redirect came first, the address it led to is the one to fall back on.
+  const moved = await runOn({ [HOME]: { from: `${HOME}en`, html: SHELL } }, () => ({ finalUrl: `${HOME}en/home`, html: drawn("Alex Kim") }));
+  assert.deepEqual([moved.row.url, moved.asked.at(-1)], [`${HOME}en`, `${HOME}en/home`]);
+});
+
+test("the browser: a page that takes too long is given up on, and the next one is opened", async () => {
+  const { cappedRenderer } = await import("../pipeline/discovery/run.mjs");
+  const DANA = "https://danareyes.dev/";
+  const render = (u) => (u === HOME ? new Promise(() => {}) : Promise.resolve({ status: 200, finalUrl: u, html: drawn("Dana Reyes") }));
+  const browser = cappedRenderer(5, () => ({ render, close: async () => {} }), 20);
+  await assert.rejects(browser.renderPage(HOME), /took over 20 ms/);
+  const hangs = await runOn({ [HOME]: shell("Alex Kim | Web developer") }, browser.renderPage);
+  const draws = await runOn({ [DANA]: shell("Dana Reyes | Web developer") }, browser.renderPage, { url: DANA });
+  assert.deepEqual([hangs.said, hangs.evidence.rendered], ["pending", undefined]);
+  assert.deepEqual([draws.said, draws.evidence.rendered], ["pending", true]);
+  // A page given up on was opened all the same.
+  assert.equal(browser.count(), 3);
+});
+
+test("the browser: a page gets 60 seconds, more than the renderer's own limits add up to", async (t) => {
+  const { cappedRenderer } = await import("../pipeline/discovery/run.mjs");
+  const { SETTLE_THIN_MAX_MS } = await import("../pipeline/render.mjs");
+  assert.ok(20000 + 1000 + 6000 + SETTLE_THIN_MAX_MS < 60000);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let over = "";
+  cappedRenderer(1, () => ({ render: () => new Promise(() => {}) })).renderPage(HOME).catch((e) => (over = e.message));
+  for (const [ms, says] of [[59999, ""], [1, "the page took over 60000 ms"]]) {
+    t.mock.timers.tick(ms);
+    await new Promise((done) => setImmediate(done));
+    assert.equal(over, says);
+  }
+});
+
+test("the browser: the address it ends on is the one whose page it read, however slowly that answers", async () => {
+  const { createRenderer } = await import("../pipeline/render.mjs");
+  const DANA = "https://danareyes.dev/";
+  // The redirect is still under way when the reading starts: that waits for the page it leads to.
+  let at = HOME;
+  const tab = {
+    goto: async () => ({ status: () => 200 }),
+    waitForLoadState: async () => {},
+    url: () => at,
+    title: async () => (at === DANA ? "Dana Reyes" : `Loading ${DANA}`),
+    evaluate: async (read) => (read.name === "readRenderedPage" ? ((at = DANA), { text: "Dana Reyes", media: false, html: drawn("Dana Reyes") }) : null),
+  };
+  const launch = async () => ({ version: () => "158.0", newContext: async () => ({ newPage: async () => tab, close: async () => {} }), close: async () => {} });
+  const r = await createRenderer({ launch }).render(HOME);
+  assert.deepEqual([r.finalUrl, r.title, r.text], [DANA, "Dana Reyes", "Dana Reyes"]);
+});
+
 test("caps: DISCOVERY_CAPS overrides the defaults, junk is ignored", () => {
   assert.equal(discoveryCaps("").found, 600);
+  assert.equal(discoveryCaps("").render, 200);
   assert.equal(discoveryCaps('{"found": 10, "recheck": -3, "x": 5}').found, 10);
   assert.equal(discoveryCaps('{"recheck": -3}').recheck, 0);
   // The removed AI screen's cap, still in an old DISCOVERY_CAPS, is ignored.
