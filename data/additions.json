@@ -6448,5 +6448,140 @@
     "url": "https://www.seniordevelopermnelisi.com",
     "source": "left_community_list",
     "left_on": "2026-12-27"
+  },
+  {
+    "name": "Abdul Momin",
+    "url": "https://abdulmomin.dev",
+    "tagline": "Software Engineer | Full Stack Engineer",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Abdul Samad",
+    "url": "https://samadd.vercel.app",
+    "tagline": "Software Developer",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Akhileswar Kamale",
+    "url": "https://akhileswar6.github.io/Portfolio/",
+    "tagline": "Full Stack Developer",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Anshul Chauhan",
+    "url": "https://anshulchauhan.dev",
+    "tagline": "Full Stack Developer | Ios-Style Portfolio",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Avisek Ray",
+    "url": "https://avisek.codeltix.com",
+    "tagline": "Full Stack Developer",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Badhon Ai",
+    "url": "https://www.badhon.online",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Chuckz Okoye",
+    "url": "https://chuckzokoye.com",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Franck Galliod",
+    "url": "https://www.franckwebpro.com",
+    "tagline": "Full Stack & Webflow Developer",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Gianluca Fiore",
+    "url": "http://gianlucafiore.it",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Katey Philip",
+    "url": "https://portfolio-katey.vercel.app",
+    "tagline": "Frontend Developer",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Loc Le",
+    "url": "https://looc.dev",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Mukesh",
+    "url": "https://themukesh.com",
+    "tagline": "Java,React, next.js, Full Stack Developer",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Nikhil Kumar",
+    "url": "https://routesguard.lovable.app/r/portfolio",
+    "tagline": "Full Stack Developer | Backend Developer",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Nitish",
+    "url": "https://nitishkr.fun",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Pahasara Ridmaka",
+    "url": "https://pahasara.me",
+    "tagline": "Aspiring Data Engineer",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Pranava Jayanthi Krishna",
+    "url": "https://pranavajk.com",
+    "tagline": "Senior Software Engineer | AI Engineering",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Sahil Md",
+    "url": "https://macios.vercel.app",
+    "tagline": "Full Stack Software Engineer | Specialist in AI Integration & Software Development | Freelancer",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Valentin Lefrançois",
+    "url": "https://valentinlefrancois.dev",
+    "tagline": "Senior Full Stack Engineer",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Vojtěch Klepáček",
+    "url": "https://klepacek.xyz",
+    "tagline": "Full Stack Developer",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
+  },
+  {
+    "name": "Yogender",
+    "url": "https://Yogender.me",
+    "tagline": "AI Systems & Full Stack Developer",
+    "source": "left_community_list",
+    "left_on": "2026-12-28"
   }
 ]
