@@ -337,6 +337,7 @@ test("a site added through the tools and not in the face-offs shows \"?\", as to
   assert.ok(main.includes("Its code score comes with its first measure; a person then looks at it before it gets a rank."));
   // Its steps: checked, then tonight's capture, then the face-offs; and who can see the page.
   assert.ok(main.includes('data-added-stage="waiting"') && main.includes("Waiting to be measured"), "its capture is waiting");
+  assert.ok(main.includes("Its first checks ran when it was added."), "no result of them is saved, so none is named");
   assert.ok(main.includes("anyone with the link can open it"), "unlisted, not private");
   assert.ok(!main.includes("votes so far") && !main.includes(">ELO<"), "no ELO for a site not in the face-offs");
   // Nothing measured: no report and no table of contents, but the share cards and Claim.
@@ -350,6 +351,7 @@ test("an added site with its checks saved and no capture yet shows its code scor
   assert.equal(res.status, 200);
   const main = mainOf(html);
   assert.ok(main.includes('data-added-stage="waiting"'));
+  assert.ok(main.includes("Speed on a phone and a laptop, last on 23 Nov 2026."), "the checks that have a result, and no other");
   assert.ok(main.includes("data-code-estimate") && main.includes("Estimated code score"), "labelled an estimate");
   assert.ok(main.includes("An estimate: the checks that need the browser visit count at the typical value"));
   assert.ok(main.includes("It gets a rank only after a person has looked at it, starting where its code score puts it."));

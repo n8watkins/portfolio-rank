@@ -204,7 +204,7 @@ export const loadNextProfile = cache(async (url: string, includeHidden: boolean 
       : null;
 
   const ladder = t?.shown ? TIER_LADDER.find((x) => x.tier === t.shown) : null;
-  const checkedAt = Math.max(0, ...[p.saved.quick?.at, inspect.at, psi.at].map((n) => (Number.isFinite(n) ? Number(n) : 0)));
+  const goodAt = (r: { ok?: unknown; at: number } | null) => (r?.ok ? r.at : null);
   const hasCapture = Boolean(row?.shot_key && String(row.status ?? "") === "live");
   // A site we took off the lists is refused by /add, and no list update brings it: neither is said of it.
   const forAdd = p.forAdd !== "added" && !p.listed && exclusionFor(url) ? "taken_off" : (p.forAdd ?? undefined);
@@ -215,7 +215,13 @@ export const loadNextProfile = cache(async (url: string, includeHidden: boolean 
     failedUntil: row && String(row.status ?? "") !== "live" && row.retry_at != null ? String(row.retry_at) : null,
     review,
     addedAt: p.addedAt,
-    checkedAt: checkedAt || null,
+    checkedAt: {
+      quick: goodAt(p.saved.quick),
+      share: goodAt(p.saved.share),
+      inspect: ins ? inspect.at : null,
+      mobile: goodAt(p.saved.mobile),
+      desktop: goodAt(p.saved.desktop),
+    },
   });
   return {
     p,

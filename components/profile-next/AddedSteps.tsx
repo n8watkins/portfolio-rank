@@ -44,9 +44,7 @@ function stepsOf(s: AddedState): Step[] {
   return [
     {
       title: "Checked",
-      text: s.checkedOn
-        ? `Speed on a phone and a laptop, the link preview and the basics, on ${s.checkedOn}.`
-        : "Speed on a phone and a laptop, the link preview and the basics.",
+      text: s.checked ? `${s.checked}, last on ${s.checkedOn}.` : "Its first checks ran when it was added.",
       state: "done",
     },
     measureStep(s),

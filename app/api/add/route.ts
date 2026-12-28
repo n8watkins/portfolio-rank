@@ -49,7 +49,7 @@ import { RUBRIC_VERSION } from "@/pipeline/rubric.mjs";
 //
 // Lighthouse runs while the visitor waits (about a minute): Workers can't
 // finish it in the background after answering. Past the day's speed checks
-// it is skipped and the profile says so.
+// it is skipped, and the profile names only the checks that have a result.
 //
 // Measurement (lib/events): an address that gets this far records
 // grade_started, then grade_completed when its checks come back or

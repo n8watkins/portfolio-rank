@@ -291,9 +291,9 @@ test("the daily Lighthouse refresh measures added sites (without the list-only p
 });
 
 test("the profile's steps: waiting, a failed capture with its retry date, then measured and the owner's answer", () => {
-  assert.equal(addedState({ listed: true, captured: true, addedAt: null, checkedAt: null }), null);
-  const base = { listed: false, addedAt: "2026-12-12T09:00:00.000Z", checkedAt: Date.UTC(2026, 11, 12, 9, 1) };
-  assert.deepEqual(addedState({ ...base, captured: false }), { stage: "waiting", review: null, addedOn: "12 Dec 2026", checkedOn: "12 Dec 2026", retryOn: null });
+  assert.equal(addedState({ listed: true, captured: true, addedAt: null, checkedAt: {} }), null);
+  const base = { listed: false, addedAt: "2026-12-12T09:00:00.000Z", checkedAt: { quick: Date.UTC(2026, 11, 12, 9, 1) } };
+  assert.deepEqual(addedState({ ...base, captured: false }), { stage: "waiting", review: null, addedOn: "12 Dec 2026", checked: "The basics", checkedOn: "12 Dec 2026", retryOn: null });
   assert.equal(addedState({ ...base, captured: false, failedUntil: "2026-12-14 03:00:00" }).retryOn, "14 Dec 2026");
   assert.equal(addedState({ ...base, captured: true }).review, "waiting");
   assert.equal(addedState({ ...base, captured: true, review: "declined" }).review, "declined");
@@ -303,13 +303,28 @@ test("the profile's steps: waiting, a failed capture with its retry date, then m
   assert.equal(addedState({ ...retrying, review: "approved" }).stage, "retrying");
 });
 
+test("the profile's first step names the checks that have a result, and the day of the newest", () => {
+  const of = (checkedAt) => {
+    const { checked, checkedOn } = addedState({ listed: false, captured: false, addedAt: "2026-12-12T09:00:00.000Z", checkedAt });
+    return [checked, checkedOn];
+  };
+  const [first, later] = [Date.UTC(2026, 11, 12, 9, 1), Date.UTC(2026, 11, 14, 9, 30)];
+  assert.deepEqual(of({ quick: first, share: first, inspect: first, mobile: later, desktop: later }), ["The basics, the link preview and speed on a phone and a laptop", "14 Dec 2026"], "the daily refresh measures its speed again");
+  assert.deepEqual(of({ quick: first, share: first, inspect: first, mobile: null, desktop: null }), ["The basics and the link preview", "12 Dec 2026"], "added past the day's speed checks");
+  // Added by one free tool: that check alone.
+  assert.deepEqual(of({ share: first }), ["The link preview", "12 Dec 2026"]);
+  assert.deepEqual(of({ desktop: later }), ["Speed on a laptop", "14 Dec 2026"]);
+  assert.deepEqual(of({ share: null, mobile: later }), ["Speed on a phone", "14 Dec 2026"]);
+  assert.deepEqual(of({ quick: null }), [null, null], "no result is saved");
+});
+
 test("the profile of a site nobody added: no day it was added, no capture to come, checked only when checks are saved", () => {
-  const base = { listed: false, captured: false, addedAt: null, checkedAt: null };
+  const base = { listed: false, captured: false, addedAt: null, checkedAt: {} };
   for (const forAdd of ["not_added", "joining", "left_off", "taken_off"]) {
     const none = { stage: forAdd, review: null, addedOn: null, checkedOn: null, retryOn: null, measured: false };
     assert.deepEqual(addedState({ ...base, forAdd }), none);
     assert.deepEqual(addedState({ ...base, forAdd, failedUntil: "2026-12-14 03:00:00" }), none, "no retry is promised");
-    assert.deepEqual(addedState({ ...base, forAdd, captured: true, checkedAt: Date.UTC(2026, 11, 12, 9, 1) }), { ...none, checkedOn: "12 Dec 2026", measured: true });
+    assert.deepEqual(addedState({ ...base, forAdd, captured: true, checkedAt: { mobile: Date.UTC(2026, 11, 12, 9, 1) } }), { ...none, checkedOn: "12 Dec 2026", measured: true });
   }
   assert.equal(addedState({ ...base, listed: true, forAdd: "joining" }), null, "on the list");
 });

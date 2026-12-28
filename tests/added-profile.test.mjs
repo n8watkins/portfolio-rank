@@ -81,9 +81,9 @@ async function put(url, { status, reason = null, source = "github", by = null, r
     args: [url, review, SEEN],
   });
 }
-/** A saved Lighthouse result, as a check stores it. */
-const check = (url) =>
-  db().execute({ sql: "INSERT INTO cache (k, v, at) VALUES (?, ?, ?)", args: [`psi:${url}`, JSON.stringify({ ok: true, strategy: "mobile", scores: { performance: 77 } }), Date.UTC(2026, 11, 12)] });
+/** A saved Lighthouse result, as a check stores it; `kind` and `day` for another check's and another day's. */
+const check = (url, kind = "psi", day = 12, ok = true) =>
+  db().execute({ sql: "INSERT INTO cache (k, v, at) VALUES (?, ?, ?)", args: [`${kind}:${url}`, JSON.stringify({ ok, strategy: "mobile", scores: { performance: 77 } }), Date.UTC(2026, 11, day)] });
 const nobody = (stage) => ({ stage, review: null, addedOn: null, checkedOn: null, retryOn: null, measured: false });
 
 test("a site nobody added has no day it was added and no capture to come; one on its way or ruled out says that", async () => {
@@ -126,8 +126,24 @@ test("once someone adds the site, its profile has the day it was added and tonig
   assert.equal((await loadNextProfile(url)).added.stage, "not_added");
   await addPending(db(), { url, source: "tools", now: new Date("2026-12-13T10:00:00Z") });
   const d = await loadNextProfile(url);
-  assert.deepEqual(d.added, { stage: "waiting", review: null, addedOn: "13 Dec 2026", checkedOn: null, retryOn: null });
+  assert.deepEqual(d.added, { stage: "waiting", review: null, addedOn: "13 Dec 2026", checked: null, checkedOn: null, retryOn: null });
   assert.equal(d.p.addedAt, "2026-12-13T10:00:00.000Z");
+});
+
+test("an added site's profile names only the checks that have a good result, whichever they are", async () => {
+  const url = "https://alexkim.example/";
+  await addPending(db(), { url, source: "tools", now: new Date("2026-12-13T10:00:00Z") });
+  const says = async () => {
+    const { checked, checkedOn } = (await loadNextProfile(url)).added;
+    return [checked, checkedOn];
+  };
+  await check(url, "share", 13);
+  assert.deepEqual(await says(), ["The link preview", "13 Dec 2026"], "added by the share preview tool");
+  await check(url, "psi", 15, false);
+  assert.deepEqual(await says(), ["The link preview", "13 Dec 2026"], "a speed check that failed measured nothing");
+  await check(url, "psi-desktop", 16);
+  await check("alexkim.example", "grader:quick", 14);
+  assert.deepEqual(await says(), ["The basics, the link preview and speed on a laptop", "16 Dec 2026"]);
 });
 
 test("a site taken off the lists is not offered to be added; one known only by an old grade was never added; a listed one has none of this", async () => {
