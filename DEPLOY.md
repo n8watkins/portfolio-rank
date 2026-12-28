@@ -38,6 +38,7 @@ There is no staging site (removed 2026-11-22, [docs/DECISIONS.md](docs/DECISIONS
 - **Sentry source maps:** add the `SENTRY_AUTH_TOKEN` secret (a Sentry auth token with project release access) and the `SENTRY_ORG` and `SENTRY_PROJECT` repository variables.
   The deploy then builds browser source maps, uploads them for the release (the commit SHA) and deletes them before publishing; without those settings it skips the step.
 - **ISR:** the home page (`revalidate = 300`) is cached in the `portfolio-rank-opennext-cache` R2 bucket, and a Durable Object queue deduplicates its background re-renders.
+  A profile page is kept in the same bucket, one copy per site under the site's own name, so whatever changes a profile can drop that copy (`worker/app-cache.ts`, `lib/edge-purge.ts`).
   OpenNext keeps each build's entries under `incremental-cache/<build id>/` and a Worker reads only its own build's folder, so after the smoke check the deploy removes every build folder but the newest two (`scripts/prune-build-cache.mjs`).
   It is not an R2 lifecycle rule because the live build's prerendered entries are written once, at deploy, and an age rule would expire them after enough days without a deploy.
   A rollback with `wrangler rollback` to a version older than the previous one finds no cache, so its first requests render the pages again.
