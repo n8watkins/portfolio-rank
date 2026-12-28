@@ -724,6 +724,23 @@ test("the browser: a page that never answers is given up on, and the run goes on
   assert.deepEqual([draws.said, draws.evidence.rendered], ["pending", true]);
 });
 
+test("the browser: the address it ends on is the one whose page it read, however slowly that answers", async () => {
+  const { createRenderer } = await import("../pipeline/render.mjs");
+  const DANA = "https://danareyes.dev/";
+  // The redirect is still under way when the reading starts: that waits for the page it leads to.
+  let at = HOME;
+  const tab = {
+    goto: async () => ({ status: () => 200 }),
+    waitForLoadState: async () => {},
+    url: () => at,
+    title: async () => (at === DANA ? "Dana Reyes" : `Loading ${DANA}`),
+    evaluate: async (read) => (read.name === "readRenderedPage" ? ((at = DANA), { text: "Dana Reyes", media: false, html: drawn("Dana Reyes") }) : null),
+  };
+  const launch = async () => ({ version: () => "158.0", newContext: async () => ({ newPage: async () => tab, close: async () => {} }), close: async () => {} });
+  const r = await createRenderer({ launch }).render(HOME);
+  assert.deepEqual([r.finalUrl, r.title, r.text], [DANA, "Dana Reyes", "Dana Reyes"]);
+});
+
 test("caps: DISCOVERY_CAPS overrides the defaults, junk is ignored", () => {
   assert.equal(discoveryCaps("").found, 600);
   assert.equal(discoveryCaps("").render, 200);
