@@ -32,7 +32,7 @@ The grader hand-off this replaced (2026-12-13) never ran in production; its `que
 Owner, 2026-12-13: "discovery should just be automatic unless there's a question that it's a portfolio, which you can have some condition for; then it goes to me for review."
 The condition is code, in `pipeline/discovery/confidence.mjs`, with its thresholds as named constants (no AI decides).
 
-- **Clearly a portfolio** when the page has all four of: a person's name (`pageOwner` in `check.mjs`: from the title, the main heading or an introduction such as "Hi, I'm Jane"; two capitalised words found only in the page's text are usually its menu and count only when the address has them), a role or technical words (`MIN_ROLE_WORDS`), work shown (at least `MIN_WORK_LINKS` project, demo or work link, a projects or work heading, or a resume), and a way to contact (an email link, a contact page or form, LinkedIn, a booking link, or contact words).
+- **Clearly a portfolio** when the page has all four of: a person's name (see "How a name is read"), a role or technical words (`MIN_ROLE_WORDS`), work shown (at least `MIN_WORK_LINKS` project, demo or work link, a projects or work heading, or a resume), and a way to contact (an email link, a contact page or form, LinkedIn, a booking link, or contact words).
   And none of: product, company or school words, a blog title, one project's page (`/projects/<name>`), a demo or template's own page, an unclear field (`other`), or a thin page (fewer than `MIN_TEXT_CHARS` characters of text, or a page built only by scripts).
   A page the rule could not read (a bot checkpoint, or a language it cannot read) is never clear: it always goes to the owner.
   The site becomes `approved`, decided by `rule:discovery-clear`.
@@ -122,6 +122,38 @@ The owner's rules of 2026-12-13, all in code (no AI decides):
 
 The notes are kept on the site's seen-set row (`notes`, JSON) while the site is waiting, cleared or listed, and cleared when it is dropped.
 They are private: nothing public shows them yet.
+
+### How a name is read
+
+The name becomes the title of the list entry when a site is approved, so a wrong name is worse than none.
+A page whose name is not sure is read as having none, and its site goes to the owner's review ("no person's name").
+`pageOwner` in `pipeline/discovery/name.mjs` reads it by code from the title, the preview title, the headings, the first words, the description, the address and the copyright line.
+
+- **What can be a name:** two to five words with a capital, such as "Mira Tanaka" or "Ana de la Cruz Rojas", with their hyphens, apostrophes, accents and initials, or two to four Chinese or Korean characters on their own.
+  A word that is a role, a subject, a technology, or part of a page or a slogan is never part of one, in English and in the common languages ("Theme Maker", "Marine Geology", "Privacy Policy", "Meine Projekte").
+  Some of those words are names as well ("Dev", "Will", "Grant") and count beside a word that is only a name.
+- **What is taken off first:** a greeting or an introduction ("Hi, I'm", "Ich bin"), "portfolio" and words like it, also in front ("Portafolio Profesional de"), what the page is to its owner ("Nilo's Corner"), the ending of an address ("Nilo.dev"), and a nickname in quotes or brackets.
+- **One place is enough** for an introduction in a heading or the first words ("Hi, I'm Mira", and the same in about twenty other languages), where the name ends with its line, and for a full name the title starts with ("Mira Tanaka | Maps").
+  When the title's name could be a product or a slogan (four words or more, one word and initials, four Chinese characters, or a word with another meaning), the title has to say a role or "portfolio" too.
+  One that starts like a phrase ("Meet Tanaka", "My Tanaka") needs an introduction, the address or the copyright line.
+- **The main heading** is enough when the title names nobody ("Portfolio", "Software Engineer in Porto", "Vite App") or only one word beside a role ("Lantern | Portfolio"), when the address has a word of the name with four letters or more, or when the description or the end of the page repeats it.
+- **Anywhere else a second place has to give the name too:** an introduction, the other one of title and heading, the address or the copyright line.
+  That goes for a later part of the title, which a description with the name backs as well when the title says a role, and for a name among other words.
+  In the page's first words only the address counts, because two capitalised words there are usually the menu.
+- **One word** ("Nilo") counts when the page introduces its owner by it, or when the title says a role, "portfolio" or whose page it is and the address has the word.
+  As the title's first word it can be in the description, the copyright line or the end of the page instead.
+  When the description starts with a full name that begins with the word, or a heading is one, that is the name.
+- **Small letters and digits** ("mira tanaka", "nilo04") count only when the address has them, and the name is kept with capitals.
+- **Two names:** a full name the page introduces its owner by beats one in the title that nothing else repeats ("Copper Lantern | Web apps").
+  If the title says a role as well, a third place decides between the two, or the page has no name.
+
+A looser reading, `namesSomeone`, only helps decide which pages are kept.
+It takes two capitalised words in the title or the main heading, one word at the start of a title with a role or "portfolio" ("Nilo | Engineer"), or one after an introduction ("Hi, I'm Nilo").
+A page where it sees a name and `pageOwner` is not sure of one (`nameUnsure`) is not dropped for having no person, and is never clear by itself.
+
+On the 443 pages of the is-a.dev sample of 2026-12-24, 21 of the 213 that passed had a wrong name before these rules.
+With them 19 of the 21 are right and two are empty, and no page lost a right name.
+A site that was checked before them keeps the name it has until it is checked again: set its row back to `found` for that (not one added through `/add`, which has its own path).
 
 ## Sources
 

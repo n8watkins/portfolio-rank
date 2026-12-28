@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.36.1 - 2026-12-27
+
+### Fixed
+
+- A few portfolios that never got a screenshot, because our nightly check misread them, now get one.
+- Ticking Cloudflare's box no longer loses your vote, sign-in link or newsletter sign-up, the sign-in window fits a phone held sideways, and it says that GitHub shares your email addresses too.
+
 ## 0.36.0 - 2026-12-25
 
 ### Fixed

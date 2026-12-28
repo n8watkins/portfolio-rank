@@ -4,7 +4,8 @@
 // marketing, and a bot checkpoint. Offline: pages are built in the test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkpointEvidence, evidenceOf, judgePage, parsePage, personName } from "../pipeline/discovery/check.mjs";
+import { checkpointEvidence, evidenceOf, judgePage, parsePage } from "../pipeline/discovery/check.mjs";
+import { personName } from "../pipeline/discovery/name.mjs";
 import { filterPage } from "../pipeline/discovery/filter.mjs";
 import { confidence, signalsOf, unsureText } from "../pipeline/discovery/confidence.mjs";
 
