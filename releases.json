@@ -4,6 +4,42 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.36.1",
+      "tag": "v0.36.1",
+      "date": "2026-12-27",
+      "time": "2026-12-28T07:47:12Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.36.1",
+      "previous": "v0.36.0",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": null,
+          "text": "A few portfolios that never got a screenshot, because our nightly check misread them, now get one.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "d7bf9eddafd96f2b31d0628f90aded5cb532c2d7",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/d7bf9eddafd96f2b31d0628f90aded5cb532c2d7"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": null,
+          "text": "Ticking Cloudflare's box no longer loses your vote, sign-in link or newsletter sign-up, the sign-in window fits a phone held sideways, and it says that GitHub shares your email addresses too.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "7d9d12f0333c28e4746a07de74094e6a1ecd5805",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/7d9d12f0333c28e4746a07de74094e6a1ecd5805"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.36.0",
       "tag": "v0.36.0",
       "date": "2026-12-25",
