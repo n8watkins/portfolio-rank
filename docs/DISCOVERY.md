@@ -100,7 +100,7 @@ The owner's rules of 2026-12-13, all in code (no AI decides):
   When the plain fetch sees almost nothing (under 600 characters, an empty app shell, or a default title over little text), the page is opened once more in a real browser (Chromium, through the nightly capture's renderer in `pipeline/render.mjs`) and judged on what it draws.
   A page the word rules would drop (`no_portfolio_words`, `no_person_signal`) is opened too when it has a script and under 200 characters of text, because the plain fetch read little more than its title.
   What the browser draws decides: a page that is not a portfolio then is dropped for good.
-  At most `render` pages a run are opened, and each is given up on after 60 seconds.
+  At most `render` pages a run are opened, and one that takes longer than 60 seconds is given up on.
   When no browser saw a page that scripts draw (the run's pages are used up, no browser, an error, a bot checkpoint the plain fetch did not meet), or it drew nothing at all, neither the word rules nor the topic filter drops it for good on its title: it is dropped as `empty` (`script_page_unread`) and looked at again.
   Every other page no browser saw keeps the plain fetch's verdict.
   A redirect written in the page (a refresh tag or a script) is followed the same way, and the page it ends on is judged: a site is kept at that address, a platform such as LinkedIn is dropped for good, and an address the browser cannot open is `empty` (one that only keeps it waiting counts as not seen, as above).
