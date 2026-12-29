@@ -77,6 +77,18 @@ Done when the owner has agreed to that preview and a fixed test site has moved t
 Code review and automatic tests are done.
 Nobody has yet judged the advice itself on several real people, on a phone, on the live site.
 
+The owner decided on 2026-12-29 that the audit runs on Sonnet, to keep its cost down.
+The code still uses Fable, so this change comes before the review:
+
+- `lib/presence/audit/ai.mjs`: set `AUDIT_MODEL` to `claude-sonnet-5-6` and give that model its line in `PRICES`.
+  A model without a price there is counted at the most it can cost.
+  Check the fallback for declined questions as well, because Sonnet falls back to other models than Fable does.
+- `lib/presence/audit/budget.mjs`: lower the limits to match.
+- `docs/PRESENCE-AUDIT.md`: the model and the limits.
+
+No audit has been run on Sonnet yet.
+Lay the first one beside the recorded Fable audit of the same person, and show the owner both if it is clearly worse.
+
 1. Advice: five real portfolios of different kinds, with their owners' agreement.
    Two reviewers who did not build it mark every finding right, wrong or useless.
    It passes with at most 1 in 10 wrong and nothing invented about a person.
