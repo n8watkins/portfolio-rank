@@ -162,6 +162,31 @@ Googlebot normally stays far below 10 requests a second per IP, but it fetches a
 A block answers 429, which Google reads as "slow down" and which lowers its crawl rate for days.
 The risk is small but real, and the rule can exclude verified bots: on the Free plan, rate-limit expressions may use the Verified Bot field (`cf.client.bot`).
 
+### The flood rule today (zone portfoliorank.dev, changed 2026-12-30)
+
+Still 100 requests in 10 seconds from one address, then a block of 10 seconds, but these no longer count:
+
+- the app's own files (`/_next/`) and the health address (`/healthz`);
+- verified bots;
+- stored pictures, since 2026-12-30: site icons (`/favicon/`), screenshots (`/shots/`) and blog pictures (`/blog/media/`).
+
+Why: each press on "Show more" in Browse loads 18 site icons and nothing else, so six quick presses blocked a visitor, and people who share an address shared that limit.
+The expression:
+
+`not starts_with(http.request.uri.path, "/_next/") and not starts_with(http.request.uri.path, "/healthz") and not starts_with(http.request.uri.path, "/shots/") and not starts_with(http.request.uri.path, "/favicon/") and not starts_with(http.request.uri.path, "/blog/media/") and not cf.client.bot`
+
+Checked on the live site the same day, from one address:
+
+| Test | Result |
+| --- | --- |
+| 20 presses on "Show more" in 8 seconds, then a tap on a card, at phone size | about 400 requests, none blocked |
+| 270 quick requests for `/api/likes` | blocked from the 106th on |
+| 270 quick requests for `/privacy` | blocked from the 112th on |
+| 300 quick requests for one site icon | none blocked |
+
+`/robots.txt` is not stopped either, however fast it is asked for; it is a tiny file, so that is left as it is.
+To go back, take the three picture lines out of the expression.
+
 ## 3. Strategy
 
 ### Principles
