@@ -677,7 +677,7 @@ Off until the first release with #470 in it (v0.36.1 does not have it): checking
    A site found at several addresses is kept once, at the one nearest its home page.
    When that one is found in a later run, both wait and the listing takes it, unless the other is on the list already.
    "Projects", "Contact" and "Résumé" are read in the common languages; a page in Spanish, Portuguese and the other languages the word lists cover is judged like an English one, so local businesses drop, and a page in any other language with a person's name in its title goes to the owner.
-   Off until the release after v0.36.0: the browser also opens a page drawn by scripts that would drop on little more than its title, at most 200 pages a run instead of 150, and one it did not see is looked at again later.
+   Off until the release after v0.36.1: the browser also opens a page drawn by scripts that would drop on little more than its title, at most 200 pages a run instead of 150, and one it did not see is looked at again later.
    A company page with no person's name and a template's demo are dropped; a page behind a bot checkpoint goes to the owner.
    A page not in English, or built from a template, is kept with a note (its language and whether it links an English version; the template), not dropped.
    Every site checked is remembered in the seen-set (`discovery_sites`), so no source brings it back and it is never fetched twice, except the dead, empty, parked and blocked ones, looked at again after 30 to 180 days.

@@ -69,16 +69,30 @@ export const DEFAULT_CAPS = {
   reviewWaiting: REVIEW_WAITING_MAX,
 };
 
-/** `promise`, or a rejection once `ms` have passed. */
-const within = (promise, ms, what) => {
+/** What `work(signal)` answers, or a rejection once `ms` have passed: `signal` is then aborted, so the work ends too. */
+const within = async (work, ms, what) => {
+  const over = new AbortController();
   let timer;
-  return Promise.race([promise, new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`${what} took over ${ms} ms`)), ms)))]).finally(() => clearTimeout(timer));
+  try {
+    return await Promise.race([
+      work(over.signal),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          over.abort(new Error(`${what} took over ${ms} ms`));
+          reject(over.signal.reason);
+        }, ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 };
 
 /**
  * A real browser for the pages a plain fetch could not read, opened at most `cap` times a run. Past the cap
  * renderPage answers null; with no browser installed, or when the page fails in it, it throws (checkPage says what
- * becomes of a page no browser saw). A page gets `limitMs`; the renderer's own limits end at about 43 seconds.
+ * becomes of a page no browser saw). A page gets `limitMs`, then it is given up on and closed; the renderer's own
+ * limits end at about 43 seconds.
  */
 export function cappedRenderer(cap, make = () => createRenderer({ timeoutMs: 20000 }), limitMs = 60000) {
   let renderer = null;
@@ -88,7 +102,7 @@ export function cappedRenderer(cap, make = () => createRenderer({ timeoutMs: 200
       if (used >= cap) return null;
       used++;
       renderer ??= make();
-      return within(renderer.render(url), limitMs, "the page");
+      return within((signal) => renderer.render(url, { signal }), limitMs, "the page");
     },
     count: () => used,
     async close() {
