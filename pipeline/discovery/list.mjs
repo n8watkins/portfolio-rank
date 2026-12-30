@@ -10,6 +10,11 @@
 // not capped, and go first. While AUTO_LISTING is off
 // (confidence.mjs), only those are listed and the rule's wait.
 //
+// A site its verified owner removed is never listed, whoever cleared it, and
+// leaves discovery for good (leaveOutRemoved). While a removal waits out its
+// day the site waits too, neither listed nor dropped: after a cancel the next
+// run lists it as if nothing had been asked.
+//
 // Every run also puts back any `listed` row whose entry is missing from
 // additions.json (a data pull request that never merged), unless an
 // exclusion keeps it out: a site removed later (the trial's cleanup, an
@@ -35,6 +40,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ensureDiscoveryTables, settle } from "../../lib/discovery/sites.mjs";
+import { ownerMarks } from "../../lib/ownership/same-site.mjs";
+import { closeRemovedReviews, removalCounts } from "../../lib/reviews/owner-removed.mjs";
 import { listKey } from "../list-key.mjs";
 import { excludedUrl, readJson } from "../exclusions.mjs";
 import { quotaDay } from "../quota-day.mjs";
@@ -146,22 +153,55 @@ const rowOf = (r) => ({
 });
 
 /**
- * Reads the database and the data files, plans, and (unless dryRun) writes
- * the files and marks the rows. Returns the plan's counts.
+ * Sites that are cleared or in the owner's review while their verified owner removed them: dropped for good, as
+ * the route drops one it meets first (route.mjs), and their open question on /admin/review is closed. A removal
+ * still on hold changes nothing here. Returns how many sites are in each case; a dry run only counts.
+ */
+async function leaveOutRemoved(db, { marks, now, dryRun }) {
+  const rows = (
+    await db.execute(
+      `SELECT CAST(id AS TEXT) AS k, url FROM discovery_sites WHERE status = 'approved' AND url IS NOT NULL
+       UNION ALL SELECT CAST(id AS TEXT) AS k, url FROM discovery_sites WHERE status = 'review' AND url IS NOT NULL`
+    )
+  ).rows.map(rowOf);
+  const removed = rows.filter((r) => marks.isRemoved(r.url));
+  if (!dryRun) {
+    await settle(db, removed.map((r) => ({ key: r.key, status: "dropped", reason: "owner_removed" })), { now });
+    await closeRemovedReviews(db, { marks, now });
+  }
+  return { ownerRemoved: removed.length, ownerHeld: rows.filter((r) => marks.isHeld(r.url)).length };
+}
+
+/**
+ * The daily run: reads the owner's answers, leaves out what the sites' own
+ * owners removed (leaveOutRemoved), and lists the rest (listCleared).
+ * Returns the counts of all three.
  * @param {any} db
  * @param {{ dataDir: string, now?: Date, dryRun?: boolean, perDay?: number }} o
  */
 export async function listDiscovered(db, { dataDir, now = new Date(), dryRun = false, perDay = AUTO_LISTING ? AUTO_LIST_PER_DAY : 0 }) {
   await ensureDiscoveryTables(db);
   const decisions = dryRun ? { approved: 0, rejected: 0 } : await syncReviewDecisions(db, { now });
+  const marks = await ownerMarks(db, { fresh: true });
+  const left = await leaveOutRemoved(db, { marks, now, dryRun });
+  return { ...(await listCleared(db, { dataDir, now, dryRun, perDay, decisions, marks })), ...left };
+}
+
+/**
+ * Reads the database and the data files, plans, and (unless dryRun) writes
+ * the files and marks the rows. A site its verified owner removed, or asked
+ * to remove, is not in the plan; one on hold counts as waiting. Returns the plan's counts.
+ */
+async function listCleared(db, { dataDir, now, dryRun, perDay, decisions, marks }) {
+  const mayList = (r) => !marks.isRemoved(r.url) && !marks.isHeld(r.url);
   const approved = (
     await db.execute("SELECT CAST(id AS TEXT) AS k, url, name, decided_by, source FROM discovery_sites WHERE status = 'approved' AND url IS NOT NULL ORDER BY first_seen, id")
   ).rows.map(rowOf);
   const listed = (await db.execute("SELECT CAST(id AS TEXT) AS k, url, name, decided_by, source FROM discovery_sites WHERE status = 'listed' AND url IS NOT NULL")).rows.map(rowOf);
   const file = (f) => path.join(dataDir, f);
   const plan = planDiscoveryAdditions({
-    approved,
-    listed,
+    approved: approved.filter(mayList),
+    listed: listed.filter(mayList),
     listedToday: await listedToday(db, now),
     perDay,
     additions: readJson(file("additions.json"), []),
@@ -197,5 +237,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const behind = r.behind ? `, ${r.behind} of them confirmed by the owner, until another address of the site leaves the list` : "";
   const line = `Discovery: ${r.listed} listed (${r.added} new list entries, ${r.restored} put back), ${r.waiting} cleared and waiting for a later day${behind}, ${r.excluded} kept out by an exclusion, ${r.duplicates} of a site already listed at another address; owner decisions: ${r.decisions.approved} confirmed, ${r.decisions.rejected} rejected`;
   console.log(line);
-  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Discovery listings\n\n${line}.\n`);
+  const removals = `Discovery, owner removals: ${removalCounts({ removed: r.ownerRemoved, held: r.ownerHeld })}`;
+  console.log(removals);
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Discovery listings\n\n${line}.\n\n${removals}.\n`);
 }

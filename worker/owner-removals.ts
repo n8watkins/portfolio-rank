@@ -11,16 +11,25 @@
 import { db as database, ensureSchema } from "../lib/db";
 import { emailSender, reconcileAlerts } from "../pipeline/alerts.mjs";
 import { applyDueRemovals, isRemovalAlert, removalConditions } from "../lib/games/claims.mjs";
+import { closeRemovedReviews } from "../lib/reviews/owner-removed.mjs";
 import type { NightEnv } from "./night";
 
 const log = (event: string, data: Record<string, unknown> = {}) => console.log(JSON.stringify({ event, ...data }));
 
-/** Removals whose hold is up take effect (each drops the cached quiz pool in its own transaction). Returns the urls. */
+/**
+ * Removals whose hold is up take effect (each drops the cached quiz pool in its own transaction), and the open
+ * questions about those sites leave /admin/review, so nobody is asked about them until the daily jobs run.
+ * Returns the urls.
+ */
 export async function applyRemovalsTick(scheduledTime: number) {
   // The hourly cron may run before a deploy's migration (portfolio_owner.purged_at).
   await ensureSchema();
-  const applied = await applyDueRemovals(database(), { now: new Date(scheduledTime) });
-  if (applied.length) log("removals.applied", { applied: applied.length });
+  const now = new Date(scheduledTime);
+  const applied = await applyDueRemovals(database(), { now });
+  if (applied.length) {
+    log("removals.applied", { applied: applied.length });
+    log("removals.reviews", await closeRemovedReviews(database(), { now }));
+  }
   return applied;
 }
 
