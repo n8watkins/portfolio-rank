@@ -191,11 +191,14 @@ export function createRenderer({
         await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
         // Client-rendered pages often have no text yet at network idle: read once it has rendered and holds still.
         await settleText(page);
+        // Read first: with a redirect still under way this waits for the page it leads to, and the address and the
+        // title have to be that page's.
+        const read = await page.evaluate(readRenderedPage).catch(() => ({ text: "", media: false, html: "" }));
         return {
           status: res?.status() ?? 0,
           finalUrl: page.url(),
           title: await page.title().catch(() => ""),
-          ...(await page.evaluate(readRenderedPage).catch(() => ({ text: "", media: false, html: "" }))),
+          ...read,
           ...(navError ? { navError } : {}),
         };
       } finally {

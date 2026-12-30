@@ -9,10 +9,10 @@
 //      not counted as listed and reaches the owner's review.
 //   1. addedQueue: the added sites the capture takes tonight (pipeline/capture.mjs
 //      main), oldest first, ADDED_PER_NIGHT at most: pending in the discovery
-//      seen-set with source "tools", not on the list, not removed by their
-//      owner, not taken off the list by us (data/excluded.json,
-//      lib/excluded-sites.mjs), not captured yet, and not waiting out a
-//      failed capture's retry.
+//      seen-set with source "tools", not on the list under any spelling
+//      (./list-key.mjs), not removed by their owner, not taken off the list by
+//      us (data/excluded.json, lib/excluded-sites.mjs), not captured yet, and
+//      not waiting out a failed capture's retry.
 //   2. The capture itself is the listed sites' (captureSite): pictures, page
 //      text, facts, the first five seconds and the design reading. Each row
 //      it writes for an added site is marked added_at and kept delisted in the
@@ -26,7 +26,8 @@
 //      removals, and never an added row that is waiting for the owner's review.
 //   4. queueAddedReviews: a captured one gets one review row (batch "added",
 //      proposed "relist", never pre-ticked, no grader verdicts, so no rule
-//      applies it). Confirm lists it the way every relist is listed
+//      applies it), and so does one the browser could not take ADDED_TRIES
+//      times, without pictures. Confirm lists it the way every relist is listed
 //      (pipeline/review-additions.mjs: data/additions.json, then the roster
 //      sync), and from there its code score seeds its tier and people's votes
 //      move it. Reject leaves it unlisted; its page says so.
@@ -39,6 +40,7 @@ import { ownerMarks } from "../lib/ownership/same-site.mjs";
 import { parseJsonc } from "../scripts/check-worker-exports.mjs";
 import { ADDED_BATCH, ADDED_GROUP, ADDED_SQL } from "../lib/reviews/added.mjs";
 import { exclusionIndex, exclusionOf } from "../lib/excluded-sites.mjs";
+import { listKey } from "./list-key.mjs";
 
 export { ADDED_BATCH, ADDED_GROUP, ADDED_SQL, addedReview } from "../lib/reviews/added.mjs";
 
@@ -59,6 +61,10 @@ export function addOn(env = process.env, read = () => readFileSync("wrangler.jso
 export const ADDED_PER_NIGHT = 100;
 /** What the review row says. */
 export const ADDED_REASON = "Added through Add your portfolio and measured by the nightly capture. Confirm to list it and put it in the face-offs; reject if it is not a portfolio.";
+/** After this many failed captures the owner is asked about the site without pictures. */
+export const ADDED_TRIES = 3;
+/** What the review row says then. */
+export const NO_PICTURES_REASON = `Added through Add your portfolio. The nightly browser could not take its pictures in ${ADDED_TRIES} tries, so open the site yourself. Confirm to list it and put it in the face-offs; reject if it is not a portfolio.`;
 
 const hostOf = (url) => {
   try {
@@ -104,10 +110,11 @@ export async function addedQueue(db, { listed, excluded = readExcluded(), now = 
     throw e;
   }
   const marks = await ownerMarks(db, { fresh: true });
+  const onList = new Set([...listed].map(listKey));
   return rows
     .map((r) => String(r.url))
     // An excluded site is never captured through /add: its row would be purged and captured again every month.
-    .filter((url) => !listed.has(url) && !marks.isRemoved(url) && !marks.isHeld(url) && !exclusionOf(ours, url))
+    .filter((url) => !onList.has(listKey(url)) && !marks.isRemoved(url) && !marks.isHeld(url) && !exclusionOf(ours, url))
     .slice(0, limit)
     .map((url) => ({ url, name: hostOf(url), added: true }));
 }
@@ -161,7 +168,8 @@ export async function healAdded(db, { listed, now = new Date() }) {
 }
 
 /**
- * One review row for each captured added site that has none yet. Returns how many were written.
+ * One review row for each added site that is captured, or failed ADDED_TRIES captures, and has none yet; a waiting
+ * row written without pictures gets them once a capture works. Returns how many were written.
  * @param {any} db
  * @param {{ now?: Date }} [o]
  */
@@ -174,12 +182,35 @@ export async function queueAddedReviews(db, { now = new Date() } = {}) {
       if (!/duplicate column/i.test(String(e?.message ?? e))) throw e;
     }
   }
+  const last = Number((await db.execute("SELECT COALESCE(MAX(id), 0) AS id FROM status_reviews")).rows[0].id);
   const r = await db.execute({
-    sql: `INSERT OR IGNORE INTO status_reviews (batch, url, grp, current, proposed, agreed, reason, shot_key, verdicts, signals, created_at)
-          SELECT ?, p.url, ?, 'delisted', 'relist', 0, ?, p.shot_key, '{}', NULL, ?
+    sql: `INSERT INTO status_reviews (batch, url, grp, current, proposed, agreed, reason, shot_key, verdicts, signals, created_at)
+          SELECT ?, p.url, ?, 'delisted', 'relist', 0, CASE WHEN p.status = 'live' THEN ? ELSE ? END, CASE WHEN p.status = 'live' THEN p.shot_key END, '{}', NULL, ?
           FROM portfolios p
-          WHERE ${ADDED_SQL("p")} AND p.status = 'live' AND p.shot_key IS NOT NULL`,
-    args: [ADDED_BATCH, ADDED_GROUP, ADDED_REASON, now.toISOString()],
+          WHERE ${ADDED_SQL("p")} AND ((p.status = 'live' AND p.shot_key IS NOT NULL) OR (p.status != 'live' AND p.capture_attempts >= ?))
+          ON CONFLICT (batch, url) DO UPDATE SET reason = excluded.reason, shot_key = excluded.shot_key
+            WHERE status_reviews.status = 'pending' AND status_reviews.shot_key IS NULL AND excluded.shot_key IS NOT NULL`,
+    args: [ADDED_BATCH, ADDED_GROUP, ADDED_REASON, NO_PICTURES_REASON, now.toISOString(), ADDED_TRIES],
   });
-  return r.rowsAffected;
+  return r.rowsAffected - (await unask(db, last));
+}
+
+/**
+ * One open question about a site, whichever batch asks it (lib/reviews/store.mjs OPEN_CASE_SQL), and none about a
+ * site its verified owner removed or asked to remove. Of the rows queueAddedReviews has just written (after id
+ * `last`; nobody saw them yet) the ones against that go again, and a later night writes them once nothing is in the
+ * way. A row that was there before is never touched. Returns how many went.
+ */
+async function unask(db, last) {
+  const open = (await db.execute("SELECT id, batch, url FROM status_reviews WHERE status = 'pending'")).rows.map((r) => ({ id: Number(r.id), batch: String(r.batch), url: String(r.url) }));
+  const isNew = (r) => r.batch === ADDED_BATCH && r.id > last;
+  if (!open.some(isNew)) return 0;
+  const asked = new Set(open.filter((r) => !isNew(r)).map((r) => listKey(r.url)));
+  const marks = await ownerMarks(db, { fresh: true });
+  let gone = 0;
+  for (const r of open) {
+    if (!isNew(r) || !(asked.has(listKey(r.url)) || marks.isRemoved(r.url) || marks.isHeld(r.url))) continue;
+    gone += (await db.execute({ sql: "DELETE FROM status_reviews WHERE id = ? AND status = 'pending'", args: [r.id] })).rowsAffected;
+  }
+  return gone;
 }

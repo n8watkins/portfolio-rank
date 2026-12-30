@@ -31,6 +31,7 @@ import { NEWSLETTER_CRON, newsletterTick, type NewsletterEnv } from "./newslette
 import { libraryTick } from "./library";
 import { applyRemovalsTick, removalAlertsTick } from "./owner-removals";
 import { purgeRemovedProfiles } from "../lib/games/claims.mjs";
+import { purgeAddedProfiles } from "../lib/reviews/added.mjs";
 import { db as database, ensureSchema } from "../lib/db";
 import { purgeGoneProfiles } from "../pipeline/not-working.mjs";
 import { INTERNAL_TOKEN_HEADER, REVALIDATE_PROFILES, internalToken } from "../lib/internal-token.mjs";
@@ -119,6 +120,13 @@ async function purgeOwnerRemovals(purgeTags: PurgeTags, scheduledTime: number) {
   }
 }
 
+/** Asks the app itself for a profile, past the edge, and gives its status. Asking is also what makes Next render a stale copy again. */
+function profileOrigin(env: CloudflareEnv, ctx: { exports?: unknown }) {
+  const waitUntil = (p: Promise<unknown>) => (ctx as { waitUntil?: (p: Promise<unknown>) => void }).waitUntil?.(p);
+  const origin = async (url: string) => (await app.fetch(new Request(`${env.SITE_URL}/p/${encodeURIComponent(url)}`), env, { waitUntil })).status;
+  return { origin, waitUntil };
+}
+
 /**
  * Profiles the health check hid or showed (the not-working pool, ../pipeline/not-working.mjs): marked when the
  * write happened. Each hour the app drops its own cached copies (path revalidation), is asked for the page past
@@ -127,7 +135,7 @@ async function purgeOwnerRemovals(purgeTags: PurgeTags, scheduledTime: number) {
  */
 async function purgeNotWorkingProfiles(purgeTags: PurgeTags, env: CloudflareEnv, ctx: { exports?: unknown }) {
   try {
-    const waitUntil = (p: Promise<unknown>) => (ctx as { waitUntil?: (p: Promise<unknown>) => void }).waitUntil?.(p);
+    const { origin, waitUntil } = profileOrigin(env, ctx);
     const secret = String((env as unknown as { AUTH_SECRET?: string }).AUTH_SECRET ?? "");
     const revalidate = async (urls: string[]) => {
       if (!secret) return;
@@ -141,12 +149,21 @@ async function purgeNotWorkingProfiles(purgeTags: PurgeTags, env: CloudflareEnv,
         { waitUntil }
       );
     };
-    // The app's own answer for the profile, past the edge.
-    const origin = async (url: string) => (await app.fetch(new Request(`${env.SITE_URL}/p/${encodeURIComponent(url)}`), env, { waitUntil })).status;
     const out = await purgeGoneProfiles(database(), { purge: (urls: string[]) => purgeTags(urls.map(profileTag)), origin, revalidate });
     if (out.failed.length) purgeFailed("hourly-not-working", `purge refused for ${out.failed.length} profile(s); tried again next hour`);
   } catch (e) {
     purgeFailed("hourly-not-working", e);
+  }
+}
+
+/** Profiles of sites added in the last two hours (../lib/reviews/added.mjs says why the purge at the add is not enough). Best effort, like the blog. */
+async function purgeAddedSites(purgeTags: PurgeTags, env: CloudflareEnv, ctx: { exports?: unknown }, scheduledTime: number) {
+  try {
+    const { origin } = profileOrigin(env, ctx);
+    const out = await purgeAddedProfiles(database(), { now: new Date(scheduledTime), origin, purge: (urls: string[]) => purgeTags(urls.map(profileTag)) });
+    if (out.failed.length) purgeFailed("hourly-added", `purge refused for ${out.failed.length} profile(s)`);
+  } catch (e) {
+    purgeFailed("hourly-added", e);
   }
 }
 
@@ -170,6 +187,7 @@ async function purgeAfterHour(ctx: { exports?: unknown }, env: CloudflareEnv, sc
   await purgeOwnerRemovals(purgeTags, scheduledTime);
   await purgeScheduledPosts(purgeTags, scheduledTime);
   await purgeNotWorkingProfiles(purgeTags, env, ctx);
+  await purgeAddedSites(purgeTags, env, ctx, scheduledTime);
 }
 const ASSETS = String((assetsFingerprint as { fingerprint?: string })?.fingerprint ?? "dev");
 
@@ -228,7 +246,7 @@ const worker = {
           // Every removal still held alerts the owner, as a task of its own so a failure is reported (./owner-removals.ts).
           ["removal alerts", () => removalAlertsTick(env as NightEnv, at)],
           // Removed profiles not purged yet (retried until it works), blog posts whose scheduled time came this hour,
-          // and profiles the health check hid or showed leave or join the edge cache (./edge-cache.ts).
+          // profiles the health check hid or showed, and those of sites just added leave or join the edge cache (./edge-cache.ts).
           ["edge purge", () => purgeAfterHour(ctx, env, at)],
           // An alert at 80% of any email cap (./email-alerts.ts).
           ["email caps", () => emailAlertsTick(env as NightEnv, at)],

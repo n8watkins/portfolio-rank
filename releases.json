@@ -4,6 +4,31 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.36.2",
+      "tag": "v0.36.2",
+      "date": "2026-12-28",
+      "time": "2026-12-28T21:00:32Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.36.2",
+      "previous": "v0.36.1",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "add",
+          "text": "If we had already found your portfolio, adding it now runs its checks and puts it in line to be measured, and its page says where it stands.",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "667e274ea0a429d352a7e389e777f3d2d5783b7b",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/667e274ea0a429d352a7e389e777f3d2d5783b7b"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.36.1",
       "tag": "v0.36.1",
       "date": "2026-12-27",
