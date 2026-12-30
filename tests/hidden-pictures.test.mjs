@@ -109,16 +109,31 @@ async function setup(n = 60) {
   return { db, s, run };
 }
 
-test("the default deletes nothing: it lists the sites and counts, and changes no row and no file", async () => {
-  assert.equal(pictures.DELETE_HIDDEN_PICTURES, false, "deleting stays off in code until the owner approves the list");
+test("what the nightly job runs deletes them: the owner approved the first list on 2026-12-30", async () => {
+  assert.equal(pictures.DELETE_HIDDEN_PICTURES, true);
+  const { db, s } = await setup();
+  const [url, recent] = ["https://dead.dev", "https://recent.dev"];
+  await captured(db, s, url);
+  await hide(db, url);
+  await captured(db, s, recent, HIDDEN - 60 * D);
+  await hide(db, recent, { since: HIDDEN + 20 * D });
+  // No `enabled`: what the nightly job runs.
+  const r = await pictures.cleanHiddenPictures(db, { now: at(HIDDEN + 45 * D), deleteShots: s.deleteShots, countShots: s.countShots, log: quiet });
+  assert.equal(r.enabled, true);
+  assert.deepEqual(r.deleted.map((d) => d.url), [url]);
+  assert.equal(s.filesOf(url).length, 0);
+  assert.equal(s.filesOf(recent).length, FILES, "hidden for 25 days: its pictures stay");
+  assert.match(pictures.hiddenPicturesReport(r), /1 site\(s\) done \(5 files\)/);
+});
+
+test("switched off it deletes nothing: it lists the sites and counts, and changes no row and no file", async () => {
   const { db, s } = await setup();
   const url = "https://dead.dev";
   await captured(db, s, url);
   await hide(db, url);
   const before = await rowOf(db, url);
   const lines = [];
-  // No `enabled`: what the nightly job runs.
-  const r = await pictures.cleanHiddenPictures(db, { now: at(HIDDEN + 45 * D), deleteShots: s.deleteShots, countShots: s.countShots, log: (l) => lines.push(l) });
+  const r = await pictures.cleanHiddenPictures(db, { now: at(HIDDEN + 45 * D), enabled: false, deleteShots: s.deleteShots, countShots: s.countShots, log: (l) => lines.push(l) });
   assert.equal(r.enabled, false);
   assert.deepEqual(r.due, [{ url, hiddenSince: at(HIDDEN).toISOString(), files: FILES }]);
   assert.deepEqual([r.deleted, r.failed], [[], []]);
