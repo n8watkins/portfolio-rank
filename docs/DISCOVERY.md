@@ -46,9 +46,13 @@ The condition is code, in `pipeline/discovery/confidence.mjs`, with its threshol
   The site becomes `approved`, decided by `rule:discovery-clear`.
 - **Anything else** gets a row on the owner's review page (`status_reviews`, batch `discovery`, group "Found by discovery, not clearly a portfolio") with the reasons it was unsure, at most `REVIEW_WAITING_MAX` waiting at once; the rest stay `pending` until he has decided some.
   "Add to the list" makes it `approved`, decided by him; "Leave it off" drops it as `not_portfolio`, and discovery never suggests it again.
+  "Leave it off" can be taken back: Undo and then "Add to the list" make it `approved` after all, also when a run has dropped it meanwhile, and its name, notes and trial tag come back from the review row (`confirmedAfterAll` in `route.mjs`).
 - **Listing** (`list.mjs`, in `sync-upstream.yml` after the owner's relists): every `approved` site goes into `data/additions.json` as `{ name, url, source: "discovery" }` and into `feed.json`, and its row becomes `listed` with the time.
   The sites the owner confirmed go first and are not capped; the rule's are listed oldest first with is-a.dev names last (owner, 2026-12-28), at most `AUTO_LIST_PER_DAY` (150) a Pacific day.
   The rule's listing is paused since 2026-12-21 (`AUTO_LISTING` in `confidence.mjs`): its sites stay `approved` and wait, and only the owner's confirmations are listed.
+  A site its verified owner removed is never listed, whoever cleared it: it is dropped for good (`owner_removed`), and its open question on `/admin/review` is closed (`lib/reviews/owner-removed.mjs`).
+  While a removal is on hold (a day in which it can still be cancelled) the site waits as it is, neither listed nor dropped, and its question stays open.
+  The run's summary says how many sites were left out and how many wait, never which.
   From there it is like any listed site: the roster sync adds it, the nightly capture measures it, and its place starts from its code score; people's votes move it from there.
   A site an exclusion keeps out (`data/excluded.json`) is never listed and is dropped as `excluded`; one already on the list is marked `listed` without a new entry and uses no place in the day's pace.
   Discovery lists each site once, so both are looked up by site too: another address of it may have been listed, or taken off, while it waited.
@@ -60,6 +64,12 @@ The condition is code, in `pipeline/discovery/confidence.mjs`, with its threshol
 
 The pace: the nightly capture takes new sites first and re-captures 150 more, and the speed check warms 300 a day, so 150 new sites a day (owner, 2026-12-13) stays inside what they do now; the whole list was re-measured in one go on 2026-12-09.
 At 150 a day the pilot's clear sites (about 2,300 of its 4,780, see "The pilot") take about two and a half weeks to list, oldest first.
+
+Taking "Add to the list" back (`taken-back.mjs`, run by `list.mjs` before it lists anything): Undo works at any time, also before the site's first capture.
+The next daily sync takes discovery's entry out of `additions.json` and `feed.json` and puts the site back in `review`, so it is off the list while the question waits; "Add to the list" lists it again.
+When the owner has pressed "Leave it off" by then, the site is dropped as `not_portfolio` instead.
+An entry with another `source`, or a site the community list has too, stays on the list.
+`tests/discovery-undo.test.mjs` checks each of these.
 
 ## The trial
 
@@ -316,6 +326,7 @@ Run it twice on the same file: the second run reads the same addresses and the s
 `tests/discovery-listing.test.mjs`: the joining rule (each signal on its own), the trial tag (which sites get it, and that it survives the route and the listing and stays out of the public files), the route (clear, unsure with reasons, the review queue's size, the owner's decisions, `/add` rows left alone, a clear site behind many unsure ones), the listing (the owner's first, the day's pace, oldest first, is-a.dev names last, each site once, exclusions by site and the owner's word for one address, a lost entry written again), the review page's words for a discovery row, the trial report, and the cleanup (dry run, removal through the review queue with Undo, held rows, restore).
 `tests/discovery-known.test.mjs`: when an address is a site we already have, however it is spelled, and one site found under several addresses kept once: whichever is checked first, its home page before its other pages, across runs, after a run stopped halfway through a move, and when it was listed or taken off while it waited.
 `tests/owner-same-site.test.mjs` checks that the route drops a site its owner removed and waits on a held one.
+`tests/review-answers.test.mjs` checks the owner's answers where they cross something else: a site its verified owner removed, or asked to remove, while it waited, and an answer changed after a run had read the first.
 
 The limits for one page: `tests/page-parts.test.mjs` checks that each part of a page is found where its pattern finds it, on pages put together at random, that the checks read what they always read, and that each part is read once.
 `tests/discovery.test.mjs` checks the 60 seconds, the 20 loads and that a page given up on is closed, with a stand-in browser, and `tests/reading-finished-page.test.mjs` checks the limit of loads in a real one.

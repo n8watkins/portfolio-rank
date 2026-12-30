@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { markForced } from "@/lib/freshness.mjs";
 import { db, ensureSchema } from "@/lib/db";
@@ -10,7 +9,7 @@ import { networkOf } from "@/lib/grader/caps.mjs";
 import { clientIp } from "@/lib/polls/server";
 import { codeClaimsEnabled } from "@/lib/claims/flag.mjs";
 import { reservePage, runAllChecks } from "@/lib/tools/run";
-import { profilePath } from "@/lib/profile";
+import { purgeProfile } from "@/lib/edge-purge";
 import { quickKey } from "@/lib/tools/keys";
 import { contextOf, track } from "@/lib/events/server";
 import { RUBRIC_VERSION } from "@/pipeline/rubric.mjs";
@@ -109,6 +108,7 @@ export async function POST(req: Request) {
   }
   // Lighthouse (and the other checks that follow the same rule) is due again for the next daily run, first in its queue.
   await markForced(db(), url);
-  revalidatePath(profilePath(url));
+  // Its profile shows the new results at once (lib/edge-purge.ts).
+  await purgeProfile(url);
   return NextResponse.json({ ok: true, nextAt: new Date(now + HOUR).toISOString(), message: "Re-checked. Speed numbers and screenshots update within a day." }, { headers: PRIVATE });
 }

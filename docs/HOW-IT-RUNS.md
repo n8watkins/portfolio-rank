@@ -197,6 +197,7 @@ Each chain is a list of steps in the order they happen.
    Sites you confirmed as portfolios on the review page that had left the list are added to `data/additions.json`.
    Then the sites discovery cleared are added (`pipeline/discovery/list.mjs`): the ones you confirmed on the review page, and up to 150 a day that its code rule found clearly portfolios, oldest first with is-a.dev names last (that part is off now; see "Discovery" below).
    Outside a discovery week it finds no new ones.
+   From the next release on, a site its owner removed, or asked to remove, is left out here (see "An owner removes their site" below), and the run's summary says how many.
 3. **Our list is rebuilt** (`sync-upstream.yml`, `pipeline/generate_feed.py`).
    It is the community list, minus our exclusions, plus our additions, plus every site already on our list that the community list dropped (see "The community list drops a site" below).
    Three guards refuse a list that shrinks by more than 5%, a community list that drops more than 5% of our list in one night (a README cut short or rewritten), or a list that loses more than 15% of the current addresses.
@@ -521,16 +522,19 @@ The 25 sites the community list had dropped before this rule were put back into 
    A proof from a GitHub account younger than 30 days, or from an account that already manages 3 sites, waits for your review on `/admin`.
 2. **Ask for removal** (`app/api/owner/actions`, `lib/games/claims.mjs`).
    The request is held for 24 hours.
+   From the next release on, a site you had confirmed on the review page and that is not on the list yet waits during that time; after a cancel the next daily run lists it.
    Removing is always on, whatever the other switches say.
 3. **You are alerted** (`removal alerts`, hourly task 3), once a day, while the removal is held.
 4. **The hourly task applies it** (`owner removals`, hourly task 2).
    The site disappears, and its cached pages are cleared by the next `edge purge`.
+   From the next release on, an open question whether to list the site leaves your review page at the same time (`lib/reviews/owner-removed.mjs`), and the site is never listed, whatever you had answered.
 5. **The nightly health run writes it down** (`health.yml`, "Add owner removals", `pipeline/owner-removals.mjs`).
    The site goes into `data/excluded.json` through the same self-merging pull request, so the sync never brings it back.
    This is nightly, not weekly.
 6. **Undo.**
    You can undo a removal on the admin side.
    The next nightly health run takes the site out of the exclusions file, and the next sync lists it again.
+   From the next release on, a question the removal had closed is asked again with the next daily run, except about a site discovery found: the first daily run after the removal has dropped that one for good.
 
 A removal covers every spelling of the address (#268), and a site the community list respells keeps its row (#267).
 
@@ -687,6 +691,7 @@ Off until the first release with #470 in it (v0.36.1 does not have it): checking
    Runs only with `DISCOVERY_HANDOFF` on, which it is, and looks at every waiting site each time.
    A site that clearly is a portfolio (a person's name, a role, work shown and a way to contact, and no product, blog, demo or thin-page signs) is cleared for the list.
    Anything unclear goes to the owner's review page with the reasons, at most 25 waiting at once; "Add to the list" clears it, "Leave it off" drops it for good.
+   From the next release on, "Leave it off" can be taken back: Undo and then "Add to the list" clear the site after all.
    A site its owner removed from PortfolioRank is dropped for good.
 5. **Listing** (`sync-upstream.yml`, `pipeline/discovery/list.mjs`, in the daily sync; see "A new site" step 2).
    Cleared sites go into `data/additions.json`: the owner's at once, the rule's at most 150 a day, oldest first, with is-a.dev names last (owner, 2026-12-28).
@@ -694,6 +699,7 @@ Off until the first release with #470 in it (v0.36.1 does not have it): checking
    A site on the list is not listed again at another address: what the rule cleared is dropped, and an address the owner confirmed waits until the other one has left the list.
    A site that was taken off stays off at every address, except one the owner confirmed: that one is kept out only when it was itself taken off, or when the person whose site it is asked for that.
    From there a found site is like any listed site: captured and measured that night, ranked from its code score, then moved by people's votes.
+   From the next release on you can take "Add to the list" back with Undo at any time: the next daily sync takes the site off the list, and it waits for your answer again.
 
 ## 6. Keeping watch
 

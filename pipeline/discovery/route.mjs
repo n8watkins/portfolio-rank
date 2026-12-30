@@ -16,19 +16,53 @@
 //
 // The owner's decisions come back here too (syncReviewDecisions): a
 // confirmed row is approved (decided by him), a rejected one dropped as not
-// a portfolio. Trial sites (filter.mjs trialRules) follow the same rule and
+// a portfolio, and a site left off first and confirmed later is approved
+// after all. Trial sites (filter.mjs trialRules) follow the same rule and
 // keep their tag. The grader hand-off this replaces never ran in production.
 import { NOT_ADDED, queue, settle } from "../../lib/discovery/sites.mjs";
 import { DISCOVERY_BATCH, ensureReviewSchema } from "../../lib/reviews/store.mjs";
 import { ownerMarks } from "../../lib/ownership/same-site.mjs";
 import { REVIEW_WAITING_MAX, confidence, signalsOf, unsureText } from "./confidence.mjs";
+import { seen, seenKey } from "../../lib/discovery/sites.mjs";
 
 /** Who cleared a site the rule found clearly a portfolio. */
 export const RULE_ACTOR = "rule:discovery-clear";
 
 /**
+ * The second answers: sites the owner left off, a run dropped, and the owner then confirmed (Undo, "Add to the
+ * list"). Read from the few review rows that carry an Undo, each site by its key: no index covers `dropped`, so
+ * asking discovery_sites for them would read the whole seen-set. The drop cleared the name, the notes and the trial
+ * tag, which the review row still has: they come back with it.
+ */
+async function confirmedAfterAll(db) {
+  const rows = (
+    await db.execute({
+      sql: `SELECT url, decided_by, signals FROM status_reviews
+            WHERE batch = ? AND status IN ('confirmed', 'auto_applied') AND undone_at IS NOT NULL`,
+      args: [DISCOVERY_BATCH],
+    })
+  ).rows;
+  const moves = [];
+  for (const r of rows) {
+    const site = await seen(db, String(r.url));
+    if (site?.status !== "dropped" || site.reason !== "not_portfolio") continue;
+    const { person, notes, trial } = JSON.parse(String(r.signals ?? "{}")).discovery ?? {};
+    moves.push({
+      key: seenKey(String(r.url)),
+      status: "approved",
+      decidedBy: r.decided_by == null ? "owner" : String(r.decided_by),
+      name: person,
+      notes: notes ?? {},
+      trialRules: trial ?? [],
+    });
+  }
+  return moves;
+}
+
+/**
  * The owner's decisions on discovery's review rows: confirmed (or applied)
  * -> approved, decided by him; rejected -> dropped as not a portfolio.
+ * A site left off first and confirmed later is approved (confirmedAfterAll).
  * Returns { approved, rejected }.
  */
 export async function syncReviewDecisions(db, { now = new Date() } = {}) {
@@ -50,7 +84,9 @@ export async function syncReviewDecisions(db, { now = new Date() } = {}) {
     out.approved++;
     return { key: String(r.k), status: "approved", decidedBy: r.decided_by == null ? "owner" : String(r.decided_by) };
   });
-  await settle(db, moves, { now });
+  const later = await confirmedAfterAll(db);
+  out.approved += later.length;
+  await settle(db, [...moves, ...later], { now });
   return out;
 }
 

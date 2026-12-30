@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.36.2 - 2026-12-28
+
+### Fixed
+
+- If we had already found your portfolio, adding it now runs its checks and puts it in line to be measured, and its page says where it stands.
+
 ## 0.36.1 - 2026-12-27
 
 ### Fixed
