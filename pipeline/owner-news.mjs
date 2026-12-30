@@ -307,6 +307,7 @@ export function dailyMessage(n, { from, to, siteUrl }) {
     blocks.push([headline, ...lines].join("\n"));
   };
   const { sites, notNew } = n.adds;
+  const waiting = sites.filter((s) => s.dropped === null).length;
   if (sites.length || notNew) {
     const count = sites.length ? `${plural(sites.length, "portfolio")} added` : `${plural(notNew, "site")} checked on /add`;
     tell(
@@ -314,7 +315,7 @@ export function dailyMessage(n, { from, to, siteUrl }) {
       count,
       ...listed(sites, (s) => `${s.url}${s.dropped === null ? "" : ` (already set aside by our checks: ${s.dropped})`}\n  Profile: ${siteUrl}/p/${encodeURIComponent(s.url)}`),
       ...(notNew ? [`${notNew}${sites.length ? " more" : ""} ${notNew === 1 ? "site" : "sites"} went through the /add page and ${notNew === 1 ? "was" : "were"} not added as new (on its way to the list already, or ruled out before).`] : []),
-      ...(sites.length ? [`Each waits for your yes or no here once the night has taken its pictures: ${siteUrl}/admin/review`] : [])
+      ...(waiting ? [`${waiting === 1 ? "It waits" : "They wait"} for your yes or no here once the night has taken the pictures: ${siteUrl}/admin/review`] : [])
     );
   }
   if (n.votes) {
