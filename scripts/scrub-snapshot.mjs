@@ -90,6 +90,7 @@ export const LEFT_OUT_WHY = {
   problem_reports: "reporter ids",
   session_revocations: "session data",
   owner_alerts: "admin alerts",
+  owner_news: "admin alerts",
   gemini_requests: "request log with prompts",
   gemini_daily: "admin log",
   status_reviews: "admin review queue",
