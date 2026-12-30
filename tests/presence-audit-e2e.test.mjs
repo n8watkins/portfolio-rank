@@ -595,7 +595,7 @@ test("in a browser: what is sent, how long it takes, a slow one, a failed one, a
       }
       await page.reload({ waitUntil: "networkidle" });
       note = await words("audit-consent");
-      assert.match(note, /the text of your resume, the text of your LinkedIn/);
+      assert.match(note, /the text and links of your resume, the text of your LinkedIn/);
       assert.equal(await page.getByTestId("audit-consent").locator("a").getAttribute("href"), "/privacy#profile");
       assert.match(await page.locator("form", { has: page.getByTestId("audit-start") }).textContent(), /Usually \d+ to \d+ minutes/);
       const box = await page.getByTestId("audit-start").boundingBox();

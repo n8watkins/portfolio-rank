@@ -788,6 +788,11 @@ test("the photo stage's pictures: the avatar fetched from GitHub, the upload fro
   // GitHub not answering leaves the other pictures.
   const without = await stageInput({ db, store, fetcher: async () => ({ res: new Response("no", { status: 404 }), url: "" }), raterId: ME, capture: null, stage: "photo" });
   assert.deepEqual(without.photos.map((p) => p.image.id), ["photo-upload"]);
+  // Back to the avatar: the upload is not in use, so it is not even read, and the avatar is the profile's picture.
+  await setProfile(db, { photoSource: "github" });
+  const reads = [];
+  const back = await stageInput({ db, store: { ...store, get: async (key) => (reads.push(key), store.get(key)) }, fetcher, raterId: ME, capture: null, stage: "photo" });
+  assert.deepEqual([back.photos.map((p) => [p.image.id, p.shownOn]), reads], [[["avatar-github", ["GitHub avatar", "PortfolioRank profile"]]], []]);
 });
 
 // ---------------------------------------------------------------------------
@@ -825,7 +830,6 @@ test("photos are found, not labelled: each picture once, with every place it is 
   // The avatar is the photo in use; the site shows it too (same bytes), plus one other picture.
   const found = await discoverPhotos({
     avatar: { data: avatar, userId: "101" },
-    photoSource: "github",
     portraits: [sitePortrait(1, { data: avatar }), sitePortrait(2, { where: "further down the page", firstScreen: false })],
     siteHost: "ada.example",
   });
@@ -847,7 +851,7 @@ test("photos are found, not labelled: each picture once, with every place it is 
   assert.equal(avatarUserId("https://example.com/u/101"), null);
 
   // An uploaded photo in use is the profile's picture; the avatar is then GitHub's alone.
-  const both = await discoverPhotos({ avatar: { data: avatar, userId: "101" }, upload: { data: upload }, photoSource: "upload", portraits: [sitePortrait(1, { data: upload })], siteHost: "ada.example" });
+  const both = await discoverPhotos({ avatar: { data: avatar, userId: "101" }, upload: { data: upload }, portraits: [sitePortrait(1, { data: upload })], siteHost: "ada.example" });
   assert.deepEqual(
     both.map((p) => [p.image.id, p.shownOn, Boolean(p.uploaded), Boolean(p.found)]),
     [
@@ -855,11 +859,8 @@ test("photos are found, not labelled: each picture once, with every place it is 
       ["photo-upload", [SHOWN.profile, "ada.example first screen"], true, false],
     ]
   );
-  // Uploaded but not chosen: still given to the auditor, shown nowhere yet.
-  const spare = await discoverPhotos({ avatar: { data: avatar, userId: "101" }, upload: { data: upload }, photoSource: "github" });
-  assert.deepEqual(spare.map((p) => [p.image.id, p.shownOn]), [["avatar-github", [SHOWN.github, SHOWN.profile]], ["photo-upload", []]]);
   // The upload is the same file as the avatar: one picture, known to be handed to us.
-  const same = await discoverPhotos({ avatar: { data: avatar, userId: "101" }, upload: { data: avatar }, photoSource: "upload" });
+  const same = await discoverPhotos({ avatar: { data: avatar, userId: "101" }, upload: { data: avatar } });
   assert.deepEqual(same.map((p) => [p.image.id, p.shownOn, p.uploaded]), [["avatar-github", [SHOWN.github, SHOWN.profile], true]]);
   // Nothing at all, or only the site's pictures.
   assert.deepEqual(await discoverPhotos({}), []);

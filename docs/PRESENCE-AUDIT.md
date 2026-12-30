@@ -392,7 +392,8 @@ The cost of this choice is a runner's start-up time and a dependency on GitHub A
 
 ### Photos are found, not labelled
 
-`pictures.mjs` finds the pictures of a person each time an audit runs: the GitHub avatar, the photo the profile uses (the avatar or the upload), the uploaded photo, and the pictures the capture found on the site (the likeliest one on the first screen and up to two further down).
+`pictures.mjs` finds the pictures of a person each time an audit runs: the GitHub avatar, the uploaded photo while it is the one the profile uses, and the pictures the capture found on the site (the likeliest one on the first screen and up to two further down).
+An uploaded photo that is not in use is not looked at, so the note beside the button that starts an audit stays true (`sent.mjs`).
 Each carries where it is shown.
 Two files that are byte for byte the same are one picture shown in several places.
 Finding a picture of a person on a page is a guess from layout: no face is detected and nobody is identified.
