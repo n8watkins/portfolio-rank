@@ -10,6 +10,7 @@ import { reserveTool, toolCaps } from "./caps.mjs";
 import type { PsiResult } from "./psi";
 import { storeIfBetter as storeIfBetterRow } from "@/lib/psi-store.mjs";
 import { addPending } from "@/lib/discovery/sites.mjs";
+import { purgeProfile } from "@/lib/edge-purge";
 import { addRefusal } from "@/lib/ownership/same-site.mjs";
 
 // Request-side helpers for the free tools (app/api/tools/*, docs/TOOLS.md).
@@ -111,20 +112,25 @@ export const wantsFresh = (g: Gate) => g.body.fresh === true;
 
 /**
  * Every site a tool checked and could load is added to PortfolioRank: a
- * listed one is refreshed in place, any other joins the discovery seen-set
- * as pending (private until graded; lib/discovery/sites.mjs). Owner
+ * listed one is refreshed in place, any other becomes an added site in the
+ * discovery seen-set (lib/discovery/sites.mjs addPending), unlisted until the
+ * owner OKs it. So does one discovery had and nobody added; one on its way to
+ * the list or left off it keeps its row as it is. Owner
  * decision 2026-11-12: no opt-in box, said under the button and in the
  * privacy policy.
  * A site whose owner removed it (applied or held, under any spelling;
  * lib/ownership/same-site.mjs) is never added again, and neither is one
  * PortfolioRank took off its list (data/excluded.json: down, gone, a
  * duplicate, not a portfolio; lib/excluded-sites.mjs).
+ * Whatever became of the row, the site's profile shows the results just
+ * saved, so the edge's copy of it, kept for a day, is dropped.
  */
 export async function remember(g: Gate, loaded: boolean): Promise<{ status: string; added: boolean } | null> {
-  if (g.listed || !loaded) return null;
-  if (exclusionFor(g.url)) return null;
-  if (await addRefusal(db(), [g.url])) return null;
-  return addPending(db(), { url: g.url, source: "tools" });
+  if (!loaded) return null;
+  const never = g.listed || exclusionFor(g.url) || (await addRefusal(db(), [g.url]));
+  const row = never ? null : await addPending(db(), { url: g.url, source: "tools" });
+  await purgeProfile(g.url);
+  return row;
 }
 
 /** The answer's common part: the address, whether it's listed, and the profile to see the saved results on. */

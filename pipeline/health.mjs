@@ -24,13 +24,13 @@
 //   not read it)
 //   inconclusive: the state stays as it was. That is a bot wall (403/429, or
 //   a page the capture's own rule calls a bot check, ./capture-blocked.mjs),
-//   and anything that says nothing about the site: a timeout, a dropped
-//   connection, a temporary DNS failure on the runner, a browser that could
-//   not start or crashed, or the check itself crashing, each after a retry
-//   and the browser's second opinion. A definite answer from either opinion
-//   (refused, an HTTP error) is still a failure; a connection that never
-//   opened is one only when Cloudflare's network cannot reach the site either
-//   (./second-look.mjs)
+//   and anything that says nothing about the site: a timeout, a page past the
+//   browser's limit of loads, a dropped connection, a temporary DNS failure on
+//   the runner, a browser that could not start or crashed, or the check itself
+//   crashing, each after a retry and the browser's second opinion. A definite
+//   answer from either opinion (refused, an HTTP error) is still a failure; a
+//   connection that never opened is one only when Cloudflare's network cannot
+//   reach the site either (./second-look.mjs)
 //   a run that could not tell for over MAX_UNKNOWN_SHARE of the sites, or
 //   whose browser never started, records nothing and fails; a site unknown
 //   for UNKNOWN_DAYS_TO_OWNER days running goes to the owner (/admin/alerts)
@@ -61,6 +61,7 @@ import { fold, httpGate, parkedPage, takenOver, titleOf, visibleText } from "./g
 import { BOT_WALL, capturedBlocked, isBlockedReason, isBotWallReason } from "./capture-blocked.mjs";
 import { ensureRosterSchema, NOT_PORTFOLIO } from "./roster.mjs";
 import { portfolioSignals } from "./signals.mjs";
+import { tagMatches } from "./page-parts.mjs";
 import { HELD_SQL, notPortfolioReason } from "./portfolio-guard.mjs";
 import { replaceGradeStatements } from "./rubric-history.mjs";
 import { atTheDoor } from "../lib/reviews/door.mjs";
@@ -217,7 +218,7 @@ export function linksOf(html, base) {
   }
   const host = (u) => u.hostname.replace(/^www\./, "");
   const path = (u) => u.pathname.replace(/\/+$/, "") || "/";
-  for (const m of String(html ?? "").matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["']/gi)) {
+  for (const m of tagMatches(String(html ?? ""), /<a\b[^>]*\bhref\s*=\s*["']([^"']+)["']/gi)) {
     let u;
     try {
       u = new URL(m[1], here);
@@ -370,12 +371,13 @@ export const isBotWallPage = ({ title = "", text = "" } = {}) => capturedBlocked
 const gateWall = (gate) =>
   BOT_WALL_STATUS.has(gate.httpStatus) || (gate.status !== "dead" && Boolean(gate.html) && isBotWallPage({ title: titleOf(gate.html), text: visibleText(gate.html) }));
 
-// The browser's answers that say nothing about the site: its own timeout, or a
-// connection dropped or reset (bot filters do this, as with ERR_HTTP2_PROTOCOL_ERROR
-// for an old User-Agent). net::ERR_CONNECTION_TIMED_OUT and ERR_CONNECTION_REFUSED
-// are not on the list: nothing answers at the address.
+// The browser's answers that say nothing about the site: its own timeout, its limit of
+// loads (render.mjs PageLoadsError), or a connection dropped or reset (bot filters do
+// this, as with ERR_HTTP2_PROTOCOL_ERROR for an old User-Agent).
+// net::ERR_CONNECTION_TIMED_OUT and ERR_CONNECTION_REFUSED are not on the list: nothing
+// answers at the address.
 const BROWSER_TRANSIENT =
-  /Timeout \d+ms exceeded|net::ERR_(CONNECTION_RESET|CONNECTION_CLOSED|EMPTY_RESPONSE|HTTP2_PROTOCOL_ERROR|QUIC_PROTOCOL_ERROR|SPDY_PROTOCOL_ERROR|TIMED_OUT|NETWORK_CHANGED|NETWORK_IO_SUSPENDED|NAME_RESOLUTION_FAILED|INTERNET_DISCONNECTED|ABORTED)\b/i;
+  /Timeout \d+ms exceeded|the page loaded more than \d+ times|net::ERR_(CONNECTION_RESET|CONNECTION_CLOSED|EMPTY_RESPONSE|HTTP2_PROTOCOL_ERROR|QUIC_PROTOCOL_ERROR|SPDY_PROTOCOL_ERROR|TIMED_OUT|NETWORK_CHANGED|NETWORK_IO_SUSPENDED|NAME_RESOLUTION_FAILED|INTERNET_DISCONNECTED|ABORTED)\b/i;
 // The browser never got a connection: the site may be down, or only out of this machine's reach (./second-look.mjs).
 const BROWSER_NO_CONNECTION = /ERR_(CONNECTION_TIMED_OUT|ADDRESS_UNREACHABLE)\b/;
 // The browser itself failing, not the site: it could not start (render.mjs

@@ -4,7 +4,7 @@
 // then it goes to me for review"). No AI decides.
 //
 // A site that is clearly a portfolio is listed by itself (at most
-// AUTO_LIST_PER_DAY a day, oldest first: pipeline/discovery/list.mjs),
+// AUTO_LIST_PER_DAY a day, in the order pipeline/discovery/list.mjs says),
 // measured nightly like every listed site and starts from its code score.
 // Anything with a question goes to the owner's review queue (/admin/review)
 // with the reasons it was unsure.
@@ -13,6 +13,8 @@ import { BLOG_TITLE, NOT_PORTFOLIO } from "./filter.mjs";
 
 /** Sites listed by the rule a day. The nightly capture takes new sites before its 150 re-captures, and the speed check warms 400 a day; 150 more a day lists the pilot's clear sites in about two and a half weeks (owner, 2026-12-13). */
 export const AUTO_LIST_PER_DAY = 150;
+/** The source whose sites are checked (owner, 2026-12-24) and listed (owner, 2026-12-28) after every other's: is-a.dev's thousands of names arrive at once. */
+export const LAST_SOURCE = "is-a-dev";
 /**
  * Whether the rule may list sites on its own. Paused (owner, 2026-12-21): it took menu words for
  * people's names and listed products and templates. While false, the sites it cleared wait as

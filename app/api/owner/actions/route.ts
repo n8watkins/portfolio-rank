@@ -71,7 +71,7 @@ export async function POST(req: Request) {
   if (over) return rateLimited(over);
   const out = await ownerAction(db(), { url, owner: s.raterId, action, now: new Date() });
   if (!out.ok) return fail(out.error ?? "bad_request", FORBIDDEN.has(String(out.error)) ? 403 : 400);
-  // Its profile shows the change at once (worker/edge-cache.ts keeps profiles a day).
+  // Its profile shows the change at once: the app's copy and the edge's are both dropped (lib/edge-purge.ts).
   await purgeProfile(url);
   if (action === "hide_grade" || action === "show_grade") {
     // The quiz pool leaves out removed sites and hidden grades.

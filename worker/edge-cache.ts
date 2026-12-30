@@ -21,10 +21,15 @@
 // request refreshes them (docs/BOTS-AND-SEO.md: a crawler visits a long-tail page once in
 // days, so a five-minute copy almost always missed and re-rendered for 300 to 400 ms of
 // CPU). They are purged by tag when their data changes (CachedPages.purgeTags in
-// worker/index.ts, lib/edge-purge.ts): a profile when its owner hides, shows or removes
-// it, every profile after the end-of-day run, the blog when a post is published,
+// worker/index.ts, lib/edge-purge.ts): a profile when /add or a free tool checks its site
+// (once more by the hourly job when that added the site) or its owner hides, shows or
+// removes it, every profile after the end-of-day run, the blog when a post is published,
 // unpublished or its scheduled time arrives. Their query string is dropped from the key,
 // so ?utm_source= and random parameters can't force a render.
+//
+// Whatever else changes a profile purges it too: a re-check, a site just added, one that
+// stopped working or works again. Behind this cache the app keeps a copy of its own, and
+// answers many a miss from it (./app-cache.ts), so purging a profile drops that copy first.
 //
 // The cache is shared across deploys (wrangler.jsonc cache.cross_version_cache) and
 // keyed instead by a fingerprint of the build's static files
@@ -251,6 +256,21 @@ export function forEdge(request: Request, response: Response, assets: string): R
 /** Whether a response CachedPages answered (from the cache or not) was made by the build whose fingerprint is `assets`. */
 export function madeBy(response: Response, assets: string): boolean {
   return response.headers.get(BUILD_HEADER) === assets;
+}
+
+/** When a purge is repeated: every render that was under way when the page changed has ended by then. */
+export const PURGE_AGAIN_MS = 10_000;
+
+/**
+ * Purges now, and once more in the background after PURGE_AGAIN_MS: a purge reaches only what
+ * is already kept, and a page that was being rendered while it changed is kept a moment later.
+ * The second is also another try for a first one that failed (Cloudflare takes only a few
+ * purges a minute). Answers for the first.
+ */
+export async function purgeTwice(purge: () => Promise<boolean>, waitUntil: (promise: Promise<unknown>) => void): Promise<boolean> {
+  const first = purge();
+  waitUntil(new Promise((done) => setTimeout(done, PURGE_AGAIN_MS)).then(purge).catch(() => false));
+  return first;
 }
 
 type ThroughEdge = {

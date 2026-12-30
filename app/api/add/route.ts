@@ -7,10 +7,11 @@ import { exclusionMessage } from "@/lib/excluded-sites.mjs";
 import { runAllChecks } from "@/lib/tools/run";
 import { EXISTS_TIMEOUT_MS, siteExists } from "@/lib/tools/exists.mjs";
 import { siteHop } from "@/lib/ownership/hop";
-import { seen } from "@/lib/discovery/sites.mjs";
+import { seenForAdd } from "@/lib/discovery/sites.mjs";
 import { OWNER_REMOVED_MESSAGE, removalOf } from "@/lib/ownership/same-site.mjs";
 import { rateLimit } from "@/lib/polls/store.mjs";
 import { profilePath } from "@/lib/profile";
+import { purgeProfile } from "@/lib/edge-purge";
 import { contextOf, track } from "@/lib/events/server";
 import { RUBRIC_VERSION } from "@/pipeline/rubric.mjs";
 
@@ -19,8 +20,11 @@ import { RUBRIC_VERSION } from "@/pipeline/rubric.mjs";
 //
 // POST /api/add { url, turnstileToken }
 //   200 { url, listed, path, already?, checks? }
-//       already "listed" (on the list) or "added" (added before): nothing
-//       runs, path is its profile. Otherwise path is the new profile.
+//       already "listed" (on the list) or "added" (added before, or joining
+//       the list with its next daily update): nothing runs, path is its
+//       profile. Otherwise path is the new profile. A site discovery had and
+//       nobody added is checked and added like a new one; one left off the
+//       list is only checked (docs/TOOLS.md "What happens to an added site").
 //   400 bad_request | <address error> { message }
 //   403 bad_origin | turnstile_failed
 //   404 not_found (TOOLS_ENABLED is off)
@@ -46,9 +50,9 @@ import { RUBRIC_VERSION } from "@/pipeline/rubric.mjs";
 //
 // Lighthouse runs while the visitor waits (about a minute): Workers can't
 // finish it in the background after answering. Past the day's speed checks
-// it is skipped and the profile says so.
+// it is skipped, and the profile names only the checks that have a result.
 //
-// Measurement (lib/events): a new address that gets this far records
+// Measurement (lib/events): an address that gets this far records
 // grade_started, then grade_completed when its checks come back or
 // grade_failed with the reason (a cap, the site not really there, the
 // checks unable to load it). Already listed or already added starts nothing.
@@ -76,8 +80,8 @@ export async function POST(req: Request) {
   // Taken off the list by PortfolioRank (data/excluded.json): never added again, under any spelling.
   const ex = exclusionFor(g.url);
   if (ex) return fail("excluded", 409, { kind: ex.kind, message: exclusionMessage(ex) });
-  const before = await seen(db(), g.url);
-  if (before && before.status !== "dropped") return NextResponse.json({ url: g.url, listed: false, path: profilePath(g.url), already: "added" }, { headers: PRIVATE });
+  const stands = await seenForAdd(db(), g.url);
+  if (stands === "added" || stands === "joining") return NextResponse.json({ url: g.url, listed: false, path: profilePath(g.url), already: "added" }, { headers: PRIVATE });
 
   // One attempt, one key: its start and its end are each counted once.
   const attempt = randomUUID();
@@ -122,6 +126,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "unreachable", message: run.quick.message ?? "We couldn't load that page." }, { status: 422, headers: PRIVATE });
   }
   await remember(g, true);
+  // Its profile is there at once, also for an address that answered "not found" just before (lib/edge-purge.ts).
+  await purgeProfile(g.url);
   await track(ctx, { ...event, name: "grade_completed", key: ["add", attempt], durationMs: Date.now() - started });
 
   return NextResponse.json(

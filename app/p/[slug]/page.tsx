@@ -12,9 +12,10 @@ import { SITE_URL } from "@/lib/site";
 // redirects here, next.config.ts). Every listed site that works has one; a
 // site added through "Add your portfolio" has one once that is launched
 // (lib/profile-next/public.ts). Rendered on first visit and then served from
-// the cache, re-rendered at most every 5 minutes (ISR): nothing here depends
-// on who is looking; the like state, the lists and the owner's "Check again"
-// load in the browser.
+// the cache, re-rendered at most every 5 minutes (ISR), and anew once a change
+// to it purged the cached page (lib/edge-purge.ts purgeProfile): nothing here
+// depends on who is looking; the like state, the lists and the owner's "Check
+// again" load in the browser.
 export const revalidate = 300;
 
 export async function generateStaticParams() {

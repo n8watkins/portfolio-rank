@@ -14,7 +14,8 @@ import { sentryOptions } from "./sentry";
 import { serveImage } from "./assets";
 import { healthCheck } from "./health";
 import { anonymousSession } from "./anonymous-session";
-import { BLOG_TAG, appRequest, forEdge, mayUseEdgeCache, probeAnswer, profileTag, throughEdge } from "./edge-cache";
+import { BLOG_TAG, appRequest, forEdge, mayUseEdgeCache, probeAnswer, profileTag, purgeTwice, throughEdge } from "./edge-cache";
+import { dropProfiles } from "./app-cache";
 // The build's static-files fingerprint (scripts/assets-fingerprint.mjs, written after
 // the OpenNext build), part of every edge cache key (./edge-cache.ts).
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -31,6 +32,7 @@ import { NEWSLETTER_CRON, newsletterTick, type NewsletterEnv } from "./newslette
 import { libraryTick } from "./library";
 import { applyRemovalsTick, removalAlertsTick } from "./owner-removals";
 import { purgeRemovedProfiles } from "../lib/games/claims.mjs";
+import { purgeAddedProfiles } from "../lib/reviews/added.mjs";
 import { db as database, ensureSchema } from "../lib/db";
 import { purgeGoneProfiles } from "../pipeline/not-working.mjs";
 import { INTERNAL_TOKEN_HEADER, REVALIDATE_PROFILES, internalToken } from "../lib/internal-token.mjs";
@@ -62,7 +64,7 @@ export { PresenceAuditWorkflow } from "./presence-audit";
 export { DOQueueHandler } from "../.open-next/worker.js";
 
 type Handler = {
-  fetch: (request: Request, env: CloudflareEnv, ctx: { waitUntil(promise: Promise<unknown>): void }) => Promise<Response>;
+  fetch: (request: Request, env: CloudflareEnv, ctx: { waitUntil(promise: Promise<unknown>): void; exports?: unknown }) => Promise<Response>;
 };
 const app = openNext as Handler;
 
@@ -77,16 +79,20 @@ export class CachedPages extends WorkerEntrypoint<CloudflareEnv> {
   }
 
   /**
-   * Purges cached pages by tag (./edge-cache.ts tagsFor). An RPC method, so it skips the
+   * Purges cached pages by tag (./edge-cache.ts tagsFor), at most 100 a call. For a
+   * profile's own tag the app's copy goes first (./app-cache.ts), because the edge fills
+   * again from the app; true only when both are gone. An RPC method, so it skips the
    * cache; it must run here, because a purge only reaches the entries its own entrypoint
-   * stored. Called through lib/edge-purge.ts and the end-of-day Workflow.
+   * stored. Called through lib/edge-purge.ts, the hourly jobs and the end-of-day Workflow.
    */
   async purgeTags(tags: string[]): Promise<boolean> {
     if (!tags.length) return true;
+    const batch = tags.slice(0, 100);
+    const dropped = await dropProfiles(this.env, batch).catch((e) => (purgeFailed("app-copy", e), false));
     const cache = (this.ctx as unknown as { cache?: { purge(o: { tags: string[] }): Promise<{ success?: boolean }> } }).cache;
     if (!cache) return false;
-    const out = await cache.purge({ tags: tags.slice(0, 100) });
-    return out?.success !== false;
+    const out = await cache.purge({ tags: batch });
+    return dropped && out?.success !== false;
   }
 }
 
@@ -99,6 +105,7 @@ function purgeTagsOf(ctx: { exports?: unknown }) {
 }
 
 type PurgeTags = (tags: string[]) => Promise<boolean>;
+type WaitUntil = (promise: Promise<unknown>) => void;
 const purgeFailed = (where: string, e: unknown) =>
   console.log(JSON.stringify({ event: "edge.purge_failed", where, error: String((e as Error)?.message ?? e).slice(0, 200) }));
 
@@ -108,26 +115,35 @@ const purgeFailed = (where: string, e: unknown) =>
  * returned: each is purged however that task's other steps went, and one whose
  * purge fails is tried again the next hour until it works.
  */
-async function purgeOwnerRemovals(purgeTags: PurgeTags, scheduledTime: number) {
+async function purgeOwnerRemovals(purgeTags: PurgeTags, scheduledTime: number, waitUntil: WaitUntil) {
   try {
     // The hourly cron may run before a deploy's migration (portfolio_owner.purged_at).
     await ensureSchema();
-    const out = await purgeRemovedProfiles(database(), { now: new Date(scheduledTime), purge: (urls: string[]) => purgeTags(urls.map(profileTag)) });
+    // Twice (./edge-cache.ts purgeTwice): the removal took effect only a moment ago, earlier in this same hour's run.
+    const purge = (urls: string[]) => purgeTwice(() => purgeTags(urls.map(profileTag)), waitUntil);
+    const out = await purgeRemovedProfiles(database(), { now: new Date(scheduledTime), purge });
     if (out.failed.length) purgeFailed("hourly-removals", `purge refused for ${out.failed.length} profile(s); tried again next hour`);
   } catch (e) {
     purgeFailed("hourly-removals", e);
   }
 }
 
+/** Asks the app itself for a profile, past the edge, and gives its status. Asking is also what makes Next render a stale copy again. */
+function profileOrigin(env: CloudflareEnv, ctx: { exports?: unknown }) {
+  const waitUntil = (p: Promise<unknown>) => (ctx as { waitUntil?: (p: Promise<unknown>) => void }).waitUntil?.(p);
+  const origin = async (url: string) => (await app.fetch(new Request(`${env.SITE_URL}/p/${encodeURIComponent(url)}`), env, { waitUntil })).status;
+  return { origin, waitUntil };
+}
+
 /**
  * Profiles the health check hid or showed (the not-working pool, ../pipeline/not-working.mjs): marked when the
- * write happened. Each hour the app drops its own cached copies (path revalidation), is asked for the page past
- * the edge (which also makes Next render a stale copy again), the edge copy is purged, and the mark is cleared
- * only once the app already answers as it should, so a stale page the edge took in between is purged again.
+ * write happened. Each hour the app is asked to drop its own copies (app/api/internal/revalidate-profiles) and
+ * then for the page itself, past the edge, which renders it as it is now; the page is purged, and the mark is
+ * cleared only once the app answered as it should. Otherwise the next hour does it all again.
  */
 async function purgeNotWorkingProfiles(purgeTags: PurgeTags, env: CloudflareEnv, ctx: { exports?: unknown }) {
   try {
-    const waitUntil = (p: Promise<unknown>) => (ctx as { waitUntil?: (p: Promise<unknown>) => void }).waitUntil?.(p);
+    const { origin, waitUntil } = profileOrigin(env, ctx);
     const secret = String((env as unknown as { AUTH_SECRET?: string }).AUTH_SECRET ?? "");
     const revalidate = async (urls: string[]) => {
       if (!secret) return;
@@ -138,15 +154,25 @@ async function purgeNotWorkingProfiles(purgeTags: PurgeTags, env: CloudflareEnv,
           body: JSON.stringify({ urls }),
         }),
         env,
-        { waitUntil }
+        // With the entrypoints, so the route can purge (../lib/edge-purge.ts).
+        { waitUntil, exports: ctx.exports }
       );
     };
-    // The app's own answer for the profile, past the edge.
-    const origin = async (url: string) => (await app.fetch(new Request(`${env.SITE_URL}/p/${encodeURIComponent(url)}`), env, { waitUntil })).status;
     const out = await purgeGoneProfiles(database(), { purge: (urls: string[]) => purgeTags(urls.map(profileTag)), origin, revalidate });
     if (out.failed.length) purgeFailed("hourly-not-working", `purge refused for ${out.failed.length} profile(s); tried again next hour`);
   } catch (e) {
     purgeFailed("hourly-not-working", e);
+  }
+}
+
+/** Profiles of sites added in the last two hours (../lib/reviews/added.mjs says why the purge at the add is not enough). Best effort, like the blog. */
+async function purgeAddedSites(purgeTags: PurgeTags, env: CloudflareEnv, ctx: { exports?: unknown }, scheduledTime: number) {
+  try {
+    const { origin } = profileOrigin(env, ctx);
+    const out = await purgeAddedProfiles(database(), { now: new Date(scheduledTime), origin, purge: (urls: string[]) => purgeTags(urls.map(profileTag)) });
+    if (out.failed.length) purgeFailed("hourly-added", `purge refused for ${out.failed.length} profile(s)`);
+  } catch (e) {
+    purgeFailed("hourly-added", e);
   }
 }
 
@@ -167,9 +193,10 @@ async function purgeScheduledPosts(purgeTags: PurgeTags, scheduledTime: number) 
 async function purgeAfterHour(ctx: { exports?: unknown }, env: CloudflareEnv, scheduledTime: number) {
   const purgeTags = purgeTagsOf(ctx);
   if (!purgeTags) return;
-  await purgeOwnerRemovals(purgeTags, scheduledTime);
+  await purgeOwnerRemovals(purgeTags, scheduledTime, (p) => (ctx as { waitUntil?: WaitUntil }).waitUntil?.(p));
   await purgeScheduledPosts(purgeTags, scheduledTime);
   await purgeNotWorkingProfiles(purgeTags, env, ctx);
+  await purgeAddedSites(purgeTags, env, ctx, scheduledTime);
 }
 const ASSETS = String((assetsFingerprint as { fingerprint?: string })?.fingerprint ?? "dev");
 
@@ -228,7 +255,7 @@ const worker = {
           // Every removal still held alerts the owner, as a task of its own so a failure is reported (./owner-removals.ts).
           ["removal alerts", () => removalAlertsTick(env as NightEnv, at)],
           // Removed profiles not purged yet (retried until it works), blog posts whose scheduled time came this hour,
-          // and profiles the health check hid or showed leave or join the edge cache (./edge-cache.ts).
+          // profiles the health check hid or showed, and those of sites just added leave or join the edge cache (./edge-cache.ts).
           ["edge purge", () => purgeAfterHour(ctx, env, at)],
           // An alert at 80% of any email cap (./email-alerts.ts).
           ["email caps", () => emailAlertsTick(env as NightEnv, at)],

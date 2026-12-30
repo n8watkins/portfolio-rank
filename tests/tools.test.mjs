@@ -4,12 +4,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
 import { TOOL_CAPS, reserveTool, toolCaps, toolUsed } from "../lib/tools/caps.mjs";
-import { DISCOVERY_TABLES, addPending, drop, seen, seenId } from "../lib/discovery/sites.mjs";
+import { DISCOVERY_TABLES, addFound, addPending, adoptRedirects, drop, seen, seenForAdd, seenId, seenKey, settle } from "../lib/discovery/sites.mjs";
 import { GRADER_TABLES } from "../lib/grader/schema.mjs";
+import { REVIEW_TABLES } from "../lib/reviews/schema.mjs";
+import { DISCOVERY_BATCH } from "../lib/reviews/store.mjs";
 
 const fresh = async () => {
   const db = createClient({ url: ":memory:" });
-  await db.batch([...GRADER_TABLES, ...DISCOVERY_TABLES], "write");
+  await db.batch([...GRADER_TABLES, ...DISCOVERY_TABLES, ...REVIEW_TABLES], "write");
   return db;
 };
 
@@ -71,6 +73,124 @@ test("a drop keeps the address (owner, 2026-12-14); a rechecked one also gets a 
     ["dropped", "dead", url("dead"), "2027-02-12T00:00:00.000Z", 1],
     ["dropped", "template", url("tmpl"), null, 1],
   ]);
-  // A dropped site stays dropped when a tool sees it again.
-  assert.deepEqual(await addPending(db, { url: url("tmpl"), source: "tools" }), { status: "dropped", added: false });
+  // Discovery finding a dropped site again changes nothing; someone adding it makes it an added site.
+  assert.deepEqual(await addPending(db, { url: url("tmpl"), source: "github" }), { status: "dropped", added: false });
+  assert.deepEqual(await addPending(db, { url: url("tmpl"), source: "tools" }), { status: "pending", added: true });
+});
+
+const FOUND_AT = new Date("2026-12-01T10:00:00Z");
+const ADDED_AT = new Date("2026-12-13T10:00:00Z");
+const LATER = new Date("2026-12-13T10:05:00Z");
+const rowOf = async (db, url) => (await db.execute({ sql: "SELECT status, source, url, first_seen, checked_at FROM discovery_sites WHERE id = ?", args: [seenId(url)] })).rows[0];
+const reviewOf = async (db) => (await db.execute("SELECT url, status, decided_at, decided_by, applied FROM status_reviews")).rows[0];
+/** A site discovery was unsure about, waiting on the owner's review page (pipeline/discovery/route.mjs). */
+async function unsure(db, url) {
+  await addFound(db, [{ url, source: "github" }], { now: FOUND_AT });
+  await settle(db, [{ key: seenKey(url), status: "review" }], { now: FOUND_AT });
+  await db.execute({
+    sql: "INSERT INTO status_reviews (batch, url, grp, current, proposed, agreed, verdicts, created_at) VALUES (?, ?, 'discovery_unsure', 'unlisted', 'relist', 0, '{}', ?)",
+    args: [DISCOVERY_BATCH, url, FOUND_AT.toISOString()],
+  });
+}
+
+test("a site discovery had is added at the address as typed, on the day it was added; the next person's spelling changes nothing", async () => {
+  const db = await fresh();
+  await addFound(db, [{ url: "https://alexkim.dev/", source: "github" }], { now: FOUND_AT });
+  const typed = "http://www.alexkim.dev/";
+  assert.equal(await seenForAdd(db, typed), "not_added");
+  assert.deepEqual(await addPending(db, { url: typed, source: "tools", now: ADDED_AT }), { status: "pending", added: true });
+  const mine = { status: "pending", source: "tools", url: typed, first_seen: ADDED_AT.toISOString(), checked_at: ADDED_AT.toISOString() };
+  assert.deepEqual({ ...(await rowOf(db, typed)) }, mine);
+  // Added by someone already: only the check date moves.
+  for (const again of ["https://alexkim.dev/", typed]) {
+    assert.equal(await seenForAdd(db, again), "added");
+    assert.deepEqual(await addPending(db, { url: again, source: "tools", now: LATER }), { status: "pending", added: false });
+    assert.deepEqual({ ...(await rowOf(db, again)) }, { ...mine, checked_at: LATER.toISOString() });
+  }
+  assert.equal(await seenForAdd(db, "https://nobody.dev/"), null, "an address never seen");
+});
+
+test("adding a site that waits on the owner's review page closes that row: it comes back to them as an added site", async () => {
+  const db = await fresh();
+  await unsure(db, "https://alexkim.dev/");
+  await addPending(db, { url: "https://www.alexkim.dev/", source: "tools", now: ADDED_AT });
+  const r = await reviewOf(db);
+  assert.deepEqual([r.url, r.status, r.decided_at, r.decided_by], ["https://alexkim.dev/", "closed", ADDED_AT.toISOString(), "rule:added-site"]);
+  assert.match(JSON.parse(r.applied).closed, /added/);
+  // The other batches' rows are not discovery's to close.
+  const db2 = await fresh();
+  await unsure(db2, "https://danareyes.dev/");
+  await db2.execute("UPDATE status_reviews SET batch = 'recheck'");
+  await addPending(db2, { url: "https://danareyes.dev/", source: "tools", now: ADDED_AT });
+  assert.equal((await reviewOf(db2)).status, "pending");
+});
+
+test("a site that moved on while its checks ran is not pulled back", async () => {
+  const url = "https://alexkim.dev/";
+  const decide = (status) => (db) => db.execute({ sql: "UPDATE status_reviews SET status = ?, decided_by = 'admin:owner'", args: [status] });
+  const settled = (o) => (db) => settle(db, [{ key: seenKey(url), ...o }], { now: ADDED_AT });
+  for (const [what, moveOn, stands] of [
+    ["listed", settled({ status: "listed", decidedBy: "rule:discovery-clear", listedAt: ADDED_AT.toISOString() }), "joining"],
+    ["confirmed by the owner, not read by the daily listing yet", decide("confirmed"), "joining"],
+    ["approved by the owner", settled({ status: "approved", decidedBy: "admin:owner" }), "joining"],
+    ["ruled out by the owner", decide("rejected"), "left_off"],
+    ["added by someone else", (db) => addPending(db, { url: "https://www.alexkim.dev/", source: "tools", now: ADDED_AT }), "added"],
+  ]) {
+    const db = await fresh();
+    await unsure(db, url);
+    assert.equal(await seenForAdd(db, url), "not_added", `${what}: the checks start`);
+    await moveOn(db);
+    const [row, review] = [await rowOf(db, url), await reviewOf(db)];
+    assert.equal((await addPending(db, { url, source: "tools", now: LATER })).added, false, what);
+    assert.equal(await seenForAdd(db, url), stands, what);
+    assert.deepEqual({ ...(await rowOf(db, url)) }, { ...row, checked_at: stands === "added" ? LATER.toISOString() : row.checked_at }, what);
+    assert.deepEqual({ ...(await reviewOf(db)) }, { ...review }, `${what}: the owner's page`);
+  }
+});
+
+test("a discovery run that still had the site in hand when it was added leaves it to the person who added it", async () => {
+  const url = "https://alexkim.dev/";
+  const work = { evidence: { person: "Alex Kim" } };
+  for (const [what, finish] of [
+    ["dropped", (db) => settle(db, [{ key: seenKey(url), status: "dropped", reason: "dead" }], { now: LATER })],
+    ["kept", (db) => settle(db, [{ key: seenKey(url), status: "pending", work }], { now: LATER })],
+    ["cleared by the rule", (db) => settle(db, [{ key: seenKey(url), status: "approved", decidedBy: "rule:discovery-clear" }], { now: LATER })],
+    ["redirected", (db) => adoptRedirects(db, [{ from: seenKey(url), url: "https://alexkim.example/" }], { now: LATER })],
+  ]) {
+    const db = await fresh();
+    await addFound(db, [{ url, source: "github" }], { now: FOUND_AT });
+    await addPending(db, { url, source: "tools", now: ADDED_AT });
+    const row = await rowOf(db, url);
+    await finish(db);
+    assert.deepEqual({ ...(await rowOf(db, url)) }, { ...row }, what);
+    assert.equal(Number((await db.execute("SELECT COUNT(*) AS n FROM discovery_sites")).rows[0].n), 1, `${what}: no second row`);
+    assert.equal(Number((await db.execute("SELECT COUNT(*) AS n FROM discovery_decisions")).rows[0].n), 0, `${what}: nothing decided`);
+    assert.equal(Number((await db.execute("SELECT COUNT(*) AS n FROM discovery_work")).rows[0].n), 0, `${what}: no working data comes back`);
+  }
+});
+
+test("a redirected site moves in one write, so an add meanwhile never leaves it in under both addresses", async () => {
+  const [url, own] = ["https://alexkim.dev/", "https://alexkim.example/"];
+  const live = async (db) => (await db.execute("SELECT url FROM discovery_sites WHERE status != 'dropped'")).rows.map((r) => String(r.url));
+  const db = await fresh();
+  await addFound(db, [{ url, source: "github" }], { now: FOUND_AT });
+  // The person's write lands right after the move's first one.
+  let writes = 0;
+  const run = {
+    batch: async (...args) => {
+      const res = await db.batch(...args);
+      if (++writes === 1) assert.deepEqual(await addPending(db, { url, source: "tools", now: ADDED_AT }), { status: "dropped", added: false }, "the site is at its own address already");
+      return res;
+    },
+  };
+  assert.deepEqual([...(await adoptRedirects(run, [{ from: seenKey(url), url: own }], { now: LATER }))], [[seenKey(url), seenKey(own)]]);
+  assert.deepEqual(await live(db), [own]);
+  // A site whose own address has a row already does not move, and its working data stays.
+  const both = await fresh();
+  await addFound(both, [{ url, source: "github" }, { url: own, source: "github" }], { now: FOUND_AT });
+  await both.execute({ sql: "INSERT INTO discovery_work (id, data) VALUES (?, '{}')", args: [seenId(url)] });
+  const row = await rowOf(both, url);
+  assert.equal((await adoptRedirects(both, [{ from: seenKey(url), url: own }], { now: LATER })).size, 0);
+  assert.deepEqual({ ...(await rowOf(both, url)) }, { ...row });
+  assert.equal(Number((await both.execute("SELECT COUNT(*) AS n FROM discovery_work")).rows[0].n), 1);
 });

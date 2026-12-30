@@ -544,6 +544,15 @@ test("review 4: a browser that cannot start or a tab that crashes is never held 
   assert.equal(await col(db, site1.url, "health_checked_at"), undefined, "nothing recorded (no row written)");
 });
 
+test("a page the browser left at its limit of loads is inconclusive, as one that ran out of time is", async () => {
+  const spa = async (u) => response(200, "<div id=root></div><script src=app.js></script>", u);
+  const limits = [new render.PageLoadsError(render.MAX_PAGE_LOADS), new Error("page.goto: Timeout 30000ms exceeded.")];
+  for (const error of limits) {
+    const r = await health.checkSite({ url: "https://spa.example", name: "Ann Lee" }, { fetchImpl: spa, render: async () => Promise.reject(error) });
+    assert.deepEqual([r.ok, r.unknown, r.reason], [null, true, `could not tell: plain request answered; browser: ${error.message}`]);
+  }
+});
+
 test("review 5: a runner that could not tell for most sites fails the run; a site unknown for four weeks of nightly runs goes to the owner", async () => {
   const { db } = await freshDb();
   const feed = filler.slice(0, 25);
