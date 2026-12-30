@@ -103,7 +103,7 @@
   {
     "name": "Aarunav Malhotra",
     "url": "https://arunav.in",
-    "tagline": "Lead Software Engineer | Full-Stack, Platform & Applied AI"
+    "tagline": "Lead Software Engineer | Full Stack, Platform & Applied AI"
   },
   {
     "name": "Aaryanna Simonelli",
@@ -734,11 +734,6 @@
     "tagline": "Full Stack Developer | AI & Open Source Contributor"
   },
   {
-    "name": "Akashkumar Jadav",
-    "url": "https://akashjadav.com",
-    "tagline": "Senior Full Stack Developer"
-  },
-  {
     "name": "Akhil Pillay",
     "url": "https://akhil-devs-portfolio.vercel.app",
     "tagline": "Full Stack Dev | Agentic Systems Architect"
@@ -795,6 +790,11 @@
     "name": "Al Amin",
     "url": "https://alamin-portfolio-site.vercel.app",
     "tagline": "Full Stack Developer"
+  },
+  {
+    "name": "Al Nahian",
+    "url": "https://nahian.bd",
+    "tagline": "Software Engineer & Agentic Builder | Laravel, Vue, AI"
   },
   {
     "name": "Alan Babychan",
@@ -946,6 +946,11 @@
     "url": "https://www.alvalens.my.id"
   },
   {
+    "name": "Álvaro Rodríguez Saborit",
+    "url": "https://www.alvarodriguezsabor.it",
+    "tagline": "Software Developer | Full Stack & Integrations"
+  },
+  {
     "name": "Aman Anku",
     "url": "http://amananku26.github.io"
   },
@@ -1057,6 +1062,10 @@
     "url": "https://anayparaswani.dev"
   },
   {
+    "name": "André De Faria",
+    "url": "https://andredfaria.github.io"
+  },
+  {
     "name": "Andre Nunes Da Silva",
     "url": "https://andresilva.tech",
     "tagline": "Software Engineering Student | Backend Engineer"
@@ -1108,10 +1117,6 @@
   {
     "name": "Andrii Zontov",
     "url": "https://lwjerri.dev"
-  },
-  {
-    "name": "André De Faria",
-    "url": "https://andredfaria.github.io"
   },
   {
     "name": "Andy Wong",
@@ -1282,6 +1287,10 @@
     "url": "https://toniferr.github.io"
   },
   {
+    "name": "Antônio Junior",
+    "url": "https://portfolio-antonio-ten.vercel.app"
+  },
+  {
     "name": "Antonio Ranivoarison",
     "url": "https://tsioryantonio.vercel.app",
     "tagline": "Full Stack Developer & Aspiring AI / Ml Engineer"
@@ -1289,10 +1298,6 @@
   {
     "name": "Antony Jude Shaman",
     "url": "https://antonyjudeshaman.vercel.app"
-  },
-  {
-    "name": "Antônio Junior",
-    "url": "https://portfolio-antonio-ten.vercel.app"
   },
   {
     "name": "Anubhav Singh",
@@ -1854,11 +1859,6 @@
     "tagline": "SWE | Researcher | Tech Enthusiast"
   },
   {
-    "name": "Álvaro Rodríguez Saborit",
-    "url": "https://www.alvarodriguezsabor.it",
-    "tagline": "Software Developer | Full Stack & Integrations"
-  },
-  {
     "name": "Badhon Biswas",
     "url": "https://badhonbiswas.vercel.app"
   },
@@ -2272,6 +2272,11 @@
     "url": "https://cemalturkcan.com"
   },
   {
+    "name": "César Gómez",
+    "url": "https://cesargomez.dev",
+    "tagline": "Senior Vue/Nuxt & Full Stack Engineer"
+  },
+  {
     "name": "Cesar Gonzalez Anaya",
     "url": "https://www.caesarcode.com.mx/index.html",
     "tagline": "Full Stack Developer"
@@ -2332,7 +2337,7 @@
   {
     "name": "Charles Henry Tinoy",
     "url": "https://charlzk.vercel.app",
-    "tagline": "Full-Stack & Cross-Platform Software Engineer | Student"
+    "tagline": "Full Stack & Cross-Platform Software Engineer | Student"
   },
   {
     "name": "Charles Ouimet",
@@ -2517,11 +2522,6 @@
     "name": "Custard",
     "url": "https://custard.top/en",
     "tagline": "Data Analysis | Product Development"
-  },
-  {
-    "name": "César Gómez",
-    "url": "https://cesargomez.dev",
-    "tagline": "Senior Vue/Nuxt & Full Stack Engineer"
   },
   {
     "name": "Daan Wentink",
@@ -2709,7 +2709,7 @@
   {
     "name": "Deepender Yadav",
     "url": "https://deepender.edgedrop.app",
-    "tagline": "AI/ML Engineer | Full-Stack Developer"
+    "tagline": "AI/ML Engineer | Full Stack Developer"
   },
   {
     "name": "Deepu Kunjumon",
@@ -3294,14 +3294,14 @@
     "url": "https://flext.dev"
   },
   {
-    "name": "Ferhat Saidoun",
-    "url": "https://ferhatsn.fr",
-    "tagline": "Full Stack & DevOps Software Engineer | Kubernetes & Svelte"
-  },
-  {
     "name": "Ferhat Ölmez",
     "url": "https://ferhatolmez.vercel.app",
     "tagline": "Full Stack Developer | React & Node"
+  },
+  {
+    "name": "Ferhat Saidoun",
+    "url": "https://ferhatsn.fr",
+    "tagline": "Full Stack & DevOps Software Engineer | Kubernetes & Svelte"
   },
   {
     "name": "Fernando Morenilla",
@@ -3551,6 +3551,10 @@
     "url": "https://ghulammujtaba.com"
   },
   {
+    "name": "Gianluca Fiore",
+    "url": "http://gianlucafiore.it"
+  },
+  {
     "name": "Gianluca Galota",
     "url": "https://gianlucagalota.dev"
   },
@@ -3596,6 +3600,11 @@
     "tagline": "Front end Engineer"
   },
   {
+    "name": "Görkem Karamolla",
+    "url": "https://gorkemkaramolla.com",
+    "tagline": "Software Engineer | Full Stack Developer"
+  },
+  {
     "name": "Gowtham Sridhar",
     "url": "https://www.gowthamsridhar.com",
     "tagline": "AI engineer, HCI Scientist + robots"
@@ -3633,11 +3642,6 @@
     "name": "Guyon Emeric",
     "url": "https://emericguyon.com",
     "tagline": "Freelance Full Stack Developer"
-  },
-  {
-    "name": "Görkem Karamolla",
-    "url": "https://gorkemkaramolla.com",
-    "tagline": "Software Engineer | Full Stack Developer"
   },
   {
     "name": "Habeeb Rahman",
@@ -3947,6 +3951,11 @@
     "url": "https://www.ibrahimhizlioglu.com"
   },
   {
+    "name": "Ícaro Galvão",
+    "url": "https://icaro0310.github.io",
+    "tagline": "Senior QA Engineer"
+  },
+  {
     "name": "Ifaz Md Zahin",
     "url": "https://ifazzahin.vercel.app",
     "tagline": "Full Stack Developer | ML Engineer"
@@ -4067,11 +4076,6 @@
     "name": "Ivin Titus",
     "url": "https://ivin.site",
     "tagline": "Full Stack Engineer"
-  },
-  {
-    "name": "Ícaro Galvão",
-    "url": "https://icaro0310.github.io",
-    "tagline": "Senior QA Engineer"
   },
   {
     "name": "Jachin Samuel",
@@ -4347,6 +4351,16 @@
     "url": "https://jolienhoop.com"
   },
   {
+    "name": "João Claudio Prestes",
+    "url": "https://www.joaoprestes.dev",
+    "tagline": "Full Stack Developer | ML Engineer"
+  },
+  {
+    "name": "João Pedro Moreira",
+    "url": "https://nayetdet.dev",
+    "tagline": "Full Stack Developer"
+  },
+  {
     "name": "Joaquín Méndez",
     "url": "https://joaquin-mendez.vercel.app",
     "tagline": "Full Stack Developer"
@@ -4418,6 +4432,11 @@
     "tagline": "System Design Engineer | Systems Engineering"
   },
   {
+    "name": "Joséphin Sylvère",
+    "url": "https://josephin-sylvere.vercel.app",
+    "tagline": "Backend Developer"
+  },
+  {
     "name": "Joshua Chinwendu",
     "url": "http://joshualine.github.io"
   },
@@ -4441,11 +4460,6 @@
     "tagline": "Full Stack Developer | Software Engineer"
   },
   {
-    "name": "Joséphin Sylvère",
-    "url": "https://josephin-sylvere.vercel.app",
-    "tagline": "Backend Developer"
-  },
-  {
     "name": "Joy Biswas",
     "url": "https://joybtw.com",
     "tagline": "Backend Developer"
@@ -4454,16 +4468,6 @@
     "name": "Jozsef Pallagi",
     "url": "https://jozsefpallagi.com",
     "tagline": "Full Stack Engineer"
-  },
-  {
-    "name": "João Claudio Prestes",
-    "url": "https://www.joaoprestes.dev",
-    "tagline": "Full Stack Developer | ML Engineer"
-  },
-  {
-    "name": "João Pedro Moreira",
-    "url": "https://nayetdet.dev",
-    "tagline": "Full Stack Developer"
   },
   {
     "name": "Juan Benito",
@@ -4482,7 +4486,7 @@
   {
     "name": "Juan Ignacio Werkalec",
     "url": "https://juaniw.com/?utm_source=github&utm_medium=referral&utm_campaign=developer-portfolios",
-    "tagline": "Senior Full-Stack Engineer, UI-first | React, Next.js, TypeScript"
+    "tagline": "Senior Full Stack Engineer, UI-first | React, Next.js, TypeScript"
   },
   {
     "name": "Juan Pablo Jimenez",
@@ -4593,7 +4597,7 @@
   {
     "name": "Kartik Jain",
     "url": "https://jkartik.in",
-    "tagline": "‍ Backend Developer | Cybersecurity Enthusiast"
+    "tagline": "Security Engineer | Backend Developer"
   },
   {
     "name": "Karunika",
@@ -5103,6 +5107,10 @@
     "url": "https://luiscachog.io"
   },
   {
+    "name": "Luís Oliveira",
+    "url": "https://lo-devpage.netlify.app"
+  },
+  {
     "name": "Luis Peche Aparcana",
     "url": "https://luispeche.vercel.app",
     "tagline": "Backend & AI Developer | Java, Python & Aws"
@@ -5120,10 +5128,6 @@
     "name": "Luke Liukonen",
     "url": "https://liukonen.dev",
     "tagline": "Senior Software Engineer | Technical Lead, AI Strategy, Infrastructure"
-  },
-  {
-    "name": "Luís Oliveira",
-    "url": "https://lo-devpage.netlify.app"
   },
   {
     "name": "Lynx",
@@ -5270,6 +5274,11 @@
     "tagline": "Full Stack | App | Web"
   },
   {
+    "name": "Manan Patel",
+    "url": "https://mananp.vercel.app",
+    "tagline": "Python Developer"
+  },
+  {
     "name": "Manas Singh",
     "url": "https://manassingh.dev",
     "tagline": "Full Stack Developer | React, TypeScript, Node.js"
@@ -5366,6 +5375,11 @@
   {
     "name": "Marcos Moura",
     "url": "https://marcos-moura97.github.io"
+  },
+  {
+    "name": "Marcos Raviolo",
+    "url": "https://marcosraviolo.com",
+    "tagline": "AI Engineer | Apps, AI Agents & Web Design"
   },
   {
     "name": "Marcus Sánchez",
@@ -5542,6 +5556,10 @@
     "name": "Md Kawsar",
     "url": "https://www.kawsarlog.com",
     "tagline": "Python Developer | Web Scraping, Automation, And Development Expert"
+  },
+  {
+    "name": "Md Mizan",
+    "url": "https://www.md-mizan.vercel.app"
   },
   {
     "name": "Md Monirujjaman",
@@ -7502,10 +7520,6 @@
     "url": "http://ryanpereira.me"
   },
   {
-    "name": "Saeid Doroudi",
-    "url": "https://saeiddoroudi.ir"
-  },
-  {
     "name": "SE Jihad",
     "url": "https://sejihad.vercel.app",
     "tagline": "Full Stack Developer"
@@ -7569,6 +7583,10 @@
     "name": "Sadat Riyad",
     "url": "https://sadatriyad.com",
     "tagline": "Software Engineer"
+  },
+  {
+    "name": "Saeid Doroudi",
+    "url": "https://saeiddoroudi.ir"
   },
   {
     "name": "Safal Narshing Shrestha",
@@ -9027,6 +9045,10 @@
     "tagline": "React, Typescript, Tailwindcss, Node.Js"
   },
   {
+    "name": "Uğur Atmaca",
+    "url": "https://uguratmacacv.web.app"
+  },
+  {
     "name": "Ujjal Sigdel",
     "url": "https://www.ujjalsigdel.com.np"
   },
@@ -9098,10 +9120,6 @@
     "name": "Uygar Polat",
     "url": "https://uygarpolat.com",
     "tagline": "Software Engineer"
-  },
-  {
-    "name": "Uğur Atmaca",
-    "url": "https://uguratmacacv.web.app"
   },
   {
     "name": "Vaibhav Baranwal",
@@ -9244,7 +9262,7 @@
   {
     "name": "Vibhav Patel",
     "url": "https://vibhavpatel.site",
-    "tagline": "Full-Stack Web Development| Student"
+    "tagline": "Full Stack Web Development| Student"
   },
   {
     "name": "Vibhor Arya",
@@ -14927,10 +14945,6 @@
     "tagline": "Full Stack & Webflow Developer"
   },
   {
-    "name": "Gianluca Fiore",
-    "url": "http://gianlucafiore.it"
-  },
-  {
     "name": "Katey Philip",
     "url": "https://portfolio-katey.vercel.app",
     "tagline": "Frontend Developer"
@@ -14982,5 +14996,10 @@
     "name": "Yogender",
     "url": "https://Yogender.me",
     "tagline": "AI Systems & Full Stack Developer"
+  },
+  {
+    "name": "Akashkumar Jadav",
+    "url": "https://akashjadav.com",
+    "tagline": "Senior Full Stack Developer"
   }
 ]
