@@ -24,7 +24,7 @@ import { folderStore } from "../lib/presence/audit/artifacts.mjs";
 import { installCapture } from "../lib/presence/audit/fixture.mjs";
 import { addressHash } from "../lib/email/gate.mjs";
 import { AUDITS_PER_DAY, newAuditId } from "../lib/presence/audit/jobs.mjs";
-import { putFile } from "../lib/presence/profile/store.mjs";
+import { putFile } from "./helpers/presence-upload.mjs";
 
 const OFF = process.env.E2E_BASE_URL;
 const DB_URL = process.env.E2E_DB_URL;

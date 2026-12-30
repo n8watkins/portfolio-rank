@@ -15,9 +15,10 @@ import { aiKeys } from "../lib/presence/audit/criteria.mjs";
 import { outlineInput, stageInput } from "../lib/presence/audit/inputs.mjs";
 import { auditResume } from "../lib/presence/audit/resume.mjs";
 import { createState, givenSurfaces, planAudit, runPresenceAudit, runStage } from "../lib/presence/audit/run.mjs";
-import { ensureProfile, putFile, updateProfile } from "../lib/presence/profile/store.mjs";
+import { ensureProfile, updateProfile } from "../lib/presence/profile/store.mjs";
 import { makePdf } from "./helpers/make-pdf.mjs";
 import { makeJpeg } from "./helpers/presence-files.mjs";
+import { putFile } from "./helpers/presence-upload.mjs";
 
 const NOW = new Date("2026-12-22T10:00:00Z");
 const ME = "gh:101";

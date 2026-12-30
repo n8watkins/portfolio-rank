@@ -15,7 +15,7 @@ import { accountData, deleteAccount } from "../lib/account.mjs";
 import { LIMITS, cleanLink, cleanLinks, cleanPatch, cleanRoles, cleanText, linkKind, linkLabel } from "../lib/presence/profile/rules.mjs";
 import { LINKEDIN_TABLES, UploadError, checkUpload, cleanFileName, cleanPhoto, linkedinExportKept, profileCsvKept, readUpload, readZip, sniffFormat } from "../lib/presence/profile/files.mjs";
 import { afterEnd, sweepAudits } from "../lib/presence/audit/ending.mjs";
-import { deleteOrRemember, retryDeletes } from "../lib/presence/profile/deletes.mjs";
+import { LEAVE_ALONE_MS, deleteOrRemember, retryDeletes } from "../lib/presence/profile/deletes.mjs";
 import {
   UPLOADS_PER_DAY,
   closeObjectKeys,
@@ -32,12 +32,13 @@ import {
   presenceObjectKeys,
   profileByHandle,
   publicView,
-  putFile,
   removeFile,
+  saveUpload,
   updateProfile,
 } from "../lib/presence/profile/store.mjs";
 import { allowAgain, listPublicPages, takeDown } from "../lib/presence/profile/takedown.mjs";
 import { makePdf } from "./helpers/make-pdf.mjs";
+import { putFile } from "./helpers/presence-upload.mjs";
 import {
   LINKEDIN_CONTACTS,
   LINKEDIN_CONTACTS_EXPORT,
@@ -418,26 +419,165 @@ test("one file per slot: a new one replaces the old and hands back its key; a ph
   assert.equal(await fileById(db, "../../etc/passwd"), null);
 });
 
-test("two uploads to one slot at once: the one that loses its place is handed back to delete, never forgotten", async () => {
+// ---------------------------------------------------------------------------
+// No file in the bucket that nothing knows of (deletes.mjs, store.mjs saveUpload)
+// ---------------------------------------------------------------------------
+
+const MIN = 60_000;
+/** When the hourly task may delete a file written down now. */
+const later = () => Date.now() + LEAVE_ALONE_MS + MIN;
+
+/** A profile, a bucket in memory, and an upload and a removal as their routes do them. `cut` ends a request at that step. */
+async function withBucket() {
   const db = await freshDb();
   await ensureProfile(db, ADA);
-  await putFile(db, { id: ID(1), raterId: ADA.raterId, slot: "resume", format: "pdf", objectKey: KEY(1), name: "cv.pdf", bytes: 10, text: "one" });
-  // Both uploads have read whatever they read first before either writes.
-  let reads = 0;
-  let bothRead;
-  const both = new Promise((r) => (bothRead = r));
-  const racing = {
-    execute: async (q) => {
-      const r = await db.execute(q);
-      if (++reads === 2) bothRead();
-      await both;
-      return r;
-    },
-    batch: (...args) => db.batch(...args),
+  const bucket = new Set();
+  const store = { put: async (key) => void bucket.add(key), delete: async (keys) => keys.forEach((k) => bucket.delete(k)) };
+  const cutOff = async () => {
+    throw new Error("cut off");
   };
-  const put = (n) => putFile(racing, { id: ID(n), raterId: ADA.raterId, slot: "resume", format: "pdf", objectKey: KEY(n), name: "cv.pdf", bytes: 10, text: String(n) });
-  const done = await Promise.all([put(2), put(3)]);
-  assert.deepEqual([...done.map((d) => d.replaced), (await filesOf(db, ADA.raterId)).resume.objectKey].sort(), [KEY(1), KEY(2), KEY(3)], "each file is on record or handed back, once");
+  const upload = (n, { slot = "resume", put = store.put, cut = false, on = db } = {}) =>
+    saveUpload({ db: on, put, discard: cut ? cutOff : (keys) => deleteOrRemember(db, store, keys) }, { id: ID(n), raterId: ADA.raterId, slot, format: slot === "photo" ? "jpeg" : "pdf", objectKey: KEY(n), name: "file", text: String(n) }, new Uint8Array([n]), "application/octet-stream");
+  return {
+    db,
+    store,
+    upload,
+    remove: async (n) => deleteOrRemember(db, store, [await removeFile(db, ADA.raterId, ID(n))]),
+    inBucket: () => [...bucket].sort(),
+    waiting: async () => (await db.execute("SELECT object_key FROM presence_file_deletes ORDER BY object_key")).rows.map((r) => String(r.object_key)),
+  };
+}
+
+test("an upload, one that replaces it and a removal leave the files on record in the bucket, and nothing written down", async () => {
+  const { upload, remove, inBucket, waiting } = await withBucket();
+  assert.equal((await upload(1)).raterId, ADA.raterId);
+  assert.deepEqual([inBucket(), await waiting()], [[KEY(1)], []]);
+  await upload(2);
+  assert.deepEqual([inBucket(), await waiting()], [[KEY(2)], []]);
+  assert.equal(await remove(2), null);
+  assert.deepEqual([inBucket(), await waiting()], [[], []]);
+});
+
+test("a removal cut off once the record is gone: the file is written down, and the hourly task deletes it", async () => {
+  const { db, store, upload, inBucket, waiting } = await withBucket();
+  await upload(1);
+  assert.equal(await removeFile(db, ADA.raterId, ID(1)), KEY(1));
+  // The request ends here.
+  assert.deepEqual([inBucket(), await waiting()], [[KEY(1)], [KEY(1)]]);
+  assert.equal(await retryDeletes(db, store, { now: later() }), 1);
+  assert.deepEqual([inBucket(), await waiting()], [[], []]);
+});
+
+test("an upload cut off once it has its record: the file it replaced is written down, and the hourly task deletes that one alone", async () => {
+  const { db, store, upload, inBucket, waiting } = await withBucket();
+  await upload(1);
+  await assert.rejects(upload(2, { cut: true }), /cut off/);
+  assert.deepEqual([inBucket(), await waiting()], [[KEY(1), KEY(2)], [KEY(1)]]);
+  assert.equal(await retryDeletes(db, store, { now: later() }), 1);
+  assert.deepEqual([inBucket(), await waiting()], [[KEY(2)], []]);
+  assert.equal((await filesOf(db, ADA.raterId)).resume.objectKey, KEY(2));
+});
+
+test("an upload cut off before it has a record: the file is written down, the old one stays in place, and the hourly task deletes the new one", async () => {
+  const { db, store, upload, inBucket, waiting } = await withBucket();
+  await upload(1);
+  // Stored, then the Worker dies; and the database going away instead of it comes to the same.
+  await assert.rejects(upload(2, { put: async (key) => (await store.put(key), assert.fail("the Worker died")) }), /the Worker died/);
+  await assert.rejects(upload(3, { on: { execute: (q) => db.execute(q), batch: async () => assert.fail("no database") } }), /no database/);
+  assert.deepEqual([inBucket(), await waiting()], [[KEY(1), KEY(2), KEY(3)], [KEY(2), KEY(3)]]);
+  assert.equal(await retryDeletes(db, store, { now: later() }), 2);
+  assert.deepEqual([inBucket(), await waiting()], [[KEY(1)], []]);
+  assert.equal((await filesOf(db, ADA.raterId)).resume.objectKey, KEY(1));
+});
+
+test("an upload whose record was written as the connection broke keeps its file", async () => {
+  const { db, store, upload, inBucket, waiting } = await withBucket();
+  await assert.rejects(upload(1, { on: { execute: (q) => db.execute(q), batch: async (...x) => (await db.batch(...x), assert.fail("the connection broke")) } }), /the connection broke/);
+  assert.equal(await retryDeletes(db, store, { now: later() }), 0);
+  assert.deepEqual([inBucket(), await waiting(), (await filesOf(db, ADA.raterId)).resume.objectKey], [[KEY(1)], [], KEY(1)]);
+});
+
+test("the hourly task leaves an upload in progress alone, and one it did take on never becomes a profile's file", async () => {
+  const { db, store, upload, inBucket, waiting } = await withBucket();
+  /** The bucket's put, with the hourly task running before and after it. */
+  const during = (now) => async (key) => {
+    await retryDeletes(db, store, { now });
+    await store.put(key);
+    await retryDeletes(db, store, { now });
+  };
+  await upload(1, { put: during(Date.now() + LEAVE_ALONE_MS - MIN) });
+  assert.deepEqual([inBucket(), await waiting(), (await filesOf(db, ADA.raterId)).resume.objectKey], [[KEY(1)], [], KEY(1)]);
+
+  // An upload that hung for longer than any can: its file is gone or about to be, so it is refused and the old one stays.
+  await assert.rejects(upload(2, { put: during(later()) }), /took too long/);
+  assert.deepEqual([inBucket(), await waiting(), (await filesOf(db, ADA.raterId)).resume.objectKey], [[KEY(1)], [], KEY(1)]);
+  const down = { delete: async () => assert.fail("the bucket is down") };
+  await assert.rejects(upload(3, { slot: "photo", put: async (key) => (await store.put(key), assert.rejects(retryDeletes(db, down, { now: later() }), /the bucket is down/)) }), /took too long/);
+  const { photoSource } = await getProfile(db, ADA.raterId);
+  assert.deepEqual([inBucket(), await waiting(), photoSource, (await filesOf(db, ADA.raterId)).photo], [[KEY(1)], [], "github", null]);
+});
+
+test("the hourly task never deletes a file a profile still names, however old the note", async () => {
+  const { db, store, upload, remove, inBucket } = await withBucket();
+  await upload(1);
+  await db.execute({ sql: "INSERT INTO presence_file_deletes (object_key, added_at) VALUES (?, '2026-01-01T00:00:00.000Z')", args: [KEY(1)] });
+  assert.equal(await retryDeletes(db, store), 0);
+  assert.deepEqual(inBucket(), [KEY(1)]);
+  await remove(1);
+  assert.deepEqual(inBucket(), []);
+});
+
+test("how long a file is left alone is more than twice what a capture job may take", () => {
+  const workflow = fs.readFileSync(".github/workflows/presence-capture.yml", "utf8");
+  const minutes = [...workflow.matchAll(/^\s+timeout-minutes: (\d+)$/gm)].map((m) => Number(m[1]));
+  assert.ok(minutes.length > 0);
+  assert.ok(LEAVE_ALONE_MS > 2 * Math.max(...minutes) * MIN, `${minutes} minutes`);
+});
+
+test("two uploads to one slot at once leave exactly one file, the one on record, and nothing written down", async () => {
+  const { db, store, upload, inBucket, waiting } = await withBucket();
+  await upload(1);
+  // Both are in the bucket before either gets its record.
+  let stored = 0;
+  let bothStored;
+  const both = new Promise((r) => (bothStored = r));
+  const put = async (key) => {
+    await store.put(key);
+    if (++stored === 2) bothStored();
+    await both;
+  };
+  await Promise.all([upload(2, { put }), upload(3, { put })]);
+  assert.deepEqual([inBucket(), await waiting()], [[(await filesOf(db, ADA.raterId)).resume.objectKey], []]);
+  assert.notEqual(inBucket()[0], KEY(1));
+});
+
+test("removing a photo that was just replaced touches nothing: the new one stays in use", async () => {
+  const { db, upload, remove, inBucket } = await withBucket();
+  await upload(1, { slot: "photo" });
+  await upload(2, { slot: "photo" });
+  assert.equal(await remove(1), null);
+  assert.deepEqual([inBucket(), (await getProfile(db, ADA.raterId)).photoSource], [[KEY(2)], "upload"]);
+});
+
+test("a delete the bucket refuses is finished later: a file removed, and one replaced", async () => {
+  const { db, store, upload, inBucket, waiting } = await withBucket();
+  await upload(1);
+  await upload(2, { slot: "photo" });
+  const down = { delete: async () => assert.fail("the bucket is down") };
+  assert.match((await deleteOrRemember(db, down, [await removeFile(db, ADA.raterId, ID(1))])).message, /the bucket is down/);
+  const replacing = { id: ID(3), raterId: ADA.raterId, slot: "photo", format: "jpeg", objectKey: KEY(3), name: "me.jpg" };
+  assert.ok(await saveUpload({ db, put: store.put, discard: (keys) => deleteOrRemember(db, down, keys) }, replacing, new Uint8Array([3]), "image/jpeg"), "the person's upload went through");
+  assert.deepEqual([inBucket(), await waiting()], [[KEY(1), KEY(2), KEY(3)], [KEY(1), KEY(2)]]);
+  await assert.rejects(retryDeletes(db, down, { now: later() }), /2 files.*the bucket is down/);
+  assert.deepEqual(await waiting(), [KEY(1), KEY(2)]);
+  assert.equal(await retryDeletes(db, store, { now: later() }), 2);
+  assert.deepEqual([inBucket(), await waiting()], [[KEY(3)], []]);
+});
+
+test("an upload whose account is deleted while it is stored is not kept, and leaves nothing behind", async () => {
+  const { db, store, upload, inBucket, waiting } = await withBucket();
+  assert.equal(await upload(1, { put: async (key) => (await store.put(key), await deleteAccount(db, ADA.raterId)) }), null);
+  assert.deepEqual([inBucket(), await waiting()], [[], []]);
 });
 
 test("an upload that finishes after its account was deleted leaves no record, and none to come back with a new sign-up", async () => {
@@ -463,7 +603,7 @@ test("an upload stored after its account's files were listed, and before the acc
   const store = { delete: async (keys) => keys.forEach((k) => inBucket.delete(k)) };
   assert.equal(await deleteClosedObjects(db, store, listed), null);
   assert.deepEqual([...inBucket], [KEY(2)], "the caller only knows what was listed");
-  assert.equal(await retryDeletes(db, store), 1);
+  assert.equal(await retryDeletes(db, store, { now: later() }), 1);
   assert.deepEqual([...inBucket], []);
 });
 
@@ -526,13 +666,14 @@ test("a file the bucket would not delete is remembered, and deleted once the buc
   await deleteOrRemember(db, store, [KEY(1)]);
   assert.deepEqual(await waiting(), [[KEY(1), 0], [KEY(2), 0]], "once each, and only presence's own files");
 
-  await assert.rejects(() => retryDeletes(db, store), /2 files.*bucket is down/, "a retry that fails is an error, so the hourly job reports it");
+  assert.equal(await retryDeletes(db, store), 0, "not while whoever wrote it down may still be storing it");
+  await assert.rejects(() => retryDeletes(db, store, { now: later() }), /2 files.*bucket is down/, "a retry that fails is an error, so the hourly job reports it");
   assert.deepEqual(await waiting(), [[KEY(1), 1], [KEY(2), 1]]);
 
   down = false;
-  assert.equal(await retryDeletes(db, store), 2);
+  assert.equal(await retryDeletes(db, store, { now: later() }), 2);
   assert.deepEqual([await waiting(), [...inBucket]], [[], [KEY(3)]]);
-  assert.equal(await retryDeletes(db, null), 0, "nothing is waiting, so no bucket is needed");
+  assert.equal(await retryDeletes(db, null, { now: later() }), 0, "nothing is waiting, so no bucket is needed");
   assert.equal(await deleteOrRemember(db, store, [KEY(3)]), null);
   assert.deepEqual([await waiting(), [...inBucket]], [[], []]);
 });
@@ -596,7 +737,7 @@ test("an upload stored at the same moment as its account is deleted leaves no re
     // As the two routes do: the upload's deletes what it could not keep, the account's what it listed and what was written down.
     if (!out.stored) await store.delete([KEY(1)]);
     await deleteClosedObjects(db, store, listed);
-    await retryDeletes(db, store);
+    await retryDeletes(db, store, { now: later() });
     assert.deepEqual([...bucket], [], `upload first: ${uploadFirst}`);
     assert.equal((await filesOf(db, ADA.raterId)).resume, null);
   }

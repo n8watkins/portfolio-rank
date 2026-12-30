@@ -5,7 +5,7 @@ import { FORMAT_TYPES, SLOTS, UploadError, cleanFileName, readUpload } from "@/l
 import { presenceProfileEnabled } from "@/lib/presence/profile/flag";
 import { PRIVATE, type PresenceView, notFound, presenceAccount, refuse, refuseVisitor } from "@/lib/presence/profile/server";
 import { deleteObjects, newFileKeys, putObject } from "@/lib/presence/profile/storage";
-import { countUpload, ensureProfile, filesOf, getProfile, ownerView, putFile } from "@/lib/presence/profile/store.mjs";
+import { countUpload, ensureProfile, filesOf, getProfile, ownerView, saveUpload } from "@/lib/presence/profile/store.mjs";
 
 // Uploads to the signed-in account's presence profile, one file per slot (a
 // new one replaces the old one).
@@ -51,28 +51,21 @@ export async function POST(req: Request) {
     throw e;
   }
   const { id, objectKey } = newFileKeys();
-  await putObject(objectKey, upload.bytes, FORMAT_TYPES[upload.format as keyof typeof FORMAT_TYPES]);
-  let put: { stored: boolean; replaced: string | null };
-  try {
-    put = await putFile(db(), {
+  const profile = await saveUpload(
+    { db: db(), put: putObject, discard: deleteObjects },
+    {
       id,
       raterId: who.raterId,
       slot,
       format: upload.format,
       objectKey,
       name: cleanFileName(file instanceof File ? file.name : "", upload.format),
-      bytes: upload.bytes.length,
       text: upload.text,
       kept: upload.kept,
-    });
-  } catch (e) {
-    // No record points at it: take the stored bytes back out.
-    await deleteObjects([objectKey]);
-    throw e;
-  }
-  // The account may have gone before its record was written, or right after: then the new file goes too.
-  const profile = put.stored ? await getProfile(db(), who.raterId) : null;
-  await deleteObjects(profile ? [put.replaced] : [objectKey, put.replaced]);
+    },
+    upload.bytes,
+    FORMAT_TYPES[upload.format as keyof typeof FORMAT_TYPES]
+  );
   if (!profile) return refuse(401, "signin_required");
   return NextResponse.json({ profile: ownerView(profile, await filesOf(db(), who.raterId)) as PresenceView }, { headers: PRIVATE });
 }

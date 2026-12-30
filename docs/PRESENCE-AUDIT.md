@@ -372,7 +372,8 @@ It is optional, and it is kept in `presence_audits.notify_email` with that audit
 The Worker has no browser, and the repo's existing captures all run in GitHub Actions with Playwright, so the audit's capture does too.
 The audit's first step starts `.github/workflows/presence-capture.yml` with a `workflow_dispatch` (the same `GITHUB_DISPATCH_TOKEN` the nightly jobs use).
 That job runs `scripts/presence-capture.mjs --audit <id>`: it reads the addresses to open from the audit's row, opens them in headless Chromium through the filtering proxy, stores the screenshots, the rendered pages and the pictures of a person it found in the private bucket, and writes the manifest into the row.
-It names its files in the row before it stores them, and only while the audit still waits (`handover.mjs`), so a capture that comes too late or is killed half way leaves nothing in the bucket that no row knows about.
+It names its files in the row before it stores them, and only while the audit still waits (`handover.mjs`), so a capture that comes too late stores nothing.
+When the audit or its account goes while the job is storing, the names move to `presence_file_deletes`, and the hourly task deletes the files once the job's time is up, also when the job was killed.
 The stages that need no capture (GitHub, resume, LinkedIn) run while the browser works.
 The audit then waits for the manifest for nine minutes at most (`CAPTURE_WAIT_MS`) and goes on without it after that, with the browser-only checks "not checked".
 The Actions log is public, so the script prints no address, no name and nothing it read.
@@ -402,6 +403,7 @@ So a site picture goes to the photo stage marked `found`, the model says what ea
 Three tables (`tables.mjs`, spread into `lib/schema.mjs`): `presence_audits` (the job, its state and the address to tell while it runs, the result, and the scores copied out), `presence_audit_steps` (the narration of a running audit, one row per step) and `presence_audit_days` (the count for the cap).
 Deleting an account deletes its audits and their files.
 The write that deletes the rows also notes the files in `presence_file_deletes`, so the hourly Worker task `presence file deletes` deletes any that the request did not get to.
+An audit's files stay noted there and are deleted a second time, half an hour or more later, because its capture may still have been storing them.
 
 Uploads and captures live in the private bucket `portfoliorank-private` (binding `PRESENCE_PRIVATE`), which has no public address of any kind.
 `lib/presence/keys.mjs` names everything in it, and every reader and writer checks a key against those patterns first.
