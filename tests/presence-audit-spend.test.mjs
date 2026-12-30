@@ -36,8 +36,9 @@ async function fresh() {
   return { db, store: folderStore(path.join(dir, "files")) };
 }
 
-async function start(db, raterId = "gh:1", { site = true, now = T0, email = null, plan = site ? PLAN : PLAN.filter((s) => s !== "site") } = {}) {
+async function start(db, raterId = "gh:1", { site = true, now = T0, email = null } = {}) {
   await ensureProfile(db, { raterId, login: raterId.replace(":", "-") });
+  const plan = site ? PLAN : PLAN.filter((s) => s !== "site");
   return queueAudit(db, { raterId, plan, capture: site ? { status: "wanted", site: "https://ada.example/", also: [], env: "test", name: "Ada" } : null, notifyEmail: email, now });
 }
 
@@ -134,18 +135,20 @@ test("ten expensive audits at once cannot pass the site's day", async () => {
 
 test("a normal day fits: ten audits the size of the recorded one, at the same moment, all finish whole", async () => {
   const { db, store } = await fresh();
-  // The recorded audit's five questions, with the tokens each really read and wrote. Its text is about four bytes to a token.
-  const recorded = Object.fromEntries(JSON.parse(fs.readFileSync("tests/fixtures/presence-audit-run/state.json", "utf8")).calls.map((c) => [c.stage, c]));
-  const plan = PLAN.filter((s) => s in recorded);
-  assert.equal(plan.length, 5);
-  const runStage = askingStage((stage) => "word".repeat(recorded[stage].inputTokens));
+  // The recorded audit's five questions, with the tokens each really read and wrote, and a guess at the two it did not have.
+  const recorded = JSON.parse(fs.readFileSync("tests/fixtures/presence-audit-run/state.json", "utf8")).calls;
+  assert.equal(recorded.length, 5);
+  const guess = { inputTokens: 2500, outputTokens: 2000 };
+  const tokens = { resume: guess, linkedin: guess, ...Object.fromEntries(recorded.map((c) => [c.stage, c])) };
+  // Four bytes of text to a token.
+  const runStage = askingStage((stage) => "word".repeat(tokens[stage].inputTokens));
   const ids = [];
-  for (let i = 0; i < 10; i++) ids.push((await start(db, `gh:${i + 1}`, { plan })).id);
+  for (let i = 0; i < 10; i++) ids.push((await start(db, `gh:${i + 1}`)).id);
   const out = await Promise.all(
     ids.map((id) => {
       let n = 0;
       const sdk = fakeSdk(() => {
-        const c = recorded[plan[n++]];
+        const c = tokens[PLAN[n++]];
         return message({ input_tokens: c.inputTokens, output_tokens: c.outputTokens });
       });
       return runToEnd(context({ db, store, sdk, runStage }), id, quick);
@@ -155,13 +158,26 @@ test("a normal day fits: ten audits the size of the recorded one, at the same mo
   for (const id of ids) {
     const { result } = await getAudit(db, id);
     assert.equal(result.critic.ran, true);
-    assert.equal(result.overall.surfacesRead, 4);
-    // 75,932 in at $2 and 58,723 out at $10 per million.
-    assert.equal(await spentOn(db, id), 0.739094);
+    assert.equal(result.overall.surfacesRead, 6);
+    // 75,932 in at $2 and 58,723 out at $10 per million = $0.739094, and twice $0.025.
+    assert.equal(await spentOn(db, id), 0.789094);
     assert.ok((await spentOn(db, id)) < RESERVE_USD, "what a start sets aside is enough for a normal audit");
   }
-  assert.ok(Math.abs((await spendToday(db, { now: T0 })).usd - 7.39094) < 1e-6);
+  assert.ok(Math.abs((await spendToday(db, { now: T0 })).usd - 7.89094) < 1e-6);
   assert.ok(SITE_AUDITS_PER_DAY * RESERVE_USD <= SITE_USD_PER_DAY, "the money is there for every audit the count lets start");
+});
+
+test("an audit only starts while the money for a normal one is still free", async () => {
+  const { db } = await fresh();
+  assert.equal(RESERVE_USD, 1);
+  const { id } = await start(db);
+  await claimAudit(db, id, { lease: "x", now: T0 });
+  // Past its own ceiling, which only this test's own hand can do: $9.01 of the $10 is gone, then exactly $9.
+  await spendGate(db, id).settle(0, 9.01);
+  assert.deepEqual(await start(db, "gh:2"), { error: "site_limit" });
+  await spendGate(db, id).settle(0, -0.01);
+  assert.ok("id" in (await start(db, "gh:2")));
+  assert.deepEqual(await start(db, "gh:3"), { error: "site_limit" }, "the one that runs keeps its dollar");
 });
 
 test("one audit's own ceiling holds before a question is asked, not after", async () => {
