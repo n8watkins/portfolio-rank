@@ -3,7 +3,7 @@ import { db, ensureSchema } from "@/lib/db";
 import { adminErrorStatus, requireAdmin, requireAdminPost } from "@/lib/admin";
 import { isKnownPortfolio } from "@/lib/roster";
 import { decideReviews, listReviews, undoReviews } from "@/lib/reviews/store.mjs";
-import { purgeProfile } from "@/lib/edge-purge";
+import { purgeProfiles } from "@/lib/edge-purge";
 import { PRIVATE, fail, forgetPool } from "@/lib/games/server";
 import { clearPoolCache } from "@/lib/games/pool.mjs";
 
@@ -59,8 +59,8 @@ export async function POST(req: Request) {
       : await decideReviews(db(), { ids, action, actor, onFeed: isKnownPortfolio, now: new Date() });
   const changed = results.filter((r) => r.ok && action !== "reject" && r.url);
   if (changed.length) {
-    // What a profile shows changed (worker/edge-cache.ts keeps profiles a day), and so may the quiz pool.
-    await Promise.all(changed.map((r) => purgeProfile(r.url as string)));
+    // What a profile shows changed (lib/edge-purge.ts), and so may the quiz pool.
+    await purgeProfiles(changed.map((r) => r.url as string));
     await clearPoolCache(db());
     forgetPool();
   }
