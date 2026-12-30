@@ -247,6 +247,8 @@ The rule and its numbers live in one place, [lib/freshness.mjs](lib/freshness.mj
 
 A nightly re-capture that fails keeps the good stored capture and waits out a growing backoff (`refresh_failures`) before it is tried again, unless the admin or the owner asks again after that failure.
 
+The free checks, the share card and the polish check read at most 1.5 MB, 800 KB and 800 KB of a page, and each part of what they read is read once ([pipeline/page-controls.mjs](pipeline/page-controls.mjs), [lib/freshness.mjs](lib/freshness.mjs)).
+
 The state is `site_freshness`: per address `forced_at`.
 Its other columns (`hash`, `checked_at`, `attempted_at`, `changed_at` and the rest) held the removed fingerprints: nothing writes or reads them any more, and their rows stay.
 An old row's `changed_at` never makes anything due.

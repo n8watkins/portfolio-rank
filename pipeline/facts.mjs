@@ -18,7 +18,7 @@
 // when every link's name is known, so the nightly re-check of stored candidates
 // (pipeline/evidence.mjs) adds none to such a row. It never goes into a
 // prompt: the grade reads the counts (pipeline/rubric.mjs factLines).
-import { GH_RESERVED, RESUME_PATH, RESUME_WORDS, controlFacts, isGithubProfile, removeElements, scanPage, stripTags } from "./page-controls.mjs";
+import { GH_RESERVED, RESUME_PATH, RESUME_WORDS, controlFacts, firstElement, isGithubProfile, removeElements, scanPage, stripTags } from "./page-controls.mjs";
 import { portfolioSignals } from "./signals.mjs";
 import { parkingPhrase, visibleText } from "./gate.mjs";
 
@@ -1265,10 +1265,9 @@ const NOT_FOUND_LINE =
  */
 export function saysNotFound(html) {
   const s = String(html ?? "");
-  const title = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(s)?.[1] ?? "";
-  const h1 = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(s)?.[1] ?? "";
-  return [title, h1].some((t) => {
-    const line = stripTags(t).replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim();
+  return ["title", "h1"].some((name) => {
+    const at = firstElement(s, name);
+    const line = stripTags(at ? s.slice(at.start, at.end) : "").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim();
     return line !== "" && line.split(" ").length <= 10 && NOT_FOUND_LINE.test(line);
   });
 }
