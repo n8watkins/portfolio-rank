@@ -4,10 +4,11 @@
 // deleted. Its row, address, name, reason, dates, grade, votes and ratings
 // stay, its checks go on to day 90, and if it comes back it is captured again.
 //
-// DELETING IS OFF (DELETE_HIDDEN_PICTURES below). While it is off a run only
-// reads: it lists the sites that are due and how many files each has. The
-// switch is code on purpose, so turning it on is a reviewed pull request, not
-// a setting.
+// Deleting is on since the owner approved the first printed list (2026-12-30,
+// DELETE_HIDDEN_PICTURES below). While it is off, and in a --dry-run, a run
+// only reads: it lists the sites that are due and how many files each has. The
+// switch is code on purpose, so changing it is a reviewed pull request, not a
+// setting.
 //
 // How one site is done, so that a stop at any point is safe:
 //   1. Claim: in one transaction, and only if the site is still hidden and
@@ -37,8 +38,8 @@ import { NOT_WORKING, VALID_MARKS } from "./not-working.mjs";
 import { picturesNotStored } from "./first-five.mjs";
 import { RETAIN_DAYS } from "./old-images.mjs";
 
-/** The switch. Off until the owner has approved the list the job prints. */
-export const DELETE_HIDDEN_PICTURES = false;
+/** The switch. On since the owner approved the first list the job printed (2026-12-30). */
+export const DELETE_HIDDEN_PICTURES = true;
 
 /** Days a site keeps its pictures, counted from the day it was hidden (health_marks.pool_since). */
 export const KEEP_HIDDEN_DAYS = 30;

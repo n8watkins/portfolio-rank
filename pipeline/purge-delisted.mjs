@@ -59,7 +59,7 @@ const db = pipelineDb(ROOT);
 const result = await purgeDelisted(db, { excluded, deleteShots, dryRun: DRY });
 let md = `### Purge\n\n${result.due} row(s) we removed delisted for 30+ days: ${result.purged} purged, ${result.failed} failed${DRY ? " (dry run)" : ""}. ${result.notOurs} delisted row(s) kept: not removed by us.\n`;
 
-// Sites hidden for 30+ days: only listed while deleting is off (pipeline/hidden-pictures.mjs DELETE_HIDDEN_PICTURES).
+// Sites hidden for 30+ days lose their pictures (pipeline/hidden-pictures.mjs DELETE_HIDDEN_PICTURES); a --dry-run only lists them.
 // A refusal or a failure turns the job red at the end, and never stops the sweep below.
 let hiddenFailed = false;
 try {

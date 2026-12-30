@@ -67,8 +67,8 @@ PortfolioRank runs its own cleanup instead of relying on the community list bein
   A row whose site is listed under another address (see Respelled sites) is never purged, and neither is any other delisted row (one the community list dropped before 2026-11-22): it is kept and counted in the run summary, so a community list removal can never delete a site.
   Votes and ratings stay: the vote log is the source of truth for ELO, and the leaderboard only shows roster URLs, so rankings stay consistent.
   The same script handles the pictures of sites hidden in the temporary pool for 30 days (`pipeline/hidden-pictures.mjs`, the owner's rule of 2026-12-23).
-  **Deleting them is off, in code** (`DELETE_HIDDEN_PICTURES`): the run lists the sites and file counts and changes nothing.
-  The rules it follows once on are in `docs/HOW-IT-RUNS.md`, "A site stops working", step 4.
+  Deleting them is on, in code (`DELETE_HIDDEN_PICTURES`), since the owner approved the first list on 2026-12-30; with `--dry-run` the run only lists the sites and file counts.
+  The rules it follows are in `docs/HOW-IT-RUNS.md`, "A site stops working", step 4.
 - **Health check** (`pipeline/health.mjs`, every night since 2026-11-16, weekly before): every listed site is checked for loading, parking, blank pages and duplicates, with one plain request per site (the browser only for unclear answers).
   Every failed check takes the one ladder below (the temporary pool), whatever its kind: the site does not answer (paused hosting, a deleted deployment, a dead domain, a refused connection, an HTTP error), or it answers with the wrong thing (parked or for sale, blank, a redirect to a social profile, a blocked capture of a site never captured), or it duplicates another entry; a pass resets to `live`.
   No failed check ever writes a row to the owner's review queue (owner, 2026-11-23: "if something is failing a health check, it doesn't go to review by me").
