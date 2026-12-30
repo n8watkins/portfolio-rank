@@ -37,7 +37,7 @@ export async function purgeEdge(tags: string[]): Promise<boolean> {
   }
 }
 
-/** A profile changed (an owner hid, showed or removed it). */
+/** A profile changed (/add or a free tool checked its site, or its owner hid, showed or removed it). */
 export const purgeProfile = (url: string) => purgeEdge([profileTag(url)]);
 
 /** Several profiles changed at once: one purge for all of them. */

@@ -5,11 +5,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
-import { DISCOVERY_TABLES, addFound, drop, seenKey, settle } from "../lib/discovery/sites.mjs";
+import { DISCOVERY_TABLES, addFound, addPending, drop, seenKey, settle } from "../lib/discovery/sites.mjs";
 import { DISCOVERY_BATCH, ensureReviewSchema } from "../lib/reviews/store.mjs";
 import { DISCOVERY_WEEK, weekOpen, weekReportAt } from "../lib/discovery/trial-week.mjs";
 import { RULE_ACTOR } from "../pipeline/discovery/route.mjs";
-import { checkWeekEnd } from "../pipeline/discovery/trial-end.mjs";
+import { checkWeekEnd, weekEmail, weekLists } from "../pipeline/discovery/trial-end.mjs";
 import { decisionsIn } from "../scripts/discovery-decisions.mjs";
 
 const NOW = new Date("2026-12-15T22:00:00Z");
@@ -119,6 +119,27 @@ test("the week's email: nothing before its time, then once, with every site in t
   // Never again.
   assert.deepEqual(await checkWeekEnd(ctx, { now: new Date("2026-12-22T01:15:00Z"), week }), { due: true, sent: false, already: true });
   assert.equal(sent.length, 1);
+});
+
+test("the week's email: a site somebody added while it waited for the owner is not still waiting, and is listed all the same", async () => {
+  const db = await fresh();
+  const url = "https://alexkim.dev/";
+  await addFound(db, [{ url, source: "hn" }], { now: NOW });
+  await settle(db, [{ key: seenKey(url), status: "review", reason: "work" }], { now: NOW });
+  await db.execute({
+    sql: "INSERT INTO status_reviews (batch, url, grp, current, proposed, agreed, verdicts, created_at) VALUES (?, ?, 'discovery_unsure', 'unlisted', 'relist', 0, '{}', ?)",
+    args: [DISCOVERY_BATCH, url, NOW.toISOString()],
+  });
+  const mail = async () => weekEmail(weekLists(await decisionsIn(db, { since: "2026-12-14" })), { week: { id: "w", start: "2026-12-14", until: "2026-12-20" } });
+  const before = await mail();
+  assert.match(before.text, /Still waiting for your review \(1\)\n- https:\/\/alexkim\.dev\//);
+  assert.doesNotMatch(before.text, /[Cc]losed/, "said only when there is one");
+  await addPending(db, { url, source: "tools", now: NOW });
+  const after = await mail();
+  assert.match(after.text, /It put 1 sites through/);
+  assert.match(after.text, /- closed without your answer: 1 /);
+  assert.match(after.text, /Still waiting for your review: none\n\nClosed without your answer \(1\)\n- https:\/\/alexkim\.dev\//);
+  assert.match(after.attachments[0].content, /\nclosed,https:\/\/alexkim\.dev\/,/);
 });
 
 test("the week ends a production run's writes after its last day, and a send without a sender waits", async () => {
