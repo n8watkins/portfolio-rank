@@ -153,6 +153,7 @@ This is what it stores and who sees it.
 - **Your photo,** if you upload one.
   Hidden details in the file, such as the camera and the location, are removed first.
 - **Your resume:** the PDF, and the text read out of it.
+  An audit opens the links in it to check that they work.
 - **Your LinkedIn:** if you upload LinkedIn's data export, only the profile parts are kept, such as jobs, education and skills.
   Your messages and connections are never read or stored.
   Phone numbers and email addresses are taken out before anything is stored, though one written in an unusual way can slip through.
@@ -168,6 +169,7 @@ This is what it stores and who sees it.
   They sit in private storage with no public address.
   As the person running the site I can technically open them, and I'd only do that to fix a problem or if you ask.
 - If you make your profile public, people see your name, your one line, your photo and your links.
+  Your GitHub username and the rank of a site you've claimed on PortfolioRank show too.
   Your score shows only if you turn that on.
   Your resume and LinkedIn never appear.
 
