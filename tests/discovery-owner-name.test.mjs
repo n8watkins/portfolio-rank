@@ -3,7 +3,7 @@
 // wakatime.com), products, single project pages and template demos.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { introducedName, pageOwner } from "../pipeline/discovery/check.mjs";
+import { introducedName, pageOwner } from "../pipeline/discovery/name.mjs";
 import { confidence, signalsOf } from "../pipeline/discovery/confidence.mjs";
 
 const page = (title, text = "", h1 = "", headings = [h1]) => ({ title, h1, headings, text });

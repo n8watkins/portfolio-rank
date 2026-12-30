@@ -1,9 +1,9 @@
 // The free code checks of the discovery pipeline (docs/DISCOVERY.md), ported
 // from the pilot's check.mjs and enrich.mjs: each candidate's page is
-// fetched once (plus its robots.txt, and the README of a GitHub repo), and
-// everything later steps need is kept from that one fetch: the html lang,
-// title, description, headings, about 1,200 characters of text and link
-// counts (the evidence kept with the row).
+// fetched once (plus its robots.txt, the README of a GitHub repo, and an
+// address its script moved it to), and everything later steps need is kept
+// from that one fetch: the html lang, title, description, headings, about
+// 1,200 characters of text and link counts (the evidence kept with the row).
 //
 // checkPage answers { status: "dropped", reason, detail } or
 // { status: "passed", evidence } (judgeRow in run.mjs settles a pass as
@@ -17,10 +17,16 @@
 // 2026-12-13: "not that big of a deal ... not necessarily reliable"): the
 // template found is kept in the evidence as `template`.
 import { PLATFORM_HOST } from "./normalize.mjs";
-import { WORK_PLATFORMS, WORK_WORDS, techHits } from "./scope.mjs";
+import { namesSomeone, pageOwner, personName } from "./name.mjs";
+import { WORK_PLATFORMS, WORK_WORDS } from "./scope.mjs";
 import { pageLanguage } from "./filter.mjs";
 import { siteKeyOf } from "../../lib/grader/url.mjs";
 import { USER_AGENT } from "./http.mjs";
+import { normalizeCandidate } from "./normalize.mjs";
+import { filterPage } from "./filter.mjs";
+import { siteScope } from "./known.mjs";
+import { isBotWallPage } from "../capture-blocked.mjs";
+import { linksOf } from "../health.mjs";
 
 const TIMEOUT = 10000;
 const MAX_BYTES = 1_500_000;
@@ -68,10 +74,17 @@ export function robotsBlocksRoot(text) {
   return use.some((g) => g.rules.some(([k, v]) => k === "disallow" && v === "/") && !g.rules.some(([k, v]) => k === "allow" && v === "/"));
 }
 
-const NAMED = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", middot: "·", mdash: "-", ndash: "-" };
+const NAMED = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", laquo: "«", raquo: "»", middot: "·", bull: "•", hellip: "…", mdash: "-", ndash: "-", copy: "©", szlig: "ß", oslash: "ø", aelig: "æ", lstrok: "ł" };
+/** Any other letter is named by its accent: "&eacute;", "&Uuml;". */
+const ACCENTS = { acute: "\u0301", grave: "\u0300", circ: "\u0302", uml: "\u0308", tilde: "\u0303", cedil: "\u0327", ring: "\u030a", caron: "\u030c" };
+const named = (e) => {
+  const accent = ACCENTS[e.slice(1)];
+  const sign = accent ? (e[0] + accent).normalize("NFC") : NAMED[e.toLowerCase()] ?? " ";
+  return /^[A-Z]/.test(e) ? sign.toUpperCase() : sign;
+};
 const ent = (s) =>
   s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
-    if (e[0] !== "#") return NAMED[e.toLowerCase()] ?? " ";
+    if (e[0] !== "#") return named(e);
     try {
       return String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1)));
     } catch {
@@ -121,6 +134,14 @@ const RESUME_FOREIGN = /(\b(curr[ií]culo|curr[ií]culum|lebenslauf|özgeçmiş|
 /** "Contact" in the common languages other than English. */
 const CONTACT_FOREIGN = /(\b(contato|contacto|cont[aá]ctame|kontakt|contatti|iletişim|liên hệ|kontak|hubungi|связаться|контакты)\b|联系|聯繫|聊聊|お問い合わせ|連絡|연락|문의|تواصل|ارتباط|تماس)/i;
 
+/** The page bodyOf read last: the checks on one page ask for it more than once. */
+let lastRead = { html: "", body: "" };
+/** The part of a page's HTML there is something to read in: no comments, scripts, styles or head. */
+const bodyOf = (html) => {
+  if (lastRead.html !== html) lastRead = { html, body: html.replace(/<!--[\s\S]*?-->/g, " ").replace(/<(script|style|noscript|svg|template|head)[^>]*>[\s\S]*?<\/\1>/gi, " ") };
+  return lastRead.body;
+};
+
 /** What the checks and the screen read from one page's HTML. */
 export function parsePage(html, base) {
   const head = html.slice(0, 200000);
@@ -128,14 +149,18 @@ export function parsePage(html, base) {
   const title = clean(head.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "");
   const meta = (name) => {
     const tag = head.match(new RegExp(`<meta[^>]+(?:name|property)=["']${name}["'][^>]*>`, "i"))?.[0];
-    return tag ? clean(tag.match(/content=["']([^"']*)["']/i)?.[1] ?? "") : "";
+    // Up to the quote it started with: "Dana O'Reyes" has an apostrophe.
+    return tag ? clean(tag.match(/content=(["'])([\s\S]*?)\1/i)?.[2] ?? "") : "";
   };
   const description = meta("description") || meta("og:description");
   const ogTitle = meta("og:title");
-  const body = html.replace(/<!--[\s\S]*?-->/g, " ").replace(/<(script|style|noscript|svg|template|head)[^>]*>[\s\S]*?<\/\1>/gi, " ");
+  const body = bodyOf(html);
   const h1 = clean(body.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "");
   const headings = [...new Set([...body.matchAll(/<h([1-3])[^>]*>([\s\S]*?)<\/h\1>/gi)].map((m) => clean(m[2])).filter((h) => h && h.length < 120))].slice(0, 15);
   const text = clean(body);
+  // The first words, with a bar where a line or a block ends: a name that is introduced ends there too (name.mjs).
+  const lines = body.slice(0, 60000).replace(/<(?:br|\/(?:p|div|h[1-6]|li|a|button|section|header|nav))\b[^<>]*>/gi, " | ");
+  const opening = clean(lines).replace(/(?:\| ?)+/g, "| ").slice(0, 720);
   const hrefs = [...html.matchAll(/href=["']([^"'#]+)["']/gi)].map((m) => m[1]);
   let host = "";
   try {
@@ -154,7 +179,7 @@ export function parsePage(html, base) {
     .filter((u) => u && /^https?:$/.test(u.protocol) && u.hostname !== host);
   const repoLinks = new Set(ext.filter((u) => u.hostname === "github.com" && u.pathname.split("/").filter(Boolean).length >= 2).map((u) => u.pathname.toLowerCase())).size;
   const liveLinks = new Set(ext.filter((u) => /(vercel\.app|netlify\.app|github\.io|herokuapp\.com|onrender\.com|pages\.dev|fly\.dev|railway\.app)$/.test(u.hostname) || /apps\.apple\.com|play\.google\.com/.test(u.hostname)).map((u) => u.href)).size;
-  const socials = [...new Set(ext.map((u) => u.hostname.replace(/^www\./, "").match(/^(linkedin|github|twitter|x|dribbble|behance|medium|youtube|kaggle|leetcode|stackoverflow|vimeo|artstation|sketchfab|imdb|figma)\.com$/)?.[1]).filter(Boolean))];
+  const socials = [...new Set(ext.map((u) => u.hostname.replace(/^www\./, "").match(/^(linkedin|github|twitter|x|dribbble|behance|medium|youtube|kaggle|leetcode|stackoverflow|vimeo|artstation|sketchfab|imdb|figma)(?:\.com|(?<=behance)\.net)$/)?.[1]).filter(Boolean))];
   const workLinks = socials.filter((s) => WORK_PLATFORMS.includes(s));
   const resume = hrefs.some((h) => /resume|\bcv\b|curriculum|curr[ií]culo|lebenslauf/i.test(h)) || /\b(resume|résumé|cv|curriculum vitae)\b/i.test(text) || RESUME_FOREIGN.test(text);
   return {
@@ -167,6 +192,7 @@ export function parsePage(html, base) {
     h1,
     headings,
     text,
+    opening,
     linksGithub: hrefs.some((h) => /github\.com\/[^/\s"']+/i.test(h)),
     linksLinkedin: hrefs.some((h) => /linkedin\.com\/in\//i.test(h)),
     // A way to reach the person: an email link, a contact page or form, a LinkedIn, or contact words.
@@ -228,121 +254,6 @@ const TEMPLATE_MARKERS = [
 ];
 // Markers that only count in the footer (a credit), not anywhere on the page.
 const FOOTER_ONLY = new Set(["html codex", "colorlib", "bootstrapmade", "themewagon", "templatemo", "html5 up", "start bootstrap", "tooplate", "w3layouts", "uideck", "graygrids", "themeforest", "free template", "al-folio", "academicpages", "minimal mistakes", "chirpy", "beautiful jekyll", "wowchemy/hugo blox", "hugo theme", "hydejack", "jekyll theme", "gatsby starter", "astro theme"]);
-// Menu and business words in other languages ("Servicios Casos Proceso" is a menu, not a name).
-const PERSON_STOP_FOREIGN = "servicios serviços services casos proceso processo inicio início nosotros sobre contacto contato proyectos projetos portafolio blog equipo equipe empresa clientes precios preços tienda loja productos produtos soluciones soluções agencia agência leistungen kontakt startseite über uns angebot preise accueil projets tarifs entreprise chi siamo servizi progetti contatti websites digitals digital marketing".split(" ");
-// Words that make two capitalised words in a title a product, a page or a trade, not a person ("Image Compressor",
-// "Case Studies", "Validation Library"), found in the re-check of the first trial week (2026-12-21).
-const PERSON_STOP_THINGS = "image compressor validation library case study studies computational biology video producer editing graphics designing visuals creating stunning plugins buy email secure encryption active directory apps shipment visibility training corporate global business businesses development economics investments golden vista job search supplier risk copilot act readiness health tracker devtools workbench homepage room spin guide pipeline showcase deployment construction premium firms professional service technologies technology growth analytics commerce curriculum outline features pricing docs menu search toggle close main navigation leaderboards teams currently spring boot artificial intelligence".split(" ");
-const PERSON_STOP = new Set(
-  "software engineer developer web full stack front end frontend backend portfolio welcome home about my personal website projects project the and designer design data scientist student official page site blog digital creative studio react next app hello world contact resume senior junior product ui ux machine learning ai mobile ios android cloud devops game games to of for in a an dev tech solutions services agency company inc ltd llc free online best new modern simple minimal dark light theme template fullstack computer science security cyber analyst architect consultant freelance freelancer photography photographer artist writer musician music art work works labs lab hub space world's i'm hi im landing dashboard store shop news docs documentation api tool tools generator manager platform open source".split(" ").concat(PERSON_STOP_FOREIGN, PERSON_STOP_THINGS)
-);
-// Words a page sets in capitals that are not names ("OPEN TO WORK", "SKIP TO CONTENT").
-const CAPS_STOP = new Set(
-  "open now skip content menu view see more read let lets talk get touch download all rights reserved available worldwide graduate say scroll explore back top next previous click start here latest featured selected".split(" ")
-);
-// A name in Chinese characters or Hangul, alone as the first part of a title or heading ("宋若晗", "김민준").
-const CJK_NAME = /^(?:(?:[\p{Script=Han}]{2,4}|[\p{Script=Hangul}]{2,4})(?:\s+[A-Za-z]{2,12})?|[\p{Script=Arabic}]{2,12}(?:\s+[\p{Script=Arabic}]{2,14}){1,2})$/u;
-
-/**
- * A person's name in the first text that has one, or null: "Jane Doe", a
- * name set in capitals ("SONG RUOHAN"), or a Chinese or Korean name that is
- * the first part of a title or heading on its own.
- */
-/**
- * The site's own handle as its owner's name: the title starts with the address's
- * first label or GitHub user ("Zierch" on zierch.github.io, "Yachi" on
- * yachi-qwq.github.io). Null when the title starts with anything else.
- */
-export function handleName(title, url) {
-  let host = "";
-  try {
-    host = new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return null;
-  }
-  const label = host.split(".")[0].toLowerCase();
-  const word = String(title ?? "").trim().split(/[\s|·•—–:-]+/)[0] ?? "";
-  const w = word.toLowerCase();
-  if (w.length < 3 || !/^[a-z0-9]+$/.test(w) || PERSON_STOP.has(w) || techHits(w) > 0) return null;
-  return label === w || label.split(/[-_]/)[0] === w ? word[0].toUpperCase() + word.slice(1) : null;
-}
-
-/** "Hi, I'm Jane Doe", "my name is Jane", "soy Taratara": the page introduces its owner, by one name or more. */
-const INTRO = /(?:\b(?:i['’]?\s?a?m|my name is|soy|me llamo|eu sou|je suis|ich bin|sono)|我是)\s*,?\s*([\p{Lu}][\p{L}'’-]{1,20}(?:\s+[\p{Lu}][\p{L}'’.-]{0,24}){0,3}|[\p{Script=Han}]{2,4}(?![\p{Script=Han}]))/giu;
-
-/** The name a page's headings or first words introduce its owner by, or null. */
-export function introducedName(...texts) {
-  for (const t of texts) {
-    for (const m of String(t ?? "").matchAll(INTRO)) {
-      // The flag i lets "I'M" through; the name itself must still start with a capital (or be in Chinese characters).
-      const words = [];
-      for (const w of m[1].split(/\s+/)) {
-        const bare = w.toLowerCase().replace(/[.'’-]+$/, "");
-        if (!/^[\p{Lu}\p{Script=Han}]/u.test(w) || PERSON_STOP.has(bare) || CAPS_STOP.has(bare) || techHits(bare) > 0) break;
-        words.push(w.replace(/[.'’-]+$/, ""));
-      }
-      if (words.length && words.join("").length >= 3) return words.slice(0, 3).join(" ");
-    }
-  }
-  return null;
-}
-
-const letters = (s) => String(s ?? "").normalize("NFD").replace(/[^\p{L}]/gu, "").toLowerCase();
-/** A role, or "portfolio", in the title: the page is about one person ("for developers" is a product's audience). */
-const ROLE_TITLE = /\b(portfolio|portafolio|portfólio|developer|engineer|designer|editor|animator|artist|architect|analyst|scientist|researcher|student|freelancer?|desarrollador|desenvolvedor|développeur|entwickler|sviluppatore)\b/i;
-
-/** The title's first part when it reads as one person's name, in one to four words: "Abhishek", "Gangadhara K V". */
-function titleOwner(title) {
-  const first = String(title ?? "").split(/\s*[|·•—–:,，｜]\s*|\s+-+\s+/)[0].replace(/['’]s\s+(portfolio|website|homepage|site)$/i, "").replace(/\s+(portfolio|portfólio|portafolio)$/i, "").trim();
-  const words = first.split(/\s+/);
-  if (words.length > 4 || letters(first).length < 3) return null;
-  return words.every((w) => /^\p{Lu}[\p{L}'’.-]*$/u.test(w) && !PERSON_STOP.has(w.toLowerCase()) && techHits(w.toLowerCase()) === 0) ? first : null;
-}
-
-/**
- * The person a page belongs to, or null. A full name in the title or the main heading counts by itself.
- * One name or initials ("Abhishek", "Suprit U") count when the title also says a role or "portfolio", or
- * the page introduces its owner by them. Two capitalised words in the page's first text usually are its
- * menu ("Leaderboards Teams Plugins"), so a name found only there counts when the address has every word
- * of it (elyasalabbasi1-maker.github.io). Null sends the site to the owner's review.
- */
-export function pageOwner(p, url) {
-  const full = personName(p.title, p.ogTitle, p.h1);
-  if (full) return full;
-  const said = introducedName(p.h1, ...(p.headings ?? []).slice(0, 2), p.text.slice(0, 600));
-  const titled = titleOwner(p.title);
-  if (titled && (ROLE_TITLE.test(p.title) || (said && letters(titled).includes(letters(said.split(" ")[0]))))) return said && letters(said).startsWith(letters(titled)) ? said : titled;
-  if (said) return said;
-  if (ROLE_TITLE.test(p.title)) {
-    const handle = handleName(p.title, url);
-    if (handle) return handle;
-  }
-  const inText = personName(p.text.slice(0, 600));
-  const address = letters(url);
-  return inText && inText.split(/\s+/).every((w) => address.includes(letters(w))) ? inText : null;
-}
-
-export function personName(...texts) {
-  const re = /(?<![\p{L}])([\p{Lu}][\p{Ll}'’-]{1,20})(?:\s+(?:[\p{Lu}]\.\s*)?([\p{Lu}][\p{Ll}'’-]{1,24})){1,2}(?![\p{L}])/gu;
-  const caps = /(?<![\p{L}])[\p{Lu}]{2,20}(?:\s+[\p{Lu}]{2,24}){1,2}(?![\p{L}])/gu;
-  for (const t of texts) {
-    if (!t) continue;
-    const first = t.split(/\s*[|·•—–:-]\s*/)[0].trim();
-    if (CJK_NAME.test(first)) return first;
-    for (const m of t.matchAll(re)) {
-      const words = m[0].split(/\s+/).filter((w) => !/^[\p{Lu}]\.$/u.test(w));
-      if (words.length >= 2 && words.every((w) => !PERSON_STOP.has(w.toLowerCase()))) return m[0];
-    }
-    const nameWord = (w) => !PERSON_STOP.has(w) && !CAPS_STOP.has(w) && techHits(w) === 0;
-    for (const m of t.matchAll(caps)) {
-      const words = m[0].split(/\s+/).map((w) => w.toLowerCase());
-      // "SONG RUOHAN AI": three words in capitals where only the first two are a name.
-      const name = words.every(nameWord) ? words : words.length === 3 && nameWord(words[0]) && nameWord(words[1]) ? words.slice(0, 2) : null;
-      if (name) return name.map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
-    }
-  }
-  return null;
-}
 const PORTFOLIO_WORDS =
   /(\b(portfolio|my (work|projects)|projects|about me|resume|résumé|curriculum vitae|cv|hire me|i'?m an?|hi,? i'?m|hello,? i'?m|software engineer|developer|engineer|designer|personal (web)?site|experience|skills|portafolio|portfólio|portifólio|desarrollador|desenvolvedor|développeur|entwickler|ingeniero|engenheiro|ingénieur|sviluppatore|programador|proyectos|projetos|projets|projekte|sobre m[ií]|à propos|über mich)\b|разработчик|портфолио|проекты|开发|工程师|作品|个人主页|エンジニア|ポートフォリオ|개발자|포트폴리오|مطور|مهندس|توسعه‌دهنده|برنامه‌نویس|geliştirici|yazılım|lập trình|pengembang|deweloper|programista|vývojář)/i;
 // The README says the site was forked from, or built on, someone else's template or theme.
@@ -422,14 +333,16 @@ export function judgePage({ status, type, html, url, finalUrl, context = null, r
   // A page in a language whose words the rule cannot read, with a person's name in its title, goes to the owner instead (owner, 2026-12-13).
   const unreadLanguage = !oldWords && !WORK_WORDS.test(shown) && !(titlePerson && workLink) && Boolean(titlePerson) && !READ_LANGUAGES.has(pageLanguage({ lang: p.lang, title: p.title, description: p.description, text: p.text }));
   if (!oldWords && !WORK_WORDS.test(shown) && !(titlePerson && workLink) && !unreadLanguage) return { reason: "not_portfolio", detail: "no_portfolio_words" };
+  // The page names someone, whether or not it is sure who its owner is (name.mjs has the two readings).
   const person = pageOwner(p, finalUrl);
-  if (!person && !workLink) return { reason: "not_portfolio", detail: "no_person_signal" };
+  const someone = Boolean(person) || namesSomeone(p);
+  if (!someone && !workLink) return { reason: "not_portfolio", detail: "no_person_signal" };
   // Which of the rules of 2026-12-13 let the page through, when the rules before them would not have
   // (the trial, docs/DISCOVERY.md): the wider work words, or a work link that is not GitHub or LinkedIn.
   const admittedBy = [];
   if (unreadLanguage) admittedBy.push("unread-language");
   else if (!oldWords && !(titlePerson && oldLink)) admittedBy.push(WORK_WORDS.test(shown) ? "wider-words" : "work-link");
-  if (!person && !oldLink) admittedBy.push("work-link");
+  if (!someone && !oldLink) admittedBy.push("work-link");
   return {
     reason: null,
     page: p,
@@ -465,6 +378,8 @@ export function evidenceOf(p, { url, finalUrl, context = null, jsShell = false, 
   return {
     ...(rendered ? { rendered: true } : {}),
     ...(unreadLanguage ? { unreadLanguage: true } : {}),
+    // The title or heading names someone, but not surely the owner: the page is read as a person's, and goes to the review without a name.
+    ...(!person && namesSomeone(p) ? { nameUnsure: true } : {}),
     url,
     finalUrl,
     person,
@@ -492,9 +407,22 @@ export function evidenceOf(p, { url, finalUrl, context = null, jsShell = false, 
 /** Text shorter than this, from a plain fetch, may be a page still to be drawn by JavaScript (confidence.mjs MIN_TEXT_CHARS). */
 export const BROWSER_BELOW_CHARS = 600;
 
-/** Whether a plain fetch's verdict should be checked in a real browser: an empty or thin page, or one built by scripts. */
-export function needsBrowser(j) {
+/** What judgePage says of a page its word rules drop. */
+const WORD_DROPS = ["no_portfolio_words", "no_person_signal"];
+
+/**
+ * Whether the word rules dropped a page on little more than its title: it has a script, and a plain fetch got
+ * almost nothing to read of it (judgePage's own measure of an app shell).
+ */
+const droppedOnTitle = (j, html) => WORD_DROPS.includes(j.detail) && /<script\b/i.test(html) && clean(bodyOf(html)).length < 200;
+
+/**
+ * Whether a plain fetch's verdict should be checked in a real browser: an empty or thin page, or one built by
+ * scripts, even when the word rules dropped it on its title (which only the page's `html` can tell).
+ */
+export function needsBrowser(j, html = "") {
   if (j.checkpoint) return false;
+  if (droppedOnTitle(j, html)) return true;
   if (j.reason) return j.reason === "empty" && ["empty_page", "default_title_js_shell", "default_title_little_text"].includes(j.detail);
   return Boolean(j.jsShell) || j.page.text.length < BROWSER_BELOW_CHARS;
 }
@@ -504,6 +432,50 @@ export function checkpointEvidence(url, finalUrl) {
   return { url, finalUrl, unreadable: "bot_checkpoint", person: null, contact: false, textChars: 0, admittedBy: [], lang: null, englishVersion: null, template: null, workLinks: [], title: "", description: "", headings: [], text: "", repoLinks: 0, liveLinks: 0, socials: [], resume: false, linksGithub: false, jsShell: false };
 }
 
+/** A page its scripts draw that no browser saw, or saw blank: dropped like an empty one, so it is looked at again later. */
+const UNREAD = { status: "dropped", reason: "empty", detail: "script_page_unread" };
+
+/**
+ * What a real browser drew of a page, or null when it did not see it: none left for this run, an error, nothing it
+ * could read, or a bot checkpoint in the page's place. The status is the first page's, so a checkpoint a script
+ * led to is known by the words a visitor sees, with the capture's rule, which also asks for the page's links: a site
+ * can have a captcha in its contact form. On a platform the address alone decides (judgePage).
+ */
+async function drawnPage(renderPage, url) {
+  try {
+    const r = await renderPage?.(url);
+    if (!(r?.status >= 200 && r.status < 300 && r.html)) return null;
+    const at = r.finalUrl || url;
+    return isBotWallPage({ title: r.title, text: r.text, ...linksOf(r.html, at) }) && !PLATFORM_HOST.test(new URL(at).hostname) ? null : r;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The address a page the browser drew is kept at. A script can put one in the browser's bar that the server does
+ * not have (a router that shows /home at /): a visitor, the capture and the health check would get a 404 there. So
+ * on the same host it counts only when the server answers at it, asked once and spelled as the row would store it;
+ * else the plain fetch's address stays. A redirect to another host is taken as it is.
+ * On github.io a path can be another site (known.mjs): when the server cannot say right now whether it has it, the
+ * browser's address counts, or a page that leads to a site we know would come back as a new one.
+ */
+async function drawnAddress(plain, drawn, getPage) {
+  const host = (url) => siteKeyOf(url).split("/")[0];
+  if (host(drawn) !== host(plain)) return drawn;
+  const to = normalizeCandidate(drawn);
+  if (!to.ok || to.key === normalizeCandidate(plain).key) return plain;
+  const unclear = siteScope(to.key) === siteScope(siteKeyOf(plain)) ? plain : drawn;
+  try {
+    const res = await getPage(to.url);
+    await res.body?.cancel().catch(() => {});
+    if (res.status === 429 || res.status >= 500) return unclear;
+    return res.status >= 200 && res.status < 300 && normalizeCandidate(res.url || to.url).key === to.key ? drawn : plain;
+  } catch {
+    return unclear;
+  }
+}
+
 /**
  * Fetches one candidate (robots.txt first) and runs the code checks.
  * @param {{ url: string, context?: any }} row
@@ -511,6 +483,7 @@ export function checkpointEvidence(url, finalUrl) {
  */
 export async function checkPage(row, { fetchPage, fetchText = async () => null, renderPage = null }) {
   const headers = { "user-agent": USER_AGENT, "accept-language": "en;q=0.9,*;q=0.5" };
+  const getPage = (url) => fetchPage(url, { headers: { ...headers, accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5" }, signal: AbortSignal.timeout(TIMEOUT) });
   const origin = new URL(row.url).origin;
   try {
     const r = await fetchPage(`${origin}/robots.txt`, { headers: { ...headers, accept: "text/plain,*/*" }, signal: AbortSignal.timeout(TIMEOUT) });
@@ -522,7 +495,7 @@ export async function checkPage(row, { fetchPage, fetchText = async () => null, 
   let res;
   let html;
   try {
-    res = await fetchPage(row.url, { headers: { ...headers, accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5" }, signal: AbortSignal.timeout(TIMEOUT) });
+    res = await getPage(row.url);
     html = await readCapped(res, MAX_BYTES);
   } catch (e) {
     const msg = String(e?.cause?.code ?? e?.name ?? e?.message ?? e);
@@ -543,22 +516,22 @@ export async function checkPage(row, { fetchPage, fetchText = async () => null, 
   // A page built by JavaScript shows a plain fetch little but its title: look once more in a real browser
   // (the nightly capture's renderer), the way a visitor sees it, and judge what it draws.
   let rendered = false;
-  if (renderPage && res.status >= 200 && res.status < 300 && needsBrowser(j)) {
-    try {
-      const r = await renderPage(finalUrl);
-      if (r && r.status >= 200 && r.status < 300 && r.html) {
-        const again = judgePage({ status: r.status, type: "text/html", html: r.html, url: row.url, finalUrl: r.finalUrl || finalUrl, context: row.context, readme });
-        if (!again.checkpoint) {
-          j = again;
-          finalUrl = r.finalUrl || finalUrl;
-          rendered = true;
-        }
-      }
-    } catch {
-      // No browser, or the page failed in it: the plain fetch's verdict stands.
+  if (res.status >= 200 && res.status < 300 && needsBrowser(j, html)) {
+    const r = await drawnPage(renderPage, finalUrl);
+    if (r) {
+      finalUrl = await drawnAddress(finalUrl, r.finalUrl || finalUrl, getPage);
+      j = judgePage({ status: r.status, type: "text/html", html: r.html, url: row.url, finalUrl, context: row.context, readme });
+      // Drawn blank (its script or its data failed today), it is as good as not seen.
+      rendered = clean(bodyOf(r.html)) !== "";
     }
+    // The word rules had only its title to go by, and that must not drop it for good.
+    if (!rendered && WORD_DROPS.includes(j.detail)) return UNREAD;
+    // Any other page the browser did not see: the plain fetch's verdict stands.
   }
   if (j.reason) return { status: "dropped", reason: j.reason, detail: j.detail };
   if (j.checkpoint) return { status: "passed", finalKey: siteKeyOf(finalUrl), finalUrl, evidence: checkpointEvidence(row.url, finalUrl) };
-  return { status: "passed", finalKey: siteKeyOf(finalUrl), finalUrl, evidence: evidenceOf(j.page, { url: row.url, finalUrl, context: row.context, jsShell: j.jsShell, template: j.template, person: j.person, admittedBy: j.admittedBy, unreadLanguage: j.unreadLanguage, rendered }) };
+  const evidence = evidenceOf(j.page, { url: row.url, finalUrl, context: row.context, jsShell: j.jsShell, template: j.template, person: j.person, admittedBy: j.admittedBy, unreadLanguage: j.unreadLanguage, rendered });
+  // The topic filter comes next (run.mjs judgeRow) and would drop it for good, on its title again.
+  if (j.jsShell && !rendered && !filterPage(evidence).keep) return UNREAD;
+  return { status: "passed", finalKey: siteKeyOf(finalUrl), finalUrl, evidence };
 }
