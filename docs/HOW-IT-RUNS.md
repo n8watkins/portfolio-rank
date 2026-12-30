@@ -699,6 +699,7 @@ Off until the first release with #470 in it (v0.36.1 does not have it): checking
    A site on the list is not listed again at another address: what the rule cleared is dropped, and an address the owner confirmed waits until the other one has left the list.
    A site that was taken off stays off at every address, except one the owner confirmed: that one is kept out only when it was itself taken off, or when the person whose site it is asked for that.
    From there a found site is like any listed site: captured and measured that night, ranked from its code score, then moved by people's votes.
+   From the next release on you can take "Add to the list" back with Undo at any time: the next daily sync takes the site off the list, and it waits for your answer again.
 
 ## 6. Keeping watch
 

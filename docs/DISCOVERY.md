@@ -65,6 +65,12 @@ The condition is code, in `pipeline/discovery/confidence.mjs`, with its threshol
 The pace: the nightly capture takes new sites first and re-captures 150 more, and the speed check warms 300 a day, so 150 new sites a day (owner, 2026-12-13) stays inside what they do now; the whole list was re-measured in one go on 2026-12-09.
 At 150 a day the pilot's clear sites (about 2,300 of its 4,780, see "The pilot") take about two and a half weeks to list, oldest first.
 
+Taking "Add to the list" back (`taken-back.mjs`, run by `list.mjs` before it lists anything): Undo works at any time, also before the site's first capture.
+The next daily sync takes discovery's entry out of `additions.json` and `feed.json` and puts the site back in `review`, so it is off the list while the question waits; "Add to the list" lists it again.
+When the owner has pressed "Leave it off" by then, the site is dropped as `not_portfolio` instead.
+An entry with another `source`, or a site the community list has too, stays on the list.
+`tests/discovery-undo.test.mjs` checks each of these.
+
 ## The trial
 
 Owner, 2026-12-13: the wider technical field and the "no GitHub" change are "a specific change to the database ... a trial for the data that we can clean up later if the examples are poor".
