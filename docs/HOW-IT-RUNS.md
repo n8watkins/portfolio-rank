@@ -607,6 +607,39 @@ Every place that shows the Code checks score shows each item and the total to on
 4. **Whether a win should be needed to climb** (a decision called R1) is a decision record, not code.
    It is not confirmed here.
 
+#### A fixed site climbs the next day (switched off)
+
+Off: `RESEED_ON` is false in `lib/ranking/config.mjs`, and nothing on the live site calls this code yet.
+Today a place keeps the starting rating the site joined with, so a fix does not move it until a full rebuild by hand.
+Built so far: the rule (`lib/ranking/reseed.mjs`) and a read-only preview of what it would do (`node scripts/reseed-preview.mjs`, `--json` for the numbers only, `--text` for the summary only).
+
+**How a place would change.**
+The start of the rating is worked out again from the new code score, and people's votes are replayed over it.
+No vote, win or face-off count changes, and no other site's rating.
+A site fixed later then stands exactly where it would have stood if it had been right from the start.
+The more votes a site has, the less a new score moves it: under 5 votes the place follows the code score alone, and after about 100 votes hardly any of the start is left.
+
+**What keeps it calm and fair.**
+
+- A score that differs by less than 3 points from the one the place came from changes nothing, because Lighthouse wobbles; small fixes add up.
+- A better score counts at once; a worse one only when a second measurement, on another day, agrees.
+- A site moves at most once a day.
+- A change of more than 20 points waits for a look.
+- A check that was made before and can not be made now keeps its old points, so blocking a check wins nothing.
+
+The 3 and the 20 are proposals until the preview has run on live data.
+
+**What starts a new measurement.**
+
+| What | Today | Missing |
+| --- | --- | --- |
+| The proven owner asks | `POST /api/recheck` runs the checks at once, at most once an hour, and puts the site first for the next daily Lighthouse run and the nightly capture | the new score never reaches the place; the limit is an hour, not a day |
+| A page we host changes | there are no hosted pages yet | it would mark the site the same way (`lib/freshness.mjs` `markForced`) |
+| The page changed by itself | nothing watches pages: the page fingerprints were removed on 2026-11-22 ([DECISIONS.md](DECISIONS.md#infrastructure)) | a decision to watch pages again, before any code |
+| 90 days have passed | measured again by age ([AUTOMATION.md](../AUTOMATION.md#when-checks-re-run)) | the new score never reaches the place |
+
+**Before it can be switched on**, the daily tiers task has to call the plan, and each site needs a place to keep when its place was last set, the checks it came from, and a worse or large change that is waiting.
+
 ### A site added through /add
 
 On: `TOOLS_ENABLED` is true (per `wrangler.jsonc`, since 2026-12-13); the chain is in `pipeline/added.mjs` and docs/TOOLS.md "What happens to an added site".
