@@ -79,6 +79,10 @@ test("backup then restore brings back every table but the transient ones, row fo
 
   const r = run("scripts/restore-db.mjs", [snapshot], { RESTORE_DATABASE_URL: `file:${file("restored.db")}` });
   assert.equal(r.code, 0, r.out);
+  // Whoever deleted their account since is back in it: the script says so, and points at a step that is there.
+  assert.match(r.out, /BEFORE ANYTHING USES THIS DATABASE: accounts and uploads deleted since \S+ are back in it.*docs\/ASSUMPTIONS\.md section G, "If production's database is really lost", step 3\./);
+  const lost = fs.readFileSync("docs/ASSUMPTIONS.md", "utf8").split("\n## G. ")[1].split("### If production's database is really lost")[1];
+  assert.match(lost, /^3\. \*\*Delete again what people deleted since that backup, before anything uses the new database\.\*\*/m);
   const back = createClient({ url: `file:${file("restored.db")}`, intMode: "bigint" });
   const prodAll = createClient({ url: `file:${file("prod.db")}`, intMode: "bigint" });
   const tables = async (db) => (await db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")).rows.map((x) => String(x.name));

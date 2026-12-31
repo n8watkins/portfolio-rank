@@ -5,6 +5,7 @@ import { ArrowRight, Check, ChevronRight, Maximize2 } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { btnPrimary, btnSecondary } from "@/components/ui/styles";
 import { auditMinutes, auditProgress } from "@/lib/presence/audit/estimate.mjs";
+import { hasText, sentToAi } from "@/lib/presence/audit/sent.mjs";
 import type { PresenceView } from "@/lib/presence/profile/server";
 import { shotUrl, useTicks, type AuditFix, type AuditStatus, type AuditStep, type AuditSurface, type AuditView, type RunningAudit } from "./audit-client";
 import { ledgerHead, ledgerSrc, mono, sectionEyebrow, sectionTitle, type Surface } from "./parts";
@@ -78,26 +79,9 @@ const countLine = (counts: AuditSurface["counts"]) =>
 
 // ------------------------------------------------------------------- starting
 
-/** A file no text came out of (a scan) has nothing to send. */
-const hasText = (file: PresenceView["resume"]) => Boolean(file?.textChars);
-
 /** The stages an audit of this profile would have (lib/presence/audit/run.mjs planAudit: GitHub and its avatar are always there). */
 function planOf(p: PresenceView) {
   return [...(p.links.some((l) => l.kind === "site") ? (["site"] as const) : []), "github", "photo", ...(hasText(p.resume) ? (["resume"] as const) : []), ...(hasText(p.linkedin) ? (["linkedin"] as const) : []), "together", "critic"] as const;
-}
-
-/** What of this profile goes to the AI, in the reader's words, only what is there. */
-function sentToAi(p: PresenceView): string {
-  const sites = p.links.filter((l) => l.kind === "site").length;
-  const parts = [
-    ...(hasText(p.resume) ? ["the text of your resume"] : []),
-    ...(hasText(p.linkedin) ? ["the text of your LinkedIn"] : []),
-    ...(sites ? [`screenshots and text of your ${sites > 1 ? "sites" : "site"}`] : []),
-    p.photo.source === "upload" ? "your photos" : sites ? "your GitHub avatar and any photo of you on your site" : "your GitHub avatar",
-    "your public GitHub profile and projects",
-    `the name${p.headline ? (p.linkedinGoal || p.targetRoles.length ? ", line and job goals" : " and line") : p.linkedinGoal || p.targetRoles.length ? " and job goals" : ""} you gave here`,
-  ];
-  return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
 }
 
 /** Before an account's first result: who writes the audit and what it is sent. Starting it is the agreement. */

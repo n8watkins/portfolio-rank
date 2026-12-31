@@ -17,7 +17,10 @@ export const metadata: Metadata = {
   alternates: { canonical: "/privacy" },
 };
 
-/** The section on profiles and audits. The owner approved this wording on 2026-12-22, except the line on the email address. */
+/**
+ * The section on profiles and audits. The owner approved this wording on 2026-12-22, except the lines on the email
+ * address, on the links in a resume, and on the GitHub username and rank.
+ */
 function ProfileSection() {
   return (
     <LegalSection id="profile" title="If you make a profile or run an audit">
@@ -32,7 +35,7 @@ function ProfileSection() {
             <strong>Your photo,</strong> if you upload one. Hidden details in the file, such as the camera and the location, are removed first.
           </>,
           <>
-            <strong>Your resume:</strong> the PDF, and the text read out of it.
+            <strong>Your resume:</strong> the PDF, and the text read out of it. An audit opens the links in it to check that they work.
           </>,
           <>
             <strong>Your LinkedIn:</strong> if you upload LinkedIn&apos;s data export, only the profile parts are kept, such as jobs, education and skills.
@@ -54,7 +57,7 @@ function ProfileSection() {
       <Bullets
         items={[
           "Your uploads and audit results are private to you. They sit in private storage with no public address. As the person running the site I can technically open them, and I'd only do that to fix a problem or if you ask.",
-          "If you make your profile public, people see your name, your one line, your photo and your links. Your score shows only if you turn that on. Your resume and LinkedIn never appear.",
+          "If you make your profile public, people see your name, your one line, your photo and your links. Your GitHub username and the rank of a site you've claimed on PortfolioRank show too. Your score shows only if you turn that on. Your resume and LinkedIn never appear.",
         ]}
       />
       <LegalSubheading>What the AI gets</LegalSubheading>

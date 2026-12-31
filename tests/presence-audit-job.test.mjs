@@ -55,9 +55,10 @@ import { SHOWN, avatarUserId, discoverPhotos, pickPortraits, portraitScore } fro
 import { makeCheck } from "../lib/presence/audit/score.mjs";
 import { auditChanges, ownerResult, publicScoreView, runningView } from "../lib/presence/audit/view.mjs";
 import { AUDIT_ID, AUDIT_KEY, FILE_KEY, auditKey, envSlug, isPresenceKey } from "../lib/presence/keys.mjs";
-import { retryDeletes } from "../lib/presence/profile/deletes.mjs";
-import { ensureProfile, presenceObjectKeys, putFile, updateProfile } from "../lib/presence/profile/store.mjs";
+import { LEAVE_ALONE_MS, retryDeletes } from "../lib/presence/profile/deletes.mjs";
+import { closeObjectKeys, deleteClosedObjects, ensureProfile, presenceObjectKeys, updateProfile } from "../lib/presence/profile/store.mjs";
 import { makeJpeg, makePng } from "./helpers/presence-files.mjs";
+import { putFile } from "./helpers/presence-upload.mjs";
 
 const ME = "gh:101";
 const T0 = Date.parse("2026-12-16T10:00:00Z");
@@ -787,6 +788,11 @@ test("the photo stage's pictures: the avatar fetched from GitHub, the upload fro
   // GitHub not answering leaves the other pictures.
   const without = await stageInput({ db, store, fetcher: async () => ({ res: new Response("no", { status: 404 }), url: "" }), raterId: ME, capture: null, stage: "photo" });
   assert.deepEqual(without.photos.map((p) => p.image.id), ["photo-upload"]);
+  // Back to the avatar: the upload is not in use, so it is not even read, and the avatar is the profile's picture.
+  await setProfile(db, { photoSource: "github" });
+  const reads = [];
+  const back = await stageInput({ db, store: { ...store, get: async (key) => (reads.push(key), store.get(key)) }, fetcher, raterId: ME, capture: null, stage: "photo" });
+  assert.deepEqual([back.photos.map((p) => [p.image.id, p.shownOn]), reads], [[["avatar-github", ["GitHub avatar", "PortfolioRank profile"]]], []]);
 });
 
 // ---------------------------------------------------------------------------
@@ -824,7 +830,6 @@ test("photos are found, not labelled: each picture once, with every place it is 
   // The avatar is the photo in use; the site shows it too (same bytes), plus one other picture.
   const found = await discoverPhotos({
     avatar: { data: avatar, userId: "101" },
-    photoSource: "github",
     portraits: [sitePortrait(1, { data: avatar }), sitePortrait(2, { where: "further down the page", firstScreen: false })],
     siteHost: "ada.example",
   });
@@ -846,7 +851,7 @@ test("photos are found, not labelled: each picture once, with every place it is 
   assert.equal(avatarUserId("https://example.com/u/101"), null);
 
   // An uploaded photo in use is the profile's picture; the avatar is then GitHub's alone.
-  const both = await discoverPhotos({ avatar: { data: avatar, userId: "101" }, upload: { data: upload }, photoSource: "upload", portraits: [sitePortrait(1, { data: upload })], siteHost: "ada.example" });
+  const both = await discoverPhotos({ avatar: { data: avatar, userId: "101" }, upload: { data: upload }, portraits: [sitePortrait(1, { data: upload })], siteHost: "ada.example" });
   assert.deepEqual(
     both.map((p) => [p.image.id, p.shownOn, Boolean(p.uploaded), Boolean(p.found)]),
     [
@@ -854,11 +859,8 @@ test("photos are found, not labelled: each picture once, with every place it is 
       ["photo-upload", [SHOWN.profile, "ada.example first screen"], true, false],
     ]
   );
-  // Uploaded but not chosen: still given to the auditor, shown nowhere yet.
-  const spare = await discoverPhotos({ avatar: { data: avatar, userId: "101" }, upload: { data: upload }, photoSource: "github" });
-  assert.deepEqual(spare.map((p) => [p.image.id, p.shownOn]), [["avatar-github", [SHOWN.github, SHOWN.profile]], ["photo-upload", []]]);
   // The upload is the same file as the avatar: one picture, known to be handed to us.
-  const same = await discoverPhotos({ avatar: { data: avatar, userId: "101" }, upload: { data: avatar }, photoSource: "upload" });
+  const same = await discoverPhotos({ avatar: { data: avatar, userId: "101" }, upload: { data: avatar } });
   assert.deepEqual(same.map((p) => [p.image.id, p.shownOn, p.uploaded]), [["avatar-github", [SHOWN.github, SHOWN.profile], true]]);
   // Nothing at all, or only the site's pictures.
   assert.deepEqual(await discoverPhotos({}), []);
@@ -1312,6 +1314,9 @@ test("only the audit's owner sets, reads or clears the address, and only while i
 // The capture job's files (lib/presence/audit/handover.mjs)
 // ---------------------------------------------------------------------------
 
+/** When the hourly task may delete a file written down now (lib/presence/profile/deletes.mjs). */
+const later = () => Date.now() + LEAVE_ALONE_MS + 60_000;
+
 test("a capture that arrives after its audit ended, or is cut off, leaves no file", async () => {
   const { db, store, dir } = await withProfile();
   const waitingRow = { status: "waiting", site: "https://ada.example/", also: [], env: "test" };
@@ -1417,7 +1422,7 @@ test("a capture that breaks while the bucket will not delete either: every store
   assert.equal(orphans.length, 3);
   const waiting = await remembered();
   for (const file of orphans) assert.ok(waiting.includes(file), "remembered for the hourly retry");
-  await retryDeletes(db, store);
+  await retryDeletes(db, store, { now: later() });
   assert.deepEqual([storedFor(dir, b.id), await remembered()], [[], []]);
 
   // All stored, but the account went before the answer, and the bucket refuses the delete.
@@ -1429,6 +1434,52 @@ test("a capture that breaks while the bucket will not delete either: every store
   assert.equal(await handOver({ db, store: refuses, id: c.id, waiting: waitingRow, site }), null);
   assert.deepEqual((await remembered()).sort(), storedFor(dir, c.id).sort());
   assert.equal(storedFor(dir, c.id).length, 7);
+});
+
+test("a capture job killed after its audit or its account is gone: what it stored late is deleted once its time is up", async () => {
+  const { db, store, dir } = await withProfile();
+  const waitingRow = { status: "waiting", site: "https://ada.example/", also: [], env: "test" };
+  const site = { url: "https://ada.example/", capture: fakeCapture() };
+  const waiting = async () => (await db.execute("SELECT object_key FROM presence_file_deletes")).rows.length;
+  /** What app/api/account/route.ts does with an account's files. */
+  const deleteWithFiles = async () => {
+    const keys = await closeObjectKeys(db, ME);
+    await deleteAccount(db, ME);
+    assert.equal(await deleteClosedObjects(db, store, keys), null);
+  };
+  const gone = {
+    "timed out": async (id) => {
+      assert.equal(await giveUpCapture(db, id, { now: T0 }), true);
+      await db.execute({ sql: "UPDATE presence_audits SET status = 'done', finished_at = ? WHERE id = ?", args: [new Date(T0).toISOString(), id] });
+      await afterEnd({ db, store, gate: null, siteUrl: "" }, id);
+    },
+    failed: async (id) => {
+      await failAudit(db, id, "Stopped.", { now: T0 });
+      await afterEnd({ db, store, gate: null, siteUrl: "" }, id);
+    },
+    deleted: deleteWithFiles,
+  };
+  for (const [how, end] of Object.entries(gone)) {
+    const { id } = await queueAudit(db, { raterId: ME, plan: ["site"], now: T0 });
+    await setCapture(db, id, waitingRow, { now: T0 });
+    // The audit ends while the third file is stored; the job stores the rest and is killed, so it takes nothing out again.
+    let n = 0;
+    const killed = {
+      ...store,
+      put: async (...x) => {
+        await store.put(...x);
+        if (++n === 3) await end(id);
+        if (n === 7) throw new Error("killed");
+      },
+      delete: () => new Promise((_, no) => no(new Error("killed"))),
+    };
+    const dead = { execute: async (q) => (n < 7 ? db.execute(q) : assert.fail("killed")), batch: (...x) => db.batch(...x) };
+    await assert.rejects(handOver({ db: dead, store: killed, id, waiting: waitingRow, site }), /killed/);
+    assert.deepEqual([storedFor(dir, id).length, await waiting()], [4, 7], how);
+    assert.equal(await retryDeletes(db, store), 0, `${how}: not while the job may still be storing`);
+    assert.equal(await retryDeletes(db, store, { now: later() }), 7);
+    assert.deepEqual([storedFor(dir, id), await waiting()], [[], 0], how);
+  }
 });
 
 test("giving up on the browser never writes over a capture that has just arrived", async () => {

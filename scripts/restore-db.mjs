@@ -38,4 +38,10 @@ for (const [table, expected] of Object.entries(countsOf(snap))) {
   } else console.log(line);
 }
 console.log(ok ? `restored the snapshot of ${snap.exported_at}` : "the restore does not match the snapshot");
+if (ok) {
+  console.log(
+    `BEFORE ANYTHING USES THIS DATABASE: accounts and uploads deleted since ${snap.exported_at} are back in it, and the snapshot cannot say which. ` +
+      'Delete them again first: docs/ASSUMPTIONS.md section G, "If production\'s database is really lost", step 3.'
+  );
+}
 process.exit(ok ? 0 : 1);

@@ -12,11 +12,12 @@ import { logClaim, openClaim } from "../lib/games/claims.mjs";
 import { PEOPLE_TABLES, applyTables } from "../lib/pipeline-schema.mjs";
 import { recordEvent } from "../lib/events/core.mjs";
 import { addStep, queueAudit, setCapture } from "../lib/presence/audit/jobs.mjs";
-import { auditKey } from "../lib/presence/keys.mjs";
-import { deleteOrRemember, retryDeletes } from "../lib/presence/profile/deletes.mjs";
+import { AUDIT_KEY, auditKey } from "../lib/presence/keys.mjs";
+import { LEAVE_ALONE_MS, deleteOrRemember, retryDeletes } from "../lib/presence/profile/deletes.mjs";
 import { addInvite, isInvited } from "../lib/presence/profile/invites.mjs";
-import { closeObjectKeys, countUpload, deleteClosedObjects, ensureProfile, presenceObjectKeys, putFile, updateProfile } from "../lib/presence/profile/store.mjs";
+import { closeObjectKeys, countUpload, deleteClosedObjects, ensureProfile, presenceObjectKeys, updateProfile } from "../lib/presence/profile/store.mjs";
 import { allowAgain, takeDown } from "../lib/presence/profile/takedown.mjs";
+import { putFile } from "./helpers/presence-upload.mjs";
 
 const ME = "gh:101";
 const YOU = "gh:202";
@@ -269,6 +270,9 @@ test("delete: no presence table keeps a row of the account, and every stored fil
 /** The files written down for deletion from the bucket (lib/presence/profile/deletes.mjs). */
 const writtenDown = async (db) => (await db.execute("SELECT object_key FROM presence_file_deletes ORDER BY object_key")).rows.map((r) => String(r.object_key));
 
+/** When the hourly task may delete a file written down now. */
+const later = () => Date.now() + LEAVE_ALONE_MS + 60_000;
+
 /** A bucket holding a file for each key: what is left in it, the bucket as a store, and as one that refuses. */
 function bucketOf(keys) {
   const left = new Set(keys);
@@ -296,12 +300,12 @@ test("delete: stopped right after the rows go, the account's files are written d
   assert.deepEqual([deleted.presence_files, deleted.presence_audits], [3, 3], "the counts are of the rows deleted");
   // Nothing after that write ran.
   assert.deepEqual(await writtenDown(db), files, "each file once, and nobody else's");
-  assert.equal(await retryDeletes(db, bucket.store), files.length);
+  assert.equal(await retryDeletes(db, bucket.store, { now: later() }), files.length);
   assert.deepEqual([bucket.left(), await writtenDown(db)], [[...yours.keys].sort(), []]);
   assert.deepEqual((await presenceObjectKeys(db, YOU)).sort(), [...yours.keys].sort());
 });
 
-test("delete: an ordinary deletion leaves nothing written down; what the bucket refuses stays for the hourly clean-up", async () => {
+test("delete: an ordinary deletion empties the bucket, and only the audits' files are deleted once more; what the bucket refuses stays for the hourly clean-up", async () => {
   const db = await seeded();
   const mine = await withPresence(db, ME, "me-login");
   const yours = await withPresence(db, YOU, "you-login");
@@ -317,11 +321,14 @@ test("delete: an ordinary deletion leaves nothing written down; what the bucket 
   };
 
   assert.equal(await remove(ME, bucket.store), null);
-  assert.deepEqual([bucket.left(), await writtenDown(db)], [[...yours.keys].sort(), [other]]);
+  // The audit was running, so its capture job may still be storing them (tests/presence-audit-job.test.mjs).
+  const again = mine.keys.filter((key) => AUDIT_KEY.test(key));
+  assert.equal(again.length, 2);
+  assert.deepEqual([bucket.left(), await writtenDown(db)], [[...yours.keys].sort(), [...again, other].sort()]);
 
   assert.match((await remove(YOU, bucket.down)).message, /the bucket is down/);
-  assert.deepEqual([bucket.left(), await writtenDown(db)], [[...yours.keys].sort(), [...yours.keys, other].sort()]);
-  assert.equal(await retryDeletes(db, bucket.store), yours.keys.length + 1);
+  assert.deepEqual([bucket.left(), await writtenDown(db)], [[...yours.keys].sort(), [...yours.keys, ...again, other].sort()]);
+  assert.equal(await retryDeletes(db, bucket.store, { now: later() }), yours.keys.length + again.length + 1);
   assert.deepEqual([bucket.left(), await writtenDown(db)], [[], []]);
 });
 
@@ -349,10 +356,10 @@ test("delete: an account without uploads writes nothing down, and a database wit
   await deleteAccount(db, YOU);
   assert.deepEqual(await writtenDown(db), yours.keys.slice(0, 3).sort(), "without the audits' tables: the uploads");
 
-  await db.execute("DROP TABLE presence_file_deletes");
   await ensureProfile(db, { raterId: ME, login: "me-login" });
   const { id, key } = fileKey("me-login", "resume");
   await putFile(db, { id, raterId: ME, slot: "resume", format: "pdf", objectKey: key, name: "cv.pdf", bytes: 10 });
+  await db.execute("DROP TABLE presence_file_deletes");
   const deleted = await deleteAccount(db, ME);
   assert.deepEqual([deleted.presence_files, deleted.presence_profiles], [1, 1], "without the table to write them down in");
 });

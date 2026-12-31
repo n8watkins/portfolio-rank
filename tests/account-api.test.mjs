@@ -11,7 +11,8 @@ import path from "node:path";
 import { createClient } from "@libsql/client";
 import { chromium } from "playwright";
 import { folderStore } from "../lib/presence/audit/artifacts.mjs";
-import { retryDeletes } from "../lib/presence/profile/deletes.mjs";
+import { AUDIT_KEY } from "../lib/presence/keys.mjs";
+import { LEAVE_ALONE_MS, retryDeletes } from "../lib/presence/profile/deletes.mjs";
 import { addInvite, removeInvite } from "../lib/presence/profile/invites.mjs";
 import { presenceObjectKeys } from "../lib/presence/profile/store.mjs";
 import { makePdf } from "./helpers/make-pdf.mjs";
@@ -66,7 +67,10 @@ test("account: the download and the deletion include grades requested while sign
  */
 const giveBackAudits = (id) => db.execute({ sql: "DELETE FROM presence_audit_spend WHERE audit_id IN (SELECT id FROM presence_audits WHERE rater_id = ?)", args: [`gh:${id}`] });
 
-/** How many of these files are written down for the hourly retry (lib/presence/profile/deletes.mjs). */
+/** When the hourly task may delete a file written down now (lib/presence/profile/deletes.mjs). */
+const later = () => Date.now() + LEAVE_ALONE_MS + 60_000;
+
+/** How many of these files are written down for the hourly task. */
 const writtenDown = async (keys) => Number((await db.execute({ sql: "SELECT COUNT(*) AS n FROM presence_file_deletes WHERE object_key IN (SELECT value FROM json_each(?))", args: [JSON.stringify(keys)] })).rows[0].n);
 
 test("account: a profile's files and audit screenshots can be fetched from settings, and all of it goes with the account", { timeout: 240000 }, async (t) => {
@@ -156,7 +160,7 @@ test("account: a profile's files and audit screenshots can be fetched from setti
   }
   assert.equal((await call(listed.files[2].url)).status, 404);
   assert.deepEqual([fs.readdirSync(FILES_DIR).length, await remembered()], [stored, 1], "still stored, and written down");
-  await retryDeletes(db, folderStore(FILES_DIR));
+  await retryDeletes(db, folderStore(FILES_DIR), { now: later() });
   assert.deepEqual([fs.readdirSync(FILES_DIR).length, await remembered()], [stored - 1, 0]);
 
   assert.ok(fs.readdirSync(FILES_DIR).length > 3, "uploads and screenshots are stored");
@@ -164,7 +168,9 @@ test("account: a profile's files and audit screenshots can be fetched from setti
   const res = await call("/api/account", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: login }) });
   assert.equal(res.status, 200);
   assert.deepEqual(fs.readdirSync(FILES_DIR), [], "every stored file is gone, the audit's screenshots with them");
-  assert.deepEqual([keys.length > 3, await writtenDown(keys)], [true, 0], "and none is written down for the hourly retry");
+  const uploads = keys.filter((key) => !AUDIT_KEY.test(key));
+  assert.deepEqual([uploads.length > 0, await writtenDown(uploads)], [true, 0], "and no upload is written down for the hourly task");
+  assert.equal(await writtenDown(keys), keys.length - uploads.length, "which deletes the audit's once more, in case its browser was still storing them");
   const tables = (await db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'presence_%'")).rows.map((r) => String(r.name));
   for (const table of tables) {
     const rows = JSON.stringify((await db.execute(`SELECT * FROM ${table}`)).rows.map((r) => ({ ...r })));
@@ -313,7 +319,7 @@ test("account: an invitation taken back leaves a person their files to download 
     fs.chmodSync(FILES_DIR, 0o755);
   }
   assert.deepEqual([fs.readdirSync(FILES_DIR).length, await writtenDown(keys)], [left.length, keys.length]);
-  await retryDeletes(db, folderStore(FILES_DIR));
+  await retryDeletes(db, folderStore(FILES_DIR), { now: later() });
   assert.deepEqual([fs.readdirSync(FILES_DIR), await writtenDown(keys)], [[], 0]);
 });
 
