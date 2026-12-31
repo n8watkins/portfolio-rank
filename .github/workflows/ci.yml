@@ -108,8 +108,10 @@ jobs:
           cache: npm
       - run: npm ci
       # The capture's tests (splash gates, dialogs, screenshots) open pages in
-      # headless Chromium.
-      - run: npx playwright install --with-deps chromium
+      # headless Chromium. Without --with-deps: the runner has the libraries
+      # already, and the extra fonts come from Ubuntu's mirror, which took over
+      # eight minutes for 22 MB on 2026-12-31 and ran the job out of time.
+      - run: npx playwright install chromium
       - name: Unit tests
         run: npm run test:unit -- --shard ${{ matrix.part }}
 
@@ -175,6 +177,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # tests/undo-ui.test.mjs drives the app in headless Chromium.
-      - run: npx playwright install --with-deps chromium
+      # tests/undo-ui.test.mjs drives the app in headless Chromium. Without
+      # --with-deps, as for the unit tests.
+      - run: npx playwright install chromium
       - run: npm run test:e2e
