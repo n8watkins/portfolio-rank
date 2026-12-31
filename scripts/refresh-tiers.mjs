@@ -15,6 +15,7 @@ import { createClient } from "@libsql/client";
 import { TIERS, tierCounts } from "../lib/tiers.mjs";
 import { readTierMeta } from "../lib/tiers-db.mjs";
 import { dailyRun, refreshTiers } from "../lib/tiers-store.mjs";
+import { reseedRun } from "../lib/ranking/reseed-run.mjs";
 
 const url = process.env.TURSO_DATABASE_URL;
 const db = url
@@ -28,7 +29,7 @@ if (process.argv.includes("--read-only")) {
   const n = meta?.n ?? 0;
   console.log(`tiers (read-only): ${n} ranked as of ${meta?.at ?? "never"}; ${share(tierCounts(n), n)}`);
 } else if (process.argv.includes("--daily")) {
-  const r = await dailyRun(db);
+  const r = await dailyRun(db, { reseed: reseedRun, log: console.log });
   console.log(`tiers daily: ${r.joined} newly ranked from the code checks, ${r.n} ranked, ${r.candidates} looked at, ${r.changed} letter(s) changed, ${r.voted} with new votes, ${r.written} row(s) written`);
 } else {
   const r = await refreshTiers(db);

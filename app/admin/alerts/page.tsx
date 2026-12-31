@@ -6,6 +6,7 @@ import { workerEnv } from "@/lib/grader/server";
 import { activeAlerts } from "@/pipeline/alerts.mjs";
 import { TestAlert } from "@/components/admin/TestAlert";
 import { LEAVE_AFTER_DAYS, POOL_SQL } from "@/pipeline/not-working.mjs";
+import { reseedState, waitingForLook } from "@/lib/ranking/reseed-run.mjs";
 
 // The owner alerts (AUTOMATION.md "Owner alerts"): whether alerts can be
 // emailed on this site, a button that sends a test alert through the normal
@@ -15,6 +16,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Alerts - PortfolioRank admin", robots: { index: false, follow: false } };
 
 type PoolSite = { url: string; name: string; hidden: boolean; reason: string; started: string | null; since: string | null; next: string | null };
+
+type Waiting = { url: string; from: number; to: number; since: string };
 
 type Alert = { key: string; kind: string; title: string; detail: string | null; first_seen: string; last_seen: string; last_sent_day: string | null; sends: number };
 
@@ -54,6 +57,9 @@ export default async function AdminAlertsPage() {
   } catch (e) {
     if (!/no such (table|column)/i.test(String((e as Error)?.message))) throw e;
   }
+  // New scores too far from the old ones to apply on their own (lib/ranking/reseed-run.mjs). None while RESEED_ON is off.
+  const reseed = (await reseedState(db())) as { at: string; look: number } | null;
+  const waiting = (reseed?.look ? await waitingForLook(db()) : []) as Waiting[];
 
   return (
     <div className="wrap pb-20">
@@ -101,6 +107,28 @@ export default async function AdminAlertsPage() {
           </ul>
         )}
       </section>
+
+      {waiting.length > 0 && (
+        <section className="mt-6" aria-labelledby="look-heading" data-places-waiting>
+          <h2 id="look-heading" className="text-lg font-bold tracking-tight">
+            Places waiting for a look
+          </h2>
+          <p className="mt-1 text-sm text-mute">
+            {reseed!.look} site{reseed!.look === 1 ? " has" : "s have"} a new code score too far from the old one to apply on its own. The place stays until the score
+            is approved, with <code>scripts/reseed.mjs</code>, or a later measurement is closer.
+          </p>
+          <ul className="mt-3 grid gap-2">
+            {waiting.map((w) => (
+              <li key={w.url} className="card p-4 text-sm" data-place-waiting={w.url}>
+                <p className="break-all font-semibold">{w.url}</p>
+                <p className="mt-1 text-mute">
+                  code score {w.from} to {w.to} · since {day(w.since)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="mt-6" aria-labelledby="pool-heading" data-not-working>
         <h2 id="pool-heading" className="text-lg font-bold tracking-tight">

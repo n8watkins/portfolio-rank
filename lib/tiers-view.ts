@@ -102,7 +102,8 @@ export async function loadProfileTier(url: string, rawRubric: unknown, hideGrade
   // The breakdown stored with the rank at the last rebuild, when today's can't be read.
   const stored = hideGrade ? null : unpackCheck((grade?.rank as { check?: unknown } | undefined)?.check);
   const check = current?.check ?? stored;
-  // The rank moves only at a full rebuild: say what it was set from when today's total is different.
+  // The rank moves only at a full rebuild (and, once RESEED_ON is on, by lib/ranking/reseed-run.mjs): say what it was
+  // set from when today's total is different.
   const startedAt = row.seeded === 1 ? row.points : null;
   const startingPoints = current && startedAt != null && formatPoints(current.check.total, 100) !== formatPoints(startedAt, 100) ? startedAt : null;
   return {
