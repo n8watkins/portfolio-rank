@@ -1,13 +1,14 @@
 // A fixed site climbs (lib/ranking/reseed.mjs), switched off: a new
 // measurement changes the start of a site's rating and nothing else. Every
 // vote stays, a site fixed later stands where it would have stood from the
-// start, noise moves nobody, a drop waits for a second measurement and a big
-// jump for a look.
+// start, a first result corrects a guess at once, noise moves nobody, a drop
+// waits for a second measurement and a big jump for a look.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RESEED_EVERY_MS, RESEED_HOLD_ABOVE, RESEED_MIN_CHANGE, RESEED_ON, SIGMA_UNSURE } from "../lib/ranking/config.mjs";
-import { carryMissing, reseedDecision, reseedPlan, reseedRows } from "../lib/ranking/reseed.mjs";
-import { CHECK_ITEMS, checkPoints } from "../lib/check-points.mjs";
+import { basisRows, findBasis, packBasis, parseBasis, rowsTotal } from "../lib/ranking/basis.mjs";
+import { reseedDecision, reseedPlan, reseedRows } from "../lib/ranking/reseed.mjs";
+import { CHECK_ITEMS, checkPoints, checkShares } from "../lib/check-points.mjs";
 import { rateFaceoffs } from "../lib/tiers-rating.mjs";
 import { rowOf } from "../lib/tiers-db.mjs";
 import { PROVISIONAL_VOTES, entryOf, orderLibrary, placingRating, rankLibrary, seedFromScore } from "../lib/tiers.mjs";
@@ -52,7 +53,7 @@ const placeOf = (rows, u) => rankLibrary(orderLibrary([...rows.values()].map((r)
 test("the switch is off, and off means an empty plan", () => {
   assert.equal(RESEED_ON, false);
   const { rows, faceoffs } = library({ own: 3 });
-  const o = { sites: [{ url: url(0), points: 80 }], rows, faceoffs, range, now: NOW };
+  const o = { sites: [{ url: url(0), was: null, is: [["x", 80, 1]] }], rows, faceoffs, range, now: NOW };
   const off = reseedPlan(o);
   assert.equal(off.decisions.size, 0);
   assert.equal(off.moves.size, 0);
@@ -123,53 +124,137 @@ test("a stored rating that is not its own replay keeps that difference", () => {
 test("a site without a stored starting rating is left alone", () => {
   const { rows, faceoffs } = library({ own: 2 });
   rows.set(url(0), { ...rows.get(url(0)), seed: null });
-  const plan = reseedPlan({ sites: [{ url: url(0), points: 90 }, { url: "https://nobody.dev/", points: 90 }], rows, faceoffs, range, now: NOW, enabled: true });
+  const plan = reseedPlan({ sites: [url(0), "https://nobody.dev/"].map((u) => ({ url: u, was: null, is: [["x", 90, 1]] })), rows, faceoffs, range, now: NOW, enabled: true });
   assert.equal(plan.decisions.get(url(0)).action, "unknown");
   assert.equal(plan.decisions.get("https://nobody.dev/").action, "unknown");
   assert.equal(plan.moves.size, 0);
   assert.equal(reseedRows({ rows, faceoffs, scores: new Map([[url(0), 90]]), range }).size, 0);
 });
 
+/** Two checks that had been made (30 and 40 points) and two that counted as the median then (10 each): 90 points. */
+const WAS = [["speed", 30, 1], ["links", 40, 1], ["card", 10, 0], ["desktop", 10, 0]];
+/** The breakdown now: the checks named here have been made and give these points; the others are not made, or as before. */
+const isNow = (made, was = WAS) => was.map(([id, points, ok]) => [id, made[id] === undefined ? points : (made[id] ?? 99), made[id] === undefined ? ok : made[id] === null ? 0 : 1]);
+const decide = (made, site = {}, o = {}) => reseedDecision({ points: rowsTotal(site.was ?? WAS), was: WAS, is: isNow(made, site.was), times: { speed: NOW, links: NOW, card: NOW, desktop: NOW }, ...site }, { now: NOW, ...o });
+
+test("a first result is no change: it applies at once, whatever its size and however recently the site moved", () => {
+  const down = decide({ card: 0 }, { movedAt: NOW - 1000 });
+  assert.equal(down.points, 80);
+  assert.equal(down.first, -10);
+  assert.deepEqual(down.firsts, ["card"]);
+  assert.equal(down.action, "same");
+  assert.equal(down.lower, null);
+  assert.deepEqual(down.rows, [["speed", 30, 1], ["links", 40, 1], ["card", 0, 1], ["desktop", 10, 0]]);
+  // Below the band, and above the limit for a look.
+  assert.equal(decide({ card: 10.4 }).points, 90.4);
+  const big = decide({ card: 50 });
+  assert.equal(big.points, 90 + 40);
+  assert.equal(big.look, null);
+  // A first result equal to the guess: the same score, and from now on a check that has been made.
+  assert.deepEqual(decide({ card: 10 }).rows[2], ["card", 10, 1]);
+});
+
+test("one measurement with a first result and a change is split check by check", () => {
+  // The first result applies; the drop of the other check waits for a second measurement.
+  const mixed = decide({ card: 2, links: 30 });
+  assert.equal(mixed.action, "confirm");
+  assert.equal(mixed.points, 82);
+  assert.deepEqual(mixed.rows, [["speed", 30, 1], ["links", 40, 1], ["card", 2, 1], ["desktop", 10, 0]]);
+  assert.deepEqual(mixed.lower, { links: [30, NOW] });
+  // The first result applies; the change is inside the band.
+  const noise = decide({ card: 2, links: 41 });
+  assert.equal(noise.action, "noise");
+  assert.equal(noise.points, 82);
+  // Both apply: a rise needs no second measurement.
+  const both = decide({ card: 2, links: 50 });
+  assert.equal(both.action, "move");
+  assert.equal(both.points, 92);
+  assert.equal(both.change, 10);
+  assert.equal(both.first, -8);
+  // A first result does not lend its size to a change: neither to pass the band nor to hide in it.
+  assert.equal(decide({ card: 20, links: 42 }).points, 100);
+  assert.equal(decide({ card: 5, links: 45 }).points, 90);
+  // The first result applies; the jump of the other check waits for a look.
+  const held = decide({ card: 0, links: 40 + RESEED_HOLD_ABOVE + 1 });
+  assert.equal(held.action, "hold");
+  assert.equal(held.points, 80);
+  assert.deepEqual(held.look, { at: NOW, points: 80 + RESEED_HOLD_ABOVE + 1 });
+});
+
+test("a check that keeps failing leaves the site where it is, also when the medians move", () => {
+  // `null` is a check that could not be made: it comes with today's median (99 here), not the old guess.
+  const failing = decide({ card: null, desktop: null });
+  assert.equal(failing.action, "same");
+  assert.equal(failing.points, 90);
+  assert.deepEqual(failing.rows, WAS);
+  // One that had been made and can not be made now keeps its result: blocking a check wins nothing.
+  const blocked = decide({ speed: null });
+  assert.equal(blocked.points, 90);
+  assert.deepEqual(blocked.rows, WAS);
+});
+
 test("less than the band is noise, and small fixes add up", () => {
-  const act = (to) => reseedDecision({ from: 70, to }, { now: NOW }).action;
-  assert.equal(act(70), "same");
-  assert.equal(act(70 + RESEED_MIN_CHANGE - 0.1), "noise");
-  assert.equal(act(70 - RESEED_MIN_CHANGE + 0.1), "noise");
-  // Compared with the score the place came from, so a second small fix carries both.
-  assert.equal(act(70 + RESEED_MIN_CHANGE), "move");
-  assert.equal(reseedDecision({ from: null, to: 70 }).action, "unknown");
-  assert.equal(reseedDecision({ from: 70, to: null }).action, "unknown");
+  const act = (to) => decide({ links: 40 + to }).action;
+  assert.equal(act(0), "same");
+  assert.equal(act(RESEED_MIN_CHANGE - 0.1), "noise");
+  assert.equal(act(-RESEED_MIN_CHANGE + 0.1), "noise");
+  assert.equal(decide({ links: 41 }).points, 90);
+  // Compared with the breakdown the place came from, so a second small fix carries both.
+  assert.equal(act(RESEED_MIN_CHANGE), "move");
+  assert.equal(decide({ links: 42, speed: 31 }).points, 93);
+  assert.equal(reseedDecision({ points: null, was: WAS, is: WAS }).action, "unknown");
+  assert.equal(reseedDecision({ points: 90, was: WAS, is: null }).action, "unknown");
 });
 
 test("one move a day", () => {
-  const at = (ago) => reseedDecision({ from: 70, to: 78, movedAt: NOW - ago }, { now: NOW }).action;
-  assert.equal(at(60 * 60 * 1000), "today");
-  assert.equal(at(RESEED_EVERY_MS - 1), "today");
-  assert.equal(at(DAY), "move");
+  const at = (ago) => decide({ links: 48 }, { movedAt: NOW - ago });
+  assert.equal(at(60 * 60 * 1000).action, "today");
+  assert.equal(at(60 * 60 * 1000).points, 90);
+  assert.equal(at(RESEED_EVERY_MS - 1).action, "today");
+  assert.equal(at(DAY).action, "move");
 });
 
-test("a fix counts the next day, a drop only when a second measurement agrees", () => {
-  assert.equal(reseedDecision({ from: 70, to: 75 }, { now: NOW }).action, "move");
-  assert.equal(reseedDecision({ from: 70, to: 62 }, { now: NOW }).action, "confirm");
-  // Too soon after the first one.
-  assert.equal(reseedDecision({ from: 70, to: 62, lower: { points: 60, at: NOW - 1000 } }, { now: NOW }).action, "confirm");
-  // The first one was only noise.
-  assert.equal(reseedDecision({ from: 70, to: 62, lower: { points: 69, at: NOW - DAY } }, { now: NOW }).action, "confirm");
-  // Both agree: the part of the drop both of them saw.
-  assert.deepEqual(reseedDecision({ from: 70, to: 60, lower: { points: 65, at: NOW - DAY } }, { now: NOW }), { action: "move", points: 65, change: -5 });
-  assert.deepEqual(reseedDecision({ from: 70, to: 65, lower: { points: 60, at: NOW - DAY } }, { now: NOW }), { action: "move", points: 65, change: -5 });
+test("a fix counts the next day, a drop only when a second measurement of that check agrees", () => {
+  assert.equal(decide({ links: 45 }).points, 95);
+  const first = decide({ links: 32 });
+  assert.equal(first.action, "confirm");
+  assert.equal(first.points, 90);
+  // Asked again without a new measurement of that check: it goes on waiting, also a day later.
+  const later = { lower: first.lower, times: { speed: NOW + DAY, links: NOW, card: 0, desktop: 0 } };
+  assert.equal(decide({ links: 32 }, later, { now: NOW + DAY }).action, "confirm");
+  assert.deepEqual(decide({ links: 32 }, later, { now: NOW + DAY }).lower, first.lower);
+  // Measured again a day later: the better of the two results.
+  const again = { lower: first.lower, times: { links: NOW + DAY } };
+  assert.equal(decide({ links: 30 }, again, { now: NOW + DAY }).points, 82);
+  assert.equal(decide({ links: 35 }, again, { now: NOW + DAY }).points, 85);
+  assert.equal(decide({ links: 35 }, again, { now: NOW + DAY }).lower, null);
+  // Measured again too soon, or fine again.
+  assert.equal(decide({ links: 32 }, { lower: first.lower, times: { links: NOW + 1000 } }, { now: NOW + DAY }).action, "confirm");
+  assert.equal(decide({ links: 40 }, again, { now: NOW + DAY }).lower, null);
+  // Another check that falls for the first time does not ride on it.
+  const other = decide({ links: 32, speed: 20 }, { lower: first.lower, times: { links: NOW + DAY, speed: NOW + DAY } }, { now: NOW + DAY });
+  assert.equal(other.points, 82);
+  assert.deepEqual(other.lower, { speed: [20, NOW + DAY] });
 });
 
-test("a jump above the limit waits for a look, in both directions", () => {
-  const to = 50 + RESEED_HOLD_ABOVE;
-  assert.equal(reseedDecision({ from: 50, to }, { now: NOW }).action, "move");
-  assert.equal(reseedDecision({ from: 50, to: to + 0.1 }, { now: NOW }).action, "hold");
-  assert.equal(reseedDecision({ from: 50, to: to + 0.1, approved: true }, { now: NOW }).action, "move");
-  assert.equal(reseedDecision({ from: 90, to: 60, lower: { points: 60, at: NOW - DAY } }, { now: NOW }).action, "hold");
+test("a jump above the limit waits for a look, in both directions, and an approval is for that score", () => {
+  const to = 40 + RESEED_HOLD_ABOVE;
+  assert.equal(decide({ links: to }).action, "move");
+  const held = decide({ links: to + 1 });
+  assert.equal(held.action, "hold");
+  assert.equal(held.points, 90);
+  assert.equal(decide({ links: to + 1 }, { look: { ...held.look, ok: 1 } }).points, 90 + RESEED_HOLD_ABOVE + 1);
+  // Seen again: the wait counts from the first day. Another score: a new look, also after an approval.
+  assert.equal(decide({ links: to + 1 }, { look: { at: 5, points: held.look.points } }).look.at, 5);
+  assert.equal(decide({ links: to + 15 }, { look: { ...held.look, ok: 1 } }).action, "hold");
+  const fallen = decide({ links: 40 - RESEED_HOLD_ABOVE - 1 }, { lower: { links: [40 - RESEED_HOLD_ABOVE - 1, NOW - DAY] } });
+  assert.equal(fallen.action, "hold");
+  // Its second measurement is kept while it waits.
+  assert.ok(fallen.lower.links);
   const { rows, faceoffs } = library();
-  const held = reseedPlan({ sites: [{ url: url(0), points: 95 }], rows, faceoffs, range, now: NOW, enabled: true });
-  assert.equal(held.decisions.get(url(0)).action, "hold");
-  assert.equal(held.moves.size, 0);
+  const plan = reseedPlan({ sites: [{ url: url(0), was: null, is: [["x", 95, 1]] }], rows, faceoffs, range, now: NOW, enabled: true });
+  assert.equal(plan.decisions.get(url(0)).action, "hold");
+  assert.equal(plan.moves.size, 0);
 });
 
 test("an unchanged site asked for 90 days in a row hardly ever moves", () => {
@@ -179,13 +264,13 @@ test("an unchanged site asked for 90 days in a row hardly ever moves", () => {
     const normal = () => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
     let total = 0;
     for (let site = 0; site < 400; site++) {
-      let [from, movedAt, lower] = [70, null, null];
+      let [was, movedAt, lower] = [[["speed", 70, 1]], null, null];
       for (let day = 1; day <= 90; day++) {
         const now = NOW + day * DAY;
         const to = Math.round((70 + normal()) * 10) / 10;
-        const d = reseedDecision({ from, to, movedAt, lower: rules ? lower : { points: to, at: 0 } }, { now, ...(rules ? {} : { minChange: 0.1 }) });
-        if (d.action === "move") [from, movedAt, lower, total] = [d.points, now, null, total + 1];
-        else lower = d.action === "confirm" ? (lower ?? { points: to, at: now }) : null;
+        const d = reseedDecision({ points: was[0][1], was, is: [["speed", to, 1]], times: { speed: now }, movedAt, lower: rules ? lower : { speed: [to, 0] } }, { now, ...(rules ? {} : { minChange: 0.1 }) });
+        if (d.action === "move") [movedAt, total] = [now, total + 1];
+        [was, lower] = [d.rows, d.lower];
       }
     }
     return total / 400;
@@ -194,16 +279,44 @@ test("an unchanged site asked for 90 days in a row hardly ever moves", () => {
   assert.ok(moves(true) < 1, `with them ${moves(true)} times in 90 days`);
 });
 
-test("blocking a check does not win the library's median", () => {
-  const full = Object.fromEntries(CHECK_ITEMS.map((i) => [i.id, 1]));
-  const medians = Object.fromEntries(CHECK_ITEMS.map((i) => [i.id, 0.8]));
-  const was = checkPoints({ ...full, perfMobile: 0.2, projects: 0 }, medians);
-  const now = checkPoints({ ...full, perfMobile: null, projects: null }, medians);
-  assert.ok(now.total > was.total, "the median alone would raise it");
-  const kept = carryMissing(now, was);
-  assert.equal(kept.total, was.total);
-  assert.equal(kept.items.find((i) => i.id === "projects").carried, true);
-  // Nothing to carry: the same object, and an item never measured keeps the median.
-  assert.equal(carryMissing(now, null), now);
-  assert.equal(carryMissing(now, now), now);
+test("a place whose breakdown is not known is compared as a whole", () => {
+  const whole = (is, extra = {}) => reseedDecision({ points: 90, was: null, is, times: { links: NOW }, ...extra }, { now: NOW });
+  assert.equal(whole([["links", 91, 1]]).action, "noise");
+  const up = whole([["links", 96, 1]]);
+  assert.equal(up.points, 96);
+  assert.deepEqual(up.rows, [["links", 96, 1]], "from now on its breakdown is known");
+  const down = whole([["links", 80, 1]]);
+  assert.equal(down.action, "confirm");
+  assert.equal(whole([["links", 80, 1]], { lower: down.lower, times: { links: NOW + DAY } }).points, 80);
+});
+
+// The breakdown a place came from (lib/ranking/basis.mjs).
+const YEAR = 2026;
+const medians = Object.fromEntries(CHECK_ITEMS.map((i) => [i.id, 0.8]));
+const psi = (performance) => ({ ok: true, scores: { performance, accessibility: 70, seo: 80, "best-practices": 60 } });
+const sources = { psi: psi(35), psiDesktop: psi(60), inspect: { ok: true, ogTitle: "x", ogDescription: "x", ogImageLoads: false, customDomain: false, https: true, copyrightYear: YEAR }, meta: { overflow390: false, consoleErrors: 0 }, grade: null };
+const scored = (missing = []) => checkPoints(checkShares({ ...sources, ...Object.fromEntries(missing.map((k) => [k, null])), year: YEAR }), medians);
+
+test("a place set before Lighthouse and the share card were read is recognised by its score", () => {
+  const all = ["psi", "psiDesktop", "inspect"];
+  const found = findBasis(scored(all).total, { sources, medians, year: YEAR });
+  assert.equal(found.how, "guess");
+  assert.deepEqual(found.missing, all);
+  assert.deepEqual(found.rows.filter((r) => ["perfMobile", "perfDesktop", "shareImage", "domain"].includes(r[0])).map((r) => r[2]), [0, 0, 0, 0]);
+  assert.equal(rowsTotal(found.rows), scored(all).total);
+  assert.deepEqual(findBasis(scored(["psiDesktop"]).total, { sources, medians, year: YEAR }).missing, ["psiDesktop"]);
+  assert.equal(findBasis(scored().total, { sources, medians, year: YEAR }).how, "now");
+  assert.deepEqual(findBasis(12.3, { sources, medians, year: YEAR }), { how: "unknown", rows: null, missing: [] });
+  // A breakdown kept with the grade comes first, as long as it adds up to the score.
+  const kept = scored(all).items.map((i) => [i.id, i.points, i.measured]);
+  assert.equal(findBasis(scored(all).total, { sources, medians, stored: kept, year: YEAR }).how, "stored");
+  assert.equal(findBasis(scored().total, { sources, medians, stored: kept, year: YEAR }).how, "now");
+});
+
+test("the stored basis reads back, and anything else is no basis", () => {
+  const points = scored(["inspect"]);
+  assert.deepEqual(parseBasis(packBasis(points, NOW)), { at: NOW, rows: basisRows(points) });
+  // The address alone decides the domain check until the page was read: a guess too.
+  assert.equal(basisRows(points).find((r) => r[0] === "domain")[2], 0);
+  for (const raw of [null, "", "{", "[]", "7", '{"at":1}', '{"rows":3}']) assert.equal(parseBasis(raw), null, String(raw));
 });

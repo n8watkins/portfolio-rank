@@ -5,6 +5,10 @@
 // cutoffs are found and only the letters that changed are rewritten
 // (lib/tiers-store.mjs dailyRun: seedNewcomers, one pass over the list for
 // the sites still to rank, then dailyTiers, a few thousand rows read at most).
+// Between the two, sites with new measurements move (lib/ranking/reseed-run.mjs):
+// switched off (RESEED_ON), and then not called at all. When more sites wait
+// than one run takes (the first day after the switch goes on), every hour
+// does a part until none is left.
 // The very first run, with no tier data yet, is the full rebuild
 // (lib/tiers-store.mjs refreshTiers). No AI request.
 //
@@ -12,6 +16,8 @@
 // whose letter changed are purged by their tag (profileTag), and every profile
 // after a full rebuild.
 import { db as database } from "../lib/db";
+import { RESEED_ON } from "../lib/ranking/config.mjs";
+import { reseedRun, reseedState } from "../lib/ranking/reseed-run.mjs";
 import { dailyDue, readTierMeta } from "../lib/tiers-db.mjs";
 import { dailyRun, refreshTiers } from "../lib/tiers-store.mjs";
 import { PROFILES_TAG, profileTag } from "./edge-cache";
@@ -29,9 +35,14 @@ export async function tiersTick(scheduledTime: number, { purgeTags }: { purgeTag
       log("tiers.rebuild", { ...r });
       return r;
     }
-    if (!dailyDue(meta, scheduledTime)) return { skipped: "not_due" };
+    const more = RESEED_ON && ((await reseedState(db))?.left ?? 0) > 0;
+    if (!more && !dailyDue(meta, scheduledTime)) return { skipped: "not_due" };
     let purged = 0;
-    const r = await dailyRun(db, { now: scheduledTime, purge: async (urls: string[]) => void (purged = await purgeProfilesOf(urls, purgeTags, profileTag)) });
+    const r = await dailyRun(db, {
+      now: scheduledTime,
+      purge: async (urls: string[]) => void (purged += await purgeProfilesOf(urls, purgeTags, profileTag)),
+      reseed: RESEED_ON ? reseedRun : null,
+    });
     log("tiers.daily", { ...r, purged });
     return { ...r, purged };
   } catch (e) {

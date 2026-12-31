@@ -11,6 +11,7 @@ import { PEOPLE_VOTES_NOTE, PROVISIONAL_BELOW } from "@/lib/tiers-copy";
 import { readTierMeta } from "@/lib/tiers-db.mjs";
 import { db, ensureSchema } from "@/lib/db";
 import { CHECK_ITEMS, CHECK_POINTS } from "@/lib/check-points.mjs";
+import { RESEED_ON } from "@/lib/ranking/config.mjs";
 
 // How grading works while tiers are shown (RANKING_V2 only; app/grading/page.tsx
 // renders this instead of its own content while the flag is on): the ladder
@@ -180,8 +181,11 @@ export async function EloGrading() {
               <dt className="font-bold">When it updates</dt>
               <dd className="mt-2 text-sm text-mute text-pretty">
                 A signed-in vote counts at once, and tiers are placed again once a day. Your Code checks score follows each new
-                measurement of your page; your place takes the new points when the whole ranking is rebuilt, which is run by hand for
-                now. Until {PROVISIONAL_BELOW} people&apos;s votes have counted, a place is marked Provisional: it comes from the code
+                measurement of your page;{" "}
+                {RESEED_ON
+                  ? "your place takes the new points the next day, and a lower score only counts once a second measurement agrees."
+                  : "your place takes the new points when the whole ranking is rebuilt, which is run by hand for now."}{" "}
+                Until {PROVISIONAL_BELOW} people&apos;s votes have counted, a place is marked Provisional: it comes from the code
                 checks alone. After {SETTLED_FACEOFFS} face-offs a rank counts as settled.
               </dd>
             </div>
