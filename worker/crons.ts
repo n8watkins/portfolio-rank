@@ -29,6 +29,7 @@ export const SCHEDULED_TASKS: Readonly<Record<string, readonly string[]>> = {
     "night watch",
     "job watch",
     "limit alerts",
+    "owner news",
     "second look",
     "tiers",
     "review auto-apply",

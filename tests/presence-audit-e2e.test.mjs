@@ -24,7 +24,7 @@ import { folderStore } from "../lib/presence/audit/artifacts.mjs";
 import { installCapture } from "../lib/presence/audit/fixture.mjs";
 import { addressHash } from "../lib/email/gate.mjs";
 import { AUDITS_PER_DAY, newAuditId } from "../lib/presence/audit/jobs.mjs";
-import { putFile } from "../lib/presence/profile/store.mjs";
+import { putFile } from "./helpers/presence-upload.mjs";
 
 const OFF = process.env.E2E_BASE_URL;
 const DB_URL = process.env.E2E_DB_URL;
@@ -595,7 +595,7 @@ test("in a browser: what is sent, how long it takes, a slow one, a failed one, a
       }
       await page.reload({ waitUntil: "networkidle" });
       note = await words("audit-consent");
-      assert.match(note, /the text of your resume, the text of your LinkedIn/);
+      assert.match(note, /the text and links of your resume, the text of your LinkedIn/);
       assert.equal(await page.getByTestId("audit-consent").locator("a").getAttribute("href"), "/privacy#profile");
       assert.match(await page.locator("form", { has: page.getByTestId("audit-start") }).textContent(), /Usually \d+ to \d+ minutes/);
       const box = await page.getByTestId("audit-start").boundingBox();

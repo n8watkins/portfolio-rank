@@ -118,11 +118,14 @@ Each task runs on its own, so one that fails is reported to Sentry and the rest 
 5. **Email caps** (`email caps`, `worker/email-alerts.ts`): an alert at 80% of any email cap.
    Right after it, `audit spend` (`worker/audit-spend.ts`) alerts at half and at all of the day's budget for presence audits.
    Then `audit endings` (`worker/audit-endings.ts`) ends presence audits whose runner is gone and finishes what the end of any audit left undone: its working data, a failed one's screenshots, and the one email to an address left for it, which is erased.
-   Then `presence file deletes` (`lib/presence/profile/deletes.mjs`) deletes the uploads and screenshots that are still in the bucket after a person removed them or deleted their account, because the bucket refused or the request was cut off, and is reported to Sentry while the bucket still refuses.
+   Then `presence file deletes` (`lib/presence/profile/deletes.mjs`) deletes the uploads and screenshots that are still in the bucket and no profile or audit names any more: a person removed or replaced them or deleted their account, or an upload or capture was cut off.
+   It leaves a file alone for its first half hour, while it may still be being stored, and is reported to Sentry while the bucket refuses.
    Running; the three after it start with the next release, and have nothing to do while the presence profile is off.
 6. **Night watch** (`night watch`, `worker/night-watch.ts`): an alert when last night's run never started, or started and died.
    Right after it, `job watch` (`worker/job-watch.ts`) emails you when a scheduled GitHub job failed or never ran, and what the nightly health check needs you for, and `limit alerts` (`worker/limit-alerts.ts`) warns well before the database reaches a Turso limit.
-   Running; the two after it start with the next release.
+   After them, `owner news` (`worker/owner-news.ts`, `pipeline/owner-news.mjs`) emails you when somebody claimed a site, and from 08:00 Pacific once about what people did the day before.
+   A day when nothing happened sends nothing, and your own actions, bots and the site's own checks are left out.
+   Running; the three after it start with the next release.
 7. **Second look** (`second look`, `worker/second-look.ts`, `pipeline/second-look.mjs`): tries, from Cloudflare, the sites GitHub's machine could not connect to, so a site is hidden only when neither network can reach it.
    It does nothing when no check asked.
    Running.
@@ -520,7 +523,8 @@ The 25 sites the community list had dropped before this rule were put back into 
    The owner signs in with GitHub (an account at least 30 days old) and proves the site is theirs: the meta tag, the GitHub Pages address, a file at the site root (only while claims on the profile, `CLAIMS_ENABLED`, on since 2026-12-13, or "Add your portfolio", still off, is on), or a claim you reviewed.
    A link from the page is not enough to remove.
    With `CLAIMS_ENABLED` on, all of this happens on the site's own profile (`components/profile-next/ClaimPanel.tsx`): Claim it, the file or the meta tag with Verify, then Check again, Hide the report and Remove.
-   A proof from a GitHub account younger than 30 days, or from an account that already manages 3 sites, waits for your review on `/admin`.
+   A proof from a GitHub account younger than 30 days, or from an account that already manages 3 sites, waits for your review.
+   No admin page lists these yet: from the next release on an email tells you within the hour, with the address to read the claim at and how to answer it (`/api/admin/claims`).
 2. **Ask for removal** (`app/api/owner/actions`, `lib/games/claims.mjs`).
    The request is held for 24 hours.
    From the next release on, a site you had confirmed on the review page and that is not on the list yet waits during that time; after a cancel the next daily run lists it.
@@ -562,7 +566,7 @@ Always on; no switch.
    "Handled recently" lists each "Mark handled" with Reopen, which puts back exactly those reports.
    A reopened report has lost its visitor hash, so if that visitor reports the site again it becomes a second open report; this is rare and kept simple on purpose.
    Handled reports are deleted 180 days later (nightly retention).
-   Nothing emails you about reports; look when you review.
+   From the next release on, the daily email about what people did counts new reports and names the sites, never the notes (`owner news`, hourly task 6).
 5. **What it changes: nothing.**
    A report never moves a site's rank, tier, score, votes or listing.
    Fixing what it points at is your own step: a re-capture, a review row or a removal.
@@ -795,8 +799,10 @@ Each one watches the jobs above.
 | hourly | Night watch: an alert when last night's run never started or died. | Running |
 | hourly | Job watch: one email when any GitHub job with a schedule failed or did not run at all, and one for anything the nightly health check needs you for. A reminder at most once a day while it lasts, none after it works again. | Off until the next release |
 | hourly | Limit alerts: an email when the database is past half of a Turso limit (once a week) or past 80% or on pace to pass it (once a day), and one when the measuring stops for 3 days. | Off until the next release |
+| hourly | Owner news: an email within the hour when somebody claims a site. | Off until the next release |
+| daily, from 08:00 Pacific | Owner news: one email about the day before, only when people did something: portfolios added, votes and how many people cast them, claims, newsletter sign-ups, problem reports, removal requests. | Off until the next release |
 | hourly | Email caps: an alert at 80% of a cap. | Running |
-| after each night | Owner alerts: quota used up, a stage stopped, parked items, traction, a missing or expiring dispatch token. | Running |
+| after each night | Owner alerts: quota used up, a stage stopped, parked items, a missing or expiring dispatch token. | Running |
 | after each night | Owner alerts: a weekly summary of the open capture problems, each group's count and its change since the last email, with the page's link (`lib/capture-problems.mjs`). Emailed at most once in 7 days, and only when a count has gone up since the last email (a rise inside the 7 days is reported after them if it is still there; after the alert clears, a problem that comes back counts as new). The other nights it is shown in the admin but not emailed. | Running |
 | any time | The Capture problems page (`/admin/capture-problems`), listed sites only: A a re-capture failed and the old capture is kept, B a first capture failed, C the stored capture is a bot check or has under 200 characters of text (captures from before page text was stored are counted apart as not checked), D a re-capture got worse. Each row has its reason, capture date and thumbnail, Gemini's grade, the health state and whether it has an open row on your review page. | Running |
 | daily | A backup of the database (`backup.yml`), and a check that it is fresh (`limits.yml`). | Running |
@@ -860,6 +866,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `night watch` | alerts when a night is missing | Running |
 | `job watch` | emails you when a scheduled GitHub job failed or never ran, and what the health check found | Off until the next release |
 | `limit alerts` | emails you well before the database reaches a Turso limit | Off until the next release |
+| `owner news` | emails you when somebody claims a site, and once a day about what people did the day before | Off until the next release |
 | `second look` | tries unreachable sites from Cloudflare | Running |
 | `tiers` | daily tier cutoffs | Running |
 | `review auto-apply` | applies passing review rows | Running (`REVIEW_AUTO_APPLY` true) |

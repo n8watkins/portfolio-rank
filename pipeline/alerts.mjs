@@ -10,8 +10,6 @@
 //                            reserve) before the end-of-day run started
 //   circuit-breaker:<stage>  a stage stopped after failures in a row
 //   parked                   items failed 3 nights in a row and are parked
-//   traction:human-votes     human face-off votes that day passed a level
-//                            ("PortfolioRank is doing well")
 //   dispatch-token:missing   the night couldn't start the free checks on
 //                            GitHub Actions: GITHUB_DISPATCH_TOKEN is not set
 //   dispatch-token:expiring  that token expires within 14 days, or has
@@ -22,8 +20,8 @@
 //                            emailed at most once in 7 days and only when a
 //                            count rose since the last email (a quiet
 //                            condition the other nights, below)
-// Levels: ALERT_TRACTION (JSON, {"humanVotes": 300}). (The old visitor
-// grader's "traction:people-grades" is retired with it, owner 2026-12-13.)
+// What people do (votes, added sites, claims) is not a condition: the owner
+// hears about it from ./owner-news.mjs, however little it is.
 //
 // Email: one interface, { send({ to, subject, text }) }, which throws when
 // the email was not sent. It is Cloudflare Email Service behind the shared
@@ -50,16 +48,6 @@
 import { ALERT_COLUMNS, ALERT_TABLES, applyTables } from "../lib/pipeline-schema.mjs";
 import { pacificParts, quotaDay } from "./quota-day.mjs";
 import { createEmailGate, emailCaps, emailTransport } from "../lib/email/gate.mjs";
-
-export const DEFAULT_TRACTION = { humanVotes: 300 };
-
-export function tractionLevels(raw = globalThis.process?.env?.ALERT_TRACTION) {
-  try {
-    return { ...DEFAULT_TRACTION, ...(raw ? JSON.parse(raw) : {}) };
-  } catch {
-    return DEFAULT_TRACTION;
-  }
-}
 
 /**
  * The line at the foot of every owner alert, so it is plain which system
@@ -194,26 +182,6 @@ export function dispatchTokenConditions(nightly, { now = new Date(), warnDays = 
         'Make a new fine-grained token for n8watkins/portfolio-rank with "Actions: Read and write", store it with pass-env set portfolio-rank/GITHUB_DISPATCH_TOKEN, and send it to the Worker (DEPLOY.md, "Secrets").',
     },
   ];
-}
-
-/** Traction for the quota day that contains `now`: human votes. */
-export async function tractionConditions(db, { now = new Date(), levels = tractionLevels() } = {}) {
-  const { day, start, end } = quotaDay(now);
-  const count = async (sql, args) => {
-    try {
-      return Number((await db.execute({ sql, args })).rows[0]?.n ?? 0);
-    } catch {
-      return 0; // a table that doesn't exist yet
-    }
-  };
-  // votes.created_at is SQLite's "YYYY-MM-DD HH:MM:SS" in UTC.
-  const sqlite = (d) => d.toISOString().replace("T", " ").slice(0, 19);
-  const votes = await count("SELECT COUNT(*) AS n FROM votes WHERE rater_type = 'human' AND created_at >= ? AND created_at < ?", [sqlite(start), sqlite(end)]);
-  const out = [];
-  if (votes >= levels.humanVotes) {
-    out.push({ key: "traction:human-votes", kind: "good", title: "PortfolioRank is doing well: human votes", detail: `${votes} human face-off vote(s) on ${day} (level ${levels.humanVotes}).` });
-  }
-  return out;
 }
 
 /** The nightly health check's alerts (./health.mjs), which only that check raises and clears. */

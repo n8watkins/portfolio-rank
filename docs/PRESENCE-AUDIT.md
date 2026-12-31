@@ -12,8 +12,8 @@ It is a server-side module with no page of its own.
 
 Code measures everything that has one right answer: broken links, missing fields, page speed, image sizes.
 The AI model judges what needs taste, from screenshots, photos and text: whether a first screen says who you are, whether a README shows the product, whether a picture is a good photo of a person.
-The model is `claude-fable-5-2`, Anthropic's most capable model.
-Quality matters more than cost here.
+The model is Claude Sonnet 5.6, `claude-sonnet-5-6` (`AUDIT_MODEL` in `ai.mjs`).
+Until 2026-12-29 it was Claude Fable 5.2, which costs four times as much for the same tokens.
 
 The model never names a score.
 It answers each criterion with pass, partial, fail or unsure, with evidence, and code does the arithmetic.
@@ -185,7 +185,12 @@ Pictures are not changed: a contact detail that shows in a screenshot can still 
 - Without the key `auditAiFromEnv` throws `PresenceAiError("missing_key")` and no audit starts.
   There is no fallback to another provider and no code-only audit standing in for a full one.
 - Answers use structured outputs (a JSON Schema per call, `schema.mjs`) and are validated again by our own code.
-- An answer that is cut off or does not fit its schema is asked for once more.
+- The effort is always sent (`high`), because the model's own default is `medium`.
+  Its thinking cannot be switched off, and nothing is sent about it.
+- Only an answer the model finished is read (`stop_reason` is `end_turn`), and of that the last text.
+  When the API gives up on fitting an answer to the schema it says `schema_enforcement_failed`, with HTTP 200 and a bill.
+  That is a failed call, also when the text in it looks right.
+- An answer that is cut off, was given up on or does not fit its schema is asked for once more.
   An answer has room for 32,000 tokens, thinking included.
   One that ran out of it is asked for again with 48,000 and one effort level lower, since the same request would be cut off at the same place.
   The model's own limit is 128,000.
@@ -208,9 +213,13 @@ Pictures are not changed: a contact detail that shows in a screenshot can still 
   The API has ten minutes to begin an answer, and one question with its retries ends within 13 minutes, inside the 20 a Workflow step has.
 - A refusal is reported and never retried as it is.
   Server-side fallbacks let the API re-run a declined request on another Claude model, and the log names the model that answered.
+  For this model that is Claude Sonnet 5.5 or Claude Sonnet 5 (`FALLBACK_MODELS`), and each has its own line in `PRICES`.
+  Some categories of refusal are never re-run, so a declined request can still come back declined.
   Both answers can be billed and both are counted, so the fallback is only switched on when there is money for two that no other running audit still needs.
 - Every attempt is logged with its tokens, time and cost.
   The result carries the log as `usage`.
+- A new model needs its line in `PRICES`, and so does every model it can fall back to.
+  Without one its calls are counted at the most they can cost, at the dearest price there is, and an audit would stop far too early.
 
 In the store the key is `portfolio-rank/ANTHROPIC_API_KEY`.
 The Worker needs it as the secret `ANTHROPIC_API_KEY` before the audit can run in production.
@@ -292,6 +301,7 @@ Where there is no Workflow (local development and the test runs) the same job ru
 `estimate.mjs` holds the time each part takes and adds up the parts of this audit's plan.
 
 - Measured in the recorded full run: GitHub 178 seconds, site 188, photos 78, everything together 100, the critic 222.
+  That run was on Claude Fable 5.2, and no run on the present model has been measured yet.
 - Assumed: the browser capture at 150 to 300 seconds, because the capture job has not run on GitHub Actions yet.
 - Not measured: the resume and LinkedIn at 60 to 200 seconds each, because no real run has had them.
 
@@ -309,15 +319,16 @@ When there are more real runs, put their times in `PART_SECONDS`.
 
 - One at a time: a partial unique index allows one queued or running audit per account.
 - A daily cap: `AUDITS_PER_DAY` (3) per account per UTC day.
-- A site limit (`budget.mjs`): all accounts together may start `SITE_AUDITS_PER_DAY` (10) audits and spend `SITE_USD_PER_DAY` ($40) per UTC day.
+- A site limit (`budget.mjs`): all accounts together may start `SITE_AUDITS_PER_DAY` (10) audits and spend `SITE_USD_PER_DAY` ($10) per UTC day.
   The owner is alerted at half and at all of it.
-- The $40 is held in two places.
-  A new audit only starts when `RESERVE_USD` ($4) is still free, and a running audit counts as at least that until it is done.
+- The $10 is held in two places.
+  A new audit only starts when `RESERVE_USD` ($1) is still free, and a running audit counts as at least that until it is done.
+  The recorded real audit read 75,932 tokens and wrote 58,723, which is $0.74 on the present model, so ten ordinary audits fit in a day.
   And every single request to the model first sets aside the most it can cost (`spendGate`), in one database statement that lets it through only when everything spent and everything set aside still fits.
   Afterwards the amount set aside becomes what the request did cost.
-- One audit's ceiling, `AUDIT_MAX_USD` ($8), is held in the same statement.
+- One audit's ceiling, `AUDIT_MAX_USD` ($2), is held in the same statement.
 - When either is reached, the audit asks nothing more, says so in the part that is missing, and ends with what it has.
-- The worst case is $40 for the audits started on one UTC day, however many run at once and wherever a runner dies: money set aside by a request that never reported back stays counted.
+- The worst case is $10 for the audits started on one UTC day, however many run at once and wherever a runner dies: money set aside by a request that never reported back stays counted.
   This rests on the estimate of what a request reads being high enough (two bytes of text to a token, 4,784 tokens for a picture).
   If it were ever too low, the day could be passed by that difference on the requests then on their way, and the real bill would still be written down.
   Money belongs to the day its audit started, so an audit that runs past midnight spends from the day before.
@@ -372,7 +383,8 @@ It is optional, and it is kept in `presence_audits.notify_email` with that audit
 The Worker has no browser, and the repo's existing captures all run in GitHub Actions with Playwright, so the audit's capture does too.
 The audit's first step starts `.github/workflows/presence-capture.yml` with a `workflow_dispatch` (the same `GITHUB_DISPATCH_TOKEN` the nightly jobs use).
 That job runs `scripts/presence-capture.mjs --audit <id>`: it reads the addresses to open from the audit's row, opens them in headless Chromium through the filtering proxy, stores the screenshots, the rendered pages and the pictures of a person it found in the private bucket, and writes the manifest into the row.
-It names its files in the row before it stores them, and only while the audit still waits (`handover.mjs`), so a capture that comes too late or is killed half way leaves nothing in the bucket that no row knows about.
+It names its files in the row before it stores them, and only while the audit still waits (`handover.mjs`), so a capture that comes too late stores nothing.
+When the audit or its account goes while the job is storing, the names move to `presence_file_deletes`, and the hourly task deletes the files once the job's time is up, also when the job was killed.
 The stages that need no capture (GitHub, resume, LinkedIn) run while the browser works.
 The audit then waits for the manifest for nine minutes at most (`CAPTURE_WAIT_MS`) and goes on without it after that, with the browser-only checks "not checked".
 The Actions log is public, so the script prints no address, no name and nothing it read.
@@ -391,7 +403,8 @@ The cost of this choice is a runner's start-up time and a dependency on GitHub A
 
 ### Photos are found, not labelled
 
-`pictures.mjs` finds the pictures of a person each time an audit runs: the GitHub avatar, the photo the profile uses (the avatar or the upload), the uploaded photo, and the pictures the capture found on the site (the likeliest one on the first screen and up to two further down).
+`pictures.mjs` finds the pictures of a person each time an audit runs: the GitHub avatar, the uploaded photo while it is the one the profile uses, and the pictures the capture found on the site (the likeliest one on the first screen and up to two further down).
+An uploaded photo that is not in use is not looked at, so the note beside the button that starts an audit stays true (`sent.mjs`).
 Each carries where it is shown.
 Two files that are byte for byte the same are one picture shown in several places.
 Finding a picture of a person on a page is a guess from layout: no face is detected and nobody is identified.
@@ -402,6 +415,7 @@ So a site picture goes to the photo stage marked `found`, the model says what ea
 Three tables (`tables.mjs`, spread into `lib/schema.mjs`): `presence_audits` (the job, its state and the address to tell while it runs, the result, and the scores copied out), `presence_audit_steps` (the narration of a running audit, one row per step) and `presence_audit_days` (the count for the cap).
 Deleting an account deletes its audits and their files.
 The write that deletes the rows also notes the files in `presence_file_deletes`, so the hourly Worker task `presence file deletes` deletes any that the request did not get to.
+An audit's files stay noted there and are deleted a second time, half an hour or more later, because its capture may still have been storing them.
 
 Uploads and captures live in the private bucket `portfoliorank-private` (binding `PRESENCE_PRIVATE`), which has no public address of any kind.
 `lib/presence/keys.mjs` names everything in it, and every reader and writer checks a key against those patterns first.
@@ -453,6 +467,18 @@ pass-env run -e ANTHROPIC_API_KEY=portfolio-rank/ANTHROPIC_API_KEY -- \
 The options are listed at the top of the script.
 It writes `audit.json` (the result), `audit.md` (the same, readable), `state.json` after every stage, and `shots/`.
 `--continue` picks up a stored state and runs only what is not done.
+Give `--out` a folder outside the repository, because the result quotes the person's own texts.
+
+The run stops asking before it can cost more than `AUDIT_MAX_USD` ($2), and what was asked under `--continue` counts too.
+The limits per day live in the site's database, so they do not apply to the script.
+At the end it prints every call to the model with its tokens, time and cost, the failed ones included, and the total.
+
+`--compare <dir>` reads the folder of an earlier run and writes `compare.md` beside the new result: cost, scores, the checks that came out differently, the fixes in order, and what the second pass removed.
+Two runs that are already saved are compared without a key and without cost:
+
+```sh
+node scripts/presence-audit.mjs --compare <earlier dir> --out <later dir>
+```
 
 ## Not checked
 
@@ -474,6 +500,7 @@ It writes `audit.json` (the result), `audit.md` (the same, readable), `state.jso
 `tests/presence-audit-redact.test.mjs` covers what is replaced and what is left alone.
 `tests/presence-audit-job.test.mjs` covers an account's audit as a job: picking up after a stage that failed, one audit at a time, the daily cap, one runner at a time, a lost runner, what is stored and kept, what the owner and the public are each given, the pictures found for the photo stage, and the bucket's key rules.
 `tests/presence-audit-spend.test.mjs` covers the money and our own failures: ten expensive audits at once against the day's budget, a runner that dies with a question out, each way the API refuses the account, a browser we could not start, and the switch going off while an audit runs.
+`tests/presence-audit-script.test.mjs` runs the command-line script with the real SDK against a stand-in for the API on the same machine: the cost of each call, the money stop, the saved folder and two runs side by side.
 `tests/presence-audit-e2e.test.mjs` plays a recorded audit (`tests/fixtures/presence-audit-run/`) through the routes and the page in a browser at phone and desktop widths, against the production build with the switch on.
-That recording is one real audit with every name, address and picture replaced.
+That recording is one real audit on Claude Fable 5.2, with every name, address and picture replaced.
 None of them calls a model or the network.

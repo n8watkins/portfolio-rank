@@ -27,17 +27,28 @@
 //   --out <dir>                  where to write (default ./presence-audit-run)
 //   --no-capture                 skip the browser: browser-only checks become "not checked"
 //   --continue                   pick up <out>/state.json and run only the stages not done
+//   --compare <dir>              an earlier run's folder: also writes compare.md, the two side by side. With
+//                                nothing to audit, it compares the runs saved in <dir> and in --out, and needs
+//                                no key: nothing is asked, opened or paid for
 //
 // Writes audit.json (the result), audit.md (the same, readable), capture.json
 // (what the browser measured), state.json
-// (after every stage) and shots/. The model key is read from the
-// environment by name (ANTHROPIC_API_KEY); without it nothing runs.
+// (after every stage) and shots/, and prints what every call to the model
+// cost. The model key is read from the environment by name
+// (ANTHROPIC_API_KEY); without it nothing is audited.
 // GITHUB_API_TOKEN, when set, reads pins through GitHub's GraphQL API.
+//
+// The money stop is AUDIT_MAX_USD (lib/presence/audit/budget.mjs): before
+// every request the most it can cost is worked out, and it is only sent when
+// that still fits. The runs of one folder made with --continue count together.
+// The site's limits per day are kept in its database, so they do not apply here.
 import fs from "node:fs";
 import path from "node:path";
 import { extractResumeText } from "../lib/builder/resume.mjs";
 import { isPublicHttpUrl } from "../lib/net-guard.mjs";
+import { AUDIT_MAX_USD } from "../lib/presence/audit/budget.mjs";
 import { captureLaunch, captureSite, captureTop } from "../lib/presence/audit/capture.mjs";
+import { costLines, renderComparison } from "../lib/presence/audit/compare.mjs";
 import { PresenceAiError, auditAiFromEnv, createState, finishAudit, imageInfo, planAudit, runStage } from "../lib/presence/audit/index.mjs";
 import { discoverPhotos } from "../lib/presence/audit/pictures.mjs";
 import { UA } from "../pipeline/gate.mjs";
@@ -125,7 +136,44 @@ function renderMarkdown(/** @type {import("../lib/presence/audit/types").AuditRe
   return `${lines.join("\n")}\n`;
 }
 
+/** A run saved earlier in a folder, also one that was never finished: its state holds every place it did read. */
+function savedRun(/** @type {string} */ dir) {
+  const read = (/** @type {string} */ name) => (fs.existsSync(path.join(dir, name)) ? JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")) : null);
+  const result = read("audit.json");
+  if (result) return result;
+  const state = read("state.json");
+  if (!state) throw new Error("it holds no audit.json and no state.json");
+  return finishAudit({ subject: {} }, state, new Date(state.steps.at(-1)?.at ?? state.startedAt));
+}
+
+/** The same for a folder named on the command line, which ends the script when it holds no run. */
+function savedRunOrExit(/** @type {string} */ dir) {
+  try {
+    return savedRun(dir);
+  } catch (e) {
+    console.error(`presence-audit: cannot read a saved run in ${dir}: ${/** @type {Error} */ (e).message}`);
+    process.exit(1);
+  }
+}
+
+function writeComparison(/** @type {import("../lib/presence/audit/types").AuditResult} */ before, /** @type {import("../lib/presence/audit/types").AuditResult} */ after) {
+  fs.writeFileSync(path.join(out, "compare.md"), renderComparison(before, after));
+  console.log(`Wrote ${path.join(out, "compare.md")}`);
+}
+
 async function main() {
+  // The earlier run is read before anything is paid for: a wrong folder is found out now, not after the audit.
+  let earlier;
+  if (has("--compare")) {
+    const dir = path.resolve(one("--compare") ?? "");
+    if (!one("--compare") || dir === out) {
+      console.error("presence-audit: --compare takes the folder of an earlier run, and it cannot be the folder of --out.");
+      process.exit(1);
+    }
+    earlier = savedRunOrExit(dir);
+    if (!["--github", "--site", "--photo", "--resume", "--linkedin-export", "--linkedin-text", "--linkedin-shot"].some(has)) return writeComparison(earlier, savedRunOrExit(out));
+  }
+
   // The key first: without it nothing is fetched, captured or written.
   let ai;
   try {
@@ -180,6 +228,7 @@ async function main() {
     console.error("presence-audit: nothing to audit. Give at least --github, --site, --photo, --resume or a --linkedin option.");
     process.exit(1);
   }
+  console.log(`audit    ${stages.join(", ")} with ${ai.model}, stopped before it can cost more than $${AUDIT_MAX_USD}`);
 
   if (!has("--no-capture") && (input.site || peers.length)) {
     const { chromium } = await import("playwright");
@@ -249,8 +298,9 @@ async function main() {
   console.log(`\nOverall ${result.overall.score ?? "no score"} (${result.overall.surfacesRead} of ${result.overall.surfacesTotal} places read)`);
   for (const s of Object.values(result.surfaces)) console.log(`  ${s.id.padEnd(9)} ${s.status === "read" ? (s.score ?? "no score") : s.status}`);
   console.log(`${result.fixes.length} top fixes, ${result.alsoWorthDoing.length} more, ${result.critic.removed.length} removed.`);
-  console.log(`${result.usage.calls.length} model calls, ${result.usage.inputTokens} tokens in, ${result.usage.outputTokens} out, ${result.usage.usd == null ? "cost unknown" : `$${result.usage.usd.toFixed(2)}`}.`);
+  console.log(`\n${costLines(result.usage.calls, AUDIT_MAX_USD).join("\n")}\n`);
   console.log(`Wrote ${path.join(out, "audit.json")} and ${path.join(out, "audit.md")}`);
+  if (earlier) writeComparison(earlier, result);
   // An audit that read nothing is a failed run, whatever it wrote.
   if (result.overall.surfacesRead === 0) process.exitCode = 3;
 }

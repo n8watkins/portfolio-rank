@@ -349,10 +349,21 @@ Repeat after any change to the backup script, and at least every quarter.
 
 1. Try Turso's own point-in-time restore first when the damage is less than a day old (section C): it loses less than the nightly backup.
 2. Otherwise create a new database and a token for it, and restore the newest backup into it with `RESTORE_DATABASE_URL` and `RESTORE_AUTH_TOKEN` set to them (step 3 above).
-3. Point everything at it: `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` as Worker secrets and as GitHub Actions secrets.
-4. Everything since the backup is gone, up to a day: votes, sign-ups, and also deletions.
-   An account or an upload deleted in that time is back in the database, and nothing records which ones, so say so publicly and delete again on request.
-   The files themselves are not back: a deleted upload stays deleted in its bucket.
+3. **Delete again what people deleted since that backup, before anything uses the new database.**
+   Their accounts and uploads are back in it, and `scripts/restore-db.mjs` ends by saying so.
+   Nothing stored outside the database says who deleted their account, so whether this step can be done in full depends on what can still be read:
+   - The lost database, when any copy of it can still be read (Turso's point-in-time restore, a damaged file): `session_revocations` has a row, with the time, for every account that was deleted.
+     "Sign out everywhere" writes there too, so take only the accounts with a time after the backup that have no other row left in that copy.
+     Run `deleteAccount` (`lib/account.mjs`) for each of them on the new database; it also writes their files down for the hourly task.
+   - The private bucket: a row of `presence_files` whose file is not in the bucket belongs to an upload that was removed or replaced since the backup, or to a deleted account.
+     Delete the row, because the text read out of the file came back with it.
+   - Neither: nobody can tell who is back.
+     Say so publicly, with the date and time of the backup, and delete again on request.
+
+   Proposed, not built: when an account is deleted, also write its id and the time as one small object under `backups/` in `portfolio-rank-backups`, where the 35-day rule removes it together with the backups that still hold the account.
+   This step would then be reading that list.
+4. Point everything at it: `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` as Worker secrets and as GitHub Actions secrets.
+5. Everything else since the backup is gone, up to a day: votes and sign-ups.
    A file uploaded in that time has no row any more, so nothing would ever delete it; compare the private bucket with `presence_files` and remove what no row names.
 
 ### Files people upload (the private bucket) have no backup, on purpose

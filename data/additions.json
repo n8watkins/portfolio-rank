@@ -6494,12 +6494,6 @@
     "left_on": "2026-12-28"
   },
   {
-    "name": "Gianluca Fiore",
-    "url": "http://gianlucafiore.it",
-    "source": "left_community_list",
-    "left_on": "2026-12-28"
-  },
-  {
     "name": "Katey Philip",
     "url": "https://portfolio-katey.vercel.app",
     "tagline": "Frontend Developer",
@@ -6573,5 +6567,12 @@
     "tagline": "AI Systems & Full Stack Developer",
     "source": "left_community_list",
     "left_on": "2026-12-28"
+  },
+  {
+    "name": "Akashkumar Jadav",
+    "url": "https://akashjadav.com",
+    "tagline": "Senior Full Stack Developer",
+    "source": "left_community_list",
+    "left_on": "2026-12-30"
   }
 ]
