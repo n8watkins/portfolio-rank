@@ -53,3 +53,80 @@ test("a project's page, a demo and a school go to the owner's review", () => {
   assert.deepEqual(why({ text: `Fictional demo Use this template ${clear.text}` }), ["demo"]);
   assert.deepEqual(why({ title: "Best Computer Training Institute in Yamuna Vihar" }), ["organisation"]);
 });
+
+// The first 50 approved sites were opened by hand on 2026-12-30, and 7 had a name that was not the person's. The shapes of
+// those pages, with made-up names.
+const full = (fields) => ({ title: "", ogTitle: "", description: "", h1: "", headings: [], opening: "", text: "", ...fields });
+const reads = (cases) => {
+  for (const [name, url, fields] of cases) assert.equal(pageOwner(full(fields), url), name, `${fields.title} (${url})`);
+};
+
+test("the seven wrong names of the first 50 approved sites read as the person", () => {
+  reads([
+    // Read as two words of the menu and the heading: "Lisbon Building".
+    ["Oduya M K", "https://oduya-mk-portfolio.example.site/", { title: "Oduya M K · Full Stack Developer", h1: "Building software that lasts", text: "Oduya M K Lisbon Building software that lasts" }],
+    // Read as "One Ab": the studio is written like a name, and the person comes later on the page.
+    ["Tomas Aldervane", "https://q-one-ab-website.tomasaldervane.workers.dev/", { title: "Q-ONE AB SOLUTIONS | Software & AI studio, Porto", h1: "Software that works", text: `Q-ONE AB SOLUTIONS Services Work ${"We build and maintain systems. ".repeat(40)} I am Tomas Aldervane, a software engineer in Porto.` }],
+    // Read as "Let's Make Move".
+    ["Oren Vale", "https://orenvale123.github.io/space-portfolio", { title: "Oren Vale Portfolio", h1: "Let's Make Ideas Move", text: "Let's Make Ideas Move About Skills Projects" }],
+    // Read as "Hook Form", from a list of tools.
+    ["林晓雨", "https://xylin.github.io/", { title: "林晓雨｜前端工程師作品集", h1: "林晓雨 前端 工程師", description: "林晓雨,前端工程師。", text: "林晓雨 前端 工程師 React Hook Form" }],
+    // Read as "Revit P-": the page is in Hebrew.
+    ["נועם ברקת", "https://noam-portfolio.example.app/", { title: "נועם ברקת · תיק עבודות", h1: "נועם ברקת", description: "תיק עבודות של נועם ברקת", text: "נועם ברקת Revit Photoshop" }],
+    // Read as "Magic Archive": the owner goes by a handle.
+    ["Miloqx", "https://miloqx.github.io/", { title: "miloqx · 星光城堡", h1: "星光城堡", text: "星光城堡 Star Archive 你好，我是 miloqx，喜欢写代码。" }],
+    // Read as "Nora Aldervane Pages".
+    ["Nora Aldervane", "https://noraaldervane.github.io/", { title: "Nora Aldervane Pages", h1: "Hi, I'm Nora Aldervane.", text: "Hi, I'm Nora Aldervane. I study maps." }],
+  ]);
+});
+
+test("a name keeps its last part, its initials and its form of address", () => {
+  reads([
+    ["Sami Abd El Nour", "https://samiabd.dev/", { title: "Sami Abd El Nour | AI Engineer", h1: "Sami Abd El Nour" }],
+    ["Lena Marsh-Aldervane", "https://lena.dev/", { title: "Lena Marsh-Aldervane | Front-End Engineer", h1: "Building for the web" }],
+    ["Oduya M K", "https://oduya.dev/", { title: "Oduya M K | DevOps Engineer", h1: "Hello" }],
+    ["A V Oren Vale", "https://tidefern.com/", { title: "A V Oren Vale — Digital Transformation Leader", h1: "A V Oren Vale", description: "A V Oren Vale — Digital Transformation Leader" }],
+    ["Tomas Clein B. Aldervane", "https://tomasclein.example.app/", { title: "Tomas Clein B. Aldervane · I find the problem", h1: "I find the problem", text: "I build things people use. © 2026 Tomas Clein B. Aldervane" }],
+    ["Oren Mira Tomas Vale", "https://omvale.example.io/", { title: "Oren Mira Tomas Vale — IT & Operations", h1: "Oren Vale", headings: ["Oren Vale"], text: "Oren Vale IT and operations" }],
+    ["Noor Selma Idrisi Vale", "https://nsvale.github.io/", { title: "Prof. Noor Selma Idrisi Vale", h1: "Noor Selma Idrisi Vale" }],
+    ["Tomas Mira Orenson Vale", "https://tomasorensonvale.github.io/", { title: "Tomas Mira Orenson Vale · Estadística espacial", h1: "Tomas Mira Orenson Vale", text: "© 2026 Tomas Mira Orenson Vale" }],
+  ]);
+});
+
+test("a person named in two places beats the brand in the title", () => {
+  reads([
+    ["Tomas Aldervane", "https://lowearthpath.com/", { title: "Low Tide Orbit", h1: "I build maps", description: "Tomas Aldervane, engineer, on open data.", text: "I build maps © 2026 Tomas Aldervane · Published from its repository" }],
+    ["Nora Aldervane", "https://aldervane1.dev/", { title: "Nora's System Notes", h1: "Notes", description: "Nora Aldervane builds backend systems.", text: "Notes © 2026 Nora Aldervane" }],
+    // The next link of a footer runs into the name: that line and the address alone are not enough.
+    [null, "https://lantern.example.com/", { title: "Lantern — Design worth studying", h1: "Design", description: "A library of the best design.", text: "Lantern Design © 2026 Lantern Orchard About Privacy" }],
+  ]);
+});
+
+test("a company, its slogan, a place and a sentence are not a person", () => {
+  reads([
+    [null, "https://redlanterntechs.com/", { title: "Custom Software Development Company | Red Lantern Technologies", description: "Web and mobile development.", text: "© 2026 Red Lantern Technologies" }],
+    [null, "https://quiet-harbour-studio.example.net/", { title: "Quiet Harbour Studio — Morning Light Rising", h1: "Morning Light Rising", description: "The studio's site.", text: "Quiet Harbour Studio Morning Light Rising" }],
+    [null, "https://sorrel.example.com/", { title: "Sorrel REC — Filmmaker em São Tomé", h1: "Sorrel REC" }],
+    ["Nora", "https://nora.dev/", { title: "Home | Open The Window", h1: "Cloud engineering", text: "Hi, I'm Nora. I've worked in the cloud." }],
+  ]);
+});
+
+test("a name in another script counts when the page plainly gives it", () => {
+  reads([
+    ["林晓雨", "https://a.example.com/", { title: "林晓雨 · 个人主页" }],
+    ["김하늘", "https://b.example.com/", { title: "김하늘 | 포트폴리오" }],
+    ["晓晓", "https://c.example.com/", { title: "晓晓 · Xiaoxiao", description: "晓晓（Xiaoxiao）的个人主页" }],
+    ["سارة منصور", "https://d.example.com/", { title: "سارة منصور · معرض أعمال", h1: "سارة منصور" }],
+    ["Нора Вальдова", "https://e.example.com/", { title: "NV Studio | Android приложения", h1: "Приложения", description: "Нора Вальдова - разработчик", text: "Приложения © 2026 Нора Вальдова" }],
+    ["Orlin", "https://f.example.com/", { title: "作品集", h1: "你好", text: "你好，我是 Orlin，一名开发者。" }],
+    // Words as short as a name: "create", "a recruiter", "home", "my work", "an app's name", "portfolio", "home page".
+    [null, "https://g.example.com/", { title: "创造、探索与记录", h1: "创造" }],
+    [null, "https://h.example.com/", { title: "首页 · QLV", text: "我是招聘方，想看项目。" }],
+    [null, "https://i.example.com/", { title: "首页 | 作品" }],
+    [null, "https://j.example.com/", { title: "바다생명 AX 어시스턴트", h1: "바다생명 AX" }],
+    [null, "https://k.example.com/", { title: "תיק עבודות", h1: "תיק עבודות" }],
+    [null, "https://l.example.com/", { title: "الصفحة الرئيسية", h1: "الصفحة الرئيسية" }],
+    // Two words that only the title gives can be anything.
+    [null, "https://m.example.com/", { title: "אור ירוק | Web Developer", h1: "ברוכים הבאים" }],
+  ]);
+});
