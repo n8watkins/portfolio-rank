@@ -136,6 +136,33 @@ test("a finding that calls something missing is dropped when it is there, and ke
   assert.equal(withoutFalseClaims(unseen, known).changed, false, "words no screen shows are missing for a visitor");
 });
 
+test("a line missing from one README, page or site is missing there, also when another one has it", () => {
+  const texts = [
+    text("github", "your GitHub profile", "Ines Moreau. Talks at Hive Summit."),
+    text("github", "README of hive-map", "Shows hives on a map."),
+    text("github", "README of varroa-counter", "How to run: npm start. Counts mites."),
+    text("site", "your site", "Ines Moreau. Software for beekeepers."),
+    text("site", "your site's page /work/hive-map", "I drew the first map in Figma."),
+    text("site", "your other site bees.fr", "A shop for honey jars."),
+  ];
+  const kept = (title) => "finding" in withoutFalseClaims(F("github-1", { title, fix: "Add it." }), { texts, fields: [] });
+  const cases = [
+    ['The README of hive-map never says "How to run"', true],
+    ['The Hive Map README does not mention "npm start"', true],
+    ['The README never says "How to run"', true, "which README is not said"],
+    ['Three READMEs never say "How to run"', true, "one that does proves nothing about the others"],
+    ['The README of varroa-counter never says "How to run"', false],
+    ['Your profile README never mentions "Hive Summit"', false],
+    ['Your GitHub never mentions "Counts mites"', false],
+    ['Your home page never mentions "Figma"', true, "it stands on another page"],
+    ['The page never mentions "Figma"', true, "which page is not said"],
+    ['Your site never mentions "Figma"', false],
+    ['Your site never mentions "honey jars"', true, "that is the other site"],
+    ['Your site bees.fr never mentions "honey jars"', false],
+  ];
+  assert.deepEqual(cases.map(([title]) => [title, kept(title)]), cases.map(([title, stays]) => [title, stays]));
+});
+
 // ---------------------------------------------------------------- links
 
 test("a README's links: the ones a reader would click, and none of its badges, pictures, examples or code", () => {
