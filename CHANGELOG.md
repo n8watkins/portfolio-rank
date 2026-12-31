@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.36.3 - 2026-12-30
+
+### Fixed
+
+- When you have your portfolio removed, any open review of it ends too, so it can't be put on the list afterwards
+- What you change on your profile shows right away, and so does a re-check or a portfolio you just added
+
 ## 0.36.2 - 2026-12-28
 
 ### Fixed

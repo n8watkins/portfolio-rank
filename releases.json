@@ -4,6 +4,42 @@
   "repository": "n8watkins/portfolio-rank",
   "releases": [
     {
+      "version": "0.36.3",
+      "tag": "v0.36.3",
+      "date": "2026-12-30",
+      "time": "2026-12-31T00:23:56Z",
+      "url": "https://github.com/n8watkins/portfolio-rank/releases/tag/v0.36.3",
+      "previous": "v0.36.2",
+      "summary": null,
+      "breaking": false,
+      "notes": [
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "review",
+          "text": "When you have your portfolio removed, any open review of it ends too, so it can't be put on the list afterwards",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "542b231c5720d4ec5ffdc355e5650986d5c01d6f",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/542b231c5720d4ec5ffdc355e5650986d5c01d6f"
+        },
+        {
+          "section": "fixed",
+          "type": "fix",
+          "scope": "profile",
+          "text": "What you change on your profile shows right away, and so does a re-check or a portfolio you just added",
+          "breaking": false,
+          "pr": null,
+          "prUrl": null,
+          "commit": "a13e63694696aea143dea3ff4fe0768b81806a4f",
+          "commitUrl": "https://github.com/n8watkins/portfolio-rank/commit/a13e63694696aea143dea3ff4fe0768b81806a4f"
+        }
+      ],
+      "source": "release",
+      "unattributed": 0
+    },
+    {
       "version": "0.36.2",
       "tag": "v0.36.2",
       "date": "2026-12-28",
