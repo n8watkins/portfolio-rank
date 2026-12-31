@@ -115,6 +115,12 @@ test("a name in another script counts when the page plainly gives it", () => {
   reads([
     ["林晓雨", "https://a.example.com/", { title: "林晓雨 · 个人主页" }],
     ["김하늘", "https://b.example.com/", { title: "김하늘 | 포트폴리오" }],
+    ["김하늘", "https://b.example.com/2", { title: "김하늘 포트폴리오" }],
+    ["林晓雨", "https://a.example.com/2", { title: "林晓雨的作品集" }],
+    [null, "https://b.example.com/3", { title: "나의 포트폴리오" }],
+    [null, "https://b.example.com/4", { title: "신입 기획자 포트폴리오" }],
+    [null, "https://b.example.com/5", { title: "마케터 포트폴리오" }],
+    [null, "https://a.example.com/3", { title: "游戏作品集" }],
     ["晓晓", "https://c.example.com/", { title: "晓晓 · Xiaoxiao", description: "晓晓（Xiaoxiao）的个人主页" }],
     ["سارة منصور", "https://d.example.com/", { title: "سارة منصور · معرض أعمال", h1: "سارة منصور" }],
     ["Нора Вальдова", "https://e.example.com/", { title: "NV Studio | Android приложения", h1: "Приложения", description: "Нора Вальдова - разработчик", text: "Приложения © 2026 Нора Вальдова" }],

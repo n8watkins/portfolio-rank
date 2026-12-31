@@ -142,13 +142,17 @@ const BREAK =
 const NICKNAME = /(?<=\p{L}) ["“'(][^"”')]{1,20}["”')] (?=\p{Lu})/gu;
 /**
  * Words in Chinese and Korean as short as a name: hello, welcome, works, resume, about, blog, projects, notes, "a student",
- * "-er"; and ones that start like a family name: plan, efficient, safe, install, game, finance, article, program, summary.
+ * "-er"; and ones that start like a family name: plan, efficient, safe, install, game, finance, article, program, summary,
+ * and in Korean my, our, junior, newcomer, planner, marketer, researcher, mobile, server, service, image, story.
  */
 const CJK_STOP =
-  /[你您]好|大家好|[早午晚]安|哈[喽囉啰]|[欢歡]迎|^안녕$|作品|简历|关于|博客|个人|项目|笔记|前端|后端|开发|学生|一[名个位]|[我网站页]|[师员者]$|소개|블로그|이력서|백엔드|方[案法向]|高[级效]|安[全装]|关注|[游遊][戏戲]|万物|金融|文[章档件化字]|程序|简介|管理|路[由线]|向量|单页|华丽/u;
+  /[你您]好|大家好|[早午晚]安|哈[喽囉啰]|[欢歡]迎|^안녕$|作品|简历|关于|博客|个人|项目|笔记|前端|后端|开发|学生|一[名个位]|[我网站页]|[师员者]$|소개|블로그|이력서|백엔드|方[案法向]|高[级效]|安[全装]|关注|[游遊][戏戲]|万物|金融|文[章档件化字]|程序|简介|管理|路[由线]|向量|单页|华丽|^나의$|^우리|개발|디자|신입|경력|기획|마케|연구|주니어|유튜|사진|공학|전공|모바일|서버|서비스|이미지|이야기|영상/u;
 /** Vietnamese roles and page parts, whose words are names one by one: "Lập trình viên" is a programmer, "Sinh viên" a student. */
 const VIETNAMESE =
   /lập trình|kỹ (?:sư|năng)|sinh viên|thiết kế|phát triển|giới thiệu|dự án|trang (?:chủ|web)|cá nhân|xin chào|chào (?:bạn|mừng)|về (?:tôi|mình)|sản phẩm|liên hệ|học vấn|kinh nghiệm|năng lực|chứng chỉ|sở thích|mục tiêu|bài viết|công nghệ|thông tin|khoa học|đại học|xem thêm|đang tải/i;
+
+/** "'s portfolio", "'s site" and "resume" after a Chinese or Korean name. */
+const OWN_PAGE_CJK = /(?:的|의)?\s?(?:(?:个人|個人)?(?:主页|主頁|网站|網站|博客|作品集|简历|履歷)|포트폴리오|홈페이지|블로그|이력서)$/u;
 
 /** Family names. A Chinese or Korean name starts with one, and a phrase as short as a name seldom does: "创造" is "to create", "招聘方" a recruiter. */
 const HAN_FAMILY = new RegExp(
@@ -283,9 +287,11 @@ function namesIn(text) {
   let first = true;
   subjects.forEach(({ part, words, owned, page }, i) => {
     const add = (n) => found.push({ ...n, start: i === 0, first, owned, page });
-    if (CJK_NAME.test(part) || NO_CAPITALS.test(part)) {
-      const is = otherScript(part);
-      if (is) add({ name: part, words: [part], full: true, alone: true, opens: true, beside: [], odd: false, doubt: [], sure: is === "sure", unsaid: is !== "sure" });
+    // "林晓雨的作品集", "김하늘 포트폴리오"
+    const name = part.replace(OWN_PAGE_CJK, "");
+    if (CJK_NAME.test(name) || NO_CAPITALS.test(name)) {
+      const is = otherScript(name);
+      if (is) add({ name, words: [name], full: true, alone: true, opens: true, beside: [], odd: false, doubt: [], sure: is === "sure", unsaid: is !== "sure" });
     } else if (!VIETNAMESE.test(part)) {
       for (const run of runsOf(words)) {
         const n = nameOf(run.words);

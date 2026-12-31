@@ -184,7 +184,7 @@ A page where it sees a name and `pageOwner` is not sure of one (`nameUnsure`) is
 
 On the 443 pages of the is-a.dev sample of 2026-12-24, 21 of the 213 that passed had a wrong name before these rules.
 With them 19 of the 21 are right and two are empty, and no page lost a right name.
-On 2026-12-30 the rules were measured again on the 1,723 sites that were approved or listed, and 25 more pages got a name, 15 a better one, 4 lost a wrong one, and none lost a right one.
+On 2026-12-30 the rules were measured again on the 1,723 sites that were approved or listed, and 27 more pages got a name, 15 a better one, 4 lost a wrong one, and none lost a right one.
 
 A site that was checked before a change to these rules keeps the name it has until it is checked again, also when it is approved and listed later.
 Set its row back to `found` for that (not one added through `/add`, which has its own path).
