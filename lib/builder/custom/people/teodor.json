@@ -1,0 +1,131 @@
+{
+  "note": "An invented person, for testing.",
+  "content": {
+    "schemaVersion": 1,
+    "profile": {
+      "name": "Teodor Lind",
+      "headline": "Site reliability engineer who keeps payment systems boring",
+      "summary": "I like systems that nobody has to think about. I write things down so the next person can sleep.",
+      "location": "Tallinn, Estonia"
+    },
+    "projects": [
+      {
+        "id": "quiet-pager",
+        "title": "Quiet Pager",
+        "summary": "Groups alerts by cause, so one broken cable wakes one person once.",
+        "role": "Creator",
+        "repoUrl": "https://github.com/teodor-example/quiet-pager",
+        "tags": [
+          "Go",
+          "Prometheus"
+        ],
+        "highlights": [
+          "Cut night pages from 31 a month to 4"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "runbooks",
+        "title": "Runbooks That Run",
+        "summary": "Runbooks where every step can be checked by a script before you need it.",
+        "role": "Lead",
+        "tags": [
+          "Python",
+          "Documentation"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "failover",
+        "title": "The Friday Failover",
+        "summary": "A practice failover, every Friday at lunch, until nobody noticed it any more.",
+        "role": "Lead, team of five",
+        "tags": [
+          "Postgres",
+          "Kubernetes"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "experience": [
+      {
+        "id": "pay",
+        "title": "Staff Site Reliability Engineer",
+        "org": "Baltic Pay",
+        "start": "2019-05",
+        "end": "Present",
+        "highlights": [
+          "Own the payment platform's uptime with a team of five"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "host",
+        "title": "Systems Administrator",
+        "org": "Virmalised Hosting",
+        "start": "2012",
+        "end": "2019",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "education": [],
+    "skills": [
+      "Go",
+      "Postgres",
+      "Kubernetes",
+      "Prometheus",
+      "Incident response"
+    ],
+    "contact": [
+      {
+        "kind": "email",
+        "value": "teodor@example.org",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "kind": "linkedin",
+        "value": "https://www.linkedin.com/in/teodor-example",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ]
+  },
+  "answers": {
+    "field": "tech",
+    "knownFor": "I keep payment systems running. I want to be known for calm.",
+    "proudest": "The Friday Failover, because it became so normal that people forgot it was happening.",
+    "outsideWork": "I keep bees, four hives behind the house, and I mend dry stone walls.",
+    "audience": "Engineering managers who are hiring. They have two minutes.",
+    "taste": [
+      "quiet",
+      "serious",
+      "bright",
+      "still",
+      "precise",
+      "roomy"
+    ],
+    "wild": "safe",
+    "loves": "Railway timetables, and well made hand tools.",
+    "never": "Terminal windows with green text. Sound. Anything that moves by itself."
+  }
+}

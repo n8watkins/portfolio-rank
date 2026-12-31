@@ -1,0 +1,174 @@
+{
+  "note": "An invented person, for testing.",
+  "content": {
+    "schemaVersion": 1,
+    "profile": {
+      "name": "Marivic Lumibao",
+      "headline": "Folder maker for industrial sewing machines",
+      "summary": "I make the metal folders that go on factory sewing machines, the part that turns the cloth under before it gets to the needle. I was an operator for eight years and a mechanic for ten, and since 2016 I work for myself making folders. Each one is for one cloth and one machine.",
+      "location": "Winnipeg, Canada"
+    },
+    "projects": [
+      {
+        "id": "drawcord",
+        "title": "Drawcord folder for winter jackets",
+        "summary": "A folder for a jacket factory here in Winnipeg, it turns both edges of a 2 inch lining strip under and puts the drawcord inside while the strip is being sewn to the jacket.",
+        "role": "Measured the strip and the cord, made the folder and a stand for the cord roll, and set it up on their machine.",
+        "tags": [
+          "26 gauge stainless",
+          "silver solder",
+          "double needle machine",
+          "nylon lining",
+          "1/8 inch cord"
+        ],
+        "highlights": [
+          "They were threading the cord after with a safety pin, now it comes out already in",
+          "Same folder since 2018, I changed the cord tube once"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "tarp",
+        "title": "Hem folder for grain truck tarps",
+        "summary": "A 16 inch folder for a tarp shop near Portage la Prairie that turns the edge of 18 oz vinyl over 2 inch webbing before it gets to the needles.",
+        "role": "Made it four times until it ran, and made the bracket that bolts it to their table.",
+        "tags": [
+          "22 gauge stainless",
+          "small bearings",
+          "18 oz vinyl",
+          "walking foot machine"
+        ],
+        "highlights": [
+          "Does a 30 foot side without stopping",
+          "Two other tarp shops have the same one now"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "bibs",
+        "title": "Neck binder for baby bibs",
+        "summary": "A small binder for a woman in Neepawa who sews terry bibs at home, it puts 1 3/8 inch cotton tape around the neck and finishes it at 5/16.",
+        "role": "Made it from two bibs and a roll of tape she mailed me. I cut the end back to 1/8 inch from the needle for the curve.",
+        "tags": [
+          "26 gauge stainless",
+          "cotton bias tape",
+          "single needle machine"
+        ],
+        "highlights": [
+          "She did 240 bibs for the Christmas sales, the year before it was 90"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "experience": [
+      {
+        "id": "e1",
+        "title": "Folder maker",
+        "org": "Self employed",
+        "start": "2016-03",
+        "end": "Present",
+        "highlights": [
+          "About 150 folders a year, most of them go out by mail",
+          "I still look after the machines for two old customers"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "e2",
+        "title": "Sewing machine mechanic",
+        "org": "Bannerman Outerwear",
+        "start": "2005-09",
+        "end": "2016-02",
+        "highlights": [
+          "Two of us for 64 machines",
+          "Started making our own folders because the ordered ones took five weeks"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "e3",
+        "title": "Sewing machine operator",
+        "org": "Ritchot Garment",
+        "start": "1997-05",
+        "end": "2005-08",
+        "highlights": [
+          "Hoods and pocket flaps on ski jackets, piece rate"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "education": [
+      {
+        "id": "s1",
+        "school": "Mountain Avenue Night School",
+        "credential": "Sheet metal, evening course",
+        "end": "2009",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "s2",
+        "school": "Sta. Lucia Trade School, Tarlac",
+        "credential": "Dressmaking, two year course",
+        "end": "1992",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "skills": [
+      "Binders, hemmers and lap seam folders",
+      "Bending and polishing thin stainless",
+      "Silver solder and spot welding",
+      "Double needle, walking foot, coverstitch",
+      "Matching foot, plate and feed",
+      "Working out tape width from the cloth"
+    ],
+    "contact": [
+      {
+        "kind": "email",
+        "value": "marivic@example.org",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ]
+  },
+  "answers": {
+    "field": "trade",
+    "knownFor": "I make folders for industrial sewing machines. Not paper folders, everybody asks. It is a piece of bent stainless that sits in front of the needle and turns the cloth or the tape under while you sew, so nobody has to fold it by hand or iron it first. For shirts and normal cotton you can buy them ready made. I want to be known for the ones you cannot buy, when the cloth is too thick or too slippery or it stretches.",
+    "proudest": "The tarp one. Vinyl does not slide on steel, it grabs. The first one I made the way I would for canvas and it jammed after about a foot. The second one I polished more and it was the same. The third had bearings on the top only. The fourth has eight bearings, top and bottom, and it is 16 inches long so the vinyl turns over slowly, and that one runs. I drove out there five times and charged for one folder, so I did not really make money on it. But two other tarp shops have it now.",
+    "outsideWork": "Volleyball. I watch the women's league from the Philippines, the games are in the middle of the night here so I watch them with my coffee and nobody is allowed to tell me the score. Five pin bowling on Thursdays with three ladies from the old factory, my average is 152. Tomatoes in the summer.",
+    "audience": "Small shops that sew bags, tents, tarps, uniforms, dog beds, things like that. Also mechanics in the bigger factories who have no time to make their own. They should email me a photo of the seam they want and tell me what machine they have. Then I tell them where to mail a yard of the real cloth and some of the tape. The real one, not something close to it.",
+    "taste": [
+      "bright",
+      "still",
+      "precise"
+    ],
+    "wild": "safe",
+    "loves": "The old conservatory in Assiniboine Park, before they closed it. You come in from minus 30 and your glasses fog up, and then it is all big wet leaves. I used to go on my day off in January. I do not know if that counts as a look.",
+    "never": "My address. The shop is my garage and people just show up. No music, and nothing that pops up when I am trying to read. And no pictures of thread and buttons, I already get people asking me to hem their pants."
+  }
+}

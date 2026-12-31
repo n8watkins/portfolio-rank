@@ -1,0 +1,167 @@
+{
+  "note": "An invented person, for testing.",
+  "content": {
+    "schemaVersion": 1,
+    "profile": {
+      "name": "Dana Whitlock",
+      "headline": "Full-stack engineer who builds tools people use under pressure",
+      "summary": "I work across the whole product, from the database to the last pixel. I like software for people who are busy, outdoors or on call.",
+      "location": "Lisbon, Portugal"
+    },
+    "projects": [
+      {
+        "id": "loadline",
+        "title": "Loadline",
+        "summary": "Lines up every deploy with latency, so the person on call can see which change caused a problem and roll it back.",
+        "role": "Lead engineer",
+        "url": "https://loadline.example.com",
+        "tags": [
+          "TypeScript",
+          "Go",
+          "Postgres"
+        ],
+        "highlights": [
+          "Cut the median time to find a bad deploy from 22 minutes to 4",
+          "Used by 60 engineers every week"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        },
+        "screenshot": "dana/loadline.jpg"
+      },
+      {
+        "id": "fieldnote",
+        "title": "Fieldnote",
+        "summary": "Bridge and culvert inspections that work with no signal. Photos, notes and last year's report, on one map.",
+        "role": "Product engineer",
+        "url": "https://fieldnote.example.com",
+        "tags": [
+          "React",
+          "SQLite",
+          "Maps"
+        ],
+        "highlights": [
+          "Works offline for a full day",
+          "Replaced paper forms for three city inspection teams"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        },
+        "screenshot": "dana/fieldnote.jpg"
+      },
+      {
+        "id": "tidydates",
+        "title": "Tidy Dates",
+        "summary": "An open-source date range picker that works with a keyboard and a screen reader first.",
+        "role": "Creator",
+        "url": "https://tidydates.example.com",
+        "repoUrl": "https://github.com/dana-example/tidy-dates",
+        "tags": [
+          "React",
+          "Accessibility",
+          "Open source"
+        ],
+        "highlights": [
+          "1,900 GitHub stars"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        },
+        "screenshot": "dana/tidydates.jpg"
+      }
+    ],
+    "experience": [
+      {
+        "id": "e1",
+        "title": "Senior Software Engineer",
+        "org": "Northbeam Payments",
+        "start": "2022-03",
+        "end": "Present",
+        "highlights": [
+          "Lead the developer tools team of four"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "e2",
+        "title": "Product Engineer",
+        "org": "Cairn Civic",
+        "start": "2018-06",
+        "end": "2022-02",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "e3",
+        "title": "Front-end Developer",
+        "org": "Studio Olmo",
+        "start": "2016",
+        "end": "2018",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "education": [],
+    "skills": [
+      "TypeScript",
+      "React",
+      "Go",
+      "Postgres",
+      "Accessibility",
+      "Product design"
+    ],
+    "contact": [
+      {
+        "kind": "email",
+        "value": "dana@example.org",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "kind": "github",
+        "value": "https://github.com/dana-example",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "kind": "linkedin",
+        "value": "https://www.linkedin.com/in/dana-example",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ]
+  },
+  "answers": {
+    "field": "tech",
+    "knownFor": "I build tools for people under pressure: engineers on call, inspectors in the rain. I want to be known for products that are fast, clear and finished.",
+    "proudest": "Loadline, because people stopped guessing at three in the morning.",
+    "outsideWork": "Open-water swimming and film photography.",
+    "audience": "Engineering managers and founders hiring a senior engineer. They should look at the work, then write to me.",
+    "taste": [
+      "quiet",
+      "serious",
+      "moving",
+      "precise",
+      "roomy"
+    ],
+    "wild": "bold",
+    "loves": "The sites of good product companies. Polished, confident, big type.",
+    "never": "Cartoons, jagged shapes, novelty themes."
+  }
+}

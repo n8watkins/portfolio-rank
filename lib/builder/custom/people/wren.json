@@ -1,0 +1,111 @@
+{
+  "note": "An invented person, for testing.",
+  "content": {
+    "schemaVersion": 1,
+    "profile": {
+      "name": "Wren Okafor",
+      "headline": "Junior web developer, nurse for nine years before that",
+      "summary": "I was a ward nurse for nine years. Now I build small, clear tools for people who are tired.",
+      "location": "Cork, Ireland"
+    },
+    "projects": [
+      {
+        "id": "handover",
+        "title": "Handover",
+        "summary": "A one-screen shift handover for a ward, made to be read in the corridor.",
+        "role": "Solo project",
+        "repoUrl": "https://github.com/wren-example/handover",
+        "tags": [
+          "JavaScript",
+          "CSS"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "id": "pill-song",
+        "title": "Pill Song",
+        "summary": "Plays a different short tune for each medicine reminder, so you know which one without looking.",
+        "role": "Solo project",
+        "url": "https://pillsong.example.org",
+        "tags": [
+          "JavaScript",
+          "Web Audio"
+        ],
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "experience": [
+      {
+        "id": "ward",
+        "title": "Staff Nurse",
+        "org": "St Brannock's Hospital",
+        "start": "2015",
+        "end": "2024",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "education": [
+      {
+        "id": "course",
+        "school": "Cork Evening College",
+        "credential": "Certificate in Web Development",
+        "end": "2025",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ],
+    "skills": [
+      "JavaScript",
+      "HTML",
+      "CSS",
+      "Accessibility"
+    ],
+    "contact": [
+      {
+        "kind": "email",
+        "value": "wren@example.org",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      },
+      {
+        "kind": "github",
+        "value": "https://github.com/wren-example",
+        "visible": true,
+        "source": {
+          "kind": "manual"
+        }
+      }
+    ]
+  },
+  "answers": {
+    "field": "tech",
+    "knownFor": "I am new to web development. I want to be known for tools that are kind to tired people.",
+    "proudest": "Handover, because I needed it for nine years and nobody made it.",
+    "outsideWork": "I sing in a sea shanty choir, badly, and I repaint old tins.",
+    "audience": "Small teams hiring a first or second developer. They should try my two projects.",
+    "taste": [
+      "loud",
+      "playful",
+      "dark",
+      "still",
+      "handmade",
+      "roomy"
+    ],
+    "wild": "bold",
+    "loves": "Painted biscuit tins and pub signs.",
+    "never": "Stethoscopes, hearts, and anything that apologises for my being new."
+  }
+}

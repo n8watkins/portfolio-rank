@@ -1,0 +1,121 @@
+{
+  "note": "An invented person, for testing.",
+  "content": {
+    "schemaVersion": 1,
+    "profile": {
+      "name": "Jerwin Amodia",
+      "headline": "SQL Server DBA",
+      "summary": "I take care of SQL Server databases, mostly backups, upgrades and slow queries. Open for part-time or project work.",
+      "location": "Mandaue City, Philippines"
+    },
+    "projects": [
+      {
+        "id": "branch-upgrade",
+        "title": "SQL Server 2008 R2 to 2017 upgrade",
+        "summary": "Upgraded the head office and branch databases of a pawnshop company, 74 branches.",
+        "role": "Planning, testing and the cutover. One network guy helped me on the weekends.",
+        "tags": ["SQL Server", "T-SQL", "PowerShell"],
+        "highlights": ["Took 11 weekends, done in May 2019", "2 branches had to be redone"],
+        "visible": true,
+        "source": { "kind": "manual" }
+      },
+      {
+        "id": "restore-check",
+        "title": "Daily restore check",
+        "summary": "Job that restores last night's backups on a spare server every morning, runs CHECKDB and emails the result.",
+        "role": "Wrote it and maintained it",
+        "tags": ["PowerShell", "SQL Server Agent"],
+        "highlights": ["31 databases", "Caught one bad backup in 2022"],
+        "visible": true,
+        "source": { "kind": "manual" }
+      },
+      {
+        "id": "claims-report",
+        "title": "Month end claims report",
+        "summary": "Report for a clinic group that was taking almost 3 hours to run.",
+        "role": "Rewrote 2 stored procedures and fixed the indexes",
+        "tags": ["T-SQL", "SSRS"],
+        "highlights": ["About 15 minutes now"],
+        "visible": true,
+        "source": { "kind": "manual" }
+      },
+      {
+        "id": "log-blocking",
+        "title": "usp_LogBlocking",
+        "summary": "Stored procedure that saves blocking sessions to a table so you can check them later.",
+        "role": "Own project, free to use",
+        "repoUrl": "https://github.com/jerwin-example/log-blocking",
+        "tags": ["T-SQL"],
+        "highlights": ["A few people from a DBA forum use it"],
+        "visible": true,
+        "source": { "kind": "manual" }
+      }
+    ],
+    "experience": [
+      {
+        "id": "e1",
+        "title": "Database Administrator",
+        "org": "Bluegum Practice Support",
+        "start": "2019-10",
+        "end": "2026-09",
+        "highlights": ["SQL Server for 4 clinic groups in Australia", "On call every other week"],
+        "visible": true,
+        "source": { "kind": "manual" }
+      },
+      {
+        "id": "e2",
+        "title": "IT Staff, later Database Administrator",
+        "org": "Alforque Pawnshop",
+        "start": "2014-03",
+        "end": "2019-09",
+        "visible": true,
+        "source": { "kind": "manual" }
+      },
+      {
+        "id": "e3",
+        "title": "Technical Support",
+        "org": "Telvera Contact Center",
+        "start": "2012-07",
+        "end": "2014-02",
+        "visible": true,
+        "source": { "kind": "manual" }
+      }
+    ],
+    "education": [
+      {
+        "id": "s1",
+        "school": "Cansaga College",
+        "credential": "BS Information Technology",
+        "end": "2012",
+        "visible": true,
+        "source": { "kind": "manual" }
+      }
+    ],
+    "skills": [
+      "SQL Server 2008 to 2022",
+      "T-SQL",
+      "PowerShell",
+      "Backup and restore",
+      "Query tuning",
+      "Log shipping",
+      "SSRS",
+      "Windows Server",
+      "Azure SQL (basic)"
+    ],
+    "contact": [
+      { "kind": "email", "value": "jerwin@example.org", "visible": true, "source": { "kind": "manual" } },
+      { "kind": "github", "value": "https://github.com/jerwin-example", "visible": true, "source": { "kind": "manual" } }
+    ]
+  },
+  "answers": {
+    "field": "tech",
+    "knownFor": "SQL Server DBA. I want to be known as reliable.",
+    "proudest": "The pawnshop upgrade. It was the biggest one I did and we finished on time.",
+    "outsideWork": "Badminton, my two kids, fishing sometimes",
+    "audience": "Small companies with SQL Server but no DBA. They should email me.",
+    "taste": ["quiet", "serious", "dark", "still"],
+    "wild": "safe",
+    "loves": "VS Code dark mode. Clean sites like documentation.",
+    "never": "Pop ups, stock photos, too much animation"
+  }
+}
