@@ -198,6 +198,13 @@ function resolve(u, baseUrl) {
   }
 }
 
+/** The numbers of the elements around a place, the outermost first. */
+function around(place) {
+  const ids = [];
+  for (let p = place; p; p = p.up) ids.push(p.id);
+  return ids.reverse();
+}
+
 /**
  * Reads `html` once. Returns { links, controls, text, head, attrValues, generator }:
  *   links      every <a> with a non-empty href, in page order: { raw, href, text, inProjects, inChrome }:
@@ -236,6 +243,7 @@ export function scanPage(html, baseUrl) {
   let chromeOpen = 0;
   let socialOpen = 0;
   let asideOpen = 0;
+  let sectioningOpen = 0;
   // Open sections whose heading says they are not projects (NOT_PROJECT_HEADING).
   let otherOpen = 0;
   // The page text since the last block boundary, for the words right before a link (CREDIT_BEFORE).
@@ -243,7 +251,8 @@ export function scanPage(html, baseUrl) {
   const noQuote = { '"': false, "'": false };
 
   // Every open element gets a number, and every link the numbers of the elements around it (`anc`), so the
-  // facts can tell which links share a container (a menu built from divs, ./facts.mjs menuLinks).
+  // facts can tell which links share a container (a menu built from divs, ./facts.mjs menuLinks). The numbers are
+  // put in a list only when asked for: the free checks (lib/grader/quick.ts) never do.
   let elementId = 0;
   // Open elements whose own text may be a column's title (COLUMN_OTHER_TITLE), innermost last.
   const openTitles = [];
@@ -284,6 +293,7 @@ export function scanPage(html, baseUrl) {
     if (rec.chrome) chromeOpen--;
     if (rec.social) socialOpen--;
     if (rec.aside) asideOpen--;
+    if (SECTIONING.has(rec.name)) sectioningOpen--;
     if (rec.otherColumn) otherOpen--;
     if (rec.title) {
       openTitles.splice(openTitles.lastIndexOf(rec.title), 1);
@@ -481,7 +491,7 @@ export function scanPage(html, baseUrl) {
     }
     const rec = { name };
     if (BLOCK_NAMES.test(name)) recent += "\n";
-    const cardFrame = (name === "header" || name === "footer") && stack.some((r) => SECTIONING.has(r.name));
+    const cardFrame = (name === "header" || name === "footer") && sectioningOpen > 0;
     if ((CHROME.has(name) && !cardFrame) || /^(?:navigation|banner|contentinfo)$/i.test(String(attrs.get("role") ?? "").trim())) rec.chrome = true;
     else if (name !== "html" && name !== "body" && name !== "main") {
       const own = `${attrs.get("id") ?? ""} ${attrs.get("class") ?? ""} ${attrs.get("aria-label") ?? ""}`;
@@ -512,7 +522,7 @@ export function scanPage(html, baseUrl) {
     if (name === "a" && raw) {
       // A credit ("Powered by Hugo & <a>Narrow</a>"): the words since the last block boundary end in a credit phrase.
       const credit = CREDIT_BEFORE.test(recent.slice(recent.lastIndexOf("\n") + 1).replace(/\s+/g, " ").trim());
-      rec.link = { raw, aria: attrs.get("aria-label") ?? "", parts: [], len: 0, anc: stack.map((r) => r.id), ...where(), ...(credit ? { credit: true } : {}) };
+      rec.link = { raw, aria: attrs.get("aria-label") ?? "", parts: [], len: 0, around: stack.at(-1)?.place ?? null, ...where(), ...(credit ? { credit: true } : {}) };
       links.push(rec.link);
     }
     const role = String(attrs.get("role") ?? "").trim().toLowerCase().split(/\s+/)[0];
@@ -557,7 +567,7 @@ export function scanPage(html, baseUrl) {
       scope.parent = rec;
       scope.awaitSibling = false;
     }
-    rec.id = ++elementId;
+    rec.place = { id: ++elementId, up: stack.at(-1)?.place ?? null };
     rec.linksAt = links.length - (rec.link ? 1 : 0);
     if (TITLE_TAGS.has(name)) {
       rec.title = { parts: [], len: 0, linksAt: rec.linksAt };
@@ -572,6 +582,7 @@ export function scanPage(html, baseUrl) {
     if (rec.chrome) chromeOpen++;
     if (rec.social) socialOpen++;
     if (rec.aside) asideOpen++;
+    if (SECTIONING.has(name)) sectioningOpen++;
   }
   addText(s.slice(t0, n));
 
@@ -581,7 +592,7 @@ export function scanPage(html, baseUrl) {
         const href = resolve(l.raw, baseUrl);
         if (!href) return null;
         const t = l.parts.join(" ").replace(/\s+/g, " ").trim().slice(0, 80);
-        return { raw: l.raw, href, text: `${t} ${l.aria}`.trim(), inProjects: l.inProjects, inChrome: l.inChrome, inSocial: l.inSocial, inAside: l.inAside, ...(l.inOther ? { inOther: true } : {}), ...(l.credit ? { credit: true } : {}), anc: l.anc };
+        return { raw: l.raw, href, text: `${t} ${l.aria}`.trim(), inProjects: l.inProjects, inChrome: l.inChrome, inSocial: l.inSocial, inAside: l.inAside, ...(l.inOther ? { inOther: true } : {}), ...(l.credit ? { credit: true } : {}), get anc() { return around(l.around); } };
       })
       .filter(Boolean),
     controls: controls.map((c) => {
@@ -662,6 +673,49 @@ export function firstTitle(html) {
     return s.slice(gt + 1, c.index);
   }
   return "";
+}
+
+/**
+ * The first <name>...</name> element, as /<name\b[^>]*>([\s\S]*?)<\/name>/i read it, in one pass: { start, end } of
+ * what is inside it, or null.
+ */
+export function firstElement(html, name) {
+  const s = String(html ?? "");
+  const open = new RegExp(`<${name}\\b`, "i").exec(s);
+  const gt = open ? s.indexOf(">", open.index) : -1;
+  if (gt < 0) return null;
+  const close = new RegExp(`</${name}>`, "gi");
+  close.lastIndex = gt + 1;
+  const end = close.exec(s);
+  return end ? { start: gt + 1, end: end.index } : null;
+}
+
+/** The text of the first title with no tag in it, as /<title[^>]*>([^<]*)<\/title>/i read it, in one pass; or null. */
+export function plainTitle(html) {
+  const s = String(html ?? "");
+  const open = /<title/gi;
+  while (open.exec(s)) {
+    const gt = s.indexOf(">", open.lastIndex);
+    const lt = gt < 0 ? -1 : s.indexOf("<", gt);
+    if (lt < 0) return null;
+    if (/^<\/title>/i.test(s.slice(lt, lt + 8))) return s.slice(gt + 1, lt);
+    open.lastIndex = lt;
+  }
+  return null;
+}
+
+/** The opening tags `open` (with the flag g) finds the beginning of, as /<name\b[^>]*>/gi gave them, in one pass. */
+export function openTags(html, open) {
+  const s = String(html ?? "");
+  const tags = [];
+  open.lastIndex = 0;
+  for (let m = open.exec(s); m; m = open.exec(s)) {
+    const gt = s.indexOf(">", open.lastIndex);
+    if (gt < 0) break;
+    tags.push(s.slice(m.index, gt + 1));
+    open.lastIndex = gt + 1;
+  }
+  return tags;
 }
 
 /** The non-link controls of `html` (scanPage). */

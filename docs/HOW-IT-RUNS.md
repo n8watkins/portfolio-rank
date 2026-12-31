@@ -383,15 +383,15 @@ Nothing at any step writes a row to your review page.
 4. **Keep re-checking** (hourly, when due): daily for the first 7 days, weekly to day 30, then monthly.
    Every night one plain request also goes to each hidden site; if it answers with words, its full re-check comes within the hour.
    A check that passes brings the site straight back, exactly as it was, tier included.
-   **Day 30 hidden: its pictures (deleting is OFF, in code).**
+   **Day 30 hidden: its pictures are deleted.**
    Your rule (2026-12-23): a site that stays hidden keeps its pictures for 30 days, then all of them are deleted; its address, name, reason, dates, grade, votes and ratings stay, and the checks go on to day 90.
-   From the next release on, the nightly job (`health.yml`, `pipeline/purge-delisted.mjs`, which calls `pipeline/hidden-pictures.mjs`) only prints the sites that are due and how many files each has, in its run summary.
-   It deletes nothing until you approve that list and a pull request sets `DELETE_HIDDEN_PICTURES` to `true` in `pipeline/hidden-pictures.mjs`; no setting or variable can turn it on.
-   Once it is on:
+   The nightly job does it (`health.yml`, `pipeline/purge-delisted.mjs`, which calls `pipeline/hidden-pictures.mjs`), from the first release after v0.36.2 on, and names each site and its number of files in its run summary.
+   You approved the first list, 14 sites, on 2026-12-30.
+   The switch is `DELETE_HIDDEN_PICTURES` in `pipeline/hidden-pictures.mjs`; only a pull request can change it, no setting or variable.
+   How it works:
    - The 30 days count from the day the site was hidden, not from its first failed check. A capture made while it was hidden gets 30 days of its own.
    - Each site is checked again in the same database write that takes the pictures off its row, so one that has just come back is left alone. The files go after that write, so no page, share image or list names a deleted picture.
    - At most 20 sites a run, the longest hidden first. When more than 5% of the listed sites are due, the run refuses, deletes nothing and fails the job.
-   - The first run may find that many, because sites hidden over the past 90 days are all due at once. The printed list says so when it would refuse.
    - A delete that fails partway fails the job, and the next night finishes it first (table `picture_deletes`). It only deletes files older than its own start, so it never touches a newer capture.
    - A site that comes back after its pictures went is captured again by the next nightly capture. It shows without its own picture until then. If only its measured signals put it in the tiers, it rejoins them after that capture; one with a grade rejoins at once.
    - A blog post or newsletter email that shows a screenshot of the site leaves it out from then on. The files of such a site wait 14 more days, because cached blog pages may still name them.
@@ -680,7 +680,7 @@ Off until the first release with #470 in it (v0.36.1 does not have it): checking
    A site found at several addresses is kept once, at the one nearest its home page.
    When that one is found in a later run, both wait and the listing takes it, unless the other is on the list already.
    "Projects", "Contact" and "Résumé" are read in the common languages; a page in Spanish, Portuguese and the other languages the word lists cover is judged like an English one, so local businesses drop, and a page in any other language with a person's name in its title goes to the owner.
-   Off until the release after v0.36.0: the browser also opens a page drawn by scripts that would drop on little more than its title, at most 200 pages a run instead of 150, and one it did not see is looked at again later.
+   Off until the release after v0.36.1: the browser also opens a page drawn by scripts that would drop on little more than its title, at most 200 pages a run instead of 150, and one it did not see is looked at again later.
    A company page with no person's name and a template's demo are dropped; a page behind a bot checkpoint goes to the owner.
    A page not in English, or built from a template, is kept with a note (its language and whether it links an English version; the template), not dropped.
    Every site checked is remembered in the seen-set (`discovery_sites`), so no source brings it back and it is never fetched twice, except the dead, empty, parked and blocked ones, looked at again after 30 to 180 days.

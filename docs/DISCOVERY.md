@@ -123,7 +123,7 @@ The owner's rules of 2026-12-13, all in code (no AI decides):
   When the plain fetch sees almost nothing (under 600 characters, an empty app shell, or a default title over little text), the page is opened once more in a real browser (Chromium, through the nightly capture's renderer in `pipeline/render.mjs`) and judged on what it draws.
   A page the word rules would drop (`no_portfolio_words`, `no_person_signal`) is opened too when it has a script and under 200 characters of text, because the plain fetch read little more than its title.
   What the browser draws decides: a page that is not a portfolio then is dropped for good.
-  At most `render` pages a run are opened, and one that takes longer than 60 seconds is given up on.
+  At most `render` pages a run are opened, and one that takes longer than 60 seconds or loads more than 20 times is given up on ("Limits for one page").
   When no browser saw a page that scripts draw (the run's pages are used up, no browser, an error, a bot checkpoint the plain fetch did not meet), or it drew nothing at all, neither the word rules nor the topic filter drops it for good on its title: it is dropped as `empty` (`script_page_unread`) and looked at again.
   Every other page no browser saw keeps the plain fetch's verdict.
   A redirect written in the page (a refresh tag or a script) is followed the same way, and the page it ends on is judged: a site is kept at that address, a platform such as LinkedIn is dropped for good, and an address the browser cannot open is `empty` (one that only keeps it waiting counts as not seen, as above).
@@ -263,6 +263,18 @@ A key that is not a cap (the removed `screenRequests`, for one) is ignored.
 The day's pace of listing, `AUTO_LIST_PER_DAY` (150), is a constant in `confidence.mjs`, not a cap: the listing runs in the daily sync, not in this job.
 The retired hand-off's caps (`handoffPerDay`, `handoffWaiting`, `handoffReserve`) are ignored if an old `DISCOVERY_CAPS` still has them.
 
+## Limits for one page
+
+These are constants in the code, not caps.
+
+- **Plain fetch**: a request for a page or its robots.txt has a time limit of 10 seconds, and at most 1.5 MB of the page and 200 KB of the robots.txt are read (`pipeline/discovery/check.mjs`).
+- **Reading**: each part of a page is read once, whether a plain fetch or the browser brought it (`pipeline/page-parts.mjs`).
+- **Real browser**: a page has a time limit of 60 seconds (`cappedRenderer` in `pipeline/discovery/run.mjs`) and may load 20 times (`MAX_PAGE_LOADS` in `pipeline/render.mjs`).
+  A server's redirects belong to one load; the frames in a page and an address changed in place are no loads.
+  A page that passes either limit is closed at once and counts as one no browser saw.
+  The health check, the measuring of a page before its grade (`pipeline/evidence.mjs`) and the AI grade use the same renderer, so the limit of loads holds for them too.
+  The health check calls such a page inconclusive.
+
 ## Switches and target
 
 All three are repository variables the owner set on 2026-12-14: the schedule and the hand-off are `on`, and the target is `production`.
@@ -315,3 +327,6 @@ Run it twice on the same file: the second run reads the same addresses and the s
 `tests/discovery-known.test.mjs`: when an address is a site we already have, however it is spelled, and one site found under several addresses kept once: whichever is checked first, its home page before its other pages, across runs, after a run stopped halfway through a move, and when it was listed or taken off while it waited.
 `tests/owner-same-site.test.mjs` checks that the route drops a site its owner removed and waits on a held one.
 `tests/review-answers.test.mjs` checks the owner's answers where they cross something else: a site its verified owner removed, or asked to remove, while it waited, and an answer changed after a run had read the first.
+
+The limits for one page: `tests/page-parts.test.mjs` checks that each part of a page is found where its pattern finds it, on pages put together at random, that the checks read what they always read, and that each part is read once.
+`tests/discovery.test.mjs` checks the 60 seconds, the 20 loads and that a page given up on is closed, with a stand-in browser, and `tests/reading-finished-page.test.mjs` checks the limit of loads in a real one.

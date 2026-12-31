@@ -1158,6 +1158,73 @@ test("the browser: a page gets 60 seconds, more than the renderer's own limits a
   }
 });
 
+/**
+ * A stand-in for the browser with one tab. `open(request)` is what opening the page does: request() is the tab asking
+ * for the page once, request({ ... }) for something else. Closing ends what the tab is waiting for, as in a real one.
+ */
+function standInBrowser(open) {
+  const did = { opened: 0, closed: 0 };
+  const main = {};
+  let heard = () => {};
+  let end;
+  const gone = new Promise((_, reject) => (end = () => reject(new Error("Target page, context or browser has been closed"))));
+  gone.catch(() => {});
+  const request = ({ navigation = true, frame = main, from = null } = {}) => heard({ isNavigationRequest: () => navigation, frame: () => frame, redirectedFrom: () => from });
+  const tab = {
+    on: (event, hear) => event === "request" && (heard = hear),
+    mainFrame: () => main,
+    goto: () => (did.opened++, Promise.race([open(request), gone])),
+    waitForLoadState: async () => {},
+    url: () => HOME,
+    title: async () => "Alex Kim",
+    evaluate: async (read) => (read.name === "readRenderedPage" ? { text: "Alex Kim", media: false, html: drawn("Alex Kim") } : null),
+  };
+  const context = { newPage: async () => tab, close: async () => (did.closed++, end()) };
+  return { did, browser: { version: () => "158.0", newContext: async () => context, close: async () => {} } };
+}
+
+test("the browser: a page may load 20 times, and is left when it loads once more", async () => {
+  const { createRenderer } = await import("../pipeline/render.mjs");
+  for (const [loads, said] of [[1, "Alex Kim"], [20, "Alex Kim"], [21, "the page loaded more than 20 times"]]) {
+    const { did, browser } = standInBrowser(async (request) => {
+      for (let i = 0; i < loads; i++) {
+        request();
+        // Not loads of the page: a further step of a server's redirect, a frame in the page, a picture.
+        for (const other of [{ from: {} }, { frame: {} }, { navigation: false }]) request(other);
+      }
+      return { status: () => 200 };
+    });
+    const got = await createRenderer({ launch: async () => browser }).render(HOME).then((r) => r.title, (e) => e.message);
+    assert.deepEqual([got, did], [said, { opened: 1, closed: 1 }], `${loads} loads`);
+  }
+  // One left while it loads is closed at once, not when its time is up.
+  const { did, browser } = standInBrowser((request) => (Array.from({ length: 21 }, () => request()), new Promise(() => {})));
+  await assert.rejects(createRenderer({ launch: async () => browser }).render(HOME), { name: "PageLoadsError" });
+  assert.equal(did.closed, 1);
+});
+
+test("the browser: a page that is given up on is closed", async () => {
+  const { cappedRenderer } = await import("../pipeline/discovery/run.mjs");
+  const { createRenderer } = await import("../pipeline/render.mjs");
+  const forever = () => new Promise(() => {});
+  const { did, browser } = standInBrowser(forever);
+  await assert.rejects(cappedRenderer(1, () => createRenderer({ launch: async () => browser }), 20).renderPage(HOME), /^Error: the page took over 20 ms$/);
+  assert.deepEqual(did, { opened: 1, closed: 1 });
+  // One whose turn in the browser comes only after that is not opened any more.
+  const late = standInBrowser(forever);
+  let start;
+  const slow = cappedRenderer(1, () => createRenderer({ launch: () => new Promise((done) => (start = () => done(late.browser))) }), 20);
+  await assert.rejects(slow.renderPage(HOME), /took over 20 ms/);
+  start();
+  await new Promise((done) => setImmediate(done));
+  assert.deepEqual(late.did, { opened: 0, closed: 1 });
+  // One that was read in time is closed once it is read, and not again when its time would be up.
+  const read = standInBrowser(async () => ({ status: () => 200 }));
+  assert.equal((await cappedRenderer(1, () => createRenderer({ launch: async () => read.browser }), 20).renderPage(HOME)).title, "Alex Kim");
+  await new Promise((done) => setTimeout(done, 40));
+  assert.deepEqual(read.did, { opened: 1, closed: 1 });
+});
+
 test("the browser: the address it ends on is the one whose page it read, however slowly that answers", async () => {
   const { createRenderer } = await import("../pipeline/render.mjs");
   const DANA = "https://danareyes.dev/";
