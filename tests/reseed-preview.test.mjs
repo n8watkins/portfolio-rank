@@ -125,6 +125,17 @@ test("the step does what the preview said, also on a database from before the co
   db.close();
 });
 
+test("a check that can not be made any more is counted, and moves nobody", async () => {
+  const { db } = await library();
+  // The slowest phone page: its measurement fails now, and the library's median would be a present.
+  await cache(db, `psi:${site(0)}`, { ok: false, error: "timeout" }, NOW - DAY);
+  const r = await reseedPreview(db, { now: new Date(NOW) });
+  assert.deepEqual(r.keptResult, { sites: 1, seemUp: 1, seemDown: 0 });
+  assert.deepEqual([r.stay.same, r.changed.sites, r.guess.sites], [1, 0, 0]);
+  assert.match(previewText(r), /1 have a check that worked before and can not be made now/);
+  db.close();
+});
+
 test("the summary is plain text, the limits can be set, and wrong input says so", async () => {
   const { db, file } = await library();
   await measuredAgain(db);

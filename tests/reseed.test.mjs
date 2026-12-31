@@ -121,14 +121,21 @@ test("a stored rating that is not its own replay keeps that difference", () => {
   close(reseedRows({ rows: drifted, faceoffs, scores: new Map([[url(0), 80]]), range }).get(url(0)).mu, plain.mu + 0.7);
 });
 
-test("a site without a stored starting rating is left alone", () => {
-  const { rows, faceoffs } = library({ own: 2 });
-  rows.set(url(0), { ...rows.get(url(0)), seed: null });
-  const plan = reseedPlan({ sites: [url(0), "https://nobody.dev/"].map((u) => ({ url: u, was: null, is: [["x", 90, 1]] })), rows, faceoffs, range, now: NOW, enabled: true });
-  assert.equal(plan.decisions.get(url(0)).action, "unknown");
+test("a site without a stored starting rating gets one with its new score, every vote replayed over it", () => {
+  const { rows, faceoffs } = library({ own: 6 });
+  const proper = reseedRows({ rows, faceoffs, scores: new Map([[url(0), 80]]), range }).get(url(0));
+  // Its rating is from another time: nothing of it can be kept.
+  const lost = new Map([...rows, [url(0), { ...rows.get(url(0)), seed: null, mu: 31, sigma: 4 }]]);
+  const got = reseedRows({ rows: lost, faceoffs, scores: new Map([[url(0), 80]]), range }).get(url(0));
+  close(got.seed, proper.seed);
+  close(got.mu, proper.mu);
+  close(got.sigma, proper.sigma);
+  assert.equal(got.votes, proper.votes);
+  // The same score: it is left alone, and so is a site nobody ranked.
+  const plan = reseedPlan({ sites: [url(0), "https://nobody.dev/"].map((u) => ({ url: u, was: null, is: [["x", rows.get(url(0)).points, 1]] })), rows: lost, faceoffs, range, now: NOW, enabled: true });
+  assert.equal(plan.decisions.get(url(0)).action, "same");
   assert.equal(plan.decisions.get("https://nobody.dev/").action, "unknown");
   assert.equal(plan.moves.size, 0);
-  assert.equal(reseedRows({ rows, faceoffs, scores: new Map([[url(0), 90]]), range }).size, 0);
 });
 
 /** Two checks that had been made (30 and 40 points) and two that counted as the median then (10 each): 90 points. */

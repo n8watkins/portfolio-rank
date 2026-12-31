@@ -149,6 +149,27 @@ test("votes are kept, and the new rating is the one all votes give over the new 
   db.close();
 });
 
+test("a site that came back without a stored start stands where a full rebuild puts it once its score changes", async () => {
+  const { db } = await library();
+  for (let k = 0; k < 6; k++) await vote(db, k % 3 ? site(7) : site(60 + k), k % 3 ? site(60 + k) : site(7));
+  await db.execute({ sql: "UPDATE tier_ratings SET seed = NULL, mu = mu + 5, basis = NULL WHERE url IN (?, ?)", args: [site(7), site(8)] });
+  const [lost, same] = [await readSiteRow(db, site(7)), await readSiteRow(db, site(8))];
+  await cache(db, `inspect:${site(7)}`, inspect(), NOW - HOUR);
+  await update(db, site(7), facts(), NOW - HOUR);
+  await step(db);
+  const fixed = await readSiteRow(db, site(7));
+  assert.equal(fixed.points, lost.points + 10);
+  assert.deepEqual([fixed.votes, fixed.wins, fixed.faceoffs], [6, 4, 6]);
+  // Nothing new about the other one: its rating is not touched.
+  assert.deepEqual(await readSiteRow(db, site(8)), same);
+  await refreshTiers(db, { now: NOW });
+  const rebuilt = await readSiteRow(db, site(7));
+  close(fixed.mu, rebuilt.mu, "mu");
+  close(fixed.sigma, rebuilt.sigma, "sigma");
+  close(fixed.seed, rebuilt.seed, "seed");
+  db.close();
+});
+
 test("a vote that arrives in the middle of a run is not lost", async () => {
   const { db } = await library();
   await vote(db, site(40), site(100));
