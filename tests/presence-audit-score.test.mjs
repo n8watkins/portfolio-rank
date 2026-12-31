@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CRITERIA, HIRING_PULL, SURFACES, aiKeys, checkId, criterionOf, hiringPull } from "../lib/presence/audit/criteria.mjs";
-import { EFFORT_COST, SURFACE_WEIGHTS, blankChecks, claimsOn, countStatuses, expectedGain, makeCheck, overallScore, rankFindings, shareCheck, statusOfShare, surfaceScore } from "../lib/presence/audit/score.mjs";
+import { EFFORT_COST, SURFACE_WEIGHTS, blankChecks, claimsOn, countStatuses, expectedGain, hiringGain, makeCheck, overallScore, rankFindings, shareCheck, statusOfShare, surfaceScore } from "../lib/presence/audit/score.mjs";
 
 const draft = (id, effort, resolves, title = id) => ({ id, surface: resolves[0]?.split(".")[0] ?? "site", title, evidence: [], whyItMatters: "", peerComparison: { measured: false, text: "" }, fix: "", copyText: null, effort, thenEffort: null, resolves });
 
@@ -92,7 +92,7 @@ test("what a fix is worth: the score with its checks passed, minus the score now
   assert.deepEqual(gain.bySurface, { github: 17 });
   assert.equal(gain.overall, 6.7);
   // A check we could not judge promises nothing.
-  assert.deepEqual(expectedGain(["github.same_story"], { github, site }), { bySurface: {}, overall: 0, pull: 0 });
+  assert.deepEqual(expectedGain(["github.same_story"], { github, site }), { bySurface: {}, overall: 0 });
   // A check that already passes, or one that is not there, adds nothing.
   assert.equal(expectedGain(["github.activity", "resume.links"], { github, site }).overall, 0);
   // Two surfaces at once: site.links passed adds 2/3 = 66.7 to the site; github.readmes passed adds 3/6 = 50 to GitHub.
@@ -130,14 +130,15 @@ test("the fixes start with what changes a hiring decision most, not with what is
     checks
   );
   // Weights: site 30, GitHub 20, photo 15 of 65 read, so the site is 46.2 of 100, GitHub 30.8, the photo 23.1.
-  // The site's checks weigh 29 together, GitHub's 12, the photo's 12. Points overall, then times the pull (HIRING_PULL), then over the time:
-  //   projects-up  (2 + 3) / 29 * 46.2 = 8 overall; (2*2 + 3*3) / 29 * 46.2 = 20.7, over 1.25 = 16.6
-  //   bio          2 / 12 * 30.8 = 5.1, times 2 = 10.3
-  //   dead-link    2 / 29 * 46.2 = 3.2, times 2 = 6.4
-  //   readme-a, b  3 / 12 * 30.8 = 7.7, half each: 3.8
-  //   crop         2 / 12 * 23.1 = 3.8, times 0.5 = 1.9
-  //   tags         1 / 29 * 46.2 = 1.6, times 0.5 = 0.8
-  assert.deepEqual(ranked.map((f) => f.id), ["projects-up", "bio", "dead-link", "readme-a", "readme-b", "crop", "tags", "also-nothing", "nothing"]);
+  // The site's checks weigh 29 together, GitHub's 12, the photo's 12. Points overall, and what orders them: the pull (HIRING_PULL), all of it lacking, over the time.
+  //   projects-up  (2 + 3) / 29 * 46.2 = 8;      2 for the main check + half of 3, over 1.25 = 2.8
+  //   bio          2 / 12 * 30.8 = 5.1;          2
+  //   dead-link    2 / 29 * 46.2 = 3.2;          2, a tie the bigger gain settles
+  //   readme-a     3 / 12 * 30.8 = 7.7, shared: 3.8;  1
+  //   crop         2 / 12 * 23.1 = 3.8;          0.5
+  //   readme-b     as readme-a: 3.8;             1, halved by readme-a = 0.5, a tie with the crop and the same gain, so by title
+  //   tags         1 / 29 * 46.2 = 1.6;          0.5
+  assert.deepEqual(ranked.map((f) => f.id), ["projects-up", "bio", "dead-link", "readme-a", "crop", "readme-b", "tags", "also-nothing", "nothing"]);
   assert.deepEqual(ranked.map((f) => f.overallGain), [8, 5.1, 3.2, 3.8, 3.8, 3.8, 1.6, 0, 0]);
   assert.deepEqual(ranked[1].expectedGain, { github: 17 });
 
@@ -147,6 +148,25 @@ test("the fixes start with what changes a hiring decision most, not with what is
   // A check id that does not exist is dropped, and the order does not depend on the order they were written in.
   const again = rankFindings([draft("nothing", "5min", []), draft("dead-link", "5min", ["site.links"]), draft("bio", "5min", ["github.profile_basics", "github.made_up"])], checks);
   assert.deepEqual(again.map((f) => [f.id, f.resolves]), [["bio", ["github.profile_basics"]], ["dead-link", ["site.links"]], ["nothing", []]]);
+});
+
+test("a fix is placed by the check it is mainly about: the first counts whole, the others half", () => {
+  const lacking = new Map([["site.five_second", 0.5], ["site.primary_action", 1], ["photo.framing", 1], ["photo.light", 1]]);
+  assert.equal(hiringGain(["site.five_second"], lacking), 1.5, "3 for the first screen, half of it lacking");
+  assert.equal(hiringGain(["site.primary_action", "site.five_second"], lacking), 2.75, "2 + half of 1.5");
+  assert.equal(hiringGain(["photo.framing", "photo.light"], lacking), 0.75);
+  assert.equal(hiringGain(["site.five_second"], lacking, { "site.five_second": 1 }), 0.75, "a fix further up is about the same check");
+  assert.equal(hiringGain(["github.readmes"], lacking), 0, "a check that passes, or could not be judged");
+
+  // The button's fix also helps the first screen. That takes nothing away from the fix that is about the first screen.
+  const all = (surface, open) => CRITERIA[surface].map((c) => makeCheck(surface, c.key, open.includes(c.key) ? "fail" : "pass"));
+  const checks = { site: all("site", ["five_second", "primary_action", "voice"]), photo: all("photo", ["framing", "light", "background", "expression_fit"]) };
+  const ranked = rankFindings(
+    [draft("crop", "5min", ["photo.framing", "photo.light", "photo.background", "photo.expression_fit"]), draft("voice", "5min", ["site.voice"]), draft("button", "5min", ["site.primary_action", "site.five_second"]), draft("role", "5min", ["site.five_second"])],
+    checks
+  );
+  // button 2 + 1.5 = 3.5, role 3, crop 0.5 + 3 x 0.25 = 1.25, voice 1. The photo's few checks weigh far more in its score: that plays no part.
+  assert.deepEqual(ranked.map((f) => f.id), ["button", "role", "crop", "voice"]);
 });
 
 test("the pull table names real checks only, and what it does not name counts once", () => {

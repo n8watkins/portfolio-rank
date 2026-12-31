@@ -247,10 +247,11 @@ export type SiteCapture = {
   /**
    * The page's words as a visitor sees them. `text`: on screen at desktop
    * width, top to bottom. `phoneOnly`: on screen at phone width alone.
-   * `hidden`: in the page's code but on neither screen (a closed panel, a
-   * line a script shows to some visitors only).
+   * `aside`: a click or a swipe away (the next slide, a folded panel).
+   * `hidden`: in the page's code but on neither screen (text for screen
+   * readers, a line a script shows to some visitors only).
    */
-  words?: { text: string; phoneOnly: string[]; hidden: string[] };
+  words?: { text: string; phoneOnly: string[]; aside: string[]; hidden: string[] };
 };
 
 /** Another site of the same person (a second domain): read for its text, links and first screen, not scored on its own. */

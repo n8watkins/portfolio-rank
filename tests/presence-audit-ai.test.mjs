@@ -517,13 +517,13 @@ test("a whole audit, stage by stage, with the state stored as JSON in between", 
   // Order: what changes a hiring decision most. Every gain is the formula's, recomputed here (no two of these fixes claim one check).
   const checks = Object.fromEntries(["site", "github", "photo", "together"].map((s) => [s, result.surfaces[s].checks]));
   for (const f of all) assert.deepEqual([f.expectedGain, f.overallGain], [expectedGain(f.resolves, checks).bySurface, expectedGain(f.resolves, checks).overall], f.title);
-  // Points overall, then times the pull (criteria.mjs HIRING_PULL), over the time (score.mjs EFFORT_COST):
-  //   photo swap  real_photo 3 of 12 on 20% = 5, times 2; same_image 0.67 of 12 on 20% = 1.1, times 1: 11.1
-  //   dead link   links 2 of 17 on 40% = 4.7, times 2 = 9.4
-  //   full name   five_second 1.5 of 17 on 40% = 3.5, times 3, an hour (over 1.25) = 8.5
-  //   bio         profile_basics 1.33 of 12 on 26.7% = 3, times 2; same_story 1 of 12 = 2.2, times 1: 8.1
-  //   employer    one_story 1.5 of 8 on 13.3% = 2.5, times 1
-  assert.deepEqual(all.map((f) => [f.id, f.overallGain]), [["photo-1", 6.1], ["site-1", 4.7], ["site-4", 3.5], ["github-1", 5.2], ["together-1", 2.5]]);
+  // The pull (criteria.mjs HIRING_PULL) times what the check lacks, a second check half, over the time (score.mjs EFFORT_COST):
+  //   photo swap  real_photo 2 x 1, same_image half of 1 x 0.33: 2.17
+  //   dead link   links 2 x 1 = 2
+  //   bio         profile_basics 2 x 0.67, same_story half of 1 x 0.5: 1.58
+  //   full name   five_second 3 x 0.5, an hour (over 1.25) = 1.2
+  //   employer    one_story 1 x 0.5 = 0.5
+  assert.deepEqual(all.map((f) => [f.id, f.overallGain]), [["photo-1", 6.1], ["site-1", 4.7], ["github-1", 5.2], ["site-4", 3.5], ["together-1", 2.5]]);
   // The photo swap: (3 + 0.67) of the photo's 12 = 31 points there, 6.1 overall.
   assert.deepEqual([result.fixes[0].expectedGain, result.fixes[0].overallGain], [{ photo: 31 }, 6.1]);
   assert.equal(result.fixes.length, 5);
@@ -541,7 +541,7 @@ test("a whole audit, stage by stage, with the state stored as JSON in between", 
   assert.match(text(asked[4]), /### site-3 \(site\)\nTitle: Add testimonials/);
   assert.ok(!text(asked[4]).includes("award-winning"), "the critic never sees what code already threw out");
   // The critic is told code's order, so its headline names the fix the list puts first.
-  assert.match(text(asked[4]), /Code's order, by what changes a hiring decision most \(best first\): photo-1, site-1, site-4, github-1, together-2, together-1, site-3\./);
+  assert.match(text(asked[4]), /Code's order, by what changes a hiring decision most \(best first\): photo-1, site-1, github-1, site-4, together-2, together-1, site-3\./);
   // What code looked up stands under the finding it is about: the false employer, with the words it was found in.
   assert.match(text(asked[4]), /### together-2 \(together\)[\s\S]*Code's check:\n- GitHub's company "Lobi Technologies Inc\." is also in your site: "[^\n]*Lobi Technologies[^\n]*Present[^\n]*The two agree/);
   assert.match(text(asked[1]), /Looked up by code in the whole text of the other places:\n- GitHub's company "Lobi Technologies Inc\." is also on the site: /, "and the first pass is told before it writes");
