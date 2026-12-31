@@ -610,15 +610,16 @@ Every place that shows the Code checks score shows each item and the total to on
 
 #### A fixed site climbs the next day (switched off)
 
-Off: `RESEED_ON` is false in `lib/ranking/config.mjs`, and while it is off the daily tiers task does not call the step.
+Off: `RESEED_ON` is false in `lib/ranking/config.mjs`, and while it is off the step returns before it reads anything.
 Today a place keeps the starting rating the site joined with, so nothing measured later moves it until a full rebuild by hand.
 The rules are in `lib/ranking/reseed.mjs`, the step in `lib/ranking/reseed-run.mjs`.
 One part is not behind the switch: each time a place is set, the points per check it came from are stored with it (`tier_ratings.basis`).
 
 **How a place changes.**
-The start of the rating is worked out again from the new code score, and people's votes are replayed over it.
-No vote, win or face-off count changes, and no other site's rating.
-A site fixed later then stands exactly where it would have stood if it had been right from the start.
+The start of the rating is worked out again from the new code score, and all votes are replayed over the starts stored at that moment.
+So there is one truth: whatever the order of new measurements, votes and outages, every site stands exactly where one replay of all votes over the present starts puts it, and a site fixed later stands where it would have stood if it had been right from the start.
+No vote, win or face-off count changes.
+Sites that met the fixed one in a vote follow a little, because what a win was worth depends on who it was against; everyone else only makes room.
 The more votes a site has, the less a new score moves it: under 5 votes the place follows the code score alone, and after about 100 votes hardly any of the start is left.
 
 **A first result is not a change.**
@@ -629,7 +630,8 @@ One measurement can hold both a first result and a change, so it is split check 
 **What keeps changes calm and fair.**
 
 - A score that differs by less than 3 points from the one the place came from changes nothing, because Lighthouse wobbles; small fixes add up.
-- A better score counts at once; a worse one only when a second measurement of the same check, at least a day later, agrees.
+- A better score counts at once; a worse one only when a second measurement of the same check, at least 20 hours later, agrees.
+  The step asks for that second measurement by itself, once for each drop and for at most 20 sites a day (`RESEED_ASKS_PER_DAY`), because Lighthouse otherwise comes back only after 90 days and a broken site would keep its place until then.
 - A change moves a site at most once a day.
 - A change of more than 20 points waits for a look.
 - A check that can not be made keeps the points it had, so blocking a check wins nothing, and a site whose Lighthouse keeps failing stands still when the library's medians move.
@@ -640,20 +642,27 @@ The 3 and the 20 are proposals until the owner has seen the preview.
 
 | What | Today | Missing |
 | --- | --- | --- |
-| The proven owner asks | `POST /api/recheck` runs the checks at once, at most once an hour, and puts the site first for the next daily Lighthouse run and the nightly capture | the new score never reaches the place; the limit is an hour, not a day |
+| The proven owner asks ("Check again" on the profile, `app/api/recheck/route.ts`) | runs the checks at once, at most once an hour, and puts the site first for the next daily Lighthouse run and the nightly capture | the new score never reaches the place; the limit is an hour, not a day |
 | A page we host changes | there are no hosted pages yet | it would mark the site the same way (`lib/freshness.mjs` `markForced`) |
 | The page changed by itself | nothing watches pages: the page fingerprints were removed on 2026-11-22 ([DECISIONS.md](DECISIONS.md#infrastructure)) | a decision to watch pages again, before any code |
 | 90 days have passed | measured again by age ([AUTOMATION.md](../AUTOMATION.md#when-checks-re-run)) | the new score never reaches the place |
+
+**"Check again" is what makes a fixed site climb within a day.**
+Nothing else notices a fix soon: without it a site is measured again when its results are 90 days old.
+Once the step is on, the page's own checks (share image, description, domain, HTTPS) are stored when the owner presses the button and count in the next daily tiers run.
+Speed counts one step later: the owner's own single Lighthouse run does not replace a stored average, so the place waits for the next daily Lighthouse run (09:00 UTC), and console errors, the phone layout, the resume and the links for the nightly capture; then the tiers run after it.
 
 **The step, once it is on.**
 
 1. It runs in the daily tiers task (hourly task 8), after the newcomers and before the letters, so a site's letter follows in the same run.
 2. It takes the sites with a measurement that was not judged yet, the newest first, at most 300 a run.
    When more are left, which is so on the first day, the task runs every hour until none is.
-3. Each site's score, rating and stored points are one write, and it only applies to the row as it was read.
-   A vote that arrives in between is never lost: that site is skipped and looked at again in the next run.
-   A run that was cut off is simply repeated.
-4. It writes one line to the log, and the owner's alerts page (`/admin/alerts`) lists the sites that wait for a look.
+3. It reads the ratings and the vote log, replays, and writes every row that differs, in one transaction.
+   A vote comes before it, and is replayed, or after it, and builds on the new ratings; none is lost.
+   A run that is cut off changes nothing and is simply repeated.
+   The replay also puts right what a vote taken back left behind, so every run ends exactly, also one without a new measurement.
+4. It asks for the second measurements that are due.
+5. It writes one line to the log, and the owner's alerts page (`/admin/alerts`) lists the sites that wait for a look.
 
 **Before it is switched on: the preview.**
 `node scripts/reseed-preview.mjs` only reads (`--text` for the summary only, `--json` for the numbers only).
@@ -665,8 +674,20 @@ For a place from before the points were stored it works them out from the score.
 
 - without anything else it shows the last run and what waits for a look;
 - `--approve <url>` lets the next run apply that score;
-- `--undo` puts every site back on the score it had before the step first moved it, under all the votes it has by then.
+- `--undo` puts every site back on the score and the start it had before the step first moved it, also one that is out of the library that day, and replays all votes.
+  Every rating is then what it was before the step, plus the votes given since.
   Switch `RESEED_ON` off and deploy first, or the next run does it all again; letters follow with the next daily run.
+
+**What a full rebuild does to these places.**
+A full rebuild ignores all the rules above.
+It works out every score from today's checks and today's medians, gives everybody a new start on a new scale, replays the votes, and so moves every site whose measurements changed, at once, in both directions, without a second measurement or a look.
+It also forgets what the step remembers: the drops that wait, the looks that wait, and what `--undo` goes back to, so nothing from before it can be taken back.
+The same happens with the switch off.
+Three things start one:
+
+- `node scripts/refresh-tiers.mjs` without a flag, by hand (`--daily` is the daily run, `--read-only` writes nothing);
+- `node scripts/retire-ai-ranking.mjs --apply`, by hand, the one-time cleanup, which rebuilds as its last ranking step;
+- the hourly tiers task by itself, when the `tier_meta` row of the last run is missing (`worker/tiers.ts`).
 
 ### A site added through /add
 

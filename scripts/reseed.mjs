@@ -6,8 +6,8 @@
 //
 //   node scripts/reseed.mjs                        what the last run did, and the sites whose new score waits for a look
 //   node scripts/reseed.mjs --approve URL          what approving that site would do; with --apply the next run applies its score
-//   node scripts/reseed.mjs --undo                 how many sites the step has moved; with --apply each goes back to the
-//                                                  score its place came from before, with every vote it has now
+//   node scripts/reseed.mjs --undo                 how many sites the step has moved; with --apply every rating is what it
+//                                                  was before the step, plus the votes given since
 //
 // Switch RESEED_ON off and deploy before an undo: while it is on, the next run
 // would do it all again, so --undo --apply refuses. The letters follow with
@@ -43,7 +43,7 @@ try {
   if (undo) {
     const r = await undoReseeds(db, { apply });
     if (!apply) console.log(`${r.sites} site(s) were moved by the step. Add --apply to put them back.`);
-    else console.log(`${r.undone} of ${r.sites} site(s) put back.${r.skipped ? ` ${r.skipped} got a vote in between: run it again.` : ""} The letters follow with the next daily run.`);
+    else console.log(`${r.undone} of ${r.sites} site(s) put back. The letters follow with the next daily run.`);
   } else if (approve !== null) {
     const w = (await waitingForLook(db, { limit: 1000 })).find((x) => x.url === approve);
     if (!w) stop(`${approve} is not waiting for a look`);
@@ -53,7 +53,7 @@ try {
     const s = await reseedState(db);
     console.log(`The step is ${RESEED_ON ? "on" : "off"}.`);
     if (!s) console.log("It has never run.");
-    else console.log(`Last run ${s.at}: ${s.looked} looked at (${s.left} left), ${s.corrected} got a first result, ${s.up} up, ${s.down} down, ${s.confirm} wait for a second measurement, ${s.look} for a look, ${s.skipped} skipped for a vote.`);
+    else console.log(`Last run ${s.at}: ${s.looked} looked at (${s.left} left), ${s.corrected} got a first result, ${s.up} up, ${s.down} down, ${s.confirm} wait for a second measurement (${s.asked} asked for), ${s.look} for a look, ${s.skipped} skipped.`);
     for (const w of s?.look ? await waitingForLook(db) : []) console.log(`  ${w.url}: code score ${w.from} to ${w.to}, since ${w.since.slice(0, 10)}`);
   }
 } catch (e) {

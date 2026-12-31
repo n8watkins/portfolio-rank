@@ -6,9 +6,9 @@
 // (lib/tiers-store.mjs dailyRun: seedNewcomers, one pass over the list for
 // the sites still to rank, then dailyTiers, a few thousand rows read at most).
 // Between the two, sites with new measurements move (lib/ranking/reseed-run.mjs):
-// switched off (RESEED_ON), and then not called at all. When more sites wait
-// than one run takes (the first day after the switch goes on), every hour
-// does a part until none is left.
+// switched off (RESEED_ON), and then that step returns before it reads
+// anything. When more sites wait than one run takes (the first day after the
+// switch goes on), every hour does a part until none is left.
 // The very first run, with no tier data yet, is the full rebuild
 // (lib/tiers-store.mjs refreshTiers). No AI request.
 //
@@ -35,13 +35,14 @@ export async function tiersTick(scheduledTime: number, { purgeTags }: { purgeTag
       log("tiers.rebuild", { ...r });
       return r;
     }
+    // Asked only while the step is on: switched off half way, it would never bring the number down.
     const more = RESEED_ON && ((await reseedState(db))?.left ?? 0) > 0;
     if (!more && !dailyDue(meta, scheduledTime)) return { skipped: "not_due" };
     let purged = 0;
     const r = await dailyRun(db, {
       now: scheduledTime,
       purge: async (urls: string[]) => void (purged += await purgeProfilesOf(urls, purgeTags, profileTag)),
-      reseed: RESEED_ON ? reseedRun : null,
+      reseed: reseedRun,
     });
     log("tiers.daily", { ...r, purged });
     return { ...r, purged };

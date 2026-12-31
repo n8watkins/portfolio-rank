@@ -2,10 +2,11 @@
 // measurement changes the start of a site's rating and nothing else. Every
 // vote stays, a site fixed later stands where it would have stood from the
 // start, a first result corrects a guess at once, noise moves nobody, a drop
-// waits for a second measurement and a big jump for a look.
+// waits for a second measurement and a big jump for a look. In whatever order
+// it all happens: reseed-exact.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RESEED_EVERY_MS, RESEED_HOLD_ABOVE, RESEED_MIN_CHANGE, RESEED_ON, SIGMA_UNSURE } from "../lib/ranking/config.mjs";
+import { RESEED_EVERY_MS, RESEED_HOLD_ABOVE, RESEED_MIN_CHANGE, SIGMA_UNSURE } from "../lib/ranking/config.mjs";
 import { basisRows, findBasis, packBasis, parseBasis, rowsTotal } from "../lib/ranking/basis.mjs";
 import { reseedDecision, reseedPlan, reseedRows } from "../lib/ranking/reseed.mjs";
 import { CHECK_ITEMS, checkPoints, checkShares } from "../lib/check-points.mjs";
@@ -50,16 +51,6 @@ function rowsFor(points, faceoffs) {
 }
 const placeOf = (rows, u) => rankLibrary(orderLibrary([...rows.values()].map((r) => entryOf({ ...r, seeded: true })))).get(u).place;
 
-test("the switch is off, and off means an empty plan", () => {
-  assert.equal(RESEED_ON, false);
-  const { rows, faceoffs } = library({ own: 3 });
-  const o = { sites: [{ url: url(0), was: null, is: [["x", 80, 1]] }], rows, faceoffs, range, now: NOW };
-  const off = reseedPlan(o);
-  assert.equal(off.decisions.size, 0);
-  assert.equal(off.moves.size, 0);
-  assert.equal(reseedPlan({ ...o, enabled: true }).moves.size, 1);
-});
-
 test("a site without votes climbs to exactly where its new score belongs", () => {
   const { rows, faceoffs, points } = library({ votes: 40 });
   const after = new Map([...rows, ...reseedRows({ rows, faceoffs, scores: new Map([[url(0), 85]]), range })]);
@@ -103,39 +94,56 @@ test("under five votes the place comes from the new score; from the fifth on, fr
   }
 });
 
-test("only the measured site is written, and going back gives the old rating again", () => {
-  const { rows, faceoffs } = library({ own: 12, votes: 30 });
+test("a new start also reaches the sites it met in a vote, nobody else, and going back gives every old rating again", () => {
+  const { rows, faceoffs, points } = library({ own: 12, votes: 10 });
   const kept = structuredClone([...rows]);
   const up = reseedRows({ rows, faceoffs, scores: new Map([[url(0), 80]]), range });
-  assert.deepEqual([...up.keys()], [url(0)]);
-  assert.deepEqual([...rows], kept);
-  const back = reseedRows({ rows: new Map([...rows, ...up]), faceoffs, scores: new Map([[url(0), 65]]), range }).get(url(0));
-  close(back.mu, rows.get(url(0)).mu);
-  close(back.sigma, rows.get(url(0)).sigma);
+  assert.deepEqual([...rows], kept, "the rows it was given are not touched");
+  const met = new Set(faceoffs.slice(0, 12).flatMap((f) => f.ranking.flat()));
+  assert.ok(up.size > 1 && [...up.keys()].every((u) => rows.get(u).votes > 0), "only sites with votes");
+  assert.ok([...met].every((u) => up.has(u)));
+  const truth = rowsFor(new Map([...points, [url(0), 80]]), faceoffs);
+  const after = new Map([...rows, ...up]);
+  for (const [u, r] of after) {
+    close(r.mu, truth.get(u).mu);
+    for (const k of ["votes", "wins", "faceoffs"]) assert.equal(r[k], rows.get(u)[k], k);
+    if (u !== url(0)) assert.deepEqual([r.points, r.seed], [rows.get(u).points, rows.get(u).seed]);
+  }
+  const back = new Map([...after, ...reseedRows({ rows: after, faceoffs, scores: new Map([[url(0), 65]]), range })]);
+  for (const [u, r] of back) {
+    close(r.mu, rows.get(u).mu);
+    close(r.sigma, rows.get(u).sigma);
+  }
 });
 
-test("a stored rating that is not its own replay keeps that difference", () => {
+test("a rating that is not the replay of its votes is put right, and nothing else is written", () => {
   const { rows, faceoffs } = library({ own: 8, votes: 10 });
-  const plain = reseedRows({ rows, faceoffs, scores: new Map([[url(0), 80]]), range }).get(url(0));
-  const drifted = new Map([...rows, [url(0), { ...rows.get(url(0)), mu: rows.get(url(0)).mu + 0.7 }]]);
-  close(reseedRows({ rows: drifted, faceoffs, scores: new Map([[url(0), 80]]), range }).get(url(0)).mu, plain.mu + 0.7);
+  assert.equal(reseedRows({ rows, faceoffs, range }).size, 0);
+  const drifted = new Map([...rows, [url(0), { ...rows.get(url(0)), mu: rows.get(url(0)).mu + 0.7, votes: 9 }]]);
+  const out = reseedRows({ rows: drifted, faceoffs, range });
+  assert.deepEqual([...out.keys()], [url(0)]);
+  assert.equal(out.get(url(0)).votes, 8);
+  close(out.get(url(0)).mu, rows.get(url(0)).mu);
 });
 
-test("a site without a stored starting rating gets one with its new score, every vote replayed over it", () => {
+test("a site without a stored start gets one: with votes its score's, without votes the rating it has", () => {
   const { rows, faceoffs } = library({ own: 6 });
   const proper = reseedRows({ rows, faceoffs, scores: new Map([[url(0), 80]]), range }).get(url(0));
   // Its rating is from another time: nothing of it can be kept.
   const lost = new Map([...rows, [url(0), { ...rows.get(url(0)), seed: null, mu: 31, sigma: 4 }]]);
   const got = reseedRows({ rows: lost, faceoffs, scores: new Map([[url(0), 80]]), range }).get(url(0));
-  close(got.seed, proper.seed);
-  close(got.mu, proper.mu);
-  close(got.sigma, proper.sigma);
-  assert.equal(got.votes, proper.votes);
-  // The same score: it is left alone, and so is a site nobody ranked.
-  const plan = reseedPlan({ sites: [url(0), "https://nobody.dev/"].map((u) => ({ url: u, was: null, is: [["x", rows.get(url(0)).points, 1]] })), rows: lost, faceoffs, range, now: NOW, enabled: true });
+  for (const k of ["seed", "mu", "sigma", "votes"]) close(got[k], proper[k]);
+  // The same score, and a site nobody ranked.
+  const plan = reseedPlan({ sites: [url(0), "https://nobody.dev/"].map((u) => ({ url: u, was: null, is: [["x", rows.get(url(0)).points, 1]] })), rows: lost, faceoffs, range, now: NOW });
   assert.equal(plan.decisions.get(url(0)).action, "same");
   assert.equal(plan.decisions.get("https://nobody.dev/").action, "unknown");
-  assert.equal(plan.moves.size, 0);
+  assert.deepEqual([...plan.moves.keys()], [url(0)]);
+  for (const k of ["seed", "mu", "sigma"]) close(plan.moves.get(url(0))[k], rows.get(url(0))[k]);
+  // Without votes it stays where it is until its score changes.
+  const quiet = [...rows.keys()].find((u) => !rows.get(u).votes);
+  const still = reseedRows({ rows: new Map([...rows, [quiet, { ...rows.get(quiet), seed: null, mu: 21.5 }]]), faceoffs, range });
+  assert.deepEqual([...still.keys()], [quiet]);
+  assert.deepEqual([still.get(quiet).seed, still.get(quiet).mu, still.get(quiet).sigma], [21.5, 21.5, SIGMA_UNSURE]);
 });
 
 /** Two checks that had been made (30 and 40 points) and two that counted as the median then (10 each): 90 points. */
@@ -238,6 +246,10 @@ test("a fix counts the next day, a drop only when a second measurement of that c
   // Measured again too soon, or fine again.
   assert.equal(decide({ links: 32 }, { lower: first.lower, times: { links: NOW + 1000 } }, { now: NOW + DAY }).action, "confirm");
   assert.equal(decide({ links: 40 }, again, { now: NOW + DAY }).lower, null);
+  // When the second one was asked for is kept while it waits, also when another check falls.
+  const asked = { links: [...first.lower.links, NOW + DAY] };
+  assert.deepEqual(decide({ links: 32 }, { lower: asked, times: { links: NOW } }, { now: NOW + DAY }).lower, asked);
+  assert.deepEqual(decide({ links: 32, speed: 20 }, { lower: asked, times: { links: NOW, speed: NOW + DAY } }, { now: NOW + DAY }).lower, { ...asked, speed: [20, NOW + DAY] });
   // Another check that falls for the first time does not ride on it.
   const other = decide({ links: 32, speed: 20 }, { lower: first.lower, times: { links: NOW + DAY, speed: NOW + DAY } }, { now: NOW + DAY });
   assert.equal(other.points, 82);
@@ -259,7 +271,7 @@ test("a jump above the limit waits for a look, in both directions, and an approv
   // Its second measurement is kept while it waits.
   assert.ok(fallen.lower.links);
   const { rows, faceoffs } = library();
-  const plan = reseedPlan({ sites: [{ url: url(0), was: null, is: [["x", 95, 1]] }], rows, faceoffs, range, now: NOW, enabled: true });
+  const plan = reseedPlan({ sites: [{ url: url(0), was: null, is: [["x", 95, 1]] }], rows, faceoffs, range, now: NOW });
   assert.equal(plan.decisions.get(url(0)).action, "hold");
   assert.equal(plan.moves.size, 0);
 });
