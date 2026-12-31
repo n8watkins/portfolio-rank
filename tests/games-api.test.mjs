@@ -245,6 +245,7 @@ test("badges: earned and locked with progress, told once; events are checked", a
   assert.ok(anon.body.badges.length >= 18 && anon.body.badges.every((b) => !b.earned));
 
   const { quiz } = (await call(j, "GET", "/api/games/quiz")).body;
+  const pool = await serverPool();
   for (const r of quiz.rounds) await call(j, "POST", `/api/games/quiz/${quiz.id}/guess`, { index: r.index, guess: 50 });
   const listed = await call(j, "GET", "/api/badges");
   const first = listed.body.badges.find((b) => b.id === "quiz");
@@ -262,9 +263,11 @@ test("badges: earned and locked with progress, told once; events are checked", a
 
   const eye = await call(j, "GET", "/api/games/eye");
   assert.equal(eye.status, 200);
-  // People's view counts for each guessed site people have voted on.
-  const pool = await serverPool();
-  assert.ok(eye.body.eye.guesses.crowd.of >= 1 && eye.body.eye.guesses.crowd.of <= 5, JSON.stringify(eye.body.eye));
+  // People's view counts for each guessed site people have voted on. The date picks the five, and on some days
+  // (2026-12-29) it is five sites nobody has voted on, so the count is worked out from the pool.
+  const votedOn = quiz.rounds.filter((r) => pool.sites.find((x) => x.u === r.url)?.p != null).length;
+  assert.equal(eye.body.eye.guesses.crowd.of, votedOn, JSON.stringify(eye.body.eye));
+  assert.equal(eye.body.eye.guesses.ai.of, quiz.rounds.length);
   assert.ok(pool.totals.people >= SITES.length);
 });
 

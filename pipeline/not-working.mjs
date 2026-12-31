@@ -13,9 +13,9 @@
 // and the site itself a day later if it still fails. Nothing is deleted when
 // it is hidden: the row, the grade, the votes, the ratings and the screenshots
 // stay, so a site that passes again comes back exactly as it was. After 30
-// days hidden its pictures are due to go (./hidden-pictures.mjs; deleting is
-// off, in code), and a site back after that is captured again. Nobody is
-// emailed about it and nothing goes to the owner's review queue.
+// days hidden its pictures are deleted (./hidden-pictures.mjs), and a site
+// back after that is captured again. Nobody is emailed about it and nothing
+// goes to the owner's review queue.
 //
 //   live --first failed check--> failing (health 'suspect', stage 1):
 //        out of grading, polls and blog facts
@@ -532,16 +532,14 @@ export const PURGE_BACK = 2;
  * Brings the cached copies of profiles the health check hid or showed in line
  * with the site (health_marks.purge_pending, set by the write that changed
  * the row; the Worker's hourly Cron Trigger, worker/index.ts). A profile page
- * is kept twice: by Next's incremental cache (5 minutes, served stale once
- * while it renders again) and at the edge (a day). So each tick, for each
- * pending profile:
- *   0. `revalidate(urls)` asks the app to drop its own cached copy (Next's
- *      path revalidation), so the next render is the page as it is now;
- *   1. `origin(url)` asks the app itself, past the edge, for the page and
- *      returns its status: that request is also what makes Next render a
- *      stale copy again;
- *   2. `purge(urls)` drops the edge's copies, at most PURGE_BATCH a call
- *      (CachedPages.purgeTags purges at most 100 tags, worker/tier-purge.ts);
+ * is kept twice: by the app (5 minutes, worker/app-cache.ts) and at the edge (a
+ * day, worker/edge-cache.ts). So each tick, for each pending profile:
+ *   0. `revalidate(urls)` asks the app to drop its own cached copy
+ *      (app/api/internal/revalidate-profiles), so the next request renders the
+ *      page as it is now;
+ *   1. `origin(url)` makes that request, past the edge, and returns its status;
+ *   2. `purge(urls)` drops the edge's copies and the app's, at most PURGE_BATCH
+ *      a call (CachedPages.purgeTags purges at most 100 tags, worker/tier-purge.ts);
  *   3. the mark is cleared only when the purge went through AND the origin
  *      already answered as it should (not found for a hidden profile, the
  *      page for one that came back). Otherwise the next tick does it all
@@ -574,7 +572,7 @@ export async function purgeGoneProfiles(db, { purge, origin, revalidate, limit =
       }
     }
   }
-  // 1. The origin's answer, before the purge (it is also what renders a stale copy again).
+  // 1. The origin's answer, before the purge.
   const settled = new Set();
   for (const url of urls) {
     if (!origin) {

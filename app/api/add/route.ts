@@ -11,6 +11,7 @@ import { seenForAdd } from "@/lib/discovery/sites.mjs";
 import { OWNER_REMOVED_MESSAGE, removalOf } from "@/lib/ownership/same-site.mjs";
 import { rateLimit } from "@/lib/polls/store.mjs";
 import { profilePath } from "@/lib/profile";
+import { purgeProfile } from "@/lib/edge-purge";
 import { contextOf, track } from "@/lib/events/server";
 import { RUBRIC_VERSION } from "@/pipeline/rubric.mjs";
 
@@ -125,6 +126,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "unreachable", message: run.quick.message ?? "We couldn't load that page." }, { status: 422, headers: PRIVATE });
   }
   await remember(g, true);
+  // Its profile is there at once, also for an address that answered "not found" just before (lib/edge-purge.ts).
+  await purgeProfile(g.url);
   await track(ctx, { ...event, name: "grade_completed", key: ["add", attempt], durationMs: Date.now() - started });
 
   return NextResponse.json(

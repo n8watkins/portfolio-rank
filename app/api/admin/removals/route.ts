@@ -44,7 +44,7 @@ export async function POST(req: Request) {
   await ensureSchema();
   const out = await undoRemoval(db(), { url, actor: `admin:${admin.login}`, now: new Date() });
   if (!out.ok) return fail(out.error ?? "not_removed", 404);
-  // Its profile is back (worker/edge-cache.ts keeps profiles a day), and so is the site in the quiz pool.
+  // Its profile is back at once (lib/edge-purge.ts), and so is the site in the quiz pool.
   await purgeProfile(url);
   await clearPoolCache(db());
   forgetPool();

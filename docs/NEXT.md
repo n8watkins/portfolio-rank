@@ -1,8 +1,8 @@
 # What comes next
 
-The plan as of 2026-12-28, for the next session.
-The owner answered the open questions that day and asked for a plan only, so nothing here has been started.
-Start a part only when the owner says so.
+The plan of 2026-12-28.
+On 2026-12-30 the owner said to start parts 1 to 5.
+Parts 6 and 7 wait for the owner's word.
 
 The longer history is in [ROADMAP.md](ROADMAP.md), and every decision with its reason is in [DECISIONS.md](DECISIONS.md).
 A cloud session reads [NEXT-CLOUD.md](NEXT-CLOUD.md) first.
@@ -19,20 +19,13 @@ This repository is public, so traffic, prices, launch steps and people's names a
 - Making a page must not cost more than it brings in, and must be hard to abuse.
 - is-a.dev sites are wanted, and listed last.
 
-## 1. Nobody is blocked for browsing
+## 1. Nobody is blocked for browsing: done on 2026-12-30
 
-The zone's one rate-limit rule blocks an address for 10 seconds after more than 100 requests in 10 seconds ([BOTS-AND-SEO.md](BOTS-AND-SEO.md)).
-Six quick presses on "Show more" in Browse make 135 requests in 8 seconds, about 22 each, so a fast visitor meets Cloudflare's error page.
-People who share an address, at a school or an office, share the limit too.
-
-1. Measure what the 22 requests are: pictures, page preloads or data.
-2. Make Browse ask for less: load pictures only when they are about to be seen, keep the files small, and preload a profile only on a hover or a tap.
-3. Leave stored pictures out of the rule and keep the limit for pages and data.
-   Raising it to 300 is the fallback.
-   This is a live setting, so it needs the owner's word.
-4. Update BOTS-AND-SEO.md.
-
-Done when 20 quick presses and a tap work on a phone, and a script that hammers the data addresses is still stopped.
+Each press on "Show more" loads 18 small site icons and nothing else, and those counted toward the zone's one rate-limit rule.
+Stored pictures no longer count; pages and data still do.
+20 quick presses and a tap work, and a script that hammers the data addresses is still stopped.
+The rule and the measurements are in [BOTS-AND-SEO.md](BOTS-AND-SEO.md).
+Browse itself needed no change: the list is already in the page, and icons load only when they are about to be seen.
 
 ## 2. The owner hears about real people
 
@@ -66,11 +59,10 @@ Done when the owner has agreed to that preview and a fixed test site has moved t
 
 ## 4. The lists
 
-1. Take off the essay page the owner ruled out on 2026-12-28 (its address is in the private handoff).
-   It came back in November because an older "put it back" answer won over the owner's later ruling, so make sure the newest ruling wins, and look for other sites that came back this way.
-2. Turn on `DELETE_HIDDEN_PICTURES` (`pipeline/hidden-pictures.mjs`) once the owner has approved the first list.
-   The job is built and runs every night, but only prints what it would delete.
-3. Open and add the first 50 approved portfolios that are waiting, opening every one before it is added.
+1. Done on 2026-12-30: the two sites the owner had ruled out, and that came back in November, are off the list again.
+   The sync of 2026-11-25 still ran the code before #299, which lets the owner's newest ruling win; no other site came back this way.
+2. Done on 2026-12-30: the owner approved the first list, and `DELETE_HIDDEN_PICTURES` (`pipeline/hidden-pictures.mjs`) is on from the next release.
+3. Open the first 50 approved portfolios that are waiting, and add the good ones once the owner has said yes to the list.
 
 ## 5. A proper review of the audit and the profile
 
@@ -89,7 +81,8 @@ The code still uses Fable, so this change comes before the review:
 No audit has been run on Sonnet yet.
 Lay the first one beside the recorded Fable audit of the same person, and show the owner both if it is clearly worse.
 
-1. Advice: five real portfolios of different kinds, with their owners' agreement.
+1. Advice: five real portfolios of different kinds, the owner's and four listed ones picked at random (the owner, 2026-12-30).
+   Only what those four people have made public is read, and their reports stay private.
    Two reviewers who did not build it mark every finding right, wrong or useless.
    It passes with at most 1 in 10 wrong and nothing invented about a person.
 2. Privacy: who can open an uploaded file, and that deleting an account deletes it.

@@ -17,6 +17,7 @@ The fix is cheap and also good SEO: cache public pages for days and purge them w
 
 A profile page is `/p/<encoded portfolio URL>` ([app/p/[slug]/page.tsx](../app/p/[slug]/page.tsx)).
 It is ISR with `revalidate = 300`, kept by OpenNext in R2 with a regional Cache API in front ([open-next.config.ts](../open-next.config.ts)), and since 2026-11-12 it is also behind Workers Cache: the default entrypoint sends anonymous `GET`s of `/p/*` to the `CachedPages` entrypoint, which the edge caches for 300 seconds with 1 day of stale-while-revalidate ([worker/edge-cache.ts](../worker/edge-cache.ts)).
+Both have changed since: the edge keeps a profile for a day, with a week of stale-while-revalidate, and the app's copy of it is in R2 alone, one per site ([worker/app-cache.ts](../worker/app-cache.ts)), so that a change to the profile drops them both.
 
 Measured in production's Workers Logs, 2026-11-06 to 2026-11-13 (sampled, so counts are relative but the per-request CPU is real):
 
@@ -135,7 +136,8 @@ Sitemap: https://portfoliorank.n8builds.dev/sitemap.xml
 - The edge cache key includes the query string, so `/p/x?utm_source=y` and any random `?a=1` bypass it.
 - Edge caching is skipped for anyone with a PortfolioRank cookie, which is right for people and irrelevant for crawlers (they carry none).
 - Every deploy starts the edge cache empty; on a day with several deploys a crawler gets almost no hits.
-- Purging: nothing purges today; pages simply expire after 5 minutes.
+- Purging: nothing purged when this was written; pages simply expired after 5 minutes.
+  Now profiles and the blog are kept for a day at the edge and purged by tag when their data changes ([lib/edge-purge.ts](../lib/edge-purge.ts)).
 
 ### The zone's bot settings (read 2026-11-12)
 
@@ -159,6 +161,31 @@ It counts per IP per data center, 100 requests in 10 s, across every hostname on
 Googlebot normally stays far below 10 requests a second per IP, but it fetches a page's JavaScript and CSS too (those are excluded under `/_next/`), and it does ramp up on a site with 50,000 fresh URLs that answers fast.
 A block answers 429, which Google reads as "slow down" and which lowers its crawl rate for days.
 The risk is small but real, and the rule can exclude verified bots: on the Free plan, rate-limit expressions may use the Verified Bot field (`cf.client.bot`).
+
+### The flood rule today (zone portfoliorank.dev, changed 2026-12-30)
+
+Still 100 requests in 10 seconds from one address, then a block of 10 seconds, but these no longer count:
+
+- the app's own files (`/_next/`) and the health address (`/healthz`);
+- verified bots;
+- stored pictures, since 2026-12-30: site icons (`/favicon/`), screenshots (`/shots/`) and blog pictures (`/blog/media/`).
+
+Why: each press on "Show more" in Browse loads 18 site icons and nothing else, so six quick presses blocked a visitor, and people who share an address shared that limit.
+The expression:
+
+`not starts_with(http.request.uri.path, "/_next/") and not starts_with(http.request.uri.path, "/healthz") and not starts_with(http.request.uri.path, "/shots/") and not starts_with(http.request.uri.path, "/favicon/") and not starts_with(http.request.uri.path, "/blog/media/") and not cf.client.bot`
+
+Checked on the live site the same day, from one address:
+
+| Test | Result |
+| --- | --- |
+| 20 presses on "Show more" in 8 seconds, then a tap on a card, at phone size | about 400 requests, none blocked |
+| 270 quick requests for `/api/likes` | blocked from the 106th on |
+| 270 quick requests for `/privacy` | blocked from the 112th on |
+| 300 quick requests for one site icon | none blocked |
+
+`/robots.txt` is not stopped either, however fast it is asked for; it is a tiny file, so that is left as it is.
+To go back, take the three picture lines out of the expression.
 
 ## 3. Strategy
 
@@ -208,6 +235,10 @@ Revisit in 6 months with AI Crawl Control's metrics: if referrals from AI answer
 ### Edge-cache public pages for days and purge on change (code)
 
 This is the change that removes the cost line.
+Points 2 to 4 are in place for profiles and the blog ([worker/edge-cache.ts](../worker/edge-cache.ts)).
+Point 1 was solved without a tag cache: `revalidate` is still 5 minutes, and whatever changes one profile purges its tag, which drops the app's copy in R2 by its name and then the edge's ([worker/app-cache.ts](../worker/app-cache.ts)).
+That costs a change two small R2 deletes, which are free, where a tag cache is one more lookup each time the app answers from a copy.
+Until there is one, `revalidateTag` and `revalidatePath` do nothing on Workers.
 
 1. **Profiles: ISR for days, not minutes.**
    Set `revalidate` on `/p/*` to 7 days and revalidate on demand when a profile's data changes: a new grade, a rank or tier change from the nightly recompute, a claim, a hidden grade, a removal, a new screenshot.
@@ -359,6 +390,7 @@ Code (each its own PR):
 
 - F1. Profiles: readable slugs, 301s from both old forms, canonical from one function.
 - F2. Long-lived caching: `/p/*` ISR 7 days with on-demand revalidation and a tag cache; edge TTL 1 day with 7 days stale, `cross_version_cache`, `Cache-Tag` and purges from `CachedPages`; blog on the edge list; query strings dropped from cache keys; cached 404s for unknown `/p/` paths; blog media checks the cache before Turso.
+  Profiles are purged by tag instead of revalidated, so no tag cache is needed (section 3).
 - F3. Confirm how Workers Cache bills `ctx.exports` calls (compare the dashboard's request count with logged page views) and update COSTS.md.
 - F4. Find the `node` client that made about 2,800 `/api/inspect` calls in 24 hours (1,185 blocked by the flood rule) and pace it or point it at Turso directly.
 - F5. Sitemap index split by type, `lastmod` everywhere, profiles from Turso, no `changefreq`/`priority`, only indexable pages.

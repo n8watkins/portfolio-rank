@@ -197,6 +197,7 @@ Each chain is a list of steps in the order they happen.
    Sites you confirmed as portfolios on the review page that had left the list are added to `data/additions.json`.
    Then the sites discovery cleared are added (`pipeline/discovery/list.mjs`): the ones you confirmed on the review page, and up to 150 a day that its code rule found clearly portfolios, oldest first with is-a.dev names last (that part is off now; see "Discovery" below).
    Outside a discovery week it finds no new ones.
+   From the next release on, a site its owner removed, or asked to remove, is left out here (see "An owner removes their site" below), and the run's summary says how many.
 3. **Our list is rebuilt** (`sync-upstream.yml`, `pipeline/generate_feed.py`).
    It is the community list, minus our exclusions, plus our additions, plus every site already on our list that the community list dropped (see "The community list drops a site" below).
    Three guards refuse a list that shrinks by more than 5%, a community list that drops more than 5% of our list in one night (a README cut short or rewritten), or a list that loses more than 15% of the current addresses.
@@ -380,15 +381,15 @@ Nothing at any step writes a row to your review page.
 4. **Keep re-checking** (hourly, when due): daily for the first 7 days, weekly to day 30, then monthly.
    Every night one plain request also goes to each hidden site; if it answers with words, its full re-check comes within the hour.
    A check that passes brings the site straight back, exactly as it was, tier included.
-   **Day 30 hidden: its pictures (deleting is OFF, in code).**
+   **Day 30 hidden: its pictures are deleted.**
    Your rule (2026-12-23): a site that stays hidden keeps its pictures for 30 days, then all of them are deleted; its address, name, reason, dates, grade, votes and ratings stay, and the checks go on to day 90.
-   From the next release on, the nightly job (`health.yml`, `pipeline/purge-delisted.mjs`, which calls `pipeline/hidden-pictures.mjs`) only prints the sites that are due and how many files each has, in its run summary.
-   It deletes nothing until you approve that list and a pull request sets `DELETE_HIDDEN_PICTURES` to `true` in `pipeline/hidden-pictures.mjs`; no setting or variable can turn it on.
-   Once it is on:
+   The nightly job does it (`health.yml`, `pipeline/purge-delisted.mjs`, which calls `pipeline/hidden-pictures.mjs`), from the first release after v0.36.2 on, and names each site and its number of files in its run summary.
+   You approved the first list, 14 sites, on 2026-12-30.
+   The switch is `DELETE_HIDDEN_PICTURES` in `pipeline/hidden-pictures.mjs`; only a pull request can change it, no setting or variable.
+   How it works:
    - The 30 days count from the day the site was hidden, not from its first failed check. A capture made while it was hidden gets 30 days of its own.
    - Each site is checked again in the same database write that takes the pictures off its row, so one that has just come back is left alone. The files go after that write, so no page, share image or list names a deleted picture.
    - At most 20 sites a run, the longest hidden first. When more than 5% of the listed sites are due, the run refuses, deletes nothing and fails the job.
-   - The first run may find that many, because sites hidden over the past 90 days are all due at once. The printed list says so when it would refuse.
    - A delete that fails partway fails the job, and the next night finishes it first (table `picture_deletes`). It only deletes files older than its own start, so it never touches a newer capture.
    - A site that comes back after its pictures went is captured again by the next nightly capture. It shows without its own picture until then. If only its measured signals put it in the tiers, it rejoins them after that capture; one with a grade rejoins at once.
    - A blog post or newsletter email that shows a screenshot of the site leaves it out from then on. The files of such a site wait 14 more days, because cached blog pages may still name them.
@@ -521,16 +522,19 @@ The 25 sites the community list had dropped before this rule were put back into 
    A proof from a GitHub account younger than 30 days, or from an account that already manages 3 sites, waits for your review on `/admin`.
 2. **Ask for removal** (`app/api/owner/actions`, `lib/games/claims.mjs`).
    The request is held for 24 hours.
+   From the next release on, a site you had confirmed on the review page and that is not on the list yet waits during that time; after a cancel the next daily run lists it.
    Removing is always on, whatever the other switches say.
 3. **You are alerted** (`removal alerts`, hourly task 3), once a day, while the removal is held.
 4. **The hourly task applies it** (`owner removals`, hourly task 2).
    The site disappears, and its cached pages are cleared by the next `edge purge`.
+   From the next release on, an open question whether to list the site leaves your review page at the same time (`lib/reviews/owner-removed.mjs`), and the site is never listed, whatever you had answered.
 5. **The nightly health run writes it down** (`health.yml`, "Add owner removals", `pipeline/owner-removals.mjs`).
    The site goes into `data/excluded.json` through the same self-merging pull request, so the sync never brings it back.
    This is nightly, not weekly.
 6. **Undo.**
    You can undo a removal on the admin side.
    The next nightly health run takes the site out of the exclusions file, and the next sync lists it again.
+   From the next release on, a question the removal had closed is asked again with the next daily run, except about a site discovery found: the first daily run after the removal has dropped that one for good.
 
 A removal covers every spelling of the address (#268), and a site the community list respells keeps its row (#267).
 
@@ -673,7 +677,7 @@ Off until the first release with #470 in it (v0.36.1 does not have it): checking
    A site found at several addresses is kept once, at the one nearest its home page.
    When that one is found in a later run, both wait and the listing takes it, unless the other is on the list already.
    "Projects", "Contact" and "Résumé" are read in the common languages; a page in Spanish, Portuguese and the other languages the word lists cover is judged like an English one, so local businesses drop, and a page in any other language with a person's name in its title goes to the owner.
-   Off until the release after v0.36.0: the browser also opens a page drawn by scripts that would drop on little more than its title, at most 200 pages a run instead of 150, and one it did not see is looked at again later.
+   Off until the release after v0.36.1: the browser also opens a page drawn by scripts that would drop on little more than its title, at most 200 pages a run instead of 150, and one it did not see is looked at again later.
    A company page with no person's name and a template's demo are dropped; a page behind a bot checkpoint goes to the owner.
    A page not in English, or built from a template, is kept with a note (its language and whether it links an English version; the template), not dropped.
    Every site checked is remembered in the seen-set (`discovery_sites`), so no source brings it back and it is never fetched twice, except the dead, empty, parked and blocked ones, looked at again after 30 to 180 days.
@@ -687,6 +691,7 @@ Off until the first release with #470 in it (v0.36.1 does not have it): checking
    Runs only with `DISCOVERY_HANDOFF` on, which it is, and looks at every waiting site each time.
    A site that clearly is a portfolio (a person's name, a role, work shown and a way to contact, and no product, blog, demo or thin-page signs) is cleared for the list.
    Anything unclear goes to the owner's review page with the reasons, at most 25 waiting at once; "Add to the list" clears it, "Leave it off" drops it for good.
+   From the next release on, "Leave it off" can be taken back: Undo and then "Add to the list" clear the site after all.
    A site its owner removed from PortfolioRank is dropped for good.
 5. **Listing** (`sync-upstream.yml`, `pipeline/discovery/list.mjs`, in the daily sync; see "A new site" step 2).
    Cleared sites go into `data/additions.json`: the owner's at once, the rule's at most 150 a day, oldest first, with is-a.dev names last (owner, 2026-12-28).
@@ -694,6 +699,7 @@ Off until the first release with #470 in it (v0.36.1 does not have it): checking
    A site on the list is not listed again at another address: what the rule cleared is dropped, and an address the owner confirmed waits until the other one has left the list.
    A site that was taken off stays off at every address, except one the owner confirmed: that one is kept out only when it was itself taken off, or when the person whose site it is asked for that.
    From there a found site is like any listed site: captured and measured that night, ranked from its code score, then moved by people's votes.
+   From the next release on you can take "Add to the list" back with Undo at any time: the next daily sync takes the site off the list, and it waits for your answer again.
 
 ## 6. Keeping watch
 
