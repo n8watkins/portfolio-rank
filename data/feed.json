@@ -869,6 +869,11 @@
     "url": "https://alfreddagenais.com"
   },
   {
+    "name": "Ali Asgar",
+    "url": "https://www.imalibtw.in",
+    "tagline": "Full Stack Developer | AI Engineer"
+  },
+  {
     "name": "Ali Haider",
     "url": "https://alihaiderdev.netlify.app/",
     "tagline": "Senior Full Stack Developer | WordPress, WooCommerce, React, Next.js"
@@ -1406,6 +1411,11 @@
     "name": "Arhaan Siddiquee",
     "url": "https://arhaan-dev.vercel.app",
     "tagline": "Full Stack Developer"
+  },
+  {
+    "name": "Arhum Bashir",
+    "url": "https://arhumjb.com",
+    "tagline": "Senior Software Engineer / Tech Lead | Observability, Telemetry & AI"
   },
   {
     "name": "Ariel Andrade",
@@ -2201,6 +2211,11 @@
     "url": "https://brittanychiang.com"
   },
   {
+    "name": "Bruno Aggierni",
+    "url": "https://braggio.dev",
+    "tagline": "Senior Frontend & OTT Engineer | Portfolio as a Website & a Smart TV App"
+  },
+  {
     "name": "Bruno Simon",
     "url": "https://bruno-simon.com"
   },
@@ -2554,6 +2569,11 @@
     "name": "Daniel Andrés Rodríguez",
     "url": "https://danrodd.dev",
     "tagline": "Software Developer"
+  },
+  {
+    "name": "Daniel Chen",
+    "url": "https://www.gaoqiangq.cn",
+    "tagline": "FDE / Full-Stack Developer | Flutter, iOS, AI Deployment"
   },
   {
     "name": "Daniel Mark",
@@ -5049,8 +5069,9 @@
     "url": "https://lizlam.github.io"
   },
   {
-    "name": "Loic Duong",
-    "url": "https://www.loicduong.dev"
+    "name": "Loc Duong",
+    "url": "https://locdp.com",
+    "tagline": "Senior Software Engineer | AI Tools, Claude API, Local LLMs, Agent Skills"
   },
   {
     "name": "Long Do",
@@ -7345,6 +7366,11 @@
     "tagline": "Software Engineer | Full Stack Developer"
   },
   {
+    "name": "Rishav Roy",
+    "url": "https://byrishav.online",
+    "tagline": "Full Stack Developer | AI & Automation"
+  },
+  {
     "name": "Rishav",
     "url": "https://v0idrsh.vercel.app"
   },
@@ -8872,6 +8898,11 @@
     "name": "Thanh Tran",
     "url": "https://thanhtran-portfolio.vercel.app",
     "tagline": "Software Engineer"
+  },
+  {
+    "name": "Thanushka",
+    "url": "https://thanushka.dev",
+    "tagline": "Senior Mobile & Full Stack Engineer | iOS, Android, Flutter, React Native, Node.js, Python, AWS"
   },
   {
     "name": "Thea Mushambadze",
@@ -14993,5 +15024,9 @@
     "name": "Akashkumar Jadav",
     "url": "https://akashjadav.com",
     "tagline": "Senior Full Stack Developer"
+  },
+  {
+    "name": "Loic Duong",
+    "url": "https://www.loicduong.dev"
   }
 ]
