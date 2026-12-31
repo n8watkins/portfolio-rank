@@ -509,14 +509,18 @@ test("a whole audit, stage by stage, with the state stored as JSON in between", 
   assert.deepEqual(bio.resolves, ["github.profile_basics", "github.same_story"]);
   assert.equal(result.headline, "Your work is strong and real. Fix the blank GitHub profile first.");
 
-  // Order: worth for the time. Every gain is the formula's, recomputed here.
+  // Order: what changes a hiring decision most. Every gain is the formula's, recomputed here (no two of these fixes claim one check).
   const checks = Object.fromEntries(["site", "github", "photo", "together"].map((s) => [s, result.surfaces[s].checks]));
   for (const f of all) assert.deepEqual([f.expectedGain, f.overallGain], [expectedGain(f.resolves, checks).bySurface, expectedGain(f.resolves, checks).overall], f.title);
-  // Overall gain over effort cost: photo swap 6.2 / 1; dead link (site 76 -> 88) 4.8 / 1; bio (github 67 -> 84) 4.5 / 1;
-  // employer (together 38 -> 56) 2.4 / 1; full name (site 76 -> 85) 3.6 / 3 = 1.2.
-  assert.deepEqual(all.map((f) => [f.id, f.overallGain]), [["photo-1", 6.2], ["site-1", 4.8], ["github-1", 4.5], ["together-1", 2.4], ["site-4", 3.6]]);
-  // The photo swap: photo 57 -> (3 + 2 + 1 + 1 + 0.5 + 1 + 2) / 12 = 88, +31; overall 4855 / 75 -> 5320 / 75, +6.2.
-  assert.deepEqual([result.fixes[0].expectedGain, result.fixes[0].overallGain], [{ photo: 31 }, 6.2]);
+  // Points overall, then times the pull (criteria.mjs HIRING_PULL), over the time (score.mjs EFFORT_COST):
+  //   photo swap  real_photo 3 of 12 on 20% = 5, times 2; same_image 0.67 of 12 on 20% = 1.1, times 1: 11.1
+  //   dead link   links 2 of 17 on 40% = 4.7, times 2 = 9.4
+  //   full name   five_second 1.5 of 17 on 40% = 3.5, times 3, an hour (over 1.25) = 8.5
+  //   bio         profile_basics 1 of 12 on 26.7% = 2.2, times 2; same_story 1 of 12 = 2.2, times 1: 6.7
+  //   employer    one_story 1.5 of 8 on 13.3% = 2.5, times 1
+  assert.deepEqual(all.map((f) => [f.id, f.overallGain]), [["photo-1", 6.1], ["site-1", 4.7], ["site-4", 3.5], ["github-1", 4.4], ["together-1", 2.5]]);
+  // The photo swap: (3 + 0.67) of the photo's 12 = 31 points there, 6.1 overall.
+  assert.deepEqual([result.fixes[0].expectedGain, result.fixes[0].overallGain], [{ photo: 31 }, 6.1]);
   assert.equal(result.fixes.length, 5);
   assert.deepEqual(result.alsoWorthDoing, []);
 
@@ -532,7 +536,7 @@ test("a whole audit, stage by stage, with the state stored as JSON in between", 
   assert.match(text(asked[4]), /### site-3 \(site\)\nTitle: Add testimonials/);
   assert.ok(!text(asked[4]).includes("award-winning"), "the critic never sees what code already threw out");
   // The critic is told code's order, so its headline names the fix the list puts first.
-  assert.match(text(asked[4]), /Code's order, by score gain for the time each takes \(best first\): photo-1, site-1, github-1, together-1, site-4, site-3\./);
+  assert.match(text(asked[4]), /Code's order, by what changes a hiring decision most \(best first\): photo-1, site-1, site-4, github-1, together-1, site-3\./);
   assert.ok(asked.every((r) => /Never invent facts about the person|second reader/.test(r.system)));
 
   // The narration: every stage starts, logs, and ends; the last step is "done".
@@ -632,8 +636,8 @@ test("a pass with a fix open against it is not a full pass, so the fix keeps its
   const voice = result.surfaces.site.checks.find((c) => c.id === "site.voice");
   assert.deepEqual([voice.status, voice.value], ["partial", 0.75]);
   const fix = [...result.fixes, ...result.alsoWorthDoing].find((f) => f.title === "Swap the slogan for a line of your own");
-  // voice weighs 2 of the site's 17 scored points: 12.5 of 17 = 74 with the fix open, 13 of 17 = 76 once it is done.
-  assert.deepEqual([result.surfaces.site.score, fix.expectedGain], [74, { site: 2 }]);
+  // voice weighs 2 of the site's 17 scored points: 12.5 of 17 = 73.5 with the fix open, 13 of 17 = 76.5 once it is done.
+  assert.deepEqual([result.surfaces.site.score, fix.expectedGain], [74, { site: 3 }]);
   assert.ok(fix.overallGain > 0);
 });
 

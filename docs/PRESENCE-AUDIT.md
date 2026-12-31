@@ -2,7 +2,7 @@
 
 The presence audit is an honest read of how a person looks online to someone deciding whether to hire them or work with them.
 It reads up to six places: the personal site, GitHub, the photo, LinkedIn, the resume, and all of them together.
-It returns a score per place, an overall score, and a short list of fixes ordered by what they are worth for the time they take.
+It returns a score per place, an overall score, and a short list of fixes that starts with what would change most for someone deciding whether to hire the person.
 
 The engine is `lib/presence/audit/`.
 It is a server-side module with no page of its own.
@@ -50,7 +50,14 @@ The result says how many places were read ("4 of 6").
 A place that was tried and could not be read is treated the same way and carries its error.
 
 A fix's expected gain is the score with the checks it resolves set to pass, minus the score now.
-Fixes are ordered by overall gain divided by effort cost, where five minutes costs 1, an hour 3 and a weekend 9.
+A check that several fixes say they resolve is shared out equally among them, so five small README fixes are worth one README check together and not five.
+
+The order is a separate question from the score: what would change most for someone deciding whether to hire this person.
+Each check's part of the gain is multiplied by its pull on that decision (`HIRING_PULL` in `criteria.mjs`) and divided by the time the fix takes.
+The pull is 3 for what decides whether they read on (who you are and what you do, your best work, a headline, results).
+It is 2 for what they act on (the next step, dead links, how far down the first project is, the pins, an empty profile, a real photo), 1 for what they notice, and 0.5 for polish (a crop, the light, page tags, alt text).
+Time counts little on purpose: five minutes costs 1, an hour 1.25 and a weekend 1.6.
+It used to cost 1, 3 and 9, and the list opened with five-minute trifles while "move your projects up" sat below the first five.
 The first five are `fixes` and the rest are `alsoWorthDoing`.
 
 The photo's score is for the picture shown in the most places.
