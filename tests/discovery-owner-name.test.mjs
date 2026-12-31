@@ -85,9 +85,9 @@ test("a name keeps its last part, its initials and its form of address", () => {
     ["Sami Abd El Nour", "https://samiabd.dev/", { title: "Sami Abd El Nour | AI Engineer", h1: "Sami Abd El Nour" }],
     ["Lena Marsh-Aldervane", "https://lena.dev/", { title: "Lena Marsh-Aldervane | Front-End Engineer", h1: "Building for the web" }],
     ["Oduya M K", "https://oduya.dev/", { title: "Oduya M K | DevOps Engineer", h1: "Hello" }],
-    ["A V Oren Vale", "https://tidefern.com/", { title: "A V Oren Vale — Digital Transformation Leader", h1: "A V Oren Vale", description: "A V Oren Vale — Digital Transformation Leader" }],
+    ["A V Oren Vale", "https://tidefern.com/", { title: "A V Oren Vale - Digital Transformation Leader", h1: "A V Oren Vale", description: "A V Oren Vale - Digital Transformation Leader" }],
     ["Tomas Clein B. Aldervane", "https://tomasclein.example.app/", { title: "Tomas Clein B. Aldervane · I find the problem", h1: "I find the problem", text: "I build things people use. © 2026 Tomas Clein B. Aldervane" }],
-    ["Oren Mira Tomas Vale", "https://omvale.example.io/", { title: "Oren Mira Tomas Vale — IT & Operations", h1: "Oren Vale", headings: ["Oren Vale"], text: "Oren Vale IT and operations" }],
+    ["Oren Mira Tomas Vale", "https://omvale.example.io/", { title: "Oren Mira Tomas Vale - IT & Operations", h1: "Oren Vale", headings: ["Oren Vale"], text: "Oren Vale IT and operations" }],
     ["Noor Selma Idrisi Vale", "https://nsvale.github.io/", { title: "Prof. Noor Selma Idrisi Vale", h1: "Noor Selma Idrisi Vale" }],
     ["Tomas Mira Orenson Vale", "https://tomasorensonvale.github.io/", { title: "Tomas Mira Orenson Vale · Estadística espacial", h1: "Tomas Mira Orenson Vale", text: "© 2026 Tomas Mira Orenson Vale" }],
   ]);
@@ -98,15 +98,15 @@ test("a person named in two places beats the brand in the title", () => {
     ["Tomas Aldervane", "https://lowearthpath.com/", { title: "Low Tide Orbit", h1: "I build maps", description: "Tomas Aldervane, engineer, on open data.", text: "I build maps © 2026 Tomas Aldervane · Published from its repository" }],
     ["Nora Aldervane", "https://aldervane1.dev/", { title: "Nora's System Notes", h1: "Notes", description: "Nora Aldervane builds backend systems.", text: "Notes © 2026 Nora Aldervane" }],
     // The next link of a footer runs into the name: that line and the address alone are not enough.
-    [null, "https://lantern.example.com/", { title: "Lantern — Design worth studying", h1: "Design", description: "A library of the best design.", text: "Lantern Design © 2026 Lantern Orchard About Privacy" }],
+    [null, "https://lantern.example.com/", { title: "Lantern - Design worth studying", h1: "Design", description: "A library of the best design.", text: "Lantern Design © 2026 Lantern Orchard About Privacy" }],
   ]);
 });
 
 test("a company, its slogan, a place and a sentence are not a person", () => {
   reads([
     [null, "https://redlanterntechs.com/", { title: "Custom Software Development Company | Red Lantern Technologies", description: "Web and mobile development.", text: "© 2026 Red Lantern Technologies" }],
-    [null, "https://quiet-harbour-studio.example.net/", { title: "Quiet Harbour Studio — Morning Light Rising", h1: "Morning Light Rising", description: "The studio's site.", text: "Quiet Harbour Studio Morning Light Rising" }],
-    [null, "https://sorrel.example.com/", { title: "Sorrel REC — Filmmaker em São Tomé", h1: "Sorrel REC" }],
+    [null, "https://quiet-harbour-studio.example.net/", { title: "Quiet Harbour Studio - Morning Light Rising", h1: "Morning Light Rising", description: "The studio's site.", text: "Quiet Harbour Studio Morning Light Rising" }],
+    [null, "https://sorrel.example.com/", { title: "Sorrel REC - Filmmaker em São Tomé", h1: "Sorrel REC" }],
     ["Nora", "https://nora.dev/", { title: "Home | Open The Window", h1: "Cloud engineering", text: "Hi, I'm Nora. I've worked in the cloud." }],
   ]);
 });
