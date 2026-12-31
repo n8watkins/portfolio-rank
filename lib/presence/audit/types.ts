@@ -244,6 +244,13 @@ export type SiteCapture = {
    * or outlined) rather than as plain text.
    */
   firstScreen?: { fullNamePx: number | null; firstNamePx: number | null; actions: { text: string; href: string; button: boolean }[] };
+  /**
+   * The page's words as a visitor sees them. `text`: on screen at desktop
+   * width, top to bottom. `phoneOnly`: on screen at phone width alone.
+   * `hidden`: in the page's code but on neither screen (a closed panel, a
+   * line a script shows to some visitors only).
+   */
+  words?: { text: string; phoneOnly: string[]; hidden: string[] };
 };
 
 /** Another site of the same person (a second domain): read for its text, links and first screen, not scored on its own. */
@@ -261,6 +268,8 @@ export type PhotoInput = {
    * keeps it only when the model sees one person in it.
    */
   found?: boolean;
+  /** The size of the site's own file, when `image` is the picture as the page draws it (its filter, its crop) and so has another size. */
+  fileSize?: { width: number; height: number };
 };
 
 export type LinkedInInput = {
@@ -310,7 +319,21 @@ export type AuditInput = {
 export type StageId = SurfaceId | "critic";
 
 /** A finding before the critic and the score have seen it. */
-export type FindingDraft = Omit<Finding, "expectedGain" | "overallGain">;
+export type FindingDraft = Omit<Finding, "expectedGain" | "overallGain"> & {
+  /** Other findings about the same thing that this one stands for (merge.mjs), for the second pass to work in. Not part of the result. */
+  absorbed?: Pick<Finding, "id" | "title" | "fix" | "copyText">[];
+};
+
+/** One whole text a stage read, without contact details. `where` names it for the person: "your site", "README of engine". */
+export type ReadText = {
+  where: string;
+  text: string;
+  /** In the page's code but on no screen: true for what a script or a style hides (a closed panel, a line only some visitors get). */
+  hidden?: boolean;
+};
+
+/** A link code asked for, and what came back: "ok", "blocked" (a bot wall: unsure) or "broken". Status null is no answer. */
+export type TriedLink = { url: string; status: number | null; verdict: string };
 
 /** What one surface's stage leaves behind. */
 export type SurfaceDraft = {
@@ -327,6 +350,8 @@ export type SurfaceDraft = {
   /** Ids of the images the model was shown. */
   imageIds: string[];
   caveats: string[];
+  /** Everything the stage read, whole, and the links it tried: for code to look things up in, never sent to the model as it is (reading.mjs). */
+  reading?: { texts: ReadText[]; links: TriedLink[] };
   potentialScore?: number | null;
   advice?: string[];
   error?: string;
@@ -353,6 +378,8 @@ export type AuditState = {
       rewrite: { title: string; whyItMatters: string; fix: string; copyText: string | null } | null;
     }[];
     caveats: string[];
+    /** Links the findings name that no stage had tried, tried before the second pass read them. */
+    links?: TriedLink[];
   } | null;
   steps: ProgressStep[];
   calls: AiCallLog[];

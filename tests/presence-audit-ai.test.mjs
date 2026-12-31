@@ -404,7 +404,11 @@ function scriptedAi() {
       summary: "Two employers, one person.",
       verdicts: verdicts("together", ["partial", "fail"]),
       mismatches: [{ what: "current employer", values: [{ where: "github", value: "Lobi Technologies Inc." }, { where: "site", value: "techforpros.com" }] }],
-      findings: [FINDING({ title: "GitHub and your site name different employers", evidence: [{ kind: "quote", source: "github", text: "Lobi Technologies Inc.", region: null }], fix: "Make them agree.", effort: "5min", resolves: ["together.one_story"] })],
+      findings: [
+        FINDING({ title: "GitHub never says what your site says first", evidence: [{ kind: "quote", source: "github", text: "\"bio\": null", region: null }], fix: "Open both with the same sentence.", effort: "5min", resolves: ["together.one_story"] }),
+        // False: the recorded site names that company as today's job, further down the page.
+        FINDING({ title: "GitHub and your site name different employers", evidence: [{ kind: "quote", source: "github", text: "Lobi Technologies Inc.", region: null }], fix: "Change the company on GitHub to techforpros.com.", copy_text: "Company: techforpros.com", effort: "5min", resolves: ["together.one_story"] }),
+      ],
       caveats: [],
     }),
     critic: () => ({
@@ -481,8 +485,8 @@ test("a whole audit, stage by stage, with the state stored as JSON in between", 
   for (const s of ["site", "github", "photo", "together"]) assert.equal(result.surfaces[s].score, surfaceScore(result.surfaces[s].checks), s);
   // site: five_second 3*0.5 + best_work 3 + voice 2 + craft 2 + not_stale 1*0.5 + https 1 + links 0 (of 2) + meta 1 + alt 1 + domain_contact 1 = 13 of 17 = 76
   assert.equal(result.surfaces.site.score, 76);
-  // github: pins 2 + readmes 3*0.5 + same_story 2*0.5 + basics 2*0.5 + pin_metadata 2*(14/18) + activity 1 = 8.06 of 12 = 67
-  assert.equal(result.surfaces.github.score, 67);
+  // github: pins 2 + readmes 3*0.5 + same_story 2*0.5 + basics 2*(1/3) + pin_metadata 2*(14/18) + activity 1 = 7.72 of 12 = 64
+  assert.equal(result.surfaces.github.score, 64);
   // photo, as used (the watercolor): real 0 (of 3) + framing 2 + light 2*0.5 + background 1 + expression 0.5 + size 1 + same_image 2*(2/3) = 6.83 of 12 = 57
   assert.equal(result.surfaces.photo.score, 57);
   // the headshot, if it were everywhere: real 3 + framing 2*0.5 + light 2 + background 1 + expression 1 + size 1 + same_image 2 = 11 of 12 = 92
@@ -492,13 +496,14 @@ test("a whole audit, stage by stage, with the state stored as JSON in between", 
   // (the site links to GitHub and LinkedIn, and GitHub links back to the site, but not to LinkedIn)
   assert.equal(result.surfaces.together.score, 38);
   assert.match(result.surfaces.together.checks.find((c) => c.id === "together.cross_links").note, /^3 of 4 links between your places exist\. Missing: GitHub to LinkedIn\./);
-  // overall: (30*76 + 20*67 + 15*57 + 10*38) / 75 = 4855 / 75 = 64.7 -> 65
-  assert.equal(result.overall.score, 65);
+  // overall: (30*76 + 20*64 + 15*57 + 10*38) / 75 = 4795 / 75 = 63.9 -> 64
+  assert.equal(result.overall.score, 64);
   assert.equal(result.overall.score, overallScore(Object.fromEntries(SURFACES.map((s) => [s, result.surfaces[s].score]))).score);
 
   // Code's evidence check: an invented quote never reaches the person; a made-up image is dropped from a finding that has real evidence too.
   const removed = Object.fromEntries(result.critic.removed.map((r) => [r.title, r.reason]));
-  assert.deepEqual(removed, { "Add testimonials": "generic", "You call yourself an award-winning engineer": "unsupported" });
+  assert.deepEqual(removed, { "Add testimonials": "generic", "You call yourself an award-winning engineer": "unsupported", "GitHub and your site name different employers": "wrong" });
+  assert.match(result.critic.removed.find((r) => r.reason === "wrong").note, /^It said two places disagree, but the site has it too: ".*Lobi Technologies.*"\.$/, "the critic kept it, and code still takes a false difference out");
   const all = [...result.fixes, ...result.alsoWorthDoing];
   assert.deepEqual(all.find((f) => f.surface === "photo").evidence.map((e) => e.source), ["art"]);
   assert.ok(all.every((f) => f.evidence.length && f.evidence.every((e) => e.verified)));
@@ -516,9 +521,9 @@ test("a whole audit, stage by stage, with the state stored as JSON in between", 
   //   photo swap  real_photo 3 of 12 on 20% = 5, times 2; same_image 0.67 of 12 on 20% = 1.1, times 1: 11.1
   //   dead link   links 2 of 17 on 40% = 4.7, times 2 = 9.4
   //   full name   five_second 1.5 of 17 on 40% = 3.5, times 3, an hour (over 1.25) = 8.5
-  //   bio         profile_basics 1 of 12 on 26.7% = 2.2, times 2; same_story 1 of 12 = 2.2, times 1: 6.7
+  //   bio         profile_basics 1.33 of 12 on 26.7% = 3, times 2; same_story 1 of 12 = 2.2, times 1: 8.1
   //   employer    one_story 1.5 of 8 on 13.3% = 2.5, times 1
-  assert.deepEqual(all.map((f) => [f.id, f.overallGain]), [["photo-1", 6.1], ["site-1", 4.7], ["site-4", 3.5], ["github-1", 4.4], ["together-1", 2.5]]);
+  assert.deepEqual(all.map((f) => [f.id, f.overallGain]), [["photo-1", 6.1], ["site-1", 4.7], ["site-4", 3.5], ["github-1", 5.2], ["together-1", 2.5]]);
   // The photo swap: (3 + 0.67) of the photo's 12 = 31 points there, 6.1 overall.
   assert.deepEqual([result.fixes[0].expectedGain, result.fixes[0].overallGain], [{ photo: 31 }, 6.1]);
   assert.equal(result.fixes.length, 5);
@@ -529,20 +534,24 @@ test("a whole audit, stage by stage, with the state stored as JSON in between", 
   const text = (req) => req.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n");
   assert.match(text(asked[0]), /- site\.links \[fail\] No broken links\. 1 of 35 links broken: https:\/\/donovangolf\.com\/ \(503\)/, "the measured facts are handed over as settled");
   assert.match(text(asked[1]), /bio: null/);
-  assert.match(text(asked[1]), /Text block "site opening"/, "GitHub is compared with the site the earlier stage read");
+  assert.match(text(asked[1]), /Text block "site text" \(/, "GitHub is compared with the site the earlier stage read");
   assert.deepEqual(asked[2].parts.filter((p) => p.type === "image").map((p) => p.image.id), ["art", "headshot"]);
   assert.ok(!net.requests.some((r) => r.includes("avatars")), "a GitHub avatar was given, so none is fetched");
   assert.match(text(asked[3]), /"company": "Lobi Technologies Inc\."/);
   assert.match(text(asked[4]), /### site-3 \(site\)\nTitle: Add testimonials/);
   assert.ok(!text(asked[4]).includes("award-winning"), "the critic never sees what code already threw out");
   // The critic is told code's order, so its headline names the fix the list puts first.
-  assert.match(text(asked[4]), /Code's order, by what changes a hiring decision most \(best first\): photo-1, site-1, site-4, github-1, together-1, site-3\./);
+  assert.match(text(asked[4]), /Code's order, by what changes a hiring decision most \(best first\): photo-1, site-1, site-4, github-1, together-2, together-1, site-3\./);
+  // What code looked up stands under the finding it is about: the false employer, with the words it was found in.
+  assert.match(text(asked[4]), /### together-2 \(together\)[\s\S]*Code's check:\n- GitHub's company "Lobi Technologies Inc\." is also in your site: "[^\n]*Lobi Technologies[^\n]*Present[^\n]*The two agree/);
+  assert.match(text(asked[1]), /Looked up by code in the whole text of the other places:\n- GitHub's company "Lobi Technologies Inc\." is also on the site: /, "and the first pass is told before it writes");
+  assert.match(text(asked[4]), /- https:\/\/donovangolf\.com does not load \(503\)\./);
   assert.ok(asked.every((r) => /Never invent facts about the person|second reader/.test(r.system)));
 
   // The narration: every stage starts, logs, and ends; the last step is "done".
   assert.deepEqual(result.steps, steps);
   assert.deepEqual(steps.map((s) => s.seq), steps.map((_, i) => i));
-  assert.deepEqual(steps.filter((s) => s.kind === "surface_done").map((s) => [s.stage, s.score]), [["site", 76], ["github", 67], ["photo", 57], ["together", 38]]);
+  assert.deepEqual(steps.filter((s) => s.kind === "surface_done").map((s) => [s.stage, s.score]), [["site", 76], ["github", 64], ["photo", 57], ["together", 38]]);
   assert.equal(steps.at(-1).kind, "done");
   assert.ok(steps.some((s) => s.by === "ai" && s.question === "Can a stranger say who you are, what you do and what to do next?"));
   assert.ok(steps.some((s) => s.by === "code" && /35 links checked\. 1 broken: 503/.test(s.log)));

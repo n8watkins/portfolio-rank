@@ -113,7 +113,10 @@ function renderMarkdown(/** @type {import("../lib/presence/audit/types").AuditRe
   const finding = (/** @type {import("../lib/presence/audit/types").Finding} */ f, /** @type {number} */ i) => {
     lines.push("", `### ${i + 1}. ${f.title}`, "", `${f.surface}. ${f.effort}${f.thenEffort ? `, then ${f.thenEffort}` : ""}. Worth +${f.overallGain} overall${Object.entries(f.expectedGain).map(([s, g]) => `, +${g} ${s}`).join("")}.`, "");
     for (const e of f.evidence) lines.push(`- Evidence (${e.kind}, ${e.source}): ${e.text}`);
-    lines.push("", `Why it matters: ${f.whyItMatters}`, "", `Peers${f.peerComparison.measured ? "" : " (not measured)"}: ${f.peerComparison.text}`, "", `Fix: ${f.fix}`);
+    lines.push("", `Why it matters: ${f.whyItMatters}`);
+    // Only what was measured: "not measured" helps nobody.
+    if (f.peerComparison.measured && f.peerComparison.text) lines.push("", `Peers: ${f.peerComparison.text}`);
+    lines.push("", `Fix: ${f.fix}`);
     if (f.copyText) lines.push("", `Paste: ${f.copyText}`);
   };
   lines.push("", "## Top fixes");
@@ -271,9 +274,10 @@ async function main() {
       await browser.close().catch(() => {});
       await proxy.close().catch(() => {});
     }
-    // What the browser measured, without the pictures and the page: for reading next to the result.
+    // What the browser measured and read, without the pictures and the page: for reading next to the result.
     const c = input.site?.capture;
-    if (c) fs.writeFileSync(path.join(out, "capture.json"), JSON.stringify({ perf: c.perf, phoneLayout: c.phoneLayout, contrast: c.contrast, firstScreen: c.firstScreen, firstProjectScreens: c.firstProjectScreens, pageErrors: c.pageErrors }, null, 2));
+    const portraits = c?.portraits?.map((p) => ({ ...p, data: undefined }));
+    if (c) fs.writeFileSync(path.join(out, "capture.json"), JSON.stringify({ perf: c.perf, phoneLayout: c.phoneLayout, contrast: c.contrast, firstScreen: c.firstScreen, firstProjectScreens: c.firstProjectScreens, pageErrors: c.pageErrors, portraits, words: c.words }, null, 2));
   } else if (peers.length) input.peers = peers;
 
   const fetcher = nodeFetcher();
