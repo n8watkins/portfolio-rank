@@ -13,9 +13,9 @@
 // and the site itself a day later if it still fails. Nothing is deleted when
 // it is hidden: the row, the grade, the votes, the ratings and the screenshots
 // stay, so a site that passes again comes back exactly as it was. After 30
-// days hidden its pictures are due to go (./hidden-pictures.mjs; deleting is
-// off, in code), and a site back after that is captured again. Nobody is
-// emailed about it and nothing goes to the owner's review queue.
+// days hidden its pictures are deleted (./hidden-pictures.mjs), and a site
+// back after that is captured again. Nobody is emailed about it and nothing
+// goes to the owner's review queue.
 //
 //   live --first failed check--> failing (health 'suspect', stage 1):
 //        out of grading, polls and blog facts
