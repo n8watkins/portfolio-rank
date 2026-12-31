@@ -161,6 +161,7 @@ When a finding says that two places disagree on such a field and code found them
 A finding that was about nothing else is removed as "wrong".
 The same happens when a finding says that something it quotes is nowhere and code finds it.
 A finding about one part of a page ("the first screen does not say ...") is left alone, because the rest of the page does not settle it.
+A finding about one README, page or site is looked up in that one only, and is left alone when it does not say which.
 
 **Links** (`links.mjs`).
 A link is tried before anyone writes about it, through the same guarded fetch as every address a person gives us, public addresses only.
