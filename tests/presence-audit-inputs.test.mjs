@@ -18,6 +18,7 @@ import { outlineInput, siteTargets, stageInput } from "../lib/presence/audit/inp
 import { auditResume } from "../lib/presence/audit/resume.mjs";
 import { createState, givenSurfaces, planAudit, runPresenceAudit, runStage } from "../lib/presence/audit/run.mjs";
 import { sentToAi } from "../lib/presence/audit/sent.mjs";
+import { PAGE_TEXT_MAX } from "../lib/presence/audit/site.mjs";
 import { ensureProfile, filesOf, getProfile, ownerView, updateProfile } from "../lib/presence/profile/store.mjs";
 import { makePdf } from "./helpers/make-pdf.mjs";
 import { makeJpeg } from "./helpers/presence-files.mjs";
@@ -78,19 +79,25 @@ const readable = (params) => JSON.stringify(params, (k, v) => (k === "data" ? ""
 
 test("a whole audit sends no email address and no phone number from the resume, LinkedIn, the site or GitHub", async () => {
   const page = (body, title = "Ada Lovelace") => `<html><head><title>${title}</title><meta name="description" content="Write to meta@site.example"></head><body>${body}</body></html>`;
-  const cut = "x ".repeat(4490); // The site's text is cut at 9,000 characters: this puts an address across the cut.
+  const cut = "x ".repeat(PAGE_TEXT_MAX / 2 - 78); // The site's text is cut at PAGE_TEXT_MAX characters: this puts an address across the cut, as the page has it.
   const pages = {
-    "https://ada.example/": page(`<h1>Ada Lovelace</h1><p>ada@site.example</p><p>555-123-4567</p><p>I ran 1,700+ engine programs from 2019 - 2023.</p><p>Or hello [at] site [dot] example</p><p>${cut}</p><a href="mailto:link@site.example">edge.of.the.cut@site.example</a><a href="https://github.com/ada">GitHub</a>`, "Ada, title@site.example"),
+    "https://ada.example/": page(`<h1>Ada Lovelace</h1><p>ada@site.example</p><p>555-123-4567</p><p>I ran 1,700+ engine programs from 2019 - 2023.</p><p>Or hello [at] site [dot] example</p><p>${cut}</p><a href="mailto:link@site.example">edge.of.the.cut@site.example</a><a href="https://github.com/ada">GitHub</a><a href="/projects/pump">Pump</a>`, "Ada, title@site.example"),
+    "https://ada.example/projects/pump": page(`<h1>The pump</h1><p>Questions about the pump? pump@site.example or 555-123-4567.</p><p>${"It lifts water out of a mine. ".repeat(20)}</p>`),
     "https://other.example/": page("<h1>Ada</h1><p>other@site.example or (555) 765-4321</p>"),
     "https://github.com/ada": "<html></html>",
   };
-  const fetcher = async (url) => ({ res: new Response(pages[url] ?? "", { status: url in pages ? 200 : 404 }), finalUrl: url });
+  const fetcher = async (url) => ({ res: new Response(pages[url] ?? "", { status: url in pages ? 200 : 404, headers: { "content-type": "text/html; charset=utf-8" } }), finalUrl: url });
   const gh = {
     "/users/ada": { login: "ada", name: "Ada", bio: "Engines. bio@hub.example", company: "Engine Works", location: "London", blog: "https://ada.example", avatar_url: null, followers: 1, public_repos: 2 },
     "/repos/ada/ada/readme": "# Ada\nCall 0171/1234567 or profile@hub.example\nclone git@github.com:ada/engine.git",
     "/users/ada/social_accounts": [{ url: "mailto:social@hub.example" }],
-    "/users/ada/repos?per_page=100&sort=pushed&type=owner": [{ name: "engine", description: "An engine, desc@hub.example", topics: [], stargazers_count: 3, pushed_at: "2026-12-01T00:00:00Z" }],
+    "/users/ada/repos?per_page=100&sort=pushed&type=owner": [
+      { name: "engine", description: "An engine, desc@hub.example", topics: [], stargazers_count: 3, pushed_at: "2026-12-01T00:00:00Z" },
+      // Seven more, so that one is not among the pins and is read as one that might belong there.
+      ...["mill", "loom", "press", "valve", "crane", "forge", "gauge"].map((name, i) => ({ name, description: `A ${name}, ${name}@hub.example`, topics: [], stargazers_count: 2 - i / 10, pushed_at: "2026-11-01T00:00:00Z" })),
+    ],
     "/repos/ada/engine/readme": "# Engine\nSupport: +1 555 222 3333, readme@hub.example, 1,500+ engine programs",
+    "/repos/ada/gauge/readme": "# Gauge\nIt measures steam. Ask gauge@hub.example or +1 555 222 3333.",
   };
   const fetchImpl = async (url) => {
     const body = gh[String(url).replace("https://api.github.com", "")];
@@ -130,6 +137,10 @@ test("a whole audit sends no email address and no phone number from the resume, 
   assert.ok(sentTo("resume").includes("2019 - 2023"), "a job's years are still there");
   assert.ok(sentTo("github").includes("git@github.com:ada/engine.git"));
   assert.match(sentTo("site"), /1,700\+ engine programs from 2019 - 2023/);
+  assert.match(sentTo("site"), /x \[email address\] GitHub Pu\\n\[cut here: /, "the address went before the text was cut: the other way round, half of it would have been sent");
+  // The project page and the README of a repository that is not pinned are read too, without their addresses.
+  assert.match(sentTo("site"), /Questions about the pump\? \[email address\] or \[phone number\]/);
+  assert.match(sentTo("github"), /It measures steam\. Ask \[email address\] or \[phone number\]/);
 
   // Code reads the original: the address it looks for in the resume is there.
   assert.match(result.surfaces.resume.checks.find((c) => c.id === "resume.reads_as_text").note, /Your name, email, experience and education or skills are all found/);

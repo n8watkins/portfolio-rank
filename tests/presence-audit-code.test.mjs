@@ -39,15 +39,18 @@ test("GitHub, from the recording: profile basics, pins, topics, demo links, acti
   assert.ok(g.pinned.every((p) => p.readme.length > 500), "every pin's README was read");
 
   const c = byId(githubCodeChecks(g, NOW));
-  // Set: photo, site link. Not set: profile README, bio. 2 of 4.
-  assert.deepEqual([c["github.profile_basics"].status, c["github.profile_basics"].value], ["partial", 0.5]);
+  // Set: a site link that loads. Not set: profile README, bio. 1 of 3 (GitHub draws a picture for everybody, so a photo is not counted).
+  assert.deepEqual([c["github.profile_basics"].status, c["github.profile_basics"].value], ["partial", 1 / 3]);
   assert.match(c["github.profile_basics"].note, /Not set: profile README, bio\. The API returns "bio": null\./);
   // Descriptions 6 of 6, topics 3 of 6, working website links 5 of 6: 14 of 18.
   assert.equal(c["github.pin_metadata"].status, "partial");
   assert.equal(c["github.pin_metadata"].value, 14 / 18);
   assert.match(c["github.pin_metadata"].note, /Topics 3 of 6 \(none on portfolio-rank, open-ping, net_trailers\)\. Website link 5 of 6 \(none on open-ping\); all of them load\./);
   assert.equal(c["github.activity"].status, "pass");
-  assert.ok(net.requests.every((r) => /api\.github\.com|github\.com\/n8watkins$|n8builds\.dev|portfoliorank\.dev/.test(r)), "only GitHub and the pins' own links were asked for");
+  const elsewhere = net.requests.filter((r) => !/api\.github\.com|github\.com\/n8watkins$/.test(r)).map((r) => r.replace(/^\w+ /, ""));
+  const theirs = [`https://${g.profile.blog}`, g.profile.blog, ...g.profile.social, ...[...g.pinned, ...g.candidates].flatMap((r) => [...r.links, r.homepage])];
+  assert.deepEqual(elsewhere.filter((url) => !theirs.includes(url)), [], "only GitHub, the profile's links, the repositories' websites and the links in their READMEs were asked for");
+  assert.ok(g.triedHere.length > 5 && g.triedHere.every((l) => l.verdict === "ok"));
 });
 
 test("GitHub: a bad name, an unknown account and a rate limit each say what happened", async () => {
@@ -75,7 +78,9 @@ test("GitHub: an account with nothing pinned is judged on its most starred repos
   assert.equal(g.pinSource, "most starred (nothing pinned)");
   assert.deepEqual(g.pinned.map((p) => p.name), ["big", "small"], "forks are not the person's own work");
   const c = byId(githubCodeChecks(g, new Date("2026-01-01T00:00:00Z")));
-  assert.equal(c["github.profile_basics"].status, "pass");
+  // The README and the bio are there; the site link leads nowhere, and that is said instead of counted as set.
+  assert.deepEqual([c["github.profile_basics"].status, c["github.profile_basics"].value], ["partial", 2 / 3]);
+  assert.equal(c["github.profile_basics"].note, "Set: profile README, bio. Not set: none. The site link, https://someone.example, does not load (no answer).");
   assert.match(c["github.pin_metadata"].note, /^Nothing is pinned, so these are your most starred repositories\./);
   assert.match(c["github.pin_metadata"].note, /not loading: big/);
   assert.equal(c["github.activity"].status, "fail", "last push a year ago");

@@ -5,6 +5,16 @@ import fs from "node:fs";
 
 export const fixture = JSON.parse(fs.readFileSync(new URL("./n8watkins.json", import.meta.url), "utf8"));
 
+// What the audit asks for since the recording was made: the READMEs of
+// repositories that are not pinned, and the links in the READMEs. Not
+// recorded: made up here, so that the recording itself stays what was seen.
+for (const name of ["pulse", "RiverwoodRanch2.0", "tube-vault", "tl-dw", "voicedock", "solara"]) {
+  fixture.responses[`GET https://api.github.com/repos/${fixture.login}/${name}/readme`] = { status: 200, body: `# ${name}\nA README made up for the tests.\n` };
+}
+for (const url of ["https://www.youtube.com/@n8watkins", "https://openping.n8builds.dev/#pricing", "https://github.com/ggml-org/whisper.cpp", "https://techforpros.com", "https://github.com/emmabostian", "https://twitter.com/ASpittel", "https://twitter.com/ASpittel/status/1171604728951779328", "https://n8builds.dev/blog/making-a-giant-list-fun-to-browse"]) {
+  fixture.responses[`HEAD ${url}`] = { status: 200 };
+}
+
 /** A Response, or a stand-in for the statuses the Response constructor refuses (LinkedIn's 999). */
 function answer(/** @type {{ status: number, body?: string }} */ r, /** @type {string} */ method) {
   if (r.status < 200 || r.status > 599) return /** @type {Response} */ (/** @type {unknown} */ ({ status: r.status, ok: false, body: null, headers: new Headers() }));

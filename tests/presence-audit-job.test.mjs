@@ -304,6 +304,24 @@ test("a capture is stored as files and a manifest, and read back as the engine t
   assert.equal(manifestImages(forged).has("site-desktop-top"), false);
 });
 
+test("the words a page showed are a file of their own, and a portrait keeps how the page drew it", async () => {
+  const store = folderStore(fs.mkdtempSync(path.join(os.tmpdir(), "presence-words-")));
+  const auditId = newAuditId();
+  const words = { text: "Ada Lovelace\nEngines", phoneOnly: ["Call me from here"], aside: ["The second slide"], hidden: ["The feed is not live"] };
+  const portrait = { ...sitePortrait(1), fileWidth: 1200, fileHeight: 900, onPhone: false };
+  const manifest = await saveCapture(store, { env: "test", auditId }, { url: "https://ada.example/", capture: { ...fakeCapture(), words, portraits: [portrait] } });
+  assert.ok(manifest.keys.includes(manifest.site.words) && AUDIT_KEY.test(manifest.site.words), "it is deleted with the audit's other files");
+  assert.ok(!JSON.stringify(manifest).includes("Engines"), "the row does not hold the page's text");
+  const { capture, portraits } = await loadCapture(store, manifest, { screens: true, portraits: true });
+  assert.deepEqual(capture.words, words);
+  assert.deepEqual([portraits[0].fileWidth, portraits[0].fileHeight, portraits[0].onPhone], [1200, 900, false]);
+  // A damaged file, or a capture from before words were kept: the page's own code is read instead.
+  await store.put(manifest.site.words, new TextEncoder().encode("{not json"), "application/json");
+  assert.equal((await loadCapture(store, manifest, { screens: true })).capture.words, undefined);
+  delete manifest.site.words;
+  assert.equal((await loadCapture(store, manifest, { screens: true })).capture.words, undefined);
+});
+
 // ---------------------------------------------------------------------------
 // One at a time, and the daily cap
 // ---------------------------------------------------------------------------
