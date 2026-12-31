@@ -323,7 +323,7 @@ Every request in `gemini_requests` names the site it was for (`item`) where the 
 
 ### Owner alerts
 
-After every run, [pipeline/alerts.mjs](pipeline/alerts.mjs) checks: the quota used up before the run, a stage stopped by the circuit breaker, parked items, and traction (people's grade requests or human votes in a day past `ALERT_TRACTION`, default 50 and 300).
+After every run, [pipeline/alerts.mjs](pipeline/alerts.mjs) checks: the quota used up before the run, a stage stopped by the circuit breaker, and parked items.
 A condition that holds sends one email a day, every day, until it clears; the state is the `owner_alerts` table.
 They go through Cloudflare Email Service and the shared email gate ("Grade my portfolio (retired)", Email) to `OWNER_EMAIL`, the owner's verified address, which is free and doesn't count against the monthly sends.
 Until `OWNER_EMAIL` is set the sender is off: alerts are recorded, logged and shown in the admin view, and none is marked sent; a send the gate refuses or the provider fails stays unsent and is tried on the next run.
@@ -346,6 +346,21 @@ The same hourly task emails them, and the night's own reconcile leaves them alon
 The database's limits are watched by `limit alerts` ([worker/limit-alerts.ts](worker/limit-alerts.ts)) from the daily snapshot that `/admin/limits` shows: once a week from half of a Turso limit, once a day from 80% or when the month is on pace to pass it, and an alert when the measuring stops for 3 days.
 
 These alerts set `everyDays`: the same one is not emailed again until that many days later, from noon Pacific, so a failure at 22:15 does not arrive a second time after midnight.
+
+What people do is told by `owner news` ([worker/owner-news.ts](worker/owner-news.ts), [pipeline/owner-news.mjs](pipeline/owner-news.mjs)), on the same hourly cron, through the same sender and caps.
+It is not a condition that repeats, so it does not use `owner_alerts`; it replaced the old alert for a day with very many votes.
+
+- **A claim**: one email at the next hourly run after somebody proves a site is theirs, or sends a claim to the owner's review.
+  Each claim is told once, however often it is proven again or reviewed later.
+- **The day**: one email from 08:00 Pacific about the day before, with sites added through `/add`, votes and how many people cast them, claims, claims started and not proven, newsletter sign-ups, problem reports and removal requests.
+  A day when nothing happened sends nothing, and claims and removals the owner already had an email about are counted but are no reason to send it.
+- **Who is left out**: for votes and adds the measurement events decide (`traffic` is `human`), so bots, the admin's account and the site's own checks are out, and with `EVENTS_ENABLED` false neither is told.
+  Claims, removals, reports and sign-ups have no such mark: the admin's own are left out by `ADMIN_GITHUB_ID`, and `OWNER_EMAIL` for the newsletter.
+  What the owner does signed out counts as a visitor's, except votes he later folds into his account by signing in.
+- **Once, and never lost**: the `owner_news` table keeps how far each email has covered, and that mark moves only after the email went out.
+  A failed send is tried again hourly, after three tries every four hours, and days that could not be sent go out together in one email.
+  Only one run at a time may send, so overlapping runs do not send twice.
+  The one exception is a database that cannot be written right after an email went out: that email comes once more.
 
 ### What stays on GitHub Actions, and why
 

@@ -43,6 +43,7 @@ import type { PresenceAuditEnv } from "./presence-audit";
 import { nightWatchTick } from "./night-watch";
 import { jobWatchTick } from "./job-watch";
 import { limitAlertsTick } from "./limit-alerts";
+import { ownerNewsTick } from "./owner-news";
 import { recheckStartTick } from "./recheck-start";
 import { secondLookTick } from "./second-look";
 import { prewarmStartTick } from "./prewarm-start";
@@ -274,6 +275,9 @@ const worker = {
           ["job watch", () => jobWatchTick(env as NightEnv, at, { db: database() })],
           // An alert well before the database reaches a limit that would block it (./limit-alerts.ts).
           ["limit alerts", () => limitAlertsTick(env as NightEnv, at, { db: database() })],
+          // An email when somebody claimed a site, and one in the morning about what people did the day before (./owner-news.ts).
+          // After the removal alerts, so it knows which removals the owner has been told about.
+          ["owner news", () => ownerNewsTick(env as NightEnv, at, { db: database() })],
           // Sites GitHub's machine could not connect to are tried from here before they count as failing (./second-look.ts).
           ["second look", async () => {
             await ensureSchema();

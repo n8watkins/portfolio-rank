@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import sharp from "sharp";
 import { fixture, replay } from "./fixtures/presence-audit/replay.mjs";
 import Anthropic from "@anthropic-ai/sdk";
-import { API_KEY_NAME, AUDIT_MODEL, JUDGE_MAX_MS, MODEL_MAX_OUTPUT, PRICES, PresenceAiError, RETRY_MAX_TOKENS, auditAiFromEnv, callCostUsd, contentBlocks, createAuditAi, usageTotals } from "../lib/presence/audit/ai.mjs";
+import { API_KEY_NAME, AUDIT_MODEL, FALLBACK_MODELS, JUDGE_MAX_MS, MODEL_MAX_OUTPUT, PRICES, PresenceAiError, RETRY_MAX_TOKENS, auditAiFromEnv, callCostUsd, contentBlocks, createAuditAi, usageTotals } from "../lib/presence/audit/ai.mjs";
 import { AUDIT_MAX_USD, countedUsd } from "../lib/presence/audit/budget.mjs";
 import { CRITERIA, SURFACES, aiKeys } from "../lib/presence/audit/criteria.mjs";
 import { applyCritic } from "../lib/presence/audit/critic.mjs";
@@ -58,7 +58,7 @@ test("fail closed: without the key there is no client and no audit", async () =>
   assert.throws(() => auditAiFromEnv({}, { client: fakeSdk([]) }), (e) => e.code === "missing_key");
   // A key makes a client, and making one calls nothing.
   const ai = auditAiFromEnv({ ANTHROPIC_API_KEY: "test-key-never-sent" });
-  assert.equal(ai.model, "claude-fable-5-2");
+  assert.equal(ai.model, "claude-sonnet-5-6");
   assert.deepEqual(ai.calls, []);
 });
 
@@ -71,7 +71,8 @@ test("the client: one structured request to the audit model, streamed, with fall
   assert.deepEqual(answer, { ok: true, note: "fine" });
 
   const { params, options } = sdk.sent[0];
-  assert.equal(params.model, "claude-fable-5-2");
+  assert.equal(params.model, "claude-sonnet-5-6");
+  // The model's own default effort is "medium", so it is always said.
   assert.deepEqual(params.output_config, { effort: "high", format: { type: "json_schema", schema: SCHEMA } });
   assert.deepEqual(params.betas, ["server-side-fallback-2026-07-01"]);
   assert.equal(params.fallbacks, "default");
@@ -87,12 +88,12 @@ test("the client: one structured request to the audit model, streamed, with fall
   assert.deepEqual(content[2].source, { type: "base64", media_type: "image/jpeg", data: Buffer.from(jpg).toString("base64") });
   assert.deepEqual(content[4].source, { type: "url", url: "https://example.org/a.png" });
 
-  // 1000 in at $8 and 500 out at $40 per million = $0.008 + $0.02 = $0.028
+  // 1000 in at $2 and 500 out at $10 per million = $0.002 + $0.005 = $0.007
   const { atMostUsd, ...logged } = ai.calls[0];
-  assert.deepEqual([ai.calls.length, logged], [1, { stage: "site", model: "claude-fable-5-2", servedBy: "claude-fable-5-2", attempt: 1, ms: 4200, inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0, images: 2, usd: 0.028, stopReason: "end_turn", ok: true }]);
-  // The most it could cost: 32,000 out at $40 and again at $50 per million (a second model's answer) = $2.88, and what it reads:
+  assert.deepEqual([ai.calls.length, logged], [1, { stage: "site", model: "claude-sonnet-5-6", servedBy: "claude-sonnet-5-6", attempt: 1, ms: 4200, inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0, images: 2, usd: 0.007, stopReason: "end_turn", ok: true }]);
+  // The most it could cost: 32,000 out at $10 per million, and again (a second model's answer) = $0.64, and what it reads:
   // a small picture, one of unknown size (4,784 tokens) and little text.
-  assert.ok(atMostUsd > 2.88 + 0.018 * 4.784 && atMostUsd < 3.05, `$${atMostUsd}`);
+  assert.ok(atMostUsd > 0.64 + 0.004 * 4.784 && atMostUsd < 0.68, `$${atMostUsd}`);
   assert.deepEqual(contentBlocks([{ type: "text", text: "a" }]), [{ type: "text", text: "a" }]);
 });
 
@@ -103,7 +104,7 @@ test("the client: an answer that is cut off or does not fit is asked for once mo
   assert.deepEqual(await ai.judge(REQ), { ok: true, note: "second time" });
   assert.deepEqual(ai.calls.map((c) => [c.attempt, c.ok, c.stopReason]), [[1, false, "max_tokens"], [2, true, "end_turn"]]);
   assert.match(ai.calls[0].error, /^invalid_answer: The model's answer was cut off before it finished\./);
-  assert.equal(usageTotals(ai.calls).usd, 0.056, "both attempts were billed, and both are counted");
+  assert.equal(usageTotals(ai.calls).usd, 0.014, "both attempts were billed, and both are counted");
 
   // Wrong shape twice: thrown, with the reason, and nothing invented in its place.
   sdk = fakeSdk([message({ ok: "yes", note: "x", extra: 1 })]);
@@ -117,6 +118,34 @@ test("the client: an answer that is cut off or does not fit is asked for once mo
   ai = createAuditAi({ client: sdk, answerRetries: 0 });
   await assert.rejects(ai.judge(REQ), (e) => e.code === "invalid_answer" && /was not JSON/.test(e.message));
   assert.equal(sdk.sent.length, 1);
+});
+
+test("the client: an answer the API gave up on is a failed call, asked for once more and never read", async () => {
+  // The text parses and fits, and still is not the answer: the API says so.
+  const gaveUp = (more = {}) => message({ ok: true, note: "looks fine" }, { stop_reason: "schema_enforcement_failed", ...more });
+  let sdk = fakeSdk([gaveUp(), message({ ok: true, note: "the real one" })]);
+  let ai = createAuditAi({ client: sdk, retryWaitMs: 0 });
+  assert.deepEqual(await ai.judge(REQ), { ok: true, note: "the real one" });
+  assert.deepEqual(ai.calls.map((c) => [c.attempt, c.ok, c.stopReason]), [[1, false, "schema_enforcement_failed"], [2, true, "end_turn"]]);
+  assert.match(ai.calls[0].error, /^invalid_answer: The model could not fit its answer to the schema\./);
+  assert.equal(usageTotals(ai.calls).usd, 0.014, "it was billed all the same");
+  assert.deepEqual(sdk.sent.map((s) => [s.params.max_tokens, s.params.output_config.effort]), [[32_000, "high"], [32_000, "high"]], "it did not run out of room, so it gets the same room again");
+
+  // Twice, also with nothing in it: given up on.
+  sdk = fakeSdk([gaveUp(), gaveUp({ content: [] })]);
+  ai = createAuditAi({ client: sdk, retryWaitMs: 0 });
+  await assert.rejects(ai.judge(REQ), (e) => e instanceof PresenceAiError && e.code === "invalid_answer" && /could not fit its answer to the schema/.test(e.message));
+  assert.equal(sdk.sent.length, 2);
+
+  // Any other way to stop is not an answer either.
+  ai = createAuditAi({ client: fakeSdk([message({ ok: true, note: "" }, { stop_reason: "some_new_reason" })]), answerRetries: 0 });
+  await assert.rejects(ai.judge(REQ), (e) => e.code === "invalid_answer" && /stopped before its answer was finished \(some_new_reason\)/.test(e.message));
+});
+
+test("the client: the answer is the last text, not what a model that declined part way left before it", async () => {
+  const content = [{ type: "text", text: '{"ok": fal' }, { type: "fallback" }, { type: "text", text: '{"ok":true,"note":"whole"}' }];
+  const ai = createAuditAi({ client: fakeSdk([message("", { model: FALLBACK_MODELS[0], content })]), answerRetries: 0 });
+  assert.deepEqual(await ai.judge(REQ), { ok: true, note: "whole" });
 });
 
 test("the client: a cut-off answer is asked for again with more room and less thinking, never the same way", async () => {
@@ -135,20 +164,20 @@ test("the client: a cut-off answer is asked for again with more room and less th
 });
 
 test("the client: the bigger retry keeps to the audit's ceiling and to the time a step has", async () => {
-  // Cut off at 32,000 tokens after 30,000 in: $0.24 + $1.28 = $1.52. The retry could cost $0.24 + 48,000 x $40 per million = $2.16.
+  // Cut off at 32,000 tokens after 30,000 in: $0.06 + $0.32 = $0.38. The retry could cost $0.06 + 48,000 x $10 per million = $0.54.
   const cut = () => message('{"ok": tr', { stop_reason: "max_tokens", usage: { input_tokens: 30_000, output_tokens: 32_000 } });
   const asks = async (roomUsd) => {
     const sdk = fakeSdk([cut(), message({ ok: true, note: "" })]);
     await createAuditAi({ client: sdk, retryWaitMs: 0 }).judge({ ...REQ, roomUsd }).catch((e) => assert.equal(e.code, "invalid_answer"));
     return sdk.sent.length;
   };
-  assert.deepEqual([await asks(3.68), await asks(3.67)], [2, 1], "asked again only when its worst case still fits");
+  assert.deepEqual([await asks(0.93), await asks(0.91)], [2, 1], "asked again only when its worst case still fits");
 
-  // In an audit: the stages before have cost $5, so $3 is left of the $8 and a second try at $1.52 + $2.16 does not fit.
-  assert.equal(AUDIT_MAX_USD, 8);
+  // In an audit: the stages before have cost $1.25, so $0.75 is left of the $2 and a second try at $0.38 + $0.54 does not fit.
+  assert.equal(AUDIT_MAX_USD, 2);
   const sdk = fakeSdk([cut()]);
   const state = createState(NOW);
-  state.calls = [{ stage: "github", model: AUDIT_MODEL, servedBy: AUDIT_MODEL, attempt: 1, ms: 1, inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, images: 0, usd: 5, stopReason: "end_turn", ok: true }];
+  state.calls = [{ stage: "github", model: AUDIT_MODEL, servedBy: AUDIT_MODEL, attempt: 1, ms: 1, inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, images: 0, usd: 1.25, stopReason: "end_turn", ok: true }];
   await runStage({ subject: {}, resume: { text: "Ada Lovelace, engineer." } }, state, "resume", { ai: createAuditAi({ client: sdk, retryWaitMs: 0 }), fetcher: async () => null, now: () => NOW, log: () => {} });
   assert.equal(sdk.sent.length, 1);
 
@@ -163,9 +192,9 @@ test("the client: the bigger retry keeps to the audit's ceiling and to the time 
   const awake = setTimeout(() => {}, 5000);
   await assert.rejects(ai.judge(REQ), (e) => e.code === "unreachable");
   clearTimeout(awake);
-  // It may be billed for all it was allowed to write, so that is what it is counted as: $0.24 + $1.28.
-  assert.equal(ai.calls[0].usd, 1.52);
-  assert.equal(countedUsd(ai.calls), 1.52);
+  // It may be billed for all it was allowed to write, so that is what it is counted as: $0.06 + $0.32.
+  assert.equal(ai.calls[0].usd, 0.38);
+  assert.equal(countedUsd(ai.calls), 0.38);
 });
 
 test("a stage that still fails says plainly what happened, and the log says why without a word of the person's text", async () => {
@@ -219,11 +248,15 @@ test("the client: a refusal is reported, never retried; a fallback's answer is p
   assert.equal(sdk.sent.length, 1, "the same request is not sent again");
   assert.deepEqual([ai.calls[0].ok, ai.calls[0].stopReason], [false, "refusal"]);
 
-  sdk = fakeSdk([message({ ok: true, note: "rescued" }, { model: "claude-opus-5" })]);
-  ai = createAuditAi({ client: sdk });
-  await ai.judge(REQ);
-  // 1000 in at $5 and 500 out at $25 per million = $0.0175
-  assert.deepEqual([ai.calls[0].model, ai.calls[0].servedBy, ai.calls[0].usd], ["claude-fable-5-2", "claude-opus-5", 0.0175]);
+  // Each model the question can be handed to: 1000 in, 500 out and 100k cache reads, which only the older one charges $0.20 a million for.
+  const rescued = async (model) => {
+    const out = createAuditAi({ client: fakeSdk([message({ ok: true, note: "rescued" }, { model, usage: { input_tokens: 1000, output_tokens: 500, cache_read_input_tokens: 100_000 } })]) });
+    await out.judge(REQ);
+    return [out.calls[0].model, out.calls[0].servedBy, out.calls[0].usd];
+  };
+  assert.deepEqual(FALLBACK_MODELS, ["claude-sonnet-5-5", "claude-sonnet-5"]);
+  assert.deepEqual(await rescued("claude-sonnet-5-5"), ["claude-sonnet-5-6", "claude-sonnet-5-5", 0.017]);
+  assert.deepEqual(await rescued("claude-sonnet-5"), ["claude-sonnet-5-6", "claude-sonnet-5", 0.027]);
 
   // Fallbacks can be turned off; then no beta is asked for.
   sdk = fakeSdk([message({ ok: true, note: "" })]);
@@ -231,9 +264,16 @@ test("the client: a refusal is reported, never retried; a fallback's answer is p
   assert.ok(!("betas" in sdk.sent[0].params) && !("fallbacks" in sdk.sent[0].params));
   assert.deepEqual([sdk.sent[0].params.output_config.effort, sdk.sent[0].params.max_tokens], ["xhigh", 9000]);
 
+  // A model without a price is held at the dearest there is, never at nothing.
+  sdk = fakeSdk([message({ ok: true, note: "" }, { model: "some-future-model" })]);
+  ai = createAuditAi({ client: sdk, model: "some-future-model", fallbacks: false });
+  await ai.judge(REQ);
+  assert.equal(ai.calls[0].usd, null);
+  assert.ok(ai.calls[0].atMostUsd > 1.6, "32,000 tokens at $50 a million");
+
   // No money for two answers: the question is asked of the audit's own model alone.
   sdk = fakeSdk([message({ ok: true, note: "" })]);
-  await createAuditAi({ client: sdk }).judge({ ...REQ, roomUsd: 2 });
+  await createAuditAi({ client: sdk }).judge({ ...REQ, roomUsd: 0.5 });
   assert.ok(!("fallbacks" in sdk.sent[0].params));
 
   // An error that is not the API's becomes ours, and is not asked for again.
@@ -245,11 +285,19 @@ test("the client: a refusal is reported, never retried; a fallback's answer is p
 });
 
 test("cost: priced per model, unknown models are unknown, totals add up", () => {
-  assert.deepEqual(PRICES["claude-fable-5-2"], { input: 8, output: 40, cacheRead: 0.2 });
-  assert.equal(callCostUsd("claude-fable-5-2", { inputTokens: 1_000_000, outputTokens: 0 }), 8);
-  assert.equal(callCostUsd("claude-fable-5-2", { inputTokens: 0, outputTokens: 1_000_000 }), 40);
-  // 100k cache reads at $0.20 and 100k cache writes at 1.25 x $8 per million = $0.02 + $1
-  assert.equal(callCostUsd("claude-fable-5-2", { inputTokens: 0, outputTokens: 0, cacheReadTokens: 100_000, cacheWriteTokens: 100_000 }), 1.02);
+  assert.deepEqual(PRICES, {
+    "claude-sonnet-5-6": { input: 2, output: 10, cacheRead: 0.1 },
+    "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1 },
+    "claude-sonnet-5": { input: 2, output: 10, cacheRead: 0.2 },
+  });
+  for (const model of [AUDIT_MODEL, ...FALLBACK_MODELS]) assert.ok(PRICES[model], `${model} has a price: without one every audit looks far too expensive`);
+  const M = 1_000_000;
+  assert.equal(callCostUsd(AUDIT_MODEL, { inputTokens: M, outputTokens: 0 }), 2);
+  assert.equal(callCostUsd(AUDIT_MODEL, { inputTokens: 0, outputTokens: M }), 10);
+  assert.equal(callCostUsd(AUDIT_MODEL, { inputTokens: 0, outputTokens: 0, cacheReadTokens: M }), 0.1);
+  assert.equal(callCostUsd(AUDIT_MODEL, { inputTokens: 0, outputTokens: 0, cacheWriteTokens: M }), 2.5, "a cache write costs 1.25 times the input");
+  // The recorded real audit's tokens.
+  assert.equal(callCostUsd(AUDIT_MODEL, { inputTokens: 75_932, outputTokens: 58_723 }), 0.739094);
   assert.equal(callCostUsd("some-future-model", { inputTokens: 5, outputTokens: 5 }), null);
   const call = (more) => ({ stage: "s", model: "m", servedBy: "m", attempt: 1, ms: 1000, inputTokens: 100, outputTokens: 10, cacheReadTokens: 5, cacheWriteTokens: 0, images: 0, usd: 0.5, stopReason: null, ok: true, ...more });
   assert.deepEqual(usageTotals([call({}), call({ usd: 0.25, ms: 500 })]), { calls: [call({}), call({ usd: 0.25, ms: 500 })], inputTokens: 210, outputTokens: 20, usd: 0.75, ms: 1500 });
