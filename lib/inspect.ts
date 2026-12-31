@@ -1,4 +1,5 @@
 import type { CacheMeta } from "@/lib/cache";
+import { isFreeHost } from "@/lib/free-hosts.mjs";
 import { safeFetch, readCapped } from "@/lib/safefetch";
 import { footerYear } from "@/pipeline/facts.mjs";
 import { openTags, plainTitle, stripTags } from "@/pipeline/page-controls.mjs";
@@ -11,9 +12,6 @@ import { openTags, plainTitle, stripTags } from "@/pipeline/page-controls.mjs";
 
 /** The body cap for the polish check's page fetch. */
 const MAX_HTML_BYTES = 800_000;
-
-const FREE_HOSTS =
-  /\.(vercel\.app|netlify\.app|github\.io|framer\.website|framer\.app|pages\.dev|web\.app|surge\.sh|onrender\.com|herokuapp\.com)$/i;
 
 export type Inspection = CacheMeta & {
   ok: boolean;
@@ -158,7 +156,7 @@ export async function inspectPage(target: string): Promise<Inspection> {
     ok: true,
     finalUrl,
     https: finalUrl.startsWith("https://"),
-    customDomain: !FREE_HOSTS.test(host),
+    customDomain: !isFreeHost(host),
     title: plainTitle(html)?.trim() ?? null,
     description: meta["description"] ?? null,
     ogTitle: meta["og:title"] ?? null,

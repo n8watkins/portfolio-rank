@@ -104,6 +104,7 @@ import {
 } from "./not-working.mjs";
 import { listKey } from "./list-key.mjs";
 import { askSecondLook, secondLooks } from "./second-look.mjs";
+import { FREE_HOSTS, FREE_NAMES } from "../lib/free-hosts.mjs";
 import { isHiddenRow } from "../lib/hidden.mjs";
 import { GRADER_POOL_KEY } from "../lib/grader/report.mjs";
 import { clearPoolStatement } from "../lib/games/pool.mjs";
@@ -139,17 +140,11 @@ export const MAX_FAIL_SHARE = 0.3;
 // Fewer visible characters than this is a blank page (same as capture.mjs).
 export const BLANK_TEXT = 30;
 
-// Hosting platforms where each subdomain belongs to a different person, and
-// two-level country suffixes: both count as public suffixes.
+// Hosts and free names where each subdomain belongs to a different person
+// (lib/free-hosts.mjs), and two-level country suffixes: both count as public
+// suffixes.
 const SHARED_SUFFIXES = [
-  "vercel.app", "netlify.app", "github.io", "gitlab.io", "pages.dev",
-  "workers.dev", "web.app", "firebaseapp.com", "framer.website", "framer.app",
-  "framer.ai", "onrender.com", "herokuapp.com", "surge.sh", "glitch.me",
-  "repl.co", "replit.app", "railway.app", "up.railway.app", "fly.dev",
-  "azurewebsites.net", "azurestaticapps.net", "amplifyapp.com", "webflow.io",
-  "wixsite.com", "carrd.co", "notion.site", "super.site", "is-a.dev",
-  "js.org", "bitbucket.io", "readthedocs.io", "blogspot.com", "wordpress.com",
-  "streamlit.app",
+  ...FREE_HOSTS, ...FREE_NAMES,
   "co.uk", "org.uk", "ac.uk", "com.au", "net.au", "org.au", "co.nz", "co.in",
   "co.jp", "co.kr", "com.br", "com.mx", "com.ar", "com.tr", "com.cn", "com.ng",
   "com.pk", "com.bd", "com.sg", "com.my", "com.ph", "co.za", "co.id", "com.vn",

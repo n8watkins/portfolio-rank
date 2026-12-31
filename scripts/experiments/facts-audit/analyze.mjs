@@ -18,6 +18,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import * as now from "../../../pipeline/facts.mjs";
+import { isFreeHost } from "../../../lib/free-hosts.mjs";
 
 // main before this work (2026-11-21): the facts and signals code the audit measured as "before".
 const BASELINE_COMMIT = "5900b53df688073b717b5cfa792dc176f41db525";
@@ -135,7 +136,7 @@ function broadTruth(probe, site, finalUrl) {
     contact: ev.contact.length > 0,
     project_links: ev.project_links.length > 0,
     footer_year: footer,
-    own_domain: Boolean(self) && !now.FREE_HOSTS.test(`.${self}`),
+    own_domain: Boolean(self) && !isFreeHost(self),
     sections: navs.size > 0,
     projects: ev.projects.length > 0,
     about: ev.about.length > 0,
