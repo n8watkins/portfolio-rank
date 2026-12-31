@@ -5,6 +5,8 @@ import { ChevronDown } from "lucide-react";
 import { signOut } from "next-auth/react";
 import { useSignIn } from "@/components/SignInModal";
 import { SHELL_SIGN_IN } from "@/components/shell/AccountMenu";
+import { DELETE_WORDS, deleteOutcome } from "@/lib/account-delete.mjs";
+import type { DeleteOutcome } from "@/lib/account-delete.mjs";
 import { useStoredFlag } from "@/lib/client-state";
 import { ROUTES } from "@/lib/nav";
 import { useClientSession } from "@/lib/session-client";
@@ -36,22 +38,33 @@ const TICKS = { key: "presence:ticks", what: "Fixes ticked as done", why: "Your 
 /**
  * Delete my account: type the GitHub username (or, for an email account,
  * the address), then everything stored about the account is deleted at once
- * (DELETE /api/account) and you are signed out.
+ * (DELETE /api/account) and you are signed out. When a step fails it says
+ * which one, and what is left to do (lib/account-delete.mjs).
  */
 function DeleteAccount({ login, profile }: { login: string; profile: boolean }) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
-  const [state, setState] = useState<"idle" | "busy" | "error">("idle");
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<DeleteOutcome | null>(null);
   const ok = typed.trim().replace(/^@/, "").toLowerCase() === login.toLowerCase();
+  // The account is gone and only the sign-out is left: asking again ends its sessions.
+  const stillIn = outcome === "still-in";
   const del = async () => {
-    setState("busy");
-    try {
-      const res = await fetch("/api/account", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: typed }) });
-      if (!res.ok) throw new Error(String(res.status));
-      await signOut({ callbackUrl: "/?account=deleted" });
-    } catch {
-      setState("error");
+    setBusy(true);
+    const answer = await fetch("/api/account", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: typed }) })
+      .then(async (res) => ({ status: res.status, body: await res.json().catch(() => null) }))
+      .catch(() => null);
+    let next = deleteOutcome(answer, outcome);
+    if (next === "done") {
+      try {
+        // Leaves this page, so the button stays busy.
+        return await signOut({ callbackUrl: "/?account=deleted" });
+      } catch {
+        next = "still-in";
+      }
     }
+    setOutcome(next);
+    setBusy(false);
   };
   return (
     <div className="p-4 sm:p-5">
@@ -70,36 +83,46 @@ function DeleteAccount({ login, profile }: { login: string; profile: boolean }) 
       </div>
       {open && (
         <form
-          className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end"
+          className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end"
           onSubmit={(e) => {
             e.preventDefault();
-            if (ok) void del();
+            if (ok && !busy) void del();
           }}
         >
-          <label className="min-w-0 flex-1 text-sm">
-            <span className="block text-mute">
-              Type <strong className="text-ink">{login}</strong> to confirm
-            </span>
-            <input
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              autoFocus
-              autoComplete="off"
-              spellCheck={false}
-              className="mt-1 h-10 w-full rounded-lg border border-edge bg-bg px-3 text-sm outline-none focus:border-accent"
-            />
-          </label>
+          {!stillIn && (
+            <label className="min-w-0 flex-1 text-sm">
+              <span className="block text-mute">
+                Type <strong className="text-ink">{login}</strong> to confirm
+              </span>
+              <input
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                autoFocus
+                autoComplete="off"
+                spellCheck={false}
+                className="mt-1 h-10 w-full rounded-lg border border-edge bg-bg px-3 text-sm outline-none focus:border-accent"
+              />
+            </label>
+          )}
           <div className="flex gap-2">
-            <button type="submit" disabled={!ok || state === "busy"} className="inline-flex h-10 items-center rounded-lg bg-down px-3.5 text-sm font-semibold text-white disabled:opacity-50">
-              {state === "busy" ? "Deleting..." : "Delete my account"}
-            </button>
-            <button type="button" onClick={() => setOpen(false)} className={smallBtn}>
-              Cancel
-            </button>
+            {stillIn ? (
+              <button type="submit" disabled={busy} className={`${smallBtn} disabled:opacity-50`}>
+                {busy ? "Signing out..." : "Sign out now"}
+              </button>
+            ) : (
+              <>
+                <button type="submit" disabled={!ok || busy} className="inline-flex h-10 items-center rounded-lg bg-down px-3.5 text-sm font-semibold text-white disabled:opacity-50">
+                  {busy ? "Deleting..." : "Delete my account"}
+                </button>
+                <button type="button" onClick={() => setOpen(false)} className={smallBtn}>
+                  Cancel
+                </button>
+              </>
+            )}
           </div>
-          {state === "error" && (
+          {outcome && outcome !== "done" && !busy && (
             <p role="alert" className="text-sm text-down sm:basis-full">
-              That didn&apos;t work. Nothing was deleted; try again.
+              {DELETE_WORDS[outcome]}
             </p>
           )}
         </form>

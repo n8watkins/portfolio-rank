@@ -129,7 +129,7 @@ function fakeStage({ log = [], failOn = null, throwOn = null } = {}) {
       state.surfaces[stage] = { id: stage, status: "read", source: stage, summary: `${stage} read.`, checks, findings: [], facts: stage === "github" ? { avatarUrl: "https://avatars.githubusercontent.com/u/101?v=4" } : {}, corpus: [], imageIds: [], caveats: [] };
       emit({ kind: "surface_done", score: 100, log: `${stage}: 100 of 100` });
     }
-    state.calls.push({ stage, model: "claude-fable-5-2", servedBy: "claude-fable-5-2", attempt: 1, images: 0, inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0, ms: 1200, usd: 0.01 });
+    state.calls.push({ stage, model: "claude-sonnet-5-6", servedBy: "claude-sonnet-5-6", attempt: 1, images: 0, inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0, ms: 1200, usd: 0.01 });
     state.done.push(stage);
     return state;
   };
@@ -151,7 +151,7 @@ function context({ db, store, clock, runStage, startCapture, deps }) {
 }
 
 /** One logged model call. */
-const call = (usd, extra = {}) => ({ stage: "site", model: "claude-fable-5-2", servedBy: "claude-fable-5-2", attempt: 1, images: 0, inputTokens: 100, outputTokens: 50, cacheReadTokens: 0, cacheWriteTokens: 0, ms: 1, usd, ok: true, stopReason: "end_turn", ...extra });
+const call = (usd, extra = {}) => ({ stage: "site", model: "claude-sonnet-5-6", servedBy: "claude-sonnet-5-6", attempt: 1, images: 0, inputTokens: 100, outputTokens: 50, cacheReadTokens: 0, cacheWriteTokens: 0, ms: 1, usd, ok: true, stopReason: "end_turn", ...extra });
 
 /** Writes down what an audit's model calls cost (what they may cost is tests/presence-audit-spend.test.mjs). */
 const spend = (db, id, usd) => spendGate(db, id).settle(0, usd);
@@ -399,8 +399,8 @@ test("a failed audit that asked the model keeps its count, also when the runner 
   // The stage asks the model, then breaks, three times over.
   const first = await start(db);
   const judge = async ({ spend: gate }) => {
-    assert.equal(await gate.hold(1.3), "held");
-    await gate.settle(1.3, 0.4);
+    assert.equal(await gate.hold(0.4), "held");
+    await gate.settle(0.4, 0.1);
   };
   const deps = () => ({ ai: { model: "m", calls: [], judge }, fetcher: async () => null });
   const runStage = async (_input, _state, stage, { ai }) => {
@@ -410,7 +410,7 @@ test("a failed audit that asked the model keeps its count, also when the runner 
   const out = await runToEnd(context({ db, store, clock, deps, runStage }), first.id, { sleep: async () => {} });
   assert.equal(out.status, "failed");
   assert.equal((await getAuditLight(db, first.id)).error, `${RUNNER_ERROR} ${COUNTED}`);
-  assert.equal(Math.round((await spentOn(db, first.id)) * 100), 120, "every try's bill is written down");
+  assert.equal(Math.round((await spentOn(db, first.id)) * 100), 30, "every try's bill is written down");
   assert.equal(await startedToday(db, ME, { now: T0 }), 1);
   assert.equal((await spendToday(db, { now: T0 })).audits, 1);
   // The runner is gone in the middle of a stage: what it spent is unknown, so it is not free.

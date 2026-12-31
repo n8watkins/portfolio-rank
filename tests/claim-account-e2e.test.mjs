@@ -225,6 +225,101 @@ test("deleting an account from Settings signs it out and takes the GitHub name o
   await context.close();
 });
 
+test("when a step of deleting an account fails, Settings says what is true: nothing deleted, not sure, or deleted but still signed in", { skip }, async (t) => {
+  // The database refuses one write of one account, as it does when it is out of reach.
+  const refusing = async (name, before, when) => {
+    await db.execute(`CREATE TRIGGER ${name} BEFORE ${before} WHEN ${when} BEGIN SELECT RAISE(ABORT, 'refused by the test'); END`);
+    const allow = () => db.execute(`DROP TRIGGER IF EXISTS ${name}`);
+    t.after(allow);
+    return allow;
+  };
+  const claims = async (id) => Number((await db.execute({ sql: "SELECT COUNT(*) AS n FROM claims WHERE owner = ?", args: [`gh:${id}`] })).rows[0].n);
+  /** An account with a claim, on Settings, about to press the button. */
+  const about = async (id, login) => {
+    await openClaim(db, { url: `https://claim-account-e2e-${login}.dev`, owner: `gh:${id}`, login, token: `tok_${id}_aaaaaaaaaaaaaaaa`, now: new Date() });
+    const { context, page } = await windowOf(390, await sessionCookie({ id, login }));
+    await page.goto(`${BASE}/settings`, { waitUntil: "load" });
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByLabel(/to confirm/).fill(login);
+    return {
+      context,
+      page,
+      press: (name = "Delete my account") => page.getByRole("button", { name, exact: true }).click(),
+      says: async (words) => {
+        await page.getByRole("alert").filter({ hasText: words }).waitFor({ timeout: 20000 });
+        await fits(page, 390, `delete-${login}`);
+      },
+      leaves: async () => {
+        await page.waitForURL(`${BASE}/?account=deleted`, { timeout: 20000 });
+        assert.equal((await context.cookies()).some((c) => c.name === "authjs.session-token"), false, `${login}: signed out`);
+        await context.close();
+      },
+    };
+  };
+  const NOTHING = "That didn't work. Nothing was deleted; try again.";
+  const UNSURE = "Something went wrong, and it's not clear whether your account was deleted. Try again; doing it twice does no harm.";
+  const STILL_IN = "Your account was deleted, but signing you out didn't work. Try again.";
+  const ENDED = "You've been signed out, so this couldn't run. Sign in again to see whether your data is still there.";
+
+  // Turned away before anything ran.
+  const kept = await about(8832, "del-kept");
+  await kept.page.route("**/api/account", (route) => route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "bad_origin" }) }));
+  await kept.press();
+  await kept.says(NOTHING);
+  assert.equal(await claims(8832), 1);
+  await kept.page.unroute("**/api/account");
+  await kept.press();
+  await kept.leaves();
+  assert.equal(await claims(8832), 0);
+
+  // The deletion itself failed: the route cannot promise which way it went.
+  const allowDelete = await refusing("e2e_refuse_delete", "DELETE ON claims", "OLD.owner = 'gh:8833'");
+  const unsure = await about(8833, "del-unsure");
+  await unsure.press();
+  await unsure.says(UNSURE);
+  await allowDelete();
+  await unsure.press();
+  await unsure.leaves();
+  assert.equal(await claims(8833), 0);
+
+  // Deleted, and then the sessions could not be ended.
+  const allowSignOut = await refusing("e2e_refuse_revoke", "INSERT ON session_revocations", "NEW.rater_id = 'gh:8834'");
+  const stillIn = await about(8834, "del-still-in");
+  await stillIn.press();
+  await stillIn.says(STILL_IN);
+  assert.equal(await claims(8834), 0, "it was deleted");
+  assert.equal(await stillIn.page.getByText("Nothing was deleted").count(), 0);
+  await stillIn.press("Sign out now");
+  await stillIn.says(STILL_IN);
+  await allowSignOut();
+  await stillIn.press("Sign out now");
+  await stillIn.leaves();
+
+  // Deleted and every session ended, but this browser could not reach the sign-out.
+  const offline = await about(8835, "del-offline");
+  await offline.page.route("**/api/auth/signout", (route) => route.abort());
+  await offline.press();
+  await offline.says(STILL_IN);
+  assert.equal(await claims(8835), 0);
+  await offline.page.unroute("**/api/auth/signout");
+  await offline.press("Sign out now");
+  await offline.leaves();
+
+  // Deleted, but the answer never arrived: a second press finds the session ended.
+  const lost = await about(8836, "del-lost");
+  await lost.page.route("**/api/account", async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await lost.press();
+  await lost.says(UNSURE);
+  assert.equal(await claims(8836), 0);
+  await lost.page.unroute("**/api/account");
+  await lost.press();
+  await lost.says(ENDED);
+  await lost.context.close();
+});
+
 test("Sign out everywhere ends this browser's session and the other one's", { skip }, async () => {
   const account = { id: 8841, login: "two-devices" };
   const here = await windowOf(1280, await sessionCookie(account));
