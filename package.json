@@ -21,22 +21,22 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.23.0",
+    "@anthropic-ai/sdk": "1.25.0",
     "@libsql/client": "^0.18.0",
-    "@sentry/browser": "11.28.0",
-    "@sentry/cloudflare": "11.28.0",
-    "@sentry/core": "11.28.0",
+    "@sentry/browser": "11.29.0",
+    "@sentry/cloudflare": "11.29.0",
+    "@sentry/core": "11.29.0",
     "jpeg-js": "0.4.4",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.96.0",
     "next": "^16.5.3",
     "next-auth": "^5.0.0-beta.32",
-    "openskill": "5.0.1",
+    "openskill": "5.2.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "unpdf": "3.1.0"
   },
   "devDependencies": {
-    "@aws-sdk/client-s3": "^3.1194.0",
+    "@aws-sdk/client-s3": "^3.1197.0",
     "@opennextjs/cloudflare": "1.21.2",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.12",
@@ -52,7 +52,7 @@
     "tailwindcss": "^4.1.8",
     "typescript": "^7.1.2",
     "undici": "8.14.1",
-    "wrangler": "4.176.0"
+    "wrangler": "4.177.0"
   },
   "overrides": {
     "postcss": "^8.5.32",
