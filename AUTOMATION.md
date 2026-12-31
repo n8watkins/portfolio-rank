@@ -67,15 +67,15 @@ PortfolioRank runs its own cleanup instead of relying on the community list bein
   A row whose site is listed under another address (see Respelled sites) is never purged, and neither is any other delisted row (one the community list dropped before 2026-11-22): it is kept and counted in the run summary, so a community list removal can never delete a site.
   Votes and ratings stay: the vote log is the source of truth for ELO, and the leaderboard only shows roster URLs, so rankings stay consistent.
   The same script handles the pictures of sites hidden in the temporary pool for 30 days (`pipeline/hidden-pictures.mjs`, the owner's rule of 2026-12-23).
-  **Deleting them is off, in code** (`DELETE_HIDDEN_PICTURES`): the run lists the sites and file counts and changes nothing.
-  The rules it follows once on are in `docs/HOW-IT-RUNS.md`, "A site stops working", step 4.
+  Deleting them is on, in code (`DELETE_HIDDEN_PICTURES`), since the owner approved the first list on 2026-12-30; with `--dry-run` the run only lists the sites and file counts.
+  The rules it follows are in `docs/HOW-IT-RUNS.md`, "A site stops working", step 4.
 - **Health check** (`pipeline/health.mjs`, every night since 2026-11-16, weekly before): every listed site is checked for loading, parking, blank pages and duplicates, with one plain request per site (the browser only for unclear answers).
   Every failed check takes the one ladder below (the temporary pool), whatever its kind: the site does not answer (paused hosting, a deleted deployment, a dead domain, a refused connection, an HTTP error), or it answers with the wrong thing (parked or for sale, blank, a redirect to a social profile, a blocked capture of a site never captured), or it duplicates another entry; a pass resets to `live`.
   No failed check ever writes a row to the owner's review queue (owner, 2026-11-23: "if something is failing a health check, it doesn't go to review by me").
   Parked includes a home page that is only a redirect made on load (a script whose whole body sets the location, or a meta refresh of at most 5 seconds; at most 8 KB with no text of its own) to a parking service, or to a page on the same domain that is a parking page, such as GoDaddy's `/lander`: the check follows that one redirect with one plain request on the same domain, and the capture judges the page its browser ends on by the same rule (`pipeline/gate.mjs` `parkedPage`).
   Only positive evidence says parked (a parking service's address, a parking phrase on a short page, a parking service's own lander code); a path, a short page, or a page that could not be read is left to the browser.
   The plain request sends a current Chrome User-Agent (worked out from the date) with Accept and Accept-Language; the browser's second opinion sends its own engine's version.
-  Inconclusive results leave the state alone: a bot wall (403/429, or a page the capture's own rule calls a bot check), and anything that says nothing about the site, after a retry and the browser (a timeout, a dropped connection, a temporary DNS failure, a browser or check that crashed).
+  Inconclusive results leave the state alone: a bot wall (403/429, or a page the capture's own rule calls a bot check), and anything that says nothing about the site, after a retry and the browser (a timeout, a page that loads more than 20 times in the browser, a dropped connection, a temporary DNS failure, a browser or check that crashed).
   A connection that never opens is not proof either, since it can be the path from GitHub's network (32 sites on 2026-12-21, nearly all of them working): the check asks for a try from Cloudflare ([pipeline/second-look.mjs](pipeline/second-look.mjs), the hourly `second look` task), and the site counts as failing only when Cloudflare got nothing from it either in the last 30 hours.
   A definite answer from either opinion (refused, an HTTP error) still counts as a failure, unless the site answers at its own address written another way: when the listed address fails and the address the site ended at on an earlier good read (`final_url`, else the capture's `facts.final_url`) is the same page written another way (only the scheme or a leading www differs; the same path), that address is checked too, and if it passes the site passes, nothing is counted and `health_marks.answers_at` records where it answers ("listed address unreliable" on `/admin/health-pool`; `sameSiteAddress`); while it is set, the profile's Visit link opens that working address (`lib/visit-address.mjs`). Never another host or another page: a host is a move. The case: http://gianlucafiore.it has a stale server among its DNS answers while https://www.gianlucafiore.it serves the site. Only a passing read writes `final_url`.
   A bot wall alone never counts: a site whose capture met a bot wall is never failed for the wall, and a pass of it while it is not failing changes nothing (it stays hidden until a capture gets through).
@@ -247,6 +247,8 @@ The rule and its numbers live in one place, [lib/freshness.mjs](lib/freshness.mj
 
 A nightly re-capture that fails keeps the good stored capture and waits out a growing backoff (`refresh_failures`) before it is tried again, unless the admin or the owner asks again after that failure.
 
+The free checks, the share card and the polish check read at most 1.5 MB, 800 KB and 800 KB of a page, and each part of what they read is read once ([pipeline/page-controls.mjs](pipeline/page-controls.mjs), [lib/freshness.mjs](lib/freshness.mjs)).
+
 The state is `site_freshness`: per address `forced_at`.
 Its other columns (`hash`, `checked_at`, `attempted_at`, `changed_at` and the rest) held the removed fingerprints: nothing writes or reads them any more, and their rows stay.
 An old row's `changed_at` never makes anything due.
@@ -321,7 +323,7 @@ Every request in `gemini_requests` names the site it was for (`item`) where the 
 
 ### Owner alerts
 
-After every run, [pipeline/alerts.mjs](pipeline/alerts.mjs) checks: the quota used up before the run, a stage stopped by the circuit breaker, parked items, and traction (people's grade requests or human votes in a day past `ALERT_TRACTION`, default 50 and 300).
+After every run, [pipeline/alerts.mjs](pipeline/alerts.mjs) checks: the quota used up before the run, a stage stopped by the circuit breaker, and parked items.
 A condition that holds sends one email a day, every day, until it clears; the state is the `owner_alerts` table.
 They go through Cloudflare Email Service and the shared email gate ("Grade my portfolio (retired)", Email) to `OWNER_EMAIL`, the owner's verified address, which is free and doesn't count against the monthly sends.
 Until `OWNER_EMAIL` is set the sender is off: alerts are recorded, logged and shown in the admin view, and none is marked sent; a send the gate refuses or the provider fails stays unsent and is tried on the next run.
@@ -344,6 +346,21 @@ The same hourly task emails them, and the night's own reconcile leaves them alon
 The database's limits are watched by `limit alerts` ([worker/limit-alerts.ts](worker/limit-alerts.ts)) from the daily snapshot that `/admin/limits` shows: once a week from half of a Turso limit, once a day from 80% or when the month is on pace to pass it, and an alert when the measuring stops for 3 days.
 
 These alerts set `everyDays`: the same one is not emailed again until that many days later, from noon Pacific, so a failure at 22:15 does not arrive a second time after midnight.
+
+What people do is told by `owner news` ([worker/owner-news.ts](worker/owner-news.ts), [pipeline/owner-news.mjs](pipeline/owner-news.mjs)), on the same hourly cron, through the same sender and caps.
+It is not a condition that repeats, so it does not use `owner_alerts`; it replaced the old alert for a day with very many votes.
+
+- **A claim**: one email at the next hourly run after somebody proves a site is theirs, or sends a claim to the owner's review.
+  Each claim is told once, however often it is proven again or reviewed later.
+- **The day**: one email from 08:00 Pacific about the day before, with sites added through `/add`, votes and how many people cast them, claims, claims started and not proven, newsletter sign-ups, problem reports and removal requests.
+  A day when nothing happened sends nothing, and claims and removals the owner already had an email about are counted but are no reason to send it.
+- **Who is left out**: for votes and adds the measurement events decide (`traffic` is `human`), so bots, the admin's account and the site's own checks are out, and with `EVENTS_ENABLED` false neither is told.
+  Claims, removals, reports and sign-ups have no such mark: the admin's own are left out by `ADMIN_GITHUB_ID`, and `OWNER_EMAIL` for the newsletter.
+  What the owner does signed out counts as a visitor's, except votes he later folds into his account by signing in.
+- **Once, and never lost**: the `owner_news` table keeps how far each email has covered, and that mark moves only after the email went out.
+  A failed send is tried again hourly, after three tries every four hours, and days that could not be sent go out together in one email.
+  Only one run at a time may send, so overlapping runs do not send twice.
+  The one exception is a database that cannot be written right after an email went out: that email comes once more.
 
 ### What stays on GitHub Actions, and why
 

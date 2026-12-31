@@ -1,7 +1,7 @@
 import type { CacheMeta } from "@/lib/cache";
 import { safeFetch, readCapped } from "@/lib/safefetch";
 import { footerYear } from "@/pipeline/facts.mjs";
-import { stripTags } from "@/pipeline/page-controls.mjs";
+import { openTags, plainTitle, stripTags } from "@/pipeline/page-controls.mjs";
 
 // The polish check (cache inspect:<url>): one fetch of the home page for its
 // share card, search description, HTTPS and own domain, favicon, resume,
@@ -66,9 +66,10 @@ function scrapeX(html: string): string | null {
 
 function parseMetaTags(html: string): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const tag of html.match(/<meta\s[^>]*>/gi) ?? []) {
+  for (const tag of openTags(html, /<meta\s/gi)) {
     const attrs: Record<string, string> = {};
-    for (const m of tag.matchAll(/([\w:-]+)\s*=\s*["']([^"']*)["']/g)) {
+    // A name is read from its first letter on.
+    for (const m of tag.matchAll(/(?<![\w:-])([\w:-]+)\s*=\s*["']([^"']*)["']/g)) {
       attrs[m[1].toLowerCase()] = m[2];
     }
     const key = attrs.property ?? attrs.name;
@@ -77,6 +78,22 @@ function parseMetaTags(html: string): Record<string, string> {
     }
   }
   return out;
+}
+
+/** Whether a <link> names an icon, as /<link\s[^>]*rel=["'][^"']*icon[^"']*["']/i read it, in one pass. */
+function linksIcon(html: string): boolean {
+  let inLink = false;
+  for (const m of html.matchAll(/<link\s|>|rel=["'](?=([^"']*)["'])/gi)) {
+    if (m[1] === undefined) inLink = m[0] !== ">";
+    else if (inLink && /icon/i.test(m[1])) return true;
+  }
+  return false;
+}
+
+/** Whether an address names a resume, as /href=["'][^"']*(resume|\bcv\b)[^"']*["']/i read it, in one pass. */
+function linksResume(html: string): boolean {
+  for (const m of html.matchAll(/href=["'](?=([^"']*)["'])/gi)) if (/resume|\bcv\b/i.test(m[1])) return true;
+  return false;
 }
 
 export async function inspectPage(target: string): Promise<Inspection> {
@@ -104,7 +121,7 @@ export async function inspectPage(target: string): Promise<Inspection> {
     );
   }
 
-  let favicon = /<link\s[^>]*rel=["'][^"']*icon[^"']*["']/i.test(html);
+  let favicon = linksIcon(html);
   if (!favicon) {
     const ico = await safeFetch(new URL("/favicon.ico", finalUrl).href, {
       method: "HEAD",
@@ -142,7 +159,7 @@ export async function inspectPage(target: string): Promise<Inspection> {
     finalUrl,
     https: finalUrl.startsWith("https://"),
     customDomain: !FREE_HOSTS.test(host),
-    title: html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1]?.trim() ?? null,
+    title: plainTitle(html)?.trim() ?? null,
     description: meta["description"] ?? null,
     ogTitle: meta["og:title"] ?? null,
     ogDescription: meta["og:description"] ?? null,
@@ -153,7 +170,7 @@ export async function inspectPage(target: string): Promise<Inspection> {
     linkedinUrl,
     xUrl,
     hasGithubLink: Boolean(githubUrl),
-    hasResume: /href=["'][^"']*(resume|\bcv\b)[^"']*["']/i.test(html),
+    hasResume: linksResume(html),
     hasContact:
       /mailto:|href=["'][^"']*contact|<form/i.test(html) ||
       /linkedin\.com\/in\//i.test(html),

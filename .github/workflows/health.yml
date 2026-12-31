@@ -16,8 +16,8 @@ name: Nightly health check + cleanup
 #      one bot pull request that auto-merges, same flow as the daily upstream
 #      sync (data-refresh.yml keeps the two from blocking each other)
 #   4. delete the screenshots and rows of sites we removed 30+ days ago (votes
-#      are kept), list the pictures of sites hidden for 30+ days (deleting them
-#      is off, pipeline/hidden-pictures.mjs), delete replaced picture versions
+#      are kept), delete the pictures of sites hidden for 30+ days (the row
+#      stays, pipeline/hidden-pictures.mjs), delete replaced picture versions
 #      older than 14 days, then count the stored picture sets no row uses (a
 #      report, no deletes)
 # See pipeline/health.mjs and AUTOMATION.md.
@@ -219,7 +219,7 @@ jobs:
       # Runs even when there was nothing to exclude; screenshots and rows of
       # sites we removed 30+ days ago go (a site only the community list dropped
       # keeps both), votes and ratings stay. Pictures of sites hidden for 30+
-      # days are only listed (pipeline/hidden-pictures.mjs).
+      # days go too, and their rows stay (pipeline/hidden-pictures.mjs).
       - name: Purge rows delisted for 30+ days
         run: node pipeline/purge-delisted.mjs
 

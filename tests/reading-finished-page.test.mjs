@@ -51,6 +51,13 @@ const pages = {
   "/michaell": swapIn(MICHAELL, PRESS_WATCH),
   "/still": `<html><head><title>Jane Doe</title></head><body><h1>Jane Doe</h1><p>${"I build payment systems and developer tools that stay up at three in the morning. ".repeat(8)}</p></body></html>`,
 };
+pages["/again"] = swapIn(pages["/still"], "location.reload();");
+pages["/in-place"] = swapIn(
+  pages["/still"].replace("</body>", `${'<iframe src="/still"></iframe>'.repeat(5)}</body>`),
+  `for (let i = 0; i < 10; i++) { history.replaceState(null, "", "/in-place?" + i); location.hash = "part-" + i; }`
+);
+/** How often each page was asked for. */
+const asked = {};
 let server;
 let base;
 let renderer;
@@ -58,11 +65,12 @@ let renderer;
 // add the time a busy machine takes to do everything else.
 let waited = 0;
 before(async () => {
-  server = http.createServer((req, res) =>
+  server = http.createServer((req, res) => {
+    asked[req.url] = (asked[req.url] ?? 0) + 1;
     res
       .writeHead(200, { "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'" })
-      .end(pages[req.url] ?? "")
-  );
+      .end(pages[req.url] ?? "");
+  });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${server.address().port}`;
   const launch = async () => {
@@ -122,6 +130,20 @@ test("a page that has its text and holds still is read after the usual quiet tim
   assert.match(page.text, /payment systems/);
   // The quiet time and a sample or two, never the 10 s limit.
   assert.ok(waited > 0 && waited <= 4000, `${waited} ms of waiting`);
+});
+
+test("a page may load as often as the limit says; the frames in it and an address changed in place are no loads", async () => {
+  const few = createRenderer({ maxLoads: 3, timeoutMs: 6000 });
+  try {
+    await assert.rejects(few.render(`${base}/again`), { name: "PageLoadsError", message: "the page loaded more than 3 times" });
+    assert.ok(asked["/again"] < 10, `loaded ${asked["/again"]} times`);
+    const page = await few.render(`${base}/in-place`);
+    assert.deepEqual([page.status, page.finalUrl, page.title], [200, `${base}/in-place?9#part-9`, "Jane Doe"]);
+    assert.match(page.text, /payment systems/);
+    assert.equal(asked["/in-place"], 1);
+  } finally {
+    await few.close();
+  }
 });
 
 /** A fake page whose text length follows `lengths`, one value per sample; it records what each sample ran. */

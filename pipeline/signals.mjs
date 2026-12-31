@@ -5,7 +5,7 @@
 // can confirm or clear it. The signals are stored per site
 // (portfolios.signals) for the transparent rubric later.
 
-import { CONTACT_WORDS, LABEL_MAX, decodeEntities, firstTitle, isGithubProfile, isResumeLabel, scanPage } from "./page-controls.mjs";
+import { CONTACT_WORDS, LABEL_MAX, decodeEntities, firstTitle, isGithubProfile, isResumeLabel, openTags, scanPage } from "./page-controls.mjs";
 
 // At or below this many signals a page needs review.
 export const NEEDS_REVIEW_MAX = 1;
@@ -86,7 +86,7 @@ export function statedRole(title, description = "") {
 
 /** The content of the page's <meta name="description">, or "". */
 export function metaDescription(html) {
-  for (const tag of String(html ?? "").slice(0, 200000).match(/<meta\b[^>]*>/gi) ?? []) {
+  for (const tag of openTags(String(html ?? "").slice(0, 200000), /<meta\b/gi)) {
     if (!/\bname\s*=\s*["']?description\b/i.test(tag)) continue;
     return tag.match(/\bcontent\s*=\s*"([^"]*)"/i)?.[1] ?? tag.match(/\bcontent\s*=\s*'([^']*)'/i)?.[1] ?? "";
   }

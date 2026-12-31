@@ -122,7 +122,9 @@ Each task runs on its own, so one that fails is reported to Sentry and the rest 
    Running; the three after it start with the next release, and have nothing to do while the presence profile is off.
 6. **Night watch** (`night watch`, `worker/night-watch.ts`): an alert when last night's run never started, or started and died.
    Right after it, `job watch` (`worker/job-watch.ts`) emails you when a scheduled GitHub job failed or never ran, and what the nightly health check needs you for, and `limit alerts` (`worker/limit-alerts.ts`) warns well before the database reaches a Turso limit.
-   Running; the two after it start with the next release.
+   After them, `owner news` (`worker/owner-news.ts`, `pipeline/owner-news.mjs`) emails you when somebody claimed a site, and from 08:00 Pacific once about what people did the day before.
+   A day when nothing happened sends nothing, and your own actions, bots and the site's own checks are left out.
+   Running; the three after it start with the next release.
 7. **Second look** (`second look`, `worker/second-look.ts`, `pipeline/second-look.mjs`): tries, from Cloudflare, the sites GitHub's machine could not connect to, so a site is hidden only when neither network can reach it.
    It does nothing when no check asked.
    Running.
@@ -381,15 +383,15 @@ Nothing at any step writes a row to your review page.
 4. **Keep re-checking** (hourly, when due): daily for the first 7 days, weekly to day 30, then monthly.
    Every night one plain request also goes to each hidden site; if it answers with words, its full re-check comes within the hour.
    A check that passes brings the site straight back, exactly as it was, tier included.
-   **Day 30 hidden: its pictures (deleting is OFF, in code).**
+   **Day 30 hidden: its pictures are deleted.**
    Your rule (2026-12-23): a site that stays hidden keeps its pictures for 30 days, then all of them are deleted; its address, name, reason, dates, grade, votes and ratings stay, and the checks go on to day 90.
-   From the next release on, the nightly job (`health.yml`, `pipeline/purge-delisted.mjs`, which calls `pipeline/hidden-pictures.mjs`) only prints the sites that are due and how many files each has, in its run summary.
-   It deletes nothing until you approve that list and a pull request sets `DELETE_HIDDEN_PICTURES` to `true` in `pipeline/hidden-pictures.mjs`; no setting or variable can turn it on.
-   Once it is on:
+   The nightly job does it (`health.yml`, `pipeline/purge-delisted.mjs`, which calls `pipeline/hidden-pictures.mjs`), from the first release after v0.36.2 on, and names each site and its number of files in its run summary.
+   You approved the first list, 14 sites, on 2026-12-30.
+   The switch is `DELETE_HIDDEN_PICTURES` in `pipeline/hidden-pictures.mjs`; only a pull request can change it, no setting or variable.
+   How it works:
    - The 30 days count from the day the site was hidden, not from its first failed check. A capture made while it was hidden gets 30 days of its own.
    - Each site is checked again in the same database write that takes the pictures off its row, so one that has just come back is left alone. The files go after that write, so no page, share image or list names a deleted picture.
    - At most 20 sites a run, the longest hidden first. When more than 5% of the listed sites are due, the run refuses, deletes nothing and fails the job.
-   - The first run may find that many, because sites hidden over the past 90 days are all due at once. The printed list says so when it would refuse.
    - A delete that fails partway fails the job, and the next night finishes it first (table `picture_deletes`). It only deletes files older than its own start, so it never touches a newer capture.
    - A site that comes back after its pictures went is captured again by the next nightly capture. It shows without its own picture until then. If only its measured signals put it in the tiers, it rejoins them after that capture; one with a grade rejoins at once.
    - A blog post or newsletter email that shows a screenshot of the site leaves it out from then on. The files of such a site wait 14 more days, because cached blog pages may still name them.
@@ -519,7 +521,8 @@ The 25 sites the community list had dropped before this rule were put back into 
    The owner signs in with GitHub (an account at least 30 days old) and proves the site is theirs: the meta tag, the GitHub Pages address, a file at the site root (only while claims on the profile, `CLAIMS_ENABLED`, on since 2026-12-13, or "Add your portfolio", still off, is on), or a claim you reviewed.
    A link from the page is not enough to remove.
    With `CLAIMS_ENABLED` on, all of this happens on the site's own profile (`components/profile-next/ClaimPanel.tsx`): Claim it, the file or the meta tag with Verify, then Check again, Hide the report and Remove.
-   A proof from a GitHub account younger than 30 days, or from an account that already manages 3 sites, waits for your review on `/admin`.
+   A proof from a GitHub account younger than 30 days, or from an account that already manages 3 sites, waits for your review.
+   No admin page lists these yet: from the next release on an email tells you within the hour, with the address to read the claim at and how to answer it (`/api/admin/claims`).
 2. **Ask for removal** (`app/api/owner/actions`, `lib/games/claims.mjs`).
    The request is held for 24 hours.
    From the next release on, a site you had confirmed on the review page and that is not on the list yet waits during that time; after a cancel the next daily run lists it.
@@ -561,7 +564,7 @@ Always on; no switch.
    "Handled recently" lists each "Mark handled" with Reopen, which puts back exactly those reports.
    A reopened report has lost its visitor hash, so if that visitor reports the site again it becomes a second open report; this is rare and kept simple on purpose.
    Handled reports are deleted 180 days later (nightly retention).
-   Nothing emails you about reports; look when you review.
+   From the next release on, the daily email about what people did counts new reports and names the sites, never the notes (`owner news`, hourly task 6).
 5. **What it changes: nothing.**
    A report never moves a site's rank, tier, score, votes or listing.
    Fixing what it points at is your own step: a re-capture, a review row or a removal.
@@ -677,7 +680,7 @@ Off until the first release with #470 in it (v0.36.1 does not have it): checking
    A site found at several addresses is kept once, at the one nearest its home page.
    When that one is found in a later run, both wait and the listing takes it, unless the other is on the list already.
    "Projects", "Contact" and "Résumé" are read in the common languages; a page in Spanish, Portuguese and the other languages the word lists cover is judged like an English one, so local businesses drop, and a page in any other language with a person's name in its title goes to the owner.
-   Off until the release after v0.36.0: the browser also opens a page drawn by scripts that would drop on little more than its title, at most 200 pages a run instead of 150, and one it did not see is looked at again later.
+   Off until the release after v0.36.1: the browser also opens a page drawn by scripts that would drop on little more than its title, at most 200 pages a run instead of 150, and one it did not see is looked at again later.
    A company page with no person's name and a template's demo are dropped; a page behind a bot checkpoint goes to the owner.
    A page not in English, or built from a template, is kept with a note (its language and whether it links an English version; the template), not dropped.
    Every site checked is remembered in the seen-set (`discovery_sites`), so no source brings it back and it is never fetched twice, except the dead, empty, parked and blocked ones, looked at again after 30 to 180 days.
@@ -713,8 +716,10 @@ Each one watches the jobs above.
 | hourly | Night watch: an alert when last night's run never started or died. | Running |
 | hourly | Job watch: one email when any GitHub job with a schedule failed or did not run at all, and one for anything the nightly health check needs you for. A reminder at most once a day while it lasts, none after it works again. | Off until the next release |
 | hourly | Limit alerts: an email when the database is past half of a Turso limit (once a week) or past 80% or on pace to pass it (once a day), and one when the measuring stops for 3 days. | Off until the next release |
+| hourly | Owner news: an email within the hour when somebody claims a site. | Off until the next release |
+| daily, from 08:00 Pacific | Owner news: one email about the day before, only when people did something: portfolios added, votes and how many people cast them, claims, newsletter sign-ups, problem reports, removal requests. | Off until the next release |
 | hourly | Email caps: an alert at 80% of a cap. | Running |
-| after each night | Owner alerts: quota used up, a stage stopped, parked items, traction, a missing or expiring dispatch token. | Running |
+| after each night | Owner alerts: quota used up, a stage stopped, parked items, a missing or expiring dispatch token. | Running |
 | after each night | Owner alerts: a weekly summary of the open capture problems, each group's count and its change since the last email, with the page's link (`lib/capture-problems.mjs`). Emailed at most once in 7 days, and only when a count has gone up since the last email (a rise inside the 7 days is reported after them if it is still there; after the alert clears, a problem that comes back counts as new). The other nights it is shown in the admin but not emailed. | Running |
 | any time | The Capture problems page (`/admin/capture-problems`), listed sites only: A a re-capture failed and the old capture is kept, B a first capture failed, C the stored capture is a bot check or has under 200 characters of text (captures from before page text was stored are counted apart as not checked), D a re-capture got worse. Each row has its reason, capture date and thumbnail, Gemini's grade, the health state and whether it has an open row on your review page. | Running |
 | daily | A backup of the database (`backup.yml`), and a check that it is fresh (`limits.yml`). | Running |
@@ -778,6 +783,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests daily for release-kit 
 | `night watch` | alerts when a night is missing | Running |
 | `job watch` | emails you when a scheduled GitHub job failed or never ran, and what the health check found | Off until the next release |
 | `limit alerts` | emails you well before the database reaches a Turso limit | Off until the next release |
+| `owner news` | emails you when somebody claims a site, and once a day about what people did the day before | Off until the next release |
 | `second look` | tries unreachable sites from Cloudflare | Running |
 | `tiers` | daily tier cutoffs | Running |
 | `review auto-apply` | applies passing review rows | Running (`REVIEW_AUTO_APPLY` true) |
