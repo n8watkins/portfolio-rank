@@ -14,7 +14,7 @@ import { createClient } from "@libsql/client";
 import { migrate } from "../lib/schema.mjs";
 import { AUDIT_MODEL, JUDGE_MAX_MS, PresenceAiError, createAuditAi } from "../lib/presence/audit/ai.mjs";
 import { folderStore } from "../lib/presence/audit/artifacts.mjs";
-import { AUDIT_MAX_USD, SITE_USD_PER_DAY, spendGate, spendToday, spentOn } from "../lib/presence/audit/budget.mjs";
+import { AUDIT_MAX_USD, RESERVE_USD, SITE_AUDITS_PER_DAY, SITE_USD_PER_DAY, spendGate, spendToday, spentOn } from "../lib/presence/audit/budget.mjs";
 import { CRITERIA } from "../lib/presence/audit/criteria.mjs";
 import { sweepAudits } from "../lib/presence/audit/ending.mjs";
 import { BUSY_POLL_MS, CAPTURE_POLL_MS, CAPTURE_WAIT_MS, MAX_STEPS, advance, runToEnd } from "../lib/presence/audit/job.mjs";
@@ -42,8 +42,9 @@ async function start(db, raterId = "gh:1", { site = true, now = T0, email = null
   return queueAudit(db, { raterId, plan, capture: site ? { status: "wanted", site: "https://ada.example/", also: [], env: "test", name: "Ada" } : null, notifyEmail: email, now });
 }
 
-/** An answer that costs `usd`: all of it output, at $40 a million tokens. */
-const answer = (usd) => ({ model: AUDIT_MODEL, stop_reason: "end_turn", content: [{ type: "text", text: '{"ok":true}' }], usage: { input_tokens: 0, output_tokens: Math.round(usd * 25_000), cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } });
+const message = (usage) => ({ model: AUDIT_MODEL, stop_reason: "end_turn", content: [{ type: "text", text: '{"ok":true}' }], usage: { cache_read_input_tokens: 0, cache_creation_input_tokens: 0, ...usage } });
+/** An answer that costs `usd`: all of it output, at $10 a million tokens. */
+const answer = (usd) => message({ input_tokens: 0, output_tokens: Math.round(usd * 100_000) });
 
 /** A stand-in for the SDK's client: `reply(n)` gives the nth request's message, or throws. */
 function fakeSdk(reply) {
@@ -69,19 +70,19 @@ const REJECTED = {
   ownLimit: () => apiError(400, "invalid_request_error", "You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."),
   workspaceLimit: () => apiError(400, "invalid_request_error", "You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."),
   billing: () => apiError(402, "billing_error", "There is an issue with your billing."),
-  model: () => apiError(404, "not_found_error", "model: claude-fable-5-2"),
+  model: () => apiError(404, "not_found_error", `model: ${AUDIT_MODEL}`),
   tierCap: () => apiError(429, "rate_limit_error", "You have reached your API usage limits: ...", { error_code: "enforced_spend_limit_reached" }),
 };
 const fail = (make) => () => {
   throw make();
 };
 
-/** A stage as the engine runs one: a single question, and a place that could not be read when it fails. */
-async function askingStage(_input, prior, stage, deps) {
+/** A stage as the engine runs one: a single question, and a place that could not be read when it fails. `asks` gives a stage's question. */
+const askingStage = (asks = () => "Look.") => async (_input, prior, stage, deps) => {
   const state = { ...prior, done: [...prior.done], surfaces: { ...prior.surfaces }, steps: [...prior.steps], calls: [...prior.calls] };
   let error = null;
   try {
-    await deps.ai.judge({ stage, system: "Judge.", parts: [{ type: "text", text: "Look." }], schema: SCHEMA });
+    await deps.ai.judge({ stage, system: "Judge.", parts: [{ type: "text", text: asks(stage) }], schema: SCHEMA });
   } catch (e) {
     error = e.message;
   }
@@ -92,7 +93,7 @@ async function askingStage(_input, prior, stage, deps) {
   }
   state.done.push(stage);
   return state;
-}
+};
 
 function context({ db, store, sdk, clock = { t: T0 }, ...more }) {
   return {
@@ -100,7 +101,7 @@ function context({ db, store, sdk, clock = { t: T0 }, ...more }) {
     store,
     now: () => clock.t,
     runner: "test",
-    runStage: askingStage,
+    runStage: askingStage(),
     deps: () => ({ ai: createAuditAi({ client: sdk, retryWaitMs: 0 }), fetcher: async () => null }),
     loadInput: async () => ({ subject: {}, github: { login: "ada" }, site: { url: "https://ada.example/" } }),
     startCapture: async () => ({ status: "none", reason: "this run has no browser" }),
@@ -117,52 +118,77 @@ const billed = (sdk, usd) => sdk.sent.length * usd;
 
 test("ten expensive audits at once cannot pass the site's day", async () => {
   const { db, store } = await fresh();
-  const sdk = fakeSdk(() => answer(1.2));
+  assert.equal(SITE_USD_PER_DAY, 10);
+  const sdk = fakeSdk(() => answer(0.3));
   const ids = [];
   for (let i = 0; i < 10; i++) ids.push((await start(db, `gh:${i + 1}`)).id);
   await Promise.all(ids.map((id) => runToEnd(context({ db, store, sdk }), id, quick)));
   const spent = (await spendToday(db, { now: T0 })).usd;
-  assert.ok(Math.abs(spent - billed(sdk, 1.2)) < 1e-6, "every call is written down");
+  assert.ok(Math.abs(spent - billed(sdk, 0.3)) < 1e-6, "every call is written down");
   assert.ok(spent <= SITE_USD_PER_DAY, `spent $${spent}`);
-  assert.ok(spent > SITE_USD_PER_DAY - 4, `and the day is not stopped far short of it: $${spent}`);
+  assert.ok(spent > SITE_USD_PER_DAY - 1, `and the day is not stopped far short of it: $${spent}`);
   for (const id of ids) assert.ok((await spentOn(db, id)) <= AUDIT_MAX_USD);
   const rows = await Promise.all(ids.map((id) => getAudit(db, id)));
   const left = rows.flatMap((r) => Object.values(r.result?.surfaces ?? {}).map((s) => s.error)).filter(Boolean);
   assert.ok(left.length && left.every((e) => /audits are used up/.test(e)), "a part left out for it says so");
 });
 
-test("a normal day fits: ten audits of about $3 at the same moment all finish whole", async () => {
+test("a normal day fits: ten audits the size of the recorded one, at the same moment, all finish whole", async () => {
   const { db, store } = await fresh();
-  // The recorded audit's five questions, and the two it did not have at the cost of the cheapest.
-  const COST = { github: 0.7, resume: 0.1, linkedin: 0.1, site: 0.83, photo: 0.26, together: 0.37, critic: 0.79 };
-  let turn = 0;
+  // The recorded audit's five questions, with the tokens each really read and wrote, and a guess at the two it did not have.
+  const recorded = JSON.parse(fs.readFileSync("tests/fixtures/presence-audit-run/state.json", "utf8")).calls;
+  assert.equal(recorded.length, 5);
+  const guess = { inputTokens: 2500, outputTokens: 2000 };
+  const tokens = { resume: guess, linkedin: guess, ...Object.fromEntries(recorded.map((c) => [c.stage, c])) };
+  // Four bytes of text to a token.
+  const runStage = askingStage((stage) => "word".repeat(tokens[stage].inputTokens));
   const ids = [];
   for (let i = 0; i < 10; i++) ids.push((await start(db, `gh:${i + 1}`)).id);
   const out = await Promise.all(
     ids.map((id) => {
       let n = 0;
-      const sdk = fakeSdk(() => answer(COST[PLAN[n++]]));
-      turn++;
-      return runToEnd(context({ db, store, sdk }), id, quick);
+      const sdk = fakeSdk(() => {
+        const c = tokens[PLAN[n++]];
+        return message({ input_tokens: c.inputTokens, output_tokens: c.outputTokens });
+      });
+      return runToEnd(context({ db, store, sdk, runStage }), id, quick);
     })
   );
-  assert.equal(turn, 10);
   assert.deepEqual(out.map((o) => o.status), Array(10).fill("done"));
   for (const id of ids) {
     const { result } = await getAudit(db, id);
     assert.equal(result.critic.ran, true);
     assert.equal(result.overall.surfacesRead, 6);
+    // 75,932 in at $2 and 58,723 out at $10 per million = $0.739094, and twice $0.025.
+    assert.equal(await spentOn(db, id), 0.789094);
+    assert.ok((await spentOn(db, id)) < RESERVE_USD, "what a start sets aside is enough for a normal audit");
   }
-  assert.ok(Math.abs((await spendToday(db, { now: T0 })).usd - 31.5) < 1e-6);
+  assert.ok(Math.abs((await spendToday(db, { now: T0 })).usd - 7.89094) < 1e-6);
+  assert.ok(SITE_AUDITS_PER_DAY * RESERVE_USD <= SITE_USD_PER_DAY, "the money is there for every audit the count lets start");
+});
+
+test("an audit only starts while the money for a normal one is still free", async () => {
+  const { db } = await fresh();
+  assert.equal(RESERVE_USD, 1);
+  const { id } = await start(db);
+  await claimAudit(db, id, { lease: "x", now: T0 });
+  // Past its own ceiling, which only this test's own hand can do: $9.01 of the $10 is gone, then exactly $9.
+  await spendGate(db, id).settle(0, 9.01);
+  assert.deepEqual(await start(db, "gh:2"), { error: "site_limit" });
+  await spendGate(db, id).settle(0, -0.01);
+  assert.ok("id" in (await start(db, "gh:2")));
+  assert.deepEqual(await start(db, "gh:3"), { error: "site_limit" }, "the one that runs keeps its dollar");
 });
 
 test("one audit's own ceiling holds before a question is asked, not after", async () => {
   const { db, store } = await fresh();
-  const sdk = fakeSdk(() => answer(1.28));
+  assert.equal(AUDIT_MAX_USD, 2);
+  const sdk = fakeSdk(() => answer(0.32));
   const { id } = await start(db);
   await runToEnd(context({ db, store, sdk }), id, quick);
   assert.ok((await spentOn(db, id)) <= AUDIT_MAX_USD);
-  assert.equal(sdk.sent.length, 6, "a seventh question at up to $1.28 would not fit in $8");
+  assert.equal(sdk.sent.length, 6, "a seventh question at up to $0.32 would not fit in $2");
+  assert.match((await getAudit(db, id)).result.caveats.join(" "), /^This audit reached its size limit, so this part was left out\.$/, "and the part left out says why");
 });
 
 test("a runner that dies in the middle of a question leaves it counted at the most it can cost", async () => {
@@ -174,7 +200,7 @@ test("a runner that dies in the middle of a question leaves it counted at the mo
   void advance(context({ db, store, sdk: never }), id);
   await inside;
   const held = await spentOn(db, id);
-  assert.ok(held >= 1.28, `held $${held}`);
+  assert.ok(held >= 0.64, `both models' answers, 32,000 tokens each: held $${held}`);
   // The audit is taken for lost: what it held stays in the day, and the lost runner may ask nothing more.
   assert.equal(await activeAudit(db, "gh:1", { now: T0 + STALLED_MS + 60_000 }), null);
   assert.equal(await spentOn(db, id), held);
@@ -190,10 +216,10 @@ test("the hold is the database's decision: at the same moment only what fits is 
     await claimAudit(db, id, { lease: "x", now: T0 });
     ids.push(id);
   }
-  const said = await Promise.all(ids.flatMap((id) => [spendGate(db, id).hold(3), spendGate(db, id).hold(3)]));
+  const said = await Promise.all(ids.flatMap((id) => [spendGate(db, id).hold(0.75), spendGate(db, id).hold(0.75)]));
   assert.equal(said.filter((s) => s === "held").length, 13);
   const held = await Promise.all(ids.map((id) => spentOn(db, id)));
-  assert.equal(held.reduce((a, b) => a + b, 0), 39, "thirteen holds of $3");
+  assert.equal(held.reduce((a, b) => a + b, 0), 9.75, "thirteen holds of $0.75");
   assert.ok(said.filter((s) => s !== "held").every((s) => s === "day_limit"));
 });
 
@@ -205,11 +231,11 @@ test("help from a second model is paid only from what no running audit still nee
     await claimAudit(db, id, { lease: "x", now: T0 });
     ids.push(id);
   }
-  // The nine others keep $4 each, so $4 is this one's.
-  assert.equal(await spendGate(db, ids[0]).hold(4.5, { spare: true }), "day_limit", "the others' share is not touched");
-  assert.equal(await spendGate(db, ids[0]).hold(3, { spare: true }), "held");
-  assert.equal(await spendGate(db, ids[0]).hold(1.5, { spare: true }), "day_limit");
-  assert.equal(await spendGate(db, ids[0]).hold(1.5), "held", "the question itself still is asked");
+  // The nine others keep $1 each, so $1 is this one's.
+  assert.equal(await spendGate(db, ids[0]).hold(1.1, { spare: true }), "day_limit", "the others' share is not touched");
+  assert.equal(await spendGate(db, ids[0]).hold(0.75, { spare: true }), "held");
+  assert.equal(await spendGate(db, ids[0]).hold(0.4, { spare: true }), "day_limit");
+  assert.equal(await spendGate(db, ids[0]).hold(0.4), "held", "the question itself still is asked");
 });
 
 // ---------------------------------------------------------------------------
@@ -273,7 +299,7 @@ test("an outcome nobody knows is counted at the most it can cost, each time it i
     const { id } = await start(db, "gh:1", { site: false });
     await advance(context({ db, store, sdk }), id);
     assert.equal(sdk.sent.length, 2, "asked once more, and no more often");
-    assert.ok((await spentOn(db, id)) >= 2 * 1.28);
+    assert.ok((await spentOn(db, id)) >= 3 * 0.32, "two models' answers for the first, one for the second");
   }
   // Too busy is a refusal: free, and worth waiting for.
   const { db, store } = await fresh();
@@ -287,20 +313,20 @@ test("an outcome nobody knows is counted at the most it can cost, each time it i
 test("an answer that took a second model is counted for both", async () => {
   const sdk = fakeSdk(() => ({
     ...answer(0),
-    model: "claude-opus-4-8",
+    model: "claude-sonnet-5",
     usage: {
       input_tokens: 1000,
       output_tokens: 1000,
       iterations: [
-        { type: "message", model: AUDIT_MODEL, input_tokens: 1000, output_tokens: 10_000 },
-        { type: "fallback_message", model: "claude-opus-4-8", input_tokens: 1000, output_tokens: 1000 },
+        { type: "message", model: AUDIT_MODEL, input_tokens: 1000, output_tokens: 10_000, cache_read_input_tokens: 100_000 },
+        { type: "fallback_message", model: "claude-sonnet-5", input_tokens: 1000, output_tokens: 1000, cache_read_input_tokens: 100_000 },
       ],
     },
   }));
   const ai = createAuditAi({ client: sdk });
   await ai.judge({ stage: "site", system: "Judge.", parts: [{ type: "text", text: "Look." }], schema: SCHEMA });
-  // $0.008 + $0.40, and $0.005 + $0.025.
-  assert.equal(ai.calls[0].usd, 0.438);
+  // $0.002 + $0.10 + $0.01 of cache reads, and $0.002 + $0.01 + $0.02 of them: the older model reads its cache at twice the price.
+  assert.equal(ai.calls[0].usd, 0.144);
 });
 
 // ---------------------------------------------------------------------------
