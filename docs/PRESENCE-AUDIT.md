@@ -28,7 +28,7 @@ They are editorial choices, kept in that one file.
 |---|---|---|
 | Photo | Real photo of a person, framing, light, background, a face that is easy to see and a look that fits the field | Pixel size, the same image everywhere |
 | Site | Five-second test, best work first, voice, visual craft, nothing stale | Full name on the first screen, a primary action on the first screen, how far down the first project is on a phone, speed, phone width, HTTPS, broken links, head tags, alt text and named links, contrast, a clean load, own domain and contact |
-| GitHub | Pins are the strongest work, READMEs explain and show, same story as the site | Profile README, photo, bio and site link; pin descriptions, topics and demo links; recent activity |
+| GitHub | Pins are the strongest work, READMEs explain and show, same story as the site | Profile README, bio and a site link that loads; pin descriptions, topics and demo links; recent activity |
 | LinkedIn | Headline, About, banner, experience and Featured, skills fit | Custom address, dates and titles against the resume |
 | Resume | Results not duties, fit and a ten-second skim | Reads as text, page count, links |
 | Together | One story everywhere, same identity | Each place links to the others |
@@ -52,10 +52,13 @@ A place that was tried and could not be read is treated the same way and carries
 A fix's expected gain is the score with the checks it resolves set to pass, minus the score now.
 A check that several fixes say they resolve is shared out equally among them, so five small README fixes are worth one README check together and not five.
 
-The order is a separate question from the score: what would change most for someone deciding whether to hire this person.
-Each check's part of the gain is multiplied by its pull on that decision (`HIRING_PULL` in `criteria.mjs`) and divided by the time the fix takes.
-The pull is 3 for what decides whether they read on (who you are and what you do, your best work, a headline, results).
-It is 2 for what they act on (the next step, dead links, how far down the first project is, the pins, an empty profile, a real photo), 1 for what they notice, and 0.5 for polish (a crop, the light, page tags, alt text).
+The order is a separate question from the score: what would change most for someone deciding whether to hire this person (`hiringGain` and `rankFindings` in `score.mjs`).
+Each check a fix resolves counts for its pull on that decision (`HIRING_PULL` in `criteria.mjs`) times what the check still lacks, and the sum is divided by the time the fix takes.
+The pull is 3 for what decides whether they read on (who you are and what you do, your best work on the site and in the pins, a headline, results).
+It is 2 for what they act on (the next step, dead links, how far down the first project is, an empty profile, a real photo), 1 for what they notice, and 0.5 for polish (a crop, the light, page tags, alt text).
+The check a fix is mainly about, the first one it names, counts whole and the others count half.
+A check counts for less each time a fix further up was mainly about it, so the first five are not five versions of one thing.
+The places' shares of the score play no part here: the photo has few checks, and its polish would otherwise come first.
 Time counts little on purpose: five minutes costs 1, an hour 1.25 and a weekend 1.6.
 It used to cost 1, 3 and 9, and the list opened with five-minute trifles while "move your projects up" sat below the first five.
 The first five are `fixes` and the rest are `alsoWorthDoing`.
@@ -99,6 +102,32 @@ Code turns the three answers into the result (`fiveSecondCheck`): all yes is a p
 While the browser loads the page the script records console errors, uncaught errors, and requests that fail or answer 4xx or 5xx.
 None is a pass, one or two a partial, three or more a fail.
 
+## What is on the page, and what only its code holds
+
+A page's HTML holds more than a visitor sees: lines a script keeps for another case, text for screen readers, the phone version of a menu.
+So the browser scrolls through the page once on a desktop and once on a phone, and sorts its words (`words.mjs`).
+
+- On screen: what a visitor sees while scrolling down. Only this is "the page text" the model judges.
+- On a phone only: listed apart, with that said.
+- A click or a swipe away: other slides of a slider, folded panels, closed `<details>`. The model may quote these when it says where they are.
+- Not on screen: everything else. The model sees up to 2,000 characters of it so that it does not call something missing, and is told never to quote it or ask for a change to it.
+  A quote found only here does not count as evidence.
+
+A stage that starts before the browser is done, and an audit without a capture, falls back on the text of the HTML.
+
+Pictures are judged the same way, as the page draws them.
+When the page puts a filter on a picture or crops it, the model gets the picture with that filter and crop, and its label says so.
+The size check still uses the file the site serves, and a picture the page hides on phones is said to be hidden there.
+
+## The person's own project pages
+
+A portfolio's first page often shows a card where the case study says the rest.
+So the site stage also reads up to four of the person's project pages on the same address (`pages.mjs`): pages under `/work`, `/projects`, `/case-studies` and the like.
+It finds them among the first page's links, then in `sitemap.xml`, then on the page that lists the projects.
+They are fetched without a browser.
+A page that a script builds has no text to read that way, so the model is told that the page exists and to say nothing about what is on it.
+The model gets 2,500 characters of each and must not ask the person to write what such a page already says.
+
 ## Links and buttons without a name
 
 `unnamedControls` in `site.mjs` lists every link and button a screen reader could not name.
@@ -109,11 +138,61 @@ One or more unnamed controls makes `site.alt_text` a partial.
 ## Numbers that disagree
 
 People repeat numbers about their work, and the copies drift: "1,700+ portfolios" in a README, "2,000+" on the site.
-`claims.mjs` reads every "number, then a thing" out of the site's text, the GitHub profile, and the pinned repositories' descriptions and READMEs.
+`claims.mjs` reads every "number, then a thing" out of the site's text, the person's project pages, the GitHub profile, and the descriptions and READMEs of the repositories that were read.
+"1.2M" and "400K" are read as the numbers they stand for.
 It lists the things that two different places count differently, leaving out years, measures, versions, percentages and numbers under 50.
+Two places that use the very same words with another number come first and are marked so, because those are the likeliest to be a real contradiction.
 Code cannot tell whether two numbers count the same thing, so these are candidates, not findings.
 The "together" stage hands them to the model, which confirms each from the words around it, drops the ones that count different things, and writes one fix per real disagreement.
-When that fix quotes only one of the numbers, code adds the others it read as evidence, so the fix always shows both sides.
+When that fix quotes only one of the numbers, code adds the others it read as evidence (four at most), so the fix always shows both sides.
+
+## Facts code looks up
+
+The model reads long texts in parts, and a finding that calls something missing because it stood further down is the worst kind of wrong: it can ask a person to delete a true fact.
+So every stage keeps the whole text it read and every link it tried (`reading.mjs`), and code looks things up there.
+
+**GitHub's fields** (`facts-check.mjs`).
+The company, name and location on GitHub are searched for in the whole text of the other places before the model writes, and it is told what was found and where.
+A company counts as the current one only when the words around it say so ("present", "now", a period that is not over).
+A former employer is a real difference and stays one.
+
+**What a finding claims.**
+When a finding says that two places disagree on such a field and code found them to agree, the false part is taken out, sentence by sentence, and what else was true stays.
+A finding that was about nothing else is removed as "wrong".
+The same happens when a finding says that something it quotes is nowhere and code finds it.
+A finding about one part of a page ("the first screen does not say ...") is left alone, because the rest of the page does not settle it.
+
+**Links** (`links.mjs`).
+A link is tried before anyone writes about it, through the same guarded fetch as every address a person gives us, public addresses only.
+
+| Which links | At most | Time |
+|---|---|---|
+| On the site and the person's other sites | 150 | 8 seconds each |
+| In the profile README, and in the READMEs of pinned and candidate repositories | 40, and 6 of one README | 15 seconds in all |
+| Any other link a finding names | 15 | 10 seconds in all |
+
+A link that answers with a bot wall (401, 403, 405, 429, 999) "could not be checked" and is never called dead.
+A link that was not reached in time is not called anything.
+Of the links a finding names, only addresses that stand in something the audit read are tried, so a text we read cannot make us call an address of its own making.
+The model is told the results, and code corrects what it still gets wrong: "if it still works" goes when the link loads, and a dead link is said to be dead.
+
+**Repositories** (`github.mjs`, `settle.mjs`).
+Besides the six pins, the READMEs of up to six more repositories are read: the ones the site or the profile README names, the newest one that looks like a portfolio, then the most alive.
+Those are the ones the model may recommend to pin.
+When a finding recommends one without a README, or with dead links in it, the fix says to repair that first.
+
+## One thing, one finding
+
+Each stage writes about its own place and does not see the others' findings, so one photo could come back as three findings.
+`merge.mjs` puts together, before the second pass:
+
+- photo findings that show the same picture, with the quick step first and the new photo after it;
+- a finding that only asks for the same photo everywhere, into the photo's own;
+- findings that each give a text for the GitHub bio.
+
+The finding that stays takes over the evidence and the checks of the others, and the second pass is shown what they said.
+A finding that polishes a repository which another finding says to unpin is dropped, or loses that part.
+What code took out is listed with the rest of what was removed.
 
 ## More than one site
 
@@ -132,15 +211,16 @@ A screenshot must be an image it was shown.
 A measurement must name a check of this audit.
 A finding with no evidence that survives is removed and listed as "unsupported".
 
-Then a second model call, the critic (`critic.mjs`), reads every remaining finding.
+Then a second model call, the critic (`critic.mjs`), reads every remaining finding, each with what code looked up about it: a claim that is not true, whether its links load, what is known of the repositories it names.
 It keeps, rewrites or removes each one, and removes for one of five reasons: generic, wrong, unkind, unsupported or duplicate.
 It also writes the headline.
 It can only take away and reword.
 Evidence, effort and scores never pass through it.
-When the critic cannot run, the result says so (`critic.ran` is false) and the findings are the first pass's.
+Code then checks what it left once more (`settle.mjs`), so a false difference or a dead link does not slip through because the model missed the line about it.
+When the critic cannot run, the result says so (`critic.ran` is false) and the findings are the first pass's, with code's checks done.
 
 Peer comparison uses only the peers given as input.
-Without them every finding says the comparison was not measured.
+A finding without a measured comparison says nothing about peers.
 
 ## The photo
 
@@ -258,7 +338,7 @@ Each stage emits `ProgressStep`s: a narration line, the question being asked, th
 They arrive through `deps.onProgress` and are kept in `state.steps`, so a page can narrate a running audit by polling the stored state.
 `streamPresenceAudit` yields the same steps and then the result, for a streamed response.
 
-The site stage checks at most 150 links, six at a time, to stay inside a Worker's subrequest budget.
+Each stage has a cap on the links it tries, to stay inside a Worker's subrequest budget and the time a stage has (see "Facts code looks up").
 
 ## Running an audit for an account
 
@@ -389,7 +469,7 @@ It is optional, and it is kept in `presence_audits.notify_email` with that audit
 
 The Worker has no browser, and the repo's existing captures all run in GitHub Actions with Playwright, so the audit's capture does too.
 The audit's first step starts `.github/workflows/presence-capture.yml` with a `workflow_dispatch` (the same `GITHUB_DISPATCH_TOKEN` the nightly jobs use).
-That job runs `scripts/presence-capture.mjs --audit <id>`: it reads the addresses to open from the audit's row, opens them in headless Chromium through the filtering proxy, stores the screenshots, the rendered pages and the pictures of a person it found in the private bucket, and writes the manifest into the row.
+That job runs `scripts/presence-capture.mjs --audit <id>`: it reads the addresses to open from the audit's row, opens them in headless Chromium through the filtering proxy, stores the screenshots, the rendered pages, the words that were on screen (`site-words.json`) and the pictures of a person it found in the private bucket, and writes the manifest into the row.
 It names its files in the row before it stores them, and only while the audit still waits (`handover.mjs`), so a capture that comes too late stores nothing.
 When the audit or its account goes while the job is storing, the names move to `presence_file_deletes`, and the hourly task deletes the files once the job's time is up, also when the job was killed.
 The stages that need no capture (GitHub, resume, LinkedIn) run while the browser works.
@@ -493,7 +573,8 @@ node scripts/presence-audit.mjs --compare <earlier dir> --out <later dir>
 - Whether two different pictures show the same person.
 - LinkedIn as a visitor sees it. Only what the person uploads is read.
 - Field speed data. Speed is one load in one browser.
-- Pages of a site other than the one given. A second site is read only when it is given.
+- Pages of a site other than the one given and up to four of its project pages. Those are read as text, without a browser, so nothing is said about how they look. A second site is read only when it is given.
+- Links beyond the caps, and what is behind a link that answers. A page that loads can still be the wrong page.
 - Whether two numbers that differ count the same thing, until the model has confirmed it.
 - Which element is the first project. Its depth is measured to the first projects or work section or heading the page has.
 - Peers' repositories, LinkedIn profiles and resumes.
@@ -503,6 +584,8 @@ node scripts/presence-audit.mjs --compare <earlier dir> --out <later dir>
 `tests/presence-audit-score.test.mjs` covers the formula.
 `tests/presence-audit-code.test.mjs` covers the code checks against a recording of the public GitHub API and a site (`tests/fixtures/presence-audit/`).
 `tests/presence-audit-ai.test.mjs` covers the client against a stand-in for the SDK, the schemas, the fail-closed path, and a whole audit with scripted answers.
+`tests/presence-audit-advice.test.mjs` covers what code looks up, tries, merges and corrects around the findings, and which repositories and project pages are read.
+`tests/presence-words.test.mjs` opens made-up pages in a headless browser: which words are on screen, a swipe away or seen by nobody, and a picture as the page draws it.
 `tests/presence-audit-inputs.test.mjs` runs a whole audit through the real client and checks that no contact detail is in any request, and covers the resume's PDF from the private store.
 `tests/presence-audit-redact.test.mjs` covers what is replaced and what is left alone.
 `tests/presence-audit-job.test.mjs` covers an account's audit as a job: picking up after a stage that failed, one audit at a time, the daily cap, one runner at a time, a lost runner, what is stored and kept, what the owner and the public are each given, the pictures found for the photo stage, and the bucket's key rules.

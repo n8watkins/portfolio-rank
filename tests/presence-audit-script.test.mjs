@@ -41,8 +41,11 @@ function smallest(schema) {
   return { array: [], string: "Fine.", boolean: false, number: 0, integer: 0, null: null }[schema.type];
 }
 
-/** The API on this machine: streams the smallest answer that fits, stopped and billed as `replies` says, in turn. */
-async function standIn(replies) {
+/**
+ * The API on this machine: streams the smallest answer that fits, stopped and billed as `replies` says, in turn.
+ * `findings` are written into every answer that can hold findings.
+ */
+async function standIn(replies, findings = []) {
   const asked = [];
   const server = http.createServer(async (req, res) => {
     let body = "";
@@ -50,11 +53,13 @@ async function standIn(replies) {
     const params = JSON.parse(body);
     const { stop = "end_turn", usage } = replies[Math.min(asked.length, replies.length - 1)];
     asked.push(params);
+    const { schema } = params.output_config.format;
+    const answer = { ...smallest(schema), ...(schema.properties.findings ? { findings } : {}) };
     res.writeHead(200, { "content-type": "text/event-stream" });
     const send = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
     send("message_start", { message: { id: "msg_1", type: "message", role: "assistant", model: params.model, content: [], stop_reason: null, stop_sequence: null, usage: { ...usage, output_tokens: 1 } } });
     send("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
-    send("content_block_delta", { index: 0, delta: { type: "text_delta", text: JSON.stringify(smallest(params.output_config.format.schema)) } });
+    send("content_block_delta", { index: 0, delta: { type: "text_delta", text: JSON.stringify(answer) } });
     send("content_block_stop", { index: 0 });
     send("message_delta", { delta: { stop_reason: stop, stop_sequence: null }, usage });
     send("message_stop", {});
@@ -85,6 +90,21 @@ test("a run says its stop, what every call cost and the total, saves its folder,
   const page = fs.readFileSync(path.join(out, "compare.md"), "utf8");
   assert.match(page, /\| Model that answered \| claude-fable-5-2 \(5 calls\) \| claude-sonnet-5-6 \(\d calls\) \|/);
   assert.match(page, /\| Cost \| \$2\.96 \| \$0\.\d\d \|/, "the earlier run keeps the price it was billed at");
+});
+
+test("the page of a run says what peers do where that was measured, and nothing where it was not", async () => {
+  const finding = (title, peer) => ({ title, evidence: [{ kind: "quote", source: "resume text", text: "Wrote the first program", region: null }], why_it_matters: "It is your best line.", peer, fix: `Do this: ${title}.`, copy_text: null, effort: "5min", then_effort: null, resolves: [] });
+  const api = await standIn([{ usage: { input_tokens: 1000, output_tokens: 500 } }], [
+    finding("Open with the first program", { measured: true, text: "Four of six peers open with a result." }),
+    finding("Name the machine in the title", { measured: false, text: "Peers were not measured for this." }),
+  ]);
+  const out = folder("peers");
+  const run = await script(["--resume", resume, "--out", out], api.env);
+  await api.close();
+  assert.equal(run.code, 0, run.stderr);
+  const page = fs.readFileSync(path.join(out, "audit.md"), "utf8");
+  assert.ok(page.includes("Open with the first program") && page.includes("Name the machine in the title"), "both fixes are on the page");
+  assert.deepEqual(page.match(/^.*peers.*$/gim), ["Peers: Four of six peers open with a result."]);
 });
 
 test("the money stop holds on the command line: a question that might not fit is never sent", async () => {

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { candidateLines, conflictingClaims, numericClaims } from "../lib/presence/audit/claims.mjs";
 import { companyCore, isSettled, lookUpFields, lookedUpLines, realMismatches, withoutFalseClaims } from "../lib/presence/audit/facts-check.mjs";
-import { candidateRepos, linksToTry } from "../lib/presence/audit/github.mjs";
+import { candidateRepos, linksToTry, siteWords } from "../lib/presence/audit/github.mjs";
 import { README_LINKS, checkAllLinks, linkState, linksInMarkdown, namedLinks, tryNamedLinks, withLinkFacts, worthTrying } from "../lib/presence/audit/links.mjs";
 import { mergeFindings, setsBio } from "../lib/presence/audit/merge.mjs";
 import { MAX_OWN_PAGES, mainText, projectPages, readOwnPages, sitemapUrls } from "../lib/presence/audit/pages.mjs";
@@ -300,6 +300,18 @@ test("the repositories read as candidates: the ones their words name, the newest
   assert.deepEqual(got.slice(0, 3).map((r) => r.name), ["portfolio-v5", "coastal-tide-table", "starred"], "named by most of its name; the older portfolio waits");
   assert.equal(got.find((r) => r.name === "coastal-tide-table").named, true);
   for (const name of ["ines", "hive-map", "old-thing"]) assert.ok(!got.some((r) => r.name === name), name);
+});
+
+test("GitHub is compared with all the site says: what its own stage read, or the page itself while the browser is still busy", async () => {
+  const net = web({ "https://ines-moreau.fr/": "<h1>Ines Moreau</h1><p>Write to ines@moreau.fr</p>", "https://gone.fr/": 500 });
+  const input = { subject: {}, site: { url: "https://ines-moreau.fr/" } };
+  const before = await siteWords(input, { surfaces: {} }, net.fetcher);
+  assert.deepEqual([before.shown, /Ines Moreau/.test(before.text), before.text.includes("ines@moreau.fr")], [false, true, false], "read without a browser, and without the address");
+  const reading = { texts: [{ where: "your site", text: "Ines Moreau" }, { where: "your page /work/hive-map", text: "A map of hives" }, { where: "your site", text: "Nobody sees this", hidden: true }], links: [] };
+  const read = { surfaces: { site: surface("site", { reading, facts: { url: "https://ines-moreau.fr/" } }) } };
+  assert.deepEqual(await siteWords(input, read, net.fetcher), { url: "https://ines-moreau.fr/", text: "Ines Moreau\n\n[your page /work/hive-map]\nA map of hives", shown: true });
+  assert.equal((await siteWords({ subject: {}, site: { url: "https://gone.fr/" } }, { surfaces: {} }, net.fetcher)).text, "", "a site that does not load says nothing");
+  assert.equal(await siteWords({ subject: {} }, { surfaces: {} }, net.fetcher), null);
 });
 
 // ---------------------------------------------------------------- their own project pages
