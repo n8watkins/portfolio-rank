@@ -21,6 +21,7 @@
 import { GH_RESERVED, RESUME_PATH, RESUME_WORDS, controlFacts, firstElement, isGithubProfile, removeElements, scanPage, stripTags } from "./page-controls.mjs";
 import { portfolioSignals } from "./signals.mjs";
 import { parkingPhrase, visibleText } from "./gate.mjs";
+import { isFreeHost } from "../lib/free-hosts.mjs";
 
 // 2 (2026-11-21): resume, GitHub, contact, project links and in-page
 // sections also come from buttons and other non-link controls
@@ -146,10 +147,6 @@ export function projectLinksText(links, version) {
   const shell = n(links.own_unverified) ? `${n(links.own_unverified)} of the site's own project pages could not be told apart from an empty page, so they were not counted` : "";
   return `${n(links.ok)} of ${tested} project links load${[wall, shell, others].filter(Boolean).map((s) => `; ${s}`).join("")}`;
 }
-
-// Free hosting subdomains: a site served from one is not on its own domain.
-export const FREE_HOSTS =
-  /\.(vercel\.app|netlify\.app|github\.io|gitlab\.io|framer\.website|framer\.app|framer\.ai|pages\.dev|workers\.dev|web\.app|firebaseapp\.com|surge\.sh|onrender\.com|herokuapp\.com|glitch\.me|replit\.app|repl\.co|wixsite\.com|squarespace\.com|webflow\.io|carrd\.co|notion\.site|super\.site|wordpress\.com|blogspot\.com|neocities\.org|fly\.dev|railway\.app|azurewebsites\.net|amplifyapp\.com|translate\.goog)$/i;
 
 // Profiles on sites for freelancing, link lists, competitive coding, data
 // science, art, film, books and anime (the grading preview's retest,
@@ -1030,7 +1027,7 @@ export function measureFacts({ html = "", text = "", url, finalUrl, name = "", m
     v: FACTS_VERSION,
     source,
     final_url: base,
-    own_domain: Boolean(self) && !FREE_HOSTS.test(`.${self}`),
+    own_domain: Boolean(self) && !isFreeHost(self),
     resume,
     github,
     contact: contactLink || /<form\b/i.test(raw),

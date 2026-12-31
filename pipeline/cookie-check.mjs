@@ -67,6 +67,7 @@
 // The lists are fixed and written out here, so a reading is repeatable and a
 // reviewer can see why a cookie or request counted; a tracker not on them is
 // not seen (a miss, never a false accusation).
+import { FREE_HOSTS, FREE_NAMES } from "../lib/free-hosts.mjs";
 
 /** The shape of facts.privacy; a reader of another version treats it as not measured. */
 export const PRIVACY_VERSION = 1;
@@ -350,15 +351,10 @@ export const onHost = (host, domain) => {
 
 // Hosts that give each customer a site of its own under them (public
 // suffixes): two sites on github.io are different sites, so the registrable
-// part is one label more. Only the ones portfolios use; others fall back to
-// the last two labels (three under a two-letter country code's co, com, org...).
-const SHARED_HOSTS = [
-  "github.io", "gitlab.io", "vercel.app", "netlify.app", "pages.dev", "workers.dev", "web.app", "firebaseapp.com",
-  "herokuapp.com", "onrender.com", "fly.dev", "railway.app", "up.railway.app", "glitch.me", "surge.sh",
-  "framer.website", "framer.app", "framer.ai", "webflow.io", "wixsite.com", "carrd.co", "notion.site",
-  "replit.app", "repl.co", "is-a.dev", "bearblog.dev", "neocities.org", "codeberg.page", "azurewebsites.net",
-  "amplifyapp.com", "deno.dev", "blogspot.com", "wordpress.com", "squarespace.com", "super.site", "bio.link",
-];
+// part is one label more. Only the ones portfolios use (lib/free-hosts.mjs);
+// others fall back to the last two labels (three under a two-letter country
+// code's co, com, org...).
+const SHARED_HOSTS = [...FREE_HOSTS, ...FREE_NAMES];
 
 /** The registrable part of a host ("www.ana.dev" → "ana.dev", "ana.github.io" stays), for first or third party. */
 export function siteOf(host) {
