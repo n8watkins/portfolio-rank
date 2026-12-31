@@ -152,12 +152,17 @@ The name becomes the title of the list entry when a site is approved, so a wrong
 A page whose name is not sure is read as having none, and its site goes to the owner's review ("no person's name").
 `pageOwner` in `pipeline/discovery/name.mjs` reads it by code from the title, the preview title, the headings, the first words, the description, the address and the copyright line.
 
-- **What can be a name:** two to five words with a capital, such as "Mira Tanaka" or "Ana de la Cruz Rojas", with their hyphens, apostrophes, accents and initials, or two to four Chinese or Korean characters on their own.
+- **What can be a name:** two to five words with a capital, such as "Mira Tanaka" or "Ana de la Cruz Rojas", with their hyphens, apostrophes, accents and initials.
   A word that is a role, a subject, a technology, or part of a page or a slogan is never part of one, in English and in the common languages ("Theme Maker", "Marine Geology", "Privacy Policy", "Meine Projekte").
   Some of those words are names as well ("Dev", "Will", "Grant") and count beside a word that is only a name.
-- **What is taken off first:** a greeting or an introduction ("Hi, I'm", "Ich bin"), "portfolio" and words like it, also in front ("Portafolio Profesional de"), what the page is to its owner ("Nilo's Corner"), the ending of an address ("Nilo.dev"), and a nickname in quotes or brackets.
+  Neither is a place ("Engineer in San Diego"), nor the words in front of "Studio", "Technologies" or "Ltd", unless the page introduces its owner by them.
+- **Other scripts:** Cyrillic and Greek have capitals and follow the same rules.
+  Two or three Chinese or Korean characters count like a full name when they start with a common family name.
+  Without one, and for two to four words in Hebrew, Arabic, Persian, Hindi, Bengali, Tamil, Thai or Georgian, nothing in the letters says that it is a name.
+  Such words count when the page introduces its owner by them, when the description opens with them as somebody's ("晓晓的个人主页"), or when a second place has them and the page says "portfolio" or a trade.
+- **What is taken off first:** a greeting or an introduction ("Hi, I'm", "Ich bin"), "portfolio" and words like it, also in front ("Portafolio Profesional de"), what the page is to its owner ("Nilo's Corner", "Mira Tanaka Pages"), the ending of an address ("Nilo.dev"), and a nickname in quotes or brackets.
 - **One place is enough** for an introduction in a heading or the first words ("Hi, I'm Mira", and the same in about twenty other languages), where the name ends with its line, and for a full name the title starts with ("Mira Tanaka | Maps").
-  When the title's name could be a product or a slogan (four words or more, one word and initials, four Chinese characters, or a word with another meaning), the title has to say a role or "portfolio" too.
+  When the title's name could be a product or a slogan (four words or more, one word and initials, four Chinese characters, or a word with another meaning), the title has to say a role or "portfolio" too, or three places have to give the name.
   One that starts like a phrase ("Meet Tanaka", "My Tanaka") needs an introduction, the address or the copyright line.
 - **The main heading** is enough when the title names nobody ("Portfolio", "Software Engineer in Porto", "Vite App") or only one word beside a role ("Lantern | Portfolio"), when the address has a word of the name with four letters or more, or when the description or the end of the page repeats it.
 - **Anywhere else a second place has to give the name too:** an introduction, the other one of title and heading, the address or the copyright line.
@@ -167,8 +172,11 @@ A page whose name is not sure is read as having none, and its site goes to the o
   As the title's first word it can be in the description, the copyright line or the end of the page instead.
   When the description starts with a full name that begins with the word, or a heading is one, that is the name.
 - **Small letters and digits** ("mira tanaka", "nilo04") count only when the address has them, and the name is kept with capitals.
+- **The longest form counts:** "Mira Aiko Tanaka-Rojas" in the title stays whole when the heading says "Mira Tanaka".
 - **Two names:** a full name the page introduces its owner by beats one in the title that nothing else repeats ("Copper Lantern | Web apps").
   If the title says a role as well, a third place decides between the two, or the page has no name.
+  A brand or a project in the title also gives way to a full name that two other places give: the heading or an introduction anywhere on the page, the start of the description, the copyright line, the address.
+  The copyright line and the address are not enough together, because the next link of a footer can run into the name.
 
 A looser reading, `namesSomeone`, only helps decide which pages are kept.
 It takes two capitalised words in the title or the main heading, one word at the start of a title with a role or "portfolio" ("Nilo | Engineer"), or one after an introduction ("Hi, I'm Nilo").
@@ -176,7 +184,11 @@ A page where it sees a name and `pageOwner` is not sure of one (`nameUnsure`) is
 
 On the 443 pages of the is-a.dev sample of 2026-12-24, 21 of the 213 that passed had a wrong name before these rules.
 With them 19 of the 21 are right and two are empty, and no page lost a right name.
-A site that was checked before them keeps the name it has until it is checked again: set its row back to `found` for that (not one added through `/add`, which has its own path).
+On 2026-12-30 the rules were measured again on the 1,723 sites that were approved or listed, and 27 more pages got a name, 15 a better one, 4 lost a wrong one, and none lost a right one.
+
+A site that was checked before a change to these rules keeps the name it has until it is checked again, also when it is approved and listed later.
+Set its row back to `found` for that (not one added through `/add`, which has its own path).
+A wrong name that is already on the list is corrected in `data/additions.json`, and the daily sync brings it to the site.
 
 ## Sources
 
