@@ -86,6 +86,7 @@ Done when: the owner has a link and a clear count of new, already known and fail
 
 The owner has the recommendation, with the costs and three names to choose from.
 The page is private, so it is not kept in this public repository.
+The facts behind it, what the owner approved and the rules to build in are in [SUBDOMAINS.md](SUBDOMAINS.md), without any names.
 
 Goal: a short recommendation the owner can say yes or no to.
 
