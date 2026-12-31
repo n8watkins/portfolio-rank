@@ -127,6 +127,7 @@ Each task runs on its own, so one that fails is reported to Sentry and the rest 
    It does nothing when no check asked.
    Running.
 8. **Tiers** (`tiers`, `worker/tiers.ts`, `lib/tiers-store.mjs` `dailyRun`): once a day, when due, first gives a Starting rank to every listed site measured since that may join and has none (at most 300 a day), then finds the tier cutoffs and rewrites only the letters that changed.
+   Between the two, once `RESEED_ON` is true, sites with a new measurement get their new place ([A fixed site climbs the next day](#a-fixed-site-climbs-the-next-day-switched-off)); it is false.
    The other ticks that day do nothing.
    Visitors see the letters, because `RANKING_V2` is true (per `wrangler.jsonc`).
    Running.
@@ -609,25 +610,31 @@ Every place that shows the Code checks score shows each item and the total to on
 
 #### A fixed site climbs the next day (switched off)
 
-Off: `RESEED_ON` is false in `lib/ranking/config.mjs`, and nothing on the live site calls this code yet.
-Today a place keeps the starting rating the site joined with, so a fix does not move it until a full rebuild by hand.
-Built so far: the rule (`lib/ranking/reseed.mjs`) and a read-only preview of what it would do (`node scripts/reseed-preview.mjs`, `--json` for the numbers only, `--text` for the summary only).
+Off: `RESEED_ON` is false in `lib/ranking/config.mjs`, and while it is off the daily tiers task does not call the step.
+Today a place keeps the starting rating the site joined with, so nothing measured later moves it until a full rebuild by hand.
+The rules are in `lib/ranking/reseed.mjs`, the step in `lib/ranking/reseed-run.mjs`.
+One part is not behind the switch: each time a place is set, the points per check it came from are stored with it (`tier_ratings.basis`).
 
-**How a place would change.**
+**How a place changes.**
 The start of the rating is worked out again from the new code score, and people's votes are replayed over it.
 No vote, win or face-off count changes, and no other site's rating.
 A site fixed later then stands exactly where it would have stood if it had been right from the start.
 The more votes a site has, the less a new score moves it: under 5 votes the place follows the code score alone, and after about 100 votes hardly any of the start is left.
 
-**What keeps it calm and fair.**
+**A first result is not a change.**
+A site joins before Lighthouse has run and before its share card was read, and those checks count as the library's median until they are made.
+Their first real result corrects that guess at once, whatever its size: none of the rules below hold it back.
+One measurement can hold both a first result and a change, so it is split check by check.
+
+**What keeps changes calm and fair.**
 
 - A score that differs by less than 3 points from the one the place came from changes nothing, because Lighthouse wobbles; small fixes add up.
-- A better score counts at once; a worse one only when a second measurement, on another day, agrees.
-- A site moves at most once a day.
+- A better score counts at once; a worse one only when a second measurement of the same check, at least a day later, agrees.
+- A change moves a site at most once a day.
 - A change of more than 20 points waits for a look.
-- A check that was made before and can not be made now keeps its old points, so blocking a check wins nothing.
+- A check that can not be made keeps the points it had, so blocking a check wins nothing, and a site whose Lighthouse keeps failing stands still when the library's medians move.
 
-The 3 and the 20 are proposals until the preview has run on live data.
+The 3 and the 20 are proposals until the owner has seen the preview.
 
 **What starts a new measurement.**
 
@@ -638,7 +645,28 @@ The 3 and the 20 are proposals until the preview has run on live data.
 | The page changed by itself | nothing watches pages: the page fingerprints were removed on 2026-11-22 ([DECISIONS.md](DECISIONS.md#infrastructure)) | a decision to watch pages again, before any code |
 | 90 days have passed | measured again by age ([AUTOMATION.md](../AUTOMATION.md#when-checks-re-run)) | the new score never reaches the place |
 
-**Before it can be switched on**, the daily tiers task has to call the plan, and each site needs a place to keep when its place was last set, the checks it came from, and a worse or large change that is waiting.
+**The step, once it is on.**
+
+1. It runs in the daily tiers task (hourly task 8), after the newcomers and before the letters, so a site's letter follows in the same run.
+2. It takes the sites with a measurement that was not judged yet, the newest first, at most 300 a run.
+   When more are left, which is so on the first day, the task runs every hour until none is.
+3. Each site's score, rating and stored points are one write, and it only applies to the row as it was read.
+   A vote that arrives in between is never lost: that site is skipped and looked at again in the next run.
+   A run that was cut off is simply repeated.
+4. It writes one line to the log, and the owner's alerts page (`/admin/alerts`) lists the sites that wait for a look.
+
+**Before it is switched on: the preview.**
+`node scripts/reseed-preview.mjs` only reads (`--text` for the summary only, `--json` for the numbers only).
+It tells three groups apart: placed on a guess and measured since, really changed, and waiting for a look.
+For each it says how many go up and down, how far, how many letters change, and ten examples; then who leaves the top 100 and who comes in.
+For a place from before the points were stored it works them out from the score.
+
+**By hand** (`scripts/reseed.mjs`; it only shows what it would do until you add `--apply`):
+
+- without anything else it shows the last run and what waits for a look;
+- `--approve <url>` lets the next run apply that score;
+- `--undo` puts every site back on the score it had before the step first moved it, under all the votes it has by then.
+  Switch `RESEED_ON` off and deploy first, or the next run does it all again; letters follow with the next daily run.
 
 ### A site added through /add
 
